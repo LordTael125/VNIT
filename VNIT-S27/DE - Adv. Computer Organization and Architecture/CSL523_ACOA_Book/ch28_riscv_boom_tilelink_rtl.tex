@@ -1,0 +1,92 @@
+% ==============================================================================
+% CHAPTER 28: OPEN-SOURCE RISC-V MICROARCHITECTURE, BOOM & TILELINK COHERENCE
+% ==============================================================================
+\chapter{Open-Source Processor Microarchitecture: RISC-V, BOOM \& TileLink}
+\label{ch:riscv_boom_tilelink}
+
+Bridging textbook theory with inspectable real-world RTL, open-source \textbf{RISC-V} processors and the UC Berkeley \textbf{Chipyard / Rocket / SonicBOOM} ecosystem expose full hardware microarchitectures from privileged CSR trap handlers up to directory-coherent NoC interconnects.
+
+% ==============================================================================
+\section{RISC-V Modular Extensions \& Privileged Trap Architecture}
+% ==============================================================================
+
+Unlike legacy monolithic ISAs carrying 40 years of deprecated encodings, RISC-V defines a tiny frozen 40-instruction base integer ISA (\texttt{RV32I} or \texttt{RV64I}) composed cleanly with optional standard extensions:
+\begin{itemize}
+    \item \textbf{Standard Alphabet (\texttt{IMAFDC + B + V}):} Integer (\texttt{I}), Multiply/Divide (\texttt{M}), Atomics (\texttt{A}: \texttt{lr/sc} + \texttt{amoswap}), Single/Double FP (\texttt{F/D}), 16-bit Compressed (\texttt{C}), Bit-manipulation (\texttt{B}), and Vector Strip-Mining (\texttt{V}). Notice \texttt{RV64GC} shorthand means \texttt{IMAFD + Zicsr + Zifencei + C}!
+    \item \textbf{3-Level Privilege Stack (\texttt{M -> S -> U}):} \textbf{Machine Mode (\texttt{M})} runs OpenSBI firmware with raw physical access (\texttt{PMP}); \textbf{Supervisor Mode (\texttt{S})} runs Linux/OS kernels using \texttt{satp} Sv39/Sv48 virtual paging; \textbf{User Mode (\texttt{U})} executes sandboxed applications.
+    \item \textbf{Trap Hardware Delegation (\texttt{medeleg / mideleg}):} By default every hardware page fault traps to highest \texttt{M}-mode; setting bits inside \texttt{medeleg} delegates normal virtual-memory page faults directly to OS \texttt{S}-mode in 1 cycle (\texttt{bypassing firmware traps cleanly!}).
+\end{itemize}
+
+% ==============================================================================
+\section{Rocket Scalar vs.\ SonicBOOM 4-Wide Superscalar Microarchitecture}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkblue, text width=2.5cm] (fe) at (0,0) {\textbf{Fetch + TAGE}\\RVC Expander\\32\,KB VIPT I\$};
+    \node[blkamber, text width=2.6cm] (ren) at (3.2,0) {\textbf{Rename + ROB}\\RAT + Free List\\128-Entry ROB};
+    \node[blkpurple, text width=2.6cm] (isu) at (6.4,0) {\textbf{Issue Queues}\\Int / FP / Mem\\Out-of-Order Wake};
+    \node[blkgreen, text width=2.7cm] (exe) at (9.7,0) {\textbf{Unified PRF + ALUs}\\4-Wide Exec + LSU\\Store-Set Predict};
+    \draw[arr] (fe) -- (ren); \draw[arr] (ren) -- (isu); \draw[arr] (isu) -- (exe);
+    \draw[arr, dashed, caAccent] (exe.south) -- ++(0,-0.45) -| node[below,pos=0.25,font=\scriptsize]{ROB Commit / Mispredict RAT Rollback} (ren.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{UC Berkeley SonicBOOM Out-of-Order Superscalar RISC-V Pipeline Written in Parameterizable Chisel RTL.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.2cm} X}
+\toprule
+Microarchitectural Metric & Rocket Core (In-Order Scalar) & SonicBOOM (4-Wide Superscalar OoO) \\
+\midrule
+Issue / Execution Width & $1\text{-wide}$ classic 5-stage pipeline & $4\text{-wide}$ Fetch/Decode/Rename/Dispatch ($8\text{ exec pipes}$) \\
+Register Renaming & None (scoreboards slow FP/Mul divides) & Unified $128\text{-entry}$ Physical Register File + Snapshot RAT \\
+Branch Predictor & 2-bit BHT + BTB + RAS & Multi-table \textbf{TAGE} + Loop Predictor + Store-Set Disambiguation \\
+Typical Coremark/MHz & $\sim 2.9\text{ CoreMark/MHz}$ & $\sim 6.2\text{ CoreMark/MHz}$ ($\sim 2.5\times\text{--}3\times$ IPC at $10\times$ area) \\
+\bottomrule
+\end{tabularx}
+\caption{Direct RTL Architectural Comparison Between Open-Source Rocket and SonicBOOM Cores.}
+\end{table}
+
+% ==============================================================================
+\section{TileLink Coherent Fabric (\texttt{TL-UL}, \texttt{TL-UH} \& \texttt{TL-C} Channels)}
+% ==============================================================================
+
+Every Chipyard multi-core SoC connects heterogeneous Rocket/BOOM cores, DMA accelerators, and shared L2/L3 banks over the open-source \textbf{TileLink} bus protocol. To prevent coherence protocol deadlocks without global blocking stalls, full cache-coherent \textbf{\texttt{TL-C}} enforces \textbf{5 independent unidirectional physical channels} ordered by strict non-blocking priority:
+\begin{equation}
+    \text{Forward Progress Priority:} \qquad \mathbf{E > D > C > B > A},
+\end{equation}
+\begin{itemize}
+    \item \textbf{Channel A (Master $\to$ Slave):} Requests permissions or data (\texttt{Get}, \texttt{PutFull}, \texttt{AcquireBlock}).
+    \item \textbf{Channel B (Slave/Dir $\to$ Master):} Directory sends coherence \texttt{Probe} invalidations outward to peer sharer caches!
+    \item \textbf{Channel C (Master $\to$ Slave):} \texttt{ProbeAck} replies (carrying dirty cached data cleanly!) and voluntary \texttt{ReleaseData} evictions.
+    \item \textbf{Channel D (Slave $\to$ Master):} \texttt{GrantData} permissions + cache line payload back to requester.
+    \item \textbf{Channel E (Master $\to$ Slave):} Requester's final \texttt{GrantAck} freeing the directory transaction tracker cleanly!
+\end{itemize}
+Because downstream responses (\texttt{D, E}) sit strictly higher in priority than upstream probes (\texttt{B}) and initial requests (\texttt{A}), requests can never block acknowledgments needed to retire older transactions---\textbf{proving deadlock freedom mathematically by construction}!
+
+\begin{examplebox}{Worked Problem: Tracing a 4-Channel TileLink \texttt{TL-C} Exclusive Upgrade}
+Core~1 holds line \texttt{0x8000} in \textbf{Branch (Shared)} while Core~0 also holds \texttt{0x8000} Shared. Trace Core~1 executing a \texttt{SW} store instruction across TileLink channels:
+\begin{enumerate}
+    \item Core~1 emits \texttt{AcquirePerm(0x8000, S->T)} on \textbf{Channel A} toward L2 Directory.
+    \item Directory emits \texttt{Probe(0x8000, to=Nothing)} on \textbf{Channel B} to Core~0.
+    \item Core~0 invalidates local line and replies \texttt{ProbeAck} on \textbf{Channel C}.
+    \item Directory sends \texttt{Grant(Trunk/M)} on \textbf{Channel D} to Core~1; Core~1 responds \texttt{GrantAck} on \textbf{Channel E} and commits the store silently!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item What hardware extensions compose \texttt{RV64GC}? Why do RISC-V \texttt{S}-mode operating systems depend on \texttt{medeleg} CSR configuration at boot?
+    \item Contrast \textbf{Rocket} vs.\ \textbf{SonicBOOM} across register renaming hardware, memory disambiguation, and power/area per IPC efficiency.
+    \item Explain mathematically why \textbf{TileLink \texttt{TL-C}} mandates $5$ separate unidirectional channels (\texttt{A..E}) ordered strictly as $E > D > C > B > A$.
+    \item Trace the exact TileLink messages sent when Core~0 modifies a line already held Dirty (\texttt{Tip/M}) inside Core~1's L1 cache.
+\end{enumerate}

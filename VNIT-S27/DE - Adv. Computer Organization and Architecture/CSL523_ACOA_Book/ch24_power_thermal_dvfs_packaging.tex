@@ -1,0 +1,118 @@
+% ==============================================================================
+% CHAPTER 24: POWER, THERMAL MANAGEMENT & DVFS MICROARCHITECTURE
+% ==============================================================================
+\chapter{Power, Thermal Management \& DVFS Microarchitecture}
+\label{ch:power_thermal_dvfs}
+
+Following Dennard scaling's collapse (Chapter~1), power delivery and silicon junction temperature replaced raw gate count as the primary constraint governing server, desktop, and mobile chips. This chapter details CMOS leakage physics, \textbf{Thermal RC Networks}, \textbf{ACPI P-States (\texttt{DVFS}) \& C-States}, \textbf{Dark Silicon}, and \textbf{Turbo Boost Headroom}.
+
+% ==============================================================================
+\section{Total Power Equation, Leakage Temperature Feedback \& Dark Silicon}
+% ==============================================================================
+
+A chip's instantaneous power draw partitions cleanly into dynamic switching power plus temperature-sensitive static leakage:
+\begin{equation}
+    P_{\text{total}} = \underbrace{\alpha \cdot C_L \cdot V_{dd}^2 \cdot f}_{\text{Dynamic Power}} \;+\; \underbrace{V_{dd} \cdot I_0 \, e^{\frac{V_{gs}-V_{th}}{n V_T(T)}}}_{\text{Subthreshold Leakage}} \;+\; P_{\text{gate\_tunnel}},
+\end{equation}
+where thermal voltage $V_T(T) = k_B T / q$ increases linearly with silicon temperature $T$! Rising junction temperature lowers effective $V_{th}$ and accelerates leakage current exponentially (\textbf{thermal runaway}: hotter silicon leaks more current, creating still higher heat unless cooling or throttling intervenes!).
+
+\subsection{Thermal RC Network Analogy \& Thermal Design Power (\texttt{TDP})}
+Heat flow through silicon, Thermal Interface Material (\texttt{TIM}), spreader, and heatsink obeys an exact electrical \textbf{RC circuit duality} (utilized inside simulators such as \texttt{HotSpot}):
+\begin{equation}
+    T_j(t) = T_{\text{ambient}} + P_{\text{avg}} \cdot R_{\theta JA} \quad (\text{Steady State}), \qquad \tau_{\text{th}} = R_{\theta} \cdot C_{\theta} \quad (\text{Thermal Time Constant}),
+\end{equation}
+where $R_{\theta JA}$ ($^{\circ}\text{C/W}$) models package-to-ambient thermal resistance and thermal capacitance $C_{\theta}$ ($\text{J}/^{\circ}\text{C}$) absorbs brief power bursts above \textbf{Thermal Design Power (\texttt{TDP})}! Modern Intel/AMD processors enforce two power limits:
+\begin{itemize}
+    \item \textbf{PL1 (\texttt{Sustained TDP}):} Long-term cooling steady envelope (\texttt{e.g., 65 W--250 W}).
+    \item \textbf{PL2 (\texttt{Short-Duration Turbo}):} Brief boost ceiling ($1.25\times\text{--}2.0\times$ \texttt{PL1}) allowed for thermal window $\tau_{\text{turbo}} \approx 28\text{--}56\text{ s}$ until heatsink capacitance $C_{\theta}$ warms toward $T_{j,\max}$ ($95^{\circ}\text{C}\text{--}105^{\circ}\text{C}$).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkblue, text width=3.2cm] (sens) at (0,0) {\textbf{On-Die Sensors}\\Diode Temps + Current};
+    \node[blkamber, text width=3.5cm] (pmu) at (5.1,0) {\textbf{Power Mgmt Unit (\texttt{PCU})}\\PID Control + PL1/PL2 Budget};
+    \node[blkgreen, text width=3.2cm] (pll) at (10.2,0) {\textbf{Per-Core PLL \& FIVR}\\Update $(V_i, f_i)$ / C-State};
+    \node[blkred, text width=3.5cm] (throt) at (5.1,-2.2) {\textbf{Thermal Emergency}\\Clock Duty Throttling (\texttt{PROCHOT})};
+    \draw[arr] (sens) -- node[above,font=\scriptsize]{$1\text{ ms}$ Loop} (pmu);
+    \draw[arr] (pmu) -- node[above,font=\scriptsize]{DVFS Cmd} (pll);
+    \draw[arr] (pmu) -- node[right,font=\scriptsize]{$T_j > T_{\max}$} (throt);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hardware Closed-Loop Power Control Unit (\texttt{PCU}) Regulating Per-Core Voltage Islands and Thermal Throttling.}
+\end{figure}
+
+% ==============================================================================
+\section{ACPI Power States: P-States (\texttt{DVFS}) vs.\ C-States (\texttt{Power Gating})}
+% ==============================================================================
+
+Processors balance throughput against battery/TCO across two orthogonal hardware state hierarchies:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.3cm} p{3.3cm} p{3.1cm} X}
+\toprule
+State Class & Hardware Action & Wake-Up Latency & Target Workload / Engineering Trade-Off \\
+\midrule
+\textbf{P-States} (\texttt{P0--Pn}) & Active Execution: scales $(V_{dd}, f)$ simultaneously via \textbf{DVFS} & $\sim 10\text{--}50\,\mu\text{s}$ (PLL lock / FIVR slew) & \texttt{P0}: Max Turbo; \texttt{Pn}: Low-$V$ efficiency (\texttt{Cuts dynamic power cubically!}) \\
+\textbf{C0 (Active)} & Core actively executing instructions & $0\text{ cycles}$ & Full dynamic + static leakage draw \\
+\textbf{C1 / C1E (Clock Gate)} & Stops local clock tree (\texttt{HLT}/\texttt{MWAIT}); keeps SRAM + voltage & $< 1\,\mu\text{s}$ & Cuts $\sim 70\%$ dynamic core power; static leakage persists! \\
+\textbf{C6 (Power Gate)} & Disconnects $V_{dd}$ via sleep transistors; flushes L1/L2 to L3 & $50\text{--}200\,\mu\text{s}$ + cache refill penalty & Cuts leakage $\sim 99\%$, unlocking \textbf{Turbo Boost headroom} for busy peer cores! \\
+\bottomrule
+\end{tabularx}
+\caption{ACPI Active Performance (\texttt{P-States}) vs.\ Idle Sleep (\texttt{C-States}) Microarchitecture.}
+\end{table}
+
+\subsection{Sleep State Break-Even Energy Derivation}
+Transitioning a core into deep \texttt{C6} sleep is only net energy-positive if idle duration $T_{\text{idle}}$ exceeds the \textbf{Break-Even Time} $T_{\text{BE}}$ offsetting cache flush/restore transition energy $E_{\text{trans}}$:
+\begin{equation}
+    P_{\text{active\_leak}} \cdot T_{\text{idle}} \;>\; E_{\text{trans}} + P_{\text{C6}} \cdot T_{\text{idle}} \implies \mathbf{T_{\text{BE}} = \frac{E_{\text{trans}}}{P_{\text{active\_leak}} - P_{\text{C6}}}}.
+\end{equation}
+
+% ==============================================================================
+\section{Energy-Delay Product (\texttt{EDP}) \& Turbo Boost Trade-Offs}
+% ==============================================================================
+
+Because minimizing energy alone favors running arbitrarily slowly, mobile and server architects minimize \textbf{Energy-Delay Product} ($\text{EDP} = E \times t$) or $\text{ED}^2\text{P}$. Since $E_{\text{dyn}} \propto V^2$ and execution time $t \propto 1/f \propto 1/V$ (near nominal supply), $\text{EDP} \propto V$, whereas raising voltage steeply for single-thread \textbf{Turbo Boost} exploits idle power headroom donated by peer cores sitting inside \texttt{C6} power-gated states!
+
+\begin{examplebox}{Worked Problems: Thermal Junction Limit \& C6 Break-Even Time}
+\textbf{Part A (Thermal Limit):} A server package has $R_{\theta JA} = 0.32\,^{\circ}\text{C/W}$ in a $35\,^{\circ}\text{C}$ data center aisle with maximum safe junction temperature $T_{j,\max} = 99\,^{\circ}\text{C}$. Find maximum sustained \texttt{TDP} (\texttt{PL1}).\\
+\textit{Solution:} $\Delta T_{\max} = 99 - 35 = 64\,^{\circ}\text{C} \implies P_{\max} = \frac{64}{0.32} = \mathbf{200\text{ W}}$.\\
+\textbf{Part B (C6 Break-Even):} Entering/exiting \texttt{C6} spends $E_{\text{trans}} = 1.8\text{ mJ}$ flushing/reloading private SRAM. Active \texttt{C1} idle leakage draws $3.2\text{ W}$, whereas \texttt{C6} draws $0.2\text{ W}$. Compute minimum idle interval $T_{\text{BE}}$.\\
+\textit{Solution:} $T_{\text{BE}} = \frac{1.8 \times 10^{-3}\text{ J}}{3.2 - 0.2\text{ W}} = 0.60\text{ ms} = \mathbf{600\,\mu\text{s}}$. Any idle burst shorter than $600\,\mu\text{s}$ must stay in \texttt{C1E} instead of \texttt{C6}!
+\end{examplebox}
+
+\subsection{Esmaeilzadeh Dark Silicon Scaling Trend \& Fast On-Die \texttt{FIVR}}
+Because transistor density doubled every node ($2\times$ cores/die) while supply voltage $V_{dd}$ plateaued around $\sim 0.75\text{ V}$, power per unit silicon area skyrocketed past safe thermal density ($> 100\text{ W/cm}^2$). Esmaeilzadeh et al.\ quantified the resulting \textbf{Dark Silicon} fraction across lithography nodes:
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=18pt,
+    width=0.88\textwidth, height=5.2cm,
+    ylabel={Max Simultaneously Active Chip Area (\%)},
+    symbolic x coords={45nm, 32nm, 22nm, 14nm, 7nm, 5nm},
+    xtick=data, ymin=0, ymax=110,
+    nodes near coords, nodes near coords align={vertical},
+    grid=major
+]
+\addplot[fill=caAccent!75] coordinates {(45nm, 100) (32nm, 78) (22nm, 54) (14nm, 36) (7nm, 21) (5nm, 14)};
+\end{axis}
+\end{tikzpicture}
+\caption{Representative Post-Dennard Dark Silicon Scaling Under a Fixed $100\text{ W}$ TDP Ceiling Across Nodes.}
+\end{figure}
+
+To squeeze peak efficiency out of active cores without burning dark transistors, modern server CPUs embed \textbf{Fully Integrated Voltage Regulators (\texttt{FIVR})}: instead of sharing one slow off-chip motherboard VRM ($50\,\mu\text{s}$ transition slew), tiny on-package inductive FIVR rails adjust individual core voltages in $\mathbf{\sim 20\text{--}500\text{ ns}}$---letting PCU boost non-stalled critical-path lock-holder threads immediately while down-volting waiting threads!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why rising junction temperature triggers positive-feedback thermal runaway inside nanoscale FinFET/GAA transistors.
+    \item Contrast \textbf{Clock Gating (\texttt{C1})} vs.\ \textbf{Power Gating (\texttt{C6})} regarding wakeup latency, dynamic switching loss, and static leakage suppression.
+    \item A mobile SoC draws $4.5\text{ W}$ in \texttt{C1} idle and $0.1\text{ W}$ in \texttt{C6}, while flushing L1/L2 costs $2.2\text{ mJ}$. Compute $T_{\text{BE}}$ in microseconds.
+    \item Explain how putting 14 out of 16 server cores into \texttt{C6} enables higher single-thread \textbf{Turbo Boost} frequency on the remaining 2 active cores without violating \texttt{PL1}.
+\end{enumerate}

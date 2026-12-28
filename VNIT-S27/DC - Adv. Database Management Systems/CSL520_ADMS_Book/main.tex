@@ -1,0 +1,37 @@
+\documentclass[11pt,a4paper,openany]{book}
+
+\input{preamble}
+
+\begin{document}
+
+% Frontmatter: Cover, Syllabus Alignment, Objectives, CO-PO & Study Roadmap
+\frontmatter
+\input{frontmatter}
+
+\clearpage
+\tableofcontents
+\clearpage
+
+% Mainmatter: Complete 11-Chapter Syllabus Coverage (Units 1-5 + Labs 1-6)
+\mainmatter
+
+\input{ch01_dbms_sql_overview}
+\input{ch02_dbms_anatomy}
+\input{ch03_acid_aries_recovery}
+\input{ch04_concurrency_isolation}
+\input{ch05_storage_indexing_partitioning}
+\input{ch06_query_optimization}
+\input{ch07_security_auditing}
+\input{ch08_materialized_views_distributed}
+\input{ch09_hadoop_bigdata}
+\input{ch10_document_columnar_imdb}
+\input{ch11_nosql_storage_tuning}
+
+% Appendices: Master Formula/Reference Sheets, Lab Manual (Labs 1-6), Worked Problem Bank & Mock Exams
+\appendix
+\input{appA_reference_sheets}
+\input{appB_lab_manual}
+\input{appC_problems_exams}
+\input{appD_case_studies}
+
+\end{document}

@@ -1,0 +1,275 @@
+% ==============================================================================
+% APPENDIX G: FULL-STACK DESIGN PROJECTS & CAPSTONE SYNTHESIS BANK (151--180)
+% ==============================================================================
+\chapter{Microarchitectural Design Projects \& Synthesis Bank (Problems 151--180)}
+\label{app:design_projects}
+
+Closing the textbook across all 36 chapters and 5 Syllabus Units, this final appendix translates theoretical concepts into \textbf{five industry-grade Semester Design Projects} paired with \textbf{30 Final Synthesis Worked Problems (Problems 151--180)} validating complete numerical mastery from CMOS gates up to Exascale systems.
+
+% ==============================================================================
+\section{Semester Architecture Lab Projects (Projects 1--5)}
+% ==============================================================================
+
+\subsection*{Project 1: Pipelined \texttt{RV32I} CPU with Full Forwarding \& Hazard Stalls}
+\begin{algobox}{Project 1 Specification, Verification Milestones \& Acceptance Criteria}
+\begin{enumerate}
+    \item \textbf{Core Datapath:} Construct a clean 5-stage pipeline (\texttt{IF, ID, EX, MEM, WB}) implementing the frozen 40-instruction integer base ISA (\texttt{ALU, Load/Store, Branch, Jump}) in synthesizable SystemVerilog / Chisel.
+    \item \textbf{Data Hazard Engine:} Wire full \texttt{EX/MEM -> EX} and \texttt{MEM/WB -> EX} forwarding multiplexers (\texttt{ForwardA/B}) verified against alternating RAW dependencies and \texttt{x0} zero-register invariance!
+    \item \textbf{Load--Use \& Branch Interlock:} Implement single-cycle Load--Use stall assertion (\texttt{pc\_write\_en=0, if\_id\_write\_en=0, flush\_id\_ex=1}) and early ID-stage comparator resolving \texttt{BEQ/BNE} with 1-cycle flush penalty.
+    \item \textbf{Verification Target:} Pass official \texttt{riscv-tests} \texttt{rv32ui-p-*} ISA compliance hex files with cycle-accurate commit traces matching \texttt{Spike} 100\%!
+\end{enumerate}
+\end{algobox}
+
+\subsection*{Project 2: Non-Blocking 4-Way Set-Associative Cache with PLRU \& MSHRs}
+\begin{algobox}{Project 2 Specification: Lockup-Free Cache Controller Design}
+\begin{enumerate}
+    \item \textbf{VIPT Geometry:} Size $32\text{ KB}$, 4-way associative, $64\text{ B}$ cache lines ($s = 7, b = 6 \implies 13$-bit index+offset assuming $8\text{ KB}$ VIPT pages or 8-way $32\text{ KB}$ zero-alias $4\text{ KB}$ boundary!).
+    \item \textbf{3-Bit Tree PLRU Replacement:} Replace expensive True-LRU counters with $O(1)$ tree-pointer combinational updaters cleanly evicting cold ways.
+    \item \textbf{4-Entry MSHR Table:} Track outstanding misses allowing \textbf{Hit-Under-Miss} execution cleanly for independent loads hitting cached sets (\texttt{non-blocking DRAM hiding!}) plus secondary-miss address coalescing!
+\end{enumerate}
+\end{algobox}
+
+\subsection*{Project 3: Cycle-Accurate Speculative Tomasulo + ROB C++ Simulator}
+\begin{algobox}{Project 3 Specification: Out-of-Order Execution Engine Model}
+\begin{enumerate}
+    \item \textbf{Frontend Rename \& Dispatch:} Read trace streams, map architectural operands via Register Alias Table (\texttt{RAT}), allocate entries inside a circular Reorder Buffer (\texttt{ROB[head..tail]}), and dispatch into separate ALU/FP/LSU Reservation Stations.
+    \item \textbf{CDB Arbitration \& ROB Recovery:} Simulate prioritized Common Data Bus broadcast, in-order retirement at \texttt{ROB[head]}, and instant snapshot \texttt{RAT} rewind on branch mispredictions (\texttt{comparing exact CPI vs. single-issue baseline!}).
+    \item \textbf{Store-Set Disambiguation:} Add SSIT/LFST predictor tables measuring replay stall drop on pointer-heavy benchmarks!
+\end{enumerate}
+\end{algobox}
+
+\subsection*{Project 4: Deadlock-Free 2D Mesh Wormhole NoC Router (West-First + VCs)}
+\begin{algobox}{Project 4 Specification: On-Chip Packet Fabric RTL}
+\begin{enumerate}
+    \item \textbf{4-Stage Lookahead Pipeline:} Build 5-port (\texttt{N, E, S, W, Local}) router RTL supporting 4-flit wormhole packets over 2 Virtual Channels (\texttt{VC0, VC1}) with credit-based backpressure.
+    \item \textbf{Deadlock-Free Verification:} Implement \textbf{Glass--Ni West-First} routing (\texttt{forbidding N->W and S->W}) and stress-test under $100\%$ Uniform Random, Transpose, and Tornado synthetic traffic patterns via \textbf{SVA protocol liveness assertions}!
+\end{enumerate}
+\end{algobox}
+
+\subsection*{Project 5: Automated Roofline Calibrator \& Linux \texttt{perf} TMAM Profiler}
+\begin{algobox}{Project 5 Specification: Empirical Microarchitectural Characterization}
+\begin{enumerate}
+    \item Run micro-kernels spanning pure vector streaming (\texttt{TRIAD}) up to FMA register-resident compute (\texttt{AVX2/AVX-512}) to plot empirical L1, L2, L3, and DRAM \textbf{Roofline Ceilings} on host CPU silicon.
+    \item Measure 3-level blocked matrix multiply (\texttt{Ch. 34 B1=32, B2=160}) using \texttt{perf stat --topdown} confirming \textbf{TMAM Backend Memory Bound} drops from $> 60\% \to < 10\%$ while climbing cleanly onto the Compute Peak roof!
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Final Quantitative Synthesis Bank (Problems 151--180)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 151 (Ch. 31 --- GPU Tensor vs.\ Scalar Register Bandwidth Saving)}
+A single $16 \times 8 \times 16$ BF16 Tensor Core \texttt{HMMA} instruction executes $2 \times 16 \times 8 \times 16 = 4{,}096$ FLOPs across a 32-thread warp while reading $A, B, C$ matrices from register files ($16\times 8 + 8\times 16$ FP16 + $16\times 16$ FP32 accumulators $= 1{,}536\text{ B}$). Compute bytes read from RF per FLOP vs.\ scalar FMA ($16\text{ B}$ read/write per $2\text{ FLOPs}$)!\\
+\textbf{Solution:} Tensor Core: $1536 / 4096 = \mathbf{0.375\text{ B/FLOP}}$. Scalar FMA: $16 / 2 = \mathbf{8.0\text{ B/FLOP}}$ ($\mathbf{21.3\times}$ less register file power!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 152 (Ch. 32 --- ZNS NVMe Controller DRAM Reduction at Cloud Scale)}
+A hyperscale storage rack holds $500\text{ TB}$ raw NVMe SSDs. Compare required SSD-internal DRAM across legacy FTL SSDs ($1\text{ GB/TB}$) vs.\ host-managed \texttt{ZNS} SSDs ($128\text{ MB/TB}$).\\
+\textbf{Solution:} Legacy FTL $= 500 \times 1\text{ GB} = \mathbf{500\text{ GB}}$ expensive controller DRAM; ZNS $= 500 \times 0.125 = \mathbf{62.5\text{ GB}}$ ($\mathbf{437.5\text{ GB}}$ DRAM capital saved!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 153 (Ch. 33 --- Lookahead NoC Router Transit Hop Speedup)}
+Calculate 8-hop L3 coherence miss latency for a 6-flit data packet across a $3.0\text{ GHz}$ mesh comparing naive 4-stage routers ($5\text{ cyc/hop}$) vs.\ 1-cycle speculative lookahead routers ($2\text{ cyc/hop}$).\\
+\textbf{Solution:} Naive: $8 \times 5 + 5 = 45\text{ cyc} = \mathbf{15.0\text{ ns}}$. Lookahead: $8 \times 2 + 5 = 21\text{ cyc} = \mathbf{7.0\text{ ns}}$ ($\mathbf{2.14\times}$ faster!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 154 (Ch. 34 --- Polyhedral L1 Blocking Size Verification)}
+Verify maximum square tile size $B$ for $A[i,k] \times B[k,j]$ ($4\text{ B}$ FP32 elements, holding $3$ blocks in $64\text{ KB}$ L1D capped at $75\%$ capacity).\\
+\textbf{Solution:} $3 B^2 \times 4\text{ B} \le 0.75 \times 65{,}536 = 49{,}152 \implies B^2 \le 4{,}096 \implies \mathbf{B = 64}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 155 (Ch. 35 --- HLS Initiation Interval Under BRAM Banking)}
+A spatial accelerator unrolls an inner dot-product by factor $U = 32$ reading vector $V$ stored inside a 2-read-port BRAM. Compute synthesized \texttt{II} without partitioning vs.\ cyclic partitioning factor 16!\\
+\textbf{Solution:} Unpartitioned: $\lceil 32 / 2 \rceil = \mathbf{II = 16\text{ cyc}}$. Cyclic factor 16 ($16$ dual-port banks $= 32\text{ ports!}$): exact $\mathbf{II = 1}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 156 (Ch. 36 --- Chipkill ECC Survival vs.\ Physical Die Failure)}
+Explain quantitatively why replacing $\times 8$ DRAM chips with $\times 4$ DRAM chips enables 72-bit DIMMs (\texttt{12.5\% ECC overhead}) to sustain full Chipkill survival against any 1 dead chip.\\
+\textbf{Solution:} Across an 18-chip $\times 4$ DIMM rank ($16\text{ data} + 2\text{ ECC}$), 1 failed chip ruins only one 4-bit Reed--Solomon symbol, fully corrected cleanly using the 2 check symbols without raising DIMM ECC width above 72 bits!
+\end{examplebox}
+
+\begin{examplebox}{Problem 157 (Ch. 1 --- Dynamic + Leakage Cooling Margin Check)}
+A CPU draws $120\text{ W}$ dynamic + $30\text{ W}$ leakage at $T_j = 85^\circ\text{C}$. If cooling degrades causing leakage to double ($60\text{ W}$) while steady TDP ceiling stays $150\text{ W}$, what clock fraction must DVFS reduce dynamic power to stay thermally safe?\\
+\textbf{Solution:} Remaining dynamic headroom $= 150 - 60 = \mathbf{90\text{ W}}$ ($25\%$ cut from $120\text{ W}$ $\implies f \approx (0.75)^{1/3} = \mathbf{90.8\%}$ nominal clock!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 158 (Ch. 2 --- Gustafson vs.\ Amdahl Scaling on 256 Cores)}
+An ocean simulation spends $2\%$ time sequentially ($1 - \alpha = 0.98$) when run on 1 core, yet scales workload grid points linearly with $P = 256$ cores. Compute Amdahl fixed-size speedup vs.\ Gustafson fixed-time speedup!\\
+\textbf{Solution:} Amdahl fixed-size: $1 / (0.02 + 0.98/256) = \mathbf{41.97\times}$. Gustafson scaled: $256 - 0.02(255) = \mathbf{250.9\times}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 159 (Ch. 3 --- Karp--Flatt Metric Diagnosing Synchronization Contention)}
+A graph engine records speedup $S(8) = 6.2$ and $S(64) = 22.0$. Compute Karp--Flatt $e$ at both points and interpret!\\
+\textbf{Solution:} $e(8) = \frac{1/6.2 - 1/8}{1 - 1/8} = \frac{0.0363}{0.875} = \mathbf{0.041}$. $e(64) = \frac{1/22 - 1/64}{63/64} = \frac{0.0298}{0.984} = \mathbf{0.030}$ (slightly decreasing $\implies$ scaling nicely, zero catastrophic lock storm!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 160 (Ch. 4 --- VIPT L1 Max Associativity Sizing for 4 KB Pages)}
+What minimum associativity $A$ allows a $128\text{ KB}$ VIPT L1 cache ($64\text{ B}$ blocks) to run completely free of virtual synonym aliasing on Linux ($4\text{ KB}$ pages)?\\
+\textbf{Solution:} Requires $C / A \le \text{Page Size} \implies 128\text{ KB} / A \le 4\text{ KB} \implies \mathbf{A \ge 32\text{-way}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 161 (Ch. 5 --- MESI vs.\ MOESI Writeback Traffic Count)}
+Core~0 dirties line \texttt{X} ($1\text{ MB}$ total blocks), then Core~1 reads them sequentially, never writing. Compare DRAM writebacks forced under MESI vs.\ MOESI!\\
+\textbf{Solution:} Under MESI, transitioning $M \to S$ forces Core~0 to flush all $1\text{ MB}$ back to slow DRAM; under MOESI, Core~0 flips $M \to O$ transferring dirty blocks directly cache-to-cache with \textbf{0\,B DRAM writebacks}!
+\end{examplebox}
+
+\begin{examplebox}{Problem 162 (Ch. 6 --- Insertion of Delay Element Eliminating Forbidden Latency)}
+Given Reservation Table $S_1:\{0, 3\}$, $S_2:\{1, 2\}$, $S_3:\{4\}$, verify $F = \{1, 3\} \implies C_0 = (101)_2$ achieves MAL $= 2.0$ already via constant $k = 2$! Contrast with $S_1:\{0, 2\}, S_2:\{1\}$ ($F=\{2\} \implies (10)_2$, greedy $(1, 3)$ achieves avg $2.0$)! Why can't MAL ever fall below $\mathbf{2.0}$?\\
+\textbf{Solution:} Stage~$S_1$ holds 2 distinct marks ($\max_i(\text{marks}) = 2$), forming an unbreakable lower bound!
+\end{examplebox}
+
+\begin{examplebox}{Problem 163 (Ch. 7 --- Kunkel--Smith Optimal Superpipeline Depth Analysis)}
+Using $T_{\text{comb}} = 18\text{ ns}$ and pipeline register setup+skew overhead $d = 0.6\text{ ns}$ per stage, find clock frequency and CPI degradation break-even comparing $k = 10$ vs.\ $k = 30$ stages!\\
+\textbf{Solution:} $k=10$: $\tau = 1.8 + 0.6 = 2.4\text{ ns}$ ($417\text{ MHz}$). $k=30$: $\tau = 0.6 + 0.6 = 1.2\text{ ns}$ ($833\text{ MHz}$, $2\times$ raw clock), yet $50\%$ of clock cycle goes purely to flip-flop overhead ($d$) while triple branch mispredict bubbles often crush net IPC!
+\end{examplebox}
+
+\begin{examplebox}{Problem 164 (Ch. 8 --- Benes Rearrangeable vs.\ Clos Non-Blocking Stage Count)}
+How many $2 \times 2$ crossbar switches build a $16$-port \textbf{Benes Network} ($2\log_2 N - 1$ stages of $N/2$ switches)?\\
+\textbf{Solution:} Stages $= 2(4) - 1 = 7$ stages $\times (16/2 = 8)$ switches/stage $= \mathbf{56\text{ switches}}$ ($224$ crosspoints vs.\ $256$ in full crossbar, scaling far smaller at $N = 1024$!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 165 (Ch. 9 --- Vector Bank Conflict Periodicity Check)}
+A vector unit accesses array elements across $M = 32$ interleaved memory banks (\texttt{bank busy = 4 cyc}) with stride $s = 12$. What fraction of peak memory bandwidth sustains?\\
+\textbf{Solution:} $\gcd(s, M) = \gcd(12, 32) = \mathbf{4}$! Successive visits hit identical bank subgroups $4\times$ sooner, limiting sustainable throughput strictly to $\mathbf{1/4}$ peak ($25\%$ bandwidth!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 166 (Ch. 10 --- Perceptron Predictor Weight Update Step)}
+A 3-input Perceptron predictor has weights $\mathbf{w} = [w_0, w_1, w_2, w_3] = [1, 2, -1, 1]$ and global history $\mathbf{x} = [+1, -1, -1]$ (last 3 branches: T, NT, NT). Compute output $y$, predicted outcome, and updated weights if actual branch outcome is \textbf{Not-Taken ($t = -1$)}!\\
+\textbf{Solution:} $y = 1 + 2(1) + (-1)(-1) + 1(-1) = 1 + 2 + 1 - 1 = \mathbf{+3} \ge 0 \implies$ \textbf{Predict Taken} (MISPREDICT!). Update $\mathbf{w} \leftarrow \mathbf{w} + (-1)[1, +1, -1, -1] = \mathbf{[0, 1, 0, 2]}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 167 (Ch. 11 --- Unified PRF Free List Sizing on Branch Speculation)}
+An OoO processor supports $32$ architectural ISA registers and a $192$-entry Reorder Buffer. Why must the Unified Physical Register File (\texttt{PRF}) contain at least $32 + 192 = 224$ physical registers?\\
+\textbf{Solution:} Worst-case: 32 committed architectural mappings + every single one of all 192 uncommitted in-flight ROB instructions writing a distinct speculative physical destination register!
+\end{examplebox}
+
+\begin{examplebox}{Problem 168 (Ch. 12 --- Hill--Marty Asymmetric Speedup vs.\ Symmetric Scaling)}
+At $N = 64$ BCEs and parallel fraction $f = 0.85$, compare Symmetric $16 \times 4$-BCE cores ($\text{perf}(4) = 2$) against Asymmetric (\texttt{1} $16$-BCE core + \texttt{48} $1$-BCE cores).\\
+\textbf{Solution:} Symmetric: $1 / (0.15/2 + 0.85/32) = \mathbf{9.85\times}$. Asymmetric: $1 / (0.15/4 + 0.85/52) = \mathbf{18.57\times}$ ($\mathbf{1.89\times}$ faster than equal symmetric allocation!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 169 (Ch. 13 --- Graph Coloring Spill Priority Selection)}
+Inside a $K = 4$ allocation graph, nodes $X$ and $Y$ both have degree $5$. $X$ lives purely inside an outer loop ($1\times$ use), whereas $Y$ is read inside a doubly nested inner loop ($100\times$ weight). Which node spills cleanly?\\
+\textbf{Solution:} $\text{Priority}(X) = 1/5 = 0.2$ vs.\ $\text{Priority}(Y) = 100/5 = 20$ $\implies$ \textbf{spill $X$} to DRAM stack, keeping $Y$ hot inside an architectural register!
+\end{examplebox}
+
+\begin{examplebox}{Problem 170 (Ch. 14 --- Endurance Calculation on 1 TB QLC vs.\ TLC Enterprise SSD)}
+A $1\text{ TB}$ SSD rated at $1{,}000$ P/E cycles (\texttt{QLC}) vs.\ $3{,}000$ P/E (\texttt{TLC}) experiences $\text{WAF} = 2.0$. Compute total Host Terabytes Written (\texttt{TBW}) endurance before flash wearout!\\
+\textbf{Solution:} QLC TBW $= (1\text{ TB} \times 1{,}000) / 2.0 = \mathbf{500\text{ TBW}}$. TLC TBW $= (1\text{ TB} \times 3{,}000) / 2.0 = \mathbf{1{,}500\text{ TBW}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 171 (Ch. 15 --- 2.5D Matrix Multiply Bandwidth Reduction)}
+When multiplying $N \times N$ matrices across $P = 64$ processors, replicating matrix inputs across $c = 4$ grids (\texttt{2.5D Cannon}) cuts network bandwidth per node by what factor compared to 2D Cannon?\\
+\textbf{Solution:} Bandwidth reduces precisely by $\sqrt{c} = \sqrt{4} = \mathbf{2\times}$ (trading extra DRAM capacity cleanly to halve interconnect network pressure!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 172 (Ch. 16 --- INT8 Quantization vs.\ FP32 Memory Compression Ratio)}
+Compare weight storage footprint and off-chip HBM read energy per layer when quantizing a $40\text{B}$-parameter LLM from FP32 down to INT4 (group-wise packed).\\
+\textbf{Solution:} FP32 $= 160\text{ GB}$ weights $\to$ INT4 $= 20\text{ GB}$ ($\mathbf{8\times}$ smaller footprint and $\mathbf{8\times}$ faster HBM-bound decode!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 173 (Ch. 17 --- Gen6 PCIe x16 Net Bandwidth with PAM4)}
+An x16 \textbf{PCIe 6.0} link runs at $64\text{ GT/s}$ raw baud rate (\texttt{PAM4} = $64\text{ Gbps/lane}$ via FLIT overhead $\approx 93.75\%$). Compute unidirectional net payload bandwidth!\\
+\textbf{Solution:} $16 \times 64\text{ Gbps} \times 0.9375 / 8 = \mathbf{120.0\text{ GB/s}}$ (nearly $\mathbf{240\text{ GB/s}}$ full-duplex!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 174 (Ch. 18 --- IEEE-754 Single Rounding FMA Precision Proof)}
+Let $A = 1.0 + 2^{-23}$, $B = 1.0 - 2^{-23}$, and $C = -1.0$. Compare non-fused \texttt{MUL}+\texttt{ADD} vs.\ hardware \texttt{FMA(A, B, C)}!\\
+\textbf{Solution:} Exact $A \times B = 1.0 - 2^{-46}$. Separate \texttt{MUL} rounds $1.0 - 2^{-46} \to \mathbf{1.0}$ (loses $-2^{-46}$ completely!), so \texttt{ADD C} prints $\mathbf{0.0}$ ($100\%$ cancellation error!). Single-rounding \texttt{FMA} keeps full internal 48-bit product and emits exact $\mathbf{-2^{-46}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 175 (Ch. 19 --- Calculating WSC Fanout Hedged Request Tail Cut)}
+A distributed search fans out across $N = 100$ nodes where single-node $p_{99}$ slow probability is $0.01$. Sending 1 Hedged Request backup after $p_{95}$ drops effective slow probability per shard down to $p^2 = 0.0001$. Compute query SLA violation drop!\\
+\textbf{Solution:} Before: $1 - (0.99)^{100} = \mathbf{63.4\%}$ fail. After Hedging: $1 - (0.9999)^{100} \approx \mathbf{0.995\%}$ fail ($\mathbf{63\times}$ fewer tail SLA violations!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 176 (Ch. 21 --- In-Bank Ambit NOR Execution via Triple Row)}
+Show how \textbf{Ambit} Triple-Row Activation $\text{MAJ}(A, B, C)$ combined with one inverted sense-amp row ($\overline{C}$) implements bitwise $\text{NAND}(A, B)$ and $\text{NOR}(A, B)$ inside DRAM arrays!\\
+\textbf{Solution:} Compute $\text{MAJ}(A, B, 0) = A \cdot B$, then invert output via dedicated dual-contact wordline into $\overline{A \cdot B} = \text{NAND}(A, B)$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 177 (Ch. 22 --- Base-Delta-Immediate Mixed 4-Byte Deltas)}
+An array of eight 64-bit numbers spans integers \texttt{[0x1000\_0000, 0x1000\_1200, ...]} where max difference fits cleanly within 4-byte (\texttt{32-bit}) signed deltas. Compute exact BDI compressed size + compression ratio!\\
+\textbf{Solution:} $8\text{ B Base} + 8 \times 4\text{ B Deltas} = \mathbf{40\text{ B}}$ (with 2-line packing inside $64\text{ B}$, yields $\mathbf{1.6\times}$ LLC compression!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 178 (Ch. 23 --- Side-Channel Prime+Probe vs.\ Shared-Memory Constraint)}
+Why does Cloud Isolation (\texttt{KSM Page Deduplication Disabled}) defeat \textbf{Flush+Reload} completely between two untrusted guest VMs, yet leave \textbf{Prime+Probe} active?\\
+\textbf{Solution:} Disabling shared read-only pages stops \texttt{Flush+Reload} from holding valid virtual pointers to victim lines; however, \texttt{Prime+Probe} relies purely on LLC set-index physical collisions without touching shared addresses!
+\end{examplebox}
+
+\begin{examplebox}{Problem 179 (Ch. 26 --- FlashAttention SRAM Capacity Requirement Proof)}
+Computing standard attention score matrix $S \times S$ in FP16 for context length $S = 32{,}768$ consumes $2\text{ bytes} \times (32{,}768)^2 = \mathbf{2.15\text{ GB per attention head!}}$. Why does tiling inside GPU SM SRAM (\texttt{FlashAttention}) eliminate this?\\
+\textbf{Solution:} Streaming $Q, K, V$ inside $128 \times 128$ blocks computes online running Softmax max/normalization incrementally strictly inside $128\text{ KB}$ on-chip SRAM without ever storing the $2.15\text{ GB}$ intermediate matrix to HBM!
+\end{examplebox}
+
+\begin{examplebox}{Problem 180 (Grand Integration --- Full 36-Chapter Holistic Processor Architecture Blueprint)}
+Summarize the complete vertical engineering pipeline unifying Chapters~1--36 inside a single Exascale heterogeneous server node:
+\begin{itemize}
+    \item \textbf{Silicon \& Packaging (Ch.~1, 16, 24, 30, 36):} Modular 3\,nm/5\,nm compute chiplets over $1.3\text{ TB/s/mm}$ \texttt{UCIe-A} interposers protected by \textbf{Chipkill SDDC ECC} + \textbf{FIVR} thermal power-gating (\texttt{C6/P0}) + \textbf{Razor} aging-resilient latches.
+    \item \textbf{Core \& Compiler Pipeline (Ch.~6, 7, 10, 11, 12, 18, 28, 34):} 6-wide OoO speculative superscalar (\texttt{TAGE + Store-Sets + RAT/Unified PRF + 512-ROB}) fed by \textbf{SSA Polyhedral Tiling + BOLT PGO} binary code layout and \textbf{Fused Multiply-Add} arithmetic.
+    \item \textbf{Memory, Coherence \& Storage (Ch.~4, 5, 14, 17, 22, 32):} Zero-alias \textbf{VIPT L1 + Segmented BDI LLC} backed by \textbf{MOESI / TileLink TL-C} directories, \textbf{FR-FCFS} DDR5 + \textbf{HBM3} + \textbf{CXL 3.0} pools, and \textbf{ZNS NVMe + eADR Persistent Memory} over \textbf{PCIe 6.0 PAM4}.
+    \item \textbf{Scale-Up Clusters, Virtualization \& Security (Ch.~8, 15, 19, 23, 26, 27, 31, 33, 35):} \textbf{NVLink / Lookahead iSLIP NoC} + $k$-ary Fat-Tree \textbf{RDMA}, \textbf{SR-IOV + Nested EPT + Posted IRQs}, \textbf{AES-XTS Confidential Computing}, \textbf{SIMT/Tensor/FPGA HLS DSAs}, and rigorous \textbf{TMAM + SVA Formal Verification}!
+\end{itemize}
+\end{examplebox}
+
+
+% ==============================================================================
+\section{Final Quantitative Milestone Bank (Problems 186--200)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 186 (Ch. 41 --- Edge Depthwise Conv Speedup Verification)}
+Check exact MAC savings on a MobileNet block ($3\times 3$ kernel, $128$ output channels) vs.\ standard 2D convolution.\\
+\textbf{Solution:} Fraction $= 1/128 + 1/9 = 0.0078 + 0.1111 = \mathbf{0.1189}$ ($\mathbf{8.41\times}$ fewer MAC operations!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 187 (Ch. 42 --- Compressed Hardware Branch Trace Ring Retention Time)}
+If a core logs compressed \texttt{Intel PT} trace at $500\text{ MB/s}$ into a dedicated $16\text{ MB}$ circular SRAM ETR buffer, how many milliseconds of exact history precede any crash freeze?\\
+\textbf{Solution:} $16\text{ MB} / 500\text{ MB/s} = \mathbf{32.0\text{ milliseconds}}$ ($\sim 100+$ million continuous dynamic instructions captured cleanly!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 188 (Ch. 43 --- Photonic Waveguide vs.\ 16-Hop Mesh Latency Comparison)}
+A $20\text{ mm}$ multi-chiplet interposer transmits an invalidation across 64 cores: compare 16-hop electrical NoC ($2\text{ cyc/hop}$ @ $2.5\text{ GHz}$) vs.\ passive silicon photonic waveguide ($c / n_{\text{Si}} \approx 8.6 \times 10^7\text{ m/s}$)!\\
+\textbf{Solution:} Electrical NoC $= 16 \times 0.8\text{ ns} = \mathbf{12.8\text{ ns}}$. Optical waveguide ($20\text{ mm}$) $= \frac{0.02\text{ m}}{8.6\times 10^7\text{ m/s}} \approx \mathbf{0.23\text{ ns}}$ (+ $0.4\text{ ns}$ modulator $\approx \mathbf{0.63\text{ ns}}$, $\mathbf{20\times}$ lower cross-chip broadcast latency!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 189 (Ch. 1/24 --- Thermal Resistance Heatsink Sizing Under 350 W GPU)}
+An AI accelerator dissipates $350\text{ W}$ continuously inside a $40^\circ\text{C}$ datacenter aisle with $T_{j,\max} = 89^\circ\text{C}$. Compute maximum allowable package-to-ambient thermal resistance $R_{\theta JA}$!\\
+\textbf{Solution:} $R_{\theta JA} \le \frac{89 - 40}{350} = \frac{49}{350} = \mathbf{0.14\,^{\circ}\text{C/W}}$ (mandating direct-to-chip cold-plate liquid cooling!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 190 (Ch. 4/14 --- 4-Level Guest Page Table Translation Cache Saving)}
+With a $100\%$ hit rate in upper Page-Walk Caches (\texttt{PWC} skipping \texttt{PML4/PDPT/PD}), how many DRAM accesses remain during a cold 2D nested EPT TLB miss?\\
+\textbf{Solution:} Instead of 24 DRAM reads, core executes purely 1 leaf Guest PT read + 1 Host EPT leaf read (plus its host leaf check) $\approx \mathbf{4\text{ reads}}$, cutting virtualization TLB miss penalty $\mathbf{6\times}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 191 (Ch. 5/28 --- TileLink Channel C Dirty Eviction Priority Justification)}
+Suppose Core~0 concurrently evicts dirty data on Channel~C (\texttt{ReleaseData}) while Core~1 probes L2 on Channel~B. Why does TileLink prioritize $C > B$ cleanly?\\
+\textbf{Solution:} Draining outgoing dirty data (\texttt{C}) frees L2 directory occupancy slots required to accept incoming coherence probes (\texttt{B}), breaking potential ring buffer gridlocks cleanly!
+\end{examplebox}
+
+\begin{examplebox}{Problem 192 (Ch. 10/11 --- Store-Set Speculative Dispatch Performance Impact)}
+If $98\%$ of speculative loads lack store aliases, compare CPI of conservative stall-on-unresolved-store ($30\%$ stalls @ $4\text{ cyc}$) vs.\ Store-Set speculation ($2\%$ mispredicts @ $15\text{ cyc}$ replay)!\\
+\textbf{Solution:} Conservative penalty $= 0.30 \times 4 = \mathbf{1.20\text{ cyc/load}}$. Store-Set penalty $= 0.02 \times 15 = \mathbf{0.30\text{ cyc/load}}$ ($\mathbf{4\times}$ lower memory disambiguation overhead!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 193 (Ch. 17/32 --- NVMe ZNS Write Amplification vs.\ Wear Life)}
+Moving database WAL compaction from legacy SSD ($\text{WAF} = 3.0$) to Zone-aligned ZNS ($\text{WAF} = 1.05$) extends flash cell lifetime by what multiplier?\\
+\textbf{Solution:} $3.0 / 1.05 = \mathbf{2.86\times}$ longer physical SSD operational life!
+\end{examplebox}
+
+\begin{examplebox}{Problem 194 (Ch. 26/31 --- Continuous LLM Batching Tensor Core Regime Crossover)}
+A GPU has FP16 Peak $= 1{,}000\text{ TFLOP/s}$ and HBM3 $= 3.35\text{ TB/s}$ ($I_{\text{ridge}} = 298.5\text{ FLOP/B}$). At Decode Batch $= 1$, $\text{OI} \approx 1\text{ FLOP/B}$. What minimum Continuous Batch Size $B$ turns Decode Compute-Bound cleanly?\\
+\textbf{Solution:} Since streaming model weights scales linearly in OI with batch $B$ ($\text{OI} \approx B$), hitting peak Tensor utilization requires \textbf{$B \ge 300$ concurrent user streams}!
+\end{examplebox}
+
+\begin{examplebox}{Problem 195 (200-Problem Centennial Capstone Synthesis)}
+Compare all five CSL523 Course Outcomes (\texttt{CO1--CO5}) across the complete 43-chapter textbook arc:
+\begin{enumerate}
+    \item \texttt{CO1} (Evolution, Cost, Power, Dependability): Covered in Ch.~1, 2, 24, 30, 36, 40, 41.
+    \item \texttt{CO2} (Quantitative Design, Roofline, Scalability): Covered in Ch.~2, 3, 19, 20, 26, 42.
+    \item \texttt{CO3} (Memory Hierarchy, Coherence, Virtualization, Storage): Covered in Ch.~4, 5, 14, 17, 22, 23, 27, 32, 38.
+    \item \texttt{CO4} (Pipelines, Superscalar, Arithmetic, Control, FPGAs): Covered in Ch.~6, 7, 13, 16, 18, 28, 29, 35, 39.
+    \item \texttt{CO5} (Multiprocessors, Vector/GPU/SIMD, Dependence, ILP/TLP, NoCs): Covered in Ch.~8, 9, 10, 11, 12, 15, 21, 25, 31, 33, 34, 37, 43.
+\end{enumerate}
+\end{examplebox}

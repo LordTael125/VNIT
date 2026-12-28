@@ -1,0 +1,302 @@
+% ==============================================================================
+% CHAPTER 3: ACID IMPLEMENTATION & ARIES CRASH RECOVERY
+% ==============================================================================
+\chapter{ACID Implementation, Serializability \& ARIES Crash Recovery}
+\label{ch:acid_recovery}
+
+\begin{corebox}{Ensuring Correctness Under Concurrency and Power Failure}
+Real-world databases execute thousands of concurrent queries per second while disk drives and power supplies can fail mid-operation. A \textbf{Transaction} is the logical unit of work executing SQL statements between \texttt{BEGIN} and \texttt{COMMIT}/\texttt{ROLLBACK}. The DBMS guarantees four \textbf{ACID} properties: \textbf{Atomicity} and \textbf{Durability} (via the Recovery Manager / WAL), and \textbf{Isolation} and \textbf{Consistency} (via Concurrency Control and Integrity Constraints).
+\end{corebox}
+
+% ==============================================================================
+\section{ACID Semantics, Transaction States \& Schedule Correctness}
+\label{sec:acid_schedules}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.3cm]
+    \node[blkblue, minimum width=2.4cm] (active) {\textbf{Active}\\(Executing R/W)};
+    \node[blkamber, right=1.5cm of active, minimum width=2.7cm] (part) {\textbf{Partially Committed}\\(Final stmt done)};
+    \node[blkgreen, right=1.5cm of part, minimum width=2.4cm] (comm) {\textbf{Committed}\\(WAL flushed)};
+    \node[blkred, below=1.1cm of active, xshift=1.4cm, minimum width=2.4cm] (fail) {\textbf{Failed}\\(Abort / Crash)};
+    \node[blkpurple, right=1.8cm of fail, minimum width=2.6cm] (abort) {\textbf{Aborted}\\(Undo rollback done)};
+
+    \draw[arr] (active) -- (part) node[midway, above, font=\scriptsize] {End Tx};
+    \draw[arr] (part) -- (comm) node[midway, above, font=\scriptsize] {LGWR Flush};
+    \draw[arr] (active) -- (fail) node[midway, left, font=\scriptsize] {Abort/Error};
+    \draw[arr] (part) -- (fail) node[midway, right, font=\scriptsize] {Crash/Constraint};
+    \draw[arr] (fail) -- (abort) node[midway, above, font=\scriptsize] {Rollback};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Transaction State Machine Ensuring Atomicity and Durability.}
+\end{figure}
+
+\subsection{Conflict Serializability \& View Serializability}
+A \textbf{schedule} $S$ is an interleaved sequence of operations ($R_i(X), W_i(X)$) from concurrent transactions $T_1, \dots, T_n$. Two operations \textbf{conflict} if they belong to different transactions, access the \emph{same} data item $X$, and at least one is a write ($R\text{--}W$, $W\text{--}R$, or $W\text{--}W$).
+\begin{itemize}
+    \item \textbf{Conflict Serializable:} $S$ can be transformed into a serial schedule by swapping adjacent non-conflicting operations. Equivalently, $S$ is conflict serializable \emph{if and only if} its \textbf{Precedence (Serialization) Graph} $G(S) = (V, E)$ is \textbf{acyclic} (a DAG), where directed edge $T_i \to T_j$ exists whenever an operation of $T_i$ conflicts with and precedes an operation of $T_j$.
+    \item \textbf{View Serializable:} Strictly larger class ($S$ reads the same initial values, same updated values, and produces the same final writes as a serial schedule). Every conflict-serializable schedule is view-serializable, while view-serializable schedules that are \emph{not} conflict-serializable must contain \textbf{blind writes} (a write without prior read, e.g., Thomas Write Rule). Testing view serializability is NP-complete, so DBMSs enforce conflict serializability.
+\end{itemize}
+
+\begin{examplebox}{Precedence Graph Test for Conflict Serializability}
+Consider schedule $S$: $R_1(A),\ W_1(A),\ R_2(A),\ W_2(A),\ R_2(B),\ W_2(B),\ R_1(B),\ W_1(B)$.
+\begin{itemize}
+    \item On item $A$: $W_1(A)$ precedes $R_2(A)$ and $W_2(A)$ $\implies$ edge $T_1 \to T_2$.
+    \item On item $B$: $W_2(B)$ precedes $R_1(B)$ and $W_1(B)$ $\implies$ edge $T_2 \to T_1$.
+\end{itemize}
+Because $G(S)$ contains the cycle $T_1 \to T_2 \to T_1$, schedule $S$ is \textbf{NOT conflict serializable}. Replacing $R_1(B), W_1(B)$ before $R_2(B)$ eliminates $T_2 \to T_1$, yielding topological order $T_1 \prec T_2$.
+\end{examplebox}
+
+\begin{theorybox}{Formal View Serializability Equivalence Conditions}
+Two schedules $S$ and $S'$ over the same transaction set are \textbf{View Equivalent} ($S \equiv_V S'$) iff all three conditions hold for every data item $X$:
+\begin{enumerate}
+    \item \textbf{Initial Read:} If $T_i$ reads the initial value of $X$ in $S$, $T_i$ also reads the initial value of $X$ in $S'$.
+    \item \textbf{Reads-From:} If $T_i$ reads $X$ written by $T_j$ in $S$, $T_i$ must also read $X$ written by $T_j$ in $S'$.
+    \item \textbf{Final Write:} The transaction performing the final write to $X$ in $S$ must also perform the final write to $X$ in $S'$.
+\end{enumerate}
+\end{theorybox}
+
+\subsection{Recoverability Hierarchy: Recoverable, Cascadeless \& Strict}
+\begin{itemize}
+    \item \textbf{Recoverable Schedule:} If $T_j$ reads a value written by $T_i$, $T_i$ must commit \emph{before} $T_j$ commits (prevents unrecoverable committed dirty reads).
+    \item \textbf{Cascadeless (ACA) Schedule:} $T_j$ may read $X$ written by $T_i$ only after $T_i$ has committed (eliminates cascading aborts).
+    \item \textbf{Strict Schedule:} $T_j$ cannot read \emph{or overwrite} $X$ written by $T_i$ until $T_i$ commits or aborts. Strictness guarantees both cascadelessness and safe physical undo using before-images!
+\end{itemize}
+
+% ==============================================================================
+\section{Buffer Pool Recovery Policies: Steal vs. Force}
+\label{sec:steal_force}
+% ==============================================================================
+
+How the Buffer Pool interacts with disk pages determines what work crash recovery must perform:
+\begin{itemize}
+    \item \textbf{STEAL vs. NO-STEAL:} May the buffer manager evict a dirty page modified by an \emph{uncommitted} transaction to disk? (\texttt{STEAL} = Yes, requires \textbf{Undo} logging; \texttt{NO-STEAL} = No, pins uncommitted dirty frames in RAM, risking out-of-memory on huge transactions).
+    \item \textbf{FORCE vs. NO-FORCE:} Must all dirty pages modified by a committing transaction be flushed to datafiles before \texttt{COMMIT} returns? (\texttt{FORCE} = Yes, slow random I/O at commit; \texttt{NO-FORCE} = No, fast commit via sequential WAL flush, requires \textbf{Redo} logging!).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} c c X p{3.8cm}}
+\toprule
+Policy Combination & Undo Needed? & Redo Needed? & Runtime Performance & Real-World Usage \\
+\midrule
+No-Steal / Force & No & No & Terrible (pins RAM + slow random commit I/O) \\
+No-Steal / No-Force & No & Yes & Fails on huge transactions exceeding RAM \\
+Steal / Force & Yes & No & Slow commit I/O (random datafile writes) \\
+\textbf{Steal / No-Force (ARIES)} & \textbf{Yes} & \textbf{Yes} & \textbf{Optimal (Oracle, PostgreSQL, InnoDB, DB2)} \\
+\bottomrule
+\end{tabularx}
+\caption{Buffer Pool Management Policies and Recovery Implications.}
+\end{table}
+
+% ==============================================================================
+\section{The ARIES Crash Recovery Algorithm}
+\label{sec:aries}
+% ==============================================================================
+
+Developed by C. Mohan (IBM, 1992), \textbf{ARIES} (\textit{Algorithms for Recovery and Isolation Exploiting Semantics}) is the gold-standard Steal/No-Force recovery protocol built on three core principles:
+\begin{enumerate}
+    \item \textbf{Write-Ahead Logging (WAL):} Every update writes a log record identified by a monotonically increasing \textbf{Log Sequence Number (\texttt{LSN})}. Each disk page stores \texttt{pageLSN} (the LSN of the latest update applied to that page); no dirty page may be flushed to disk until the WAL is flushed up to \texttt{pageLSN}.
+    \item \textbf{Repeating History During Redo:} After a crash, ARIES first replays \emph{all} logged updates (even from loser transactions that will later be aborted!) to restore the exact physical buffer/disk state at crash time.
+    \item \textbf{Logging Changes During Undo (\texttt{CLR}s):} Every undo step writes a \textbf{Compensation Log Record (\texttt{CLR})} containing \texttt{UndoNextLSN} pointing to the next log record to undo. If a second crash happens \emph{during recovery}, already-undone steps are never undone twice!
+\end{enumerate}
+
+\subsection{ARIES In-Memory Data Structures \& Log Fields}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} X}
+\toprule
+Log Record Type & Key Stored Fields \& Recovery Purpose \\
+\midrule
+\texttt{UPDATE} & \texttt{(LSN, prevLSN, TxID, PageID, Offset, Len, BeforeImage, AfterImage)} --- supports both Redo and Undo. \\
+\texttt{CLR} & \texttt{(LSN, prevLSN, TxID, PageID, UndoNextLSN, RedoInfo)} --- logs an Undo action idempotently so it is never undone twice! \\
+\texttt{COMMIT} / \texttt{ABORT} & \texttt{(LSN, prevLSN, TxID)} --- marks transaction outcome (note: \texttt{COMMIT} is forced to disk by \texttt{LGWR}). \\
+\texttt{END} & \texttt{(LSN, prevLSN, TxID)} --- written after commit/abort cleanup finishes; removes Tx from TT. \\
+\texttt{BEGIN/END\_CKPT} & Snapshot of Transaction Table and Dirty Page Table for fast restart Analysis. \\
+\bottomrule
+\end{tabularx}
+\caption{Physical Structure of ARIES Write-Ahead Log Record Types.}
+\end{table}
+\begin{itemize}
+    \item \textbf{Log Record Fields:} $(\texttt{LSN},\ \texttt{prevLSN},\ \texttt{TxID},\ \texttt{Type},$ $\texttt{PageID},\ \texttt{BeforeImage},\ \texttt{AfterImage})$.
+    \item \textbf{Transaction Table (TT):} Tracks active transactions (\texttt{TxID}, \texttt{Status}, \texttt{lastLSN}), where \texttt{Status} $\in$ \{\texttt{Running}, \texttt{Committing}, \texttt{Aborting}\}.
+    \item \textbf{Dirty Page Table (DPT):} Tracks modified pages not yet flushed to disk: $(\texttt{PageID},\ \texttt{recLSN})$, where \texttt{recLSN} is the LSN of the \emph{first} log record that dirtied that page since its last disk flush.
+    \item \textbf{Fuzzy Checkpointing:} Writes \texttt{BEGIN\_CKPT}, captures snapshot of TT and DPT in RAM without freezing transactions, writes \texttt{END\_CKPT}, and records the checkpoint LSN in the Master Record.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blk, minimum width=2.4cm] (crash) {Crash Restart\\Read Master\\$\to \text{Last CKPT}$};
+    \node[blkblue, right=0.8cm of crash, minimum width=3.2cm] (ana) {\textbf{Phase 1: Analysis}\\Scan forward from CKPT\\Rebuild TT (Losers) \& DPT\\Find $\min(\mathrm{recLSN})$};
+    \node[blkamber, right=0.8cm of ana, minimum width=3.4cm] (redo) {\textbf{Phase 2: Redo}\\Scan forward from $\min(\mathrm{recLSN})$\\Repeat history for ALL updates\\Skip if $\mathrm{pageLSN} \ge \mathrm{LSN}$};
+    \node[blkgreen, right=0.8cm of redo, minimum width=3.3cm] (undo) {\textbf{Phase 3: Undo}\\Scan backward via $\mathrm{prevLSN}$\\Undo Loser Txs using max LSN\\Write \texttt{CLR}s ($\mathrm{UndoNextLSN}$)};
+
+    \draw[arr] (crash)--(ana); \draw[arr] (ana)--(redo); \draw[arr] (redo)--(undo);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Phase ARIES Crash Recovery Pipeline (Analysis $\to$ Redo $\to$ Undo).}
+\end{figure}
+
+\begin{algobox}{ARIES Three-Phase Recovery Algorithm}
+\begin{algorithmic}[1]
+\State \textbf{Phase 1 (Analysis):} Initialize TT and DPT from the latest \texttt{END\_CKPT}. Scan WAL forward to end:
+    \begin{itemize}
+        \item Add newly started Txs to TT (\texttt{Running}); update \texttt{lastLSN}. On \texttt{END}, remove Tx from TT.
+        \item On \texttt{UPDATE}/\texttt{CLR} for page $P \notin \text{DPT}$, insert $(P, \texttt{recLSN} = \texttt{LSN})$.
+    \end{itemize}
+\State \textbf{Phase 2 (Redo):} Compute \texttt{RedoLSN} $= \min_{P \in \text{DPT}}(\texttt{recLSN}(P))$. Scan forward from \texttt{RedoLSN}:
+    \State \quad For every \texttt{UPDATE} or \texttt{CLR} affecting page $P$:
+    \State \quad Skip if $P \notin \text{DPT}$ OR $\texttt{LSN} < \texttt{DPT}[P].\texttt{recLSN}$ OR $\texttt{pageLSN}(P) \ge \texttt{LSN}$.
+    \State \quad Otherwise, re-apply \texttt{AfterImage} to $P$ and set $\texttt{pageLSN}(P) \leftarrow \texttt{LSN}$.
+\State \textbf{Phase 3 (Undo):} Collect \texttt{ToUndo} $= \{\texttt{TT}[T].\texttt{lastLSN} \mid T \in \text{TT (Losers)}\}$.
+    \While{\texttt{ToUndo} is non-empty}
+        \State Pop largest \texttt{LSN} $u$ from \texttt{ToUndo}.
+        \If{record $u$ is a \texttt{CLR}} push $u.\texttt{UndoNextLSN}$ (if non-null) to \texttt{ToUndo}.
+        \ElsIf{record $u$ is an \texttt{UPDATE}}
+            \State Write a \texttt{CLR} record logging the undo of $u$ with $\texttt{UndoNextLSN} = u.\texttt{prevLSN}$.
+            \State Restore $u.\texttt{BeforeImage}$ on page $P$ and set $\texttt{pageLSN}(P) \leftarrow \texttt{CLR.LSN}$.
+            \State Push $u.\texttt{prevLSN}$ to \texttt{ToUndo} (if non-null; else write \texttt{END} record for $T$).
+        \EndIf
+    \EndWhile
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Complete Worked ARIES Crash Recovery Trace}
+Suppose the WAL contains the following records after the last checkpoint (where TT and DPT were empty), and the system crashes right after LSN 50. Suppose Page $P_1$ on disk currently has $\texttt{pageLSN}(P_1) = 10$ (LSN 10 was flushed before crash), while $P_2$ on disk has $\texttt{pageLSN}(P_2) = 0$:
+\begin{center}
+\small
+\begin{tabular}{ccccc}
+\toprule
+\textbf{LSN} & \textbf{prevLSN} & \textbf{TxID} & \textbf{Operation} & \textbf{Page} \\
+\midrule
+10 & -- & $T_1$ & \texttt{UPDATE} ($100 \to 200$) & $P_1$ \\
+20 & -- & $T_2$ & \texttt{UPDATE} ($50 \to 80$) & $P_2$ \\
+30 & 10 & $T_1$ & \texttt{COMMIT} & -- \\
+40 & 30 & $T_1$ & \texttt{END} & -- \\
+50 & 20 & $T_2$ & \texttt{UPDATE} ($200 \to 300$) & $P_1$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Trace:}
+\begin{enumerate}
+    \item \textbf{Analysis:} Scans LSN 10--50. $T_1$ reaches \texttt{END} at LSN 40 (Winner, removed from TT). $T_2$ remains in TT with $\texttt{lastLSN} = 50$ (\textbf{Loser!}). DPT contains: $(P_1, \mathrm{recLSN}=10)$ and $(P_2, \mathrm{recLSN}=20)$.
+    \item \textbf{Redo:} Starts at $\min(\mathrm{recLSN}) = 10$:
+    \begin{itemize}
+        \item LSN 10 ($P_1$): Disk $\texttt{pageLSN}(P_1) = 10 \ge 10 \implies$ \textbf{SKIPPED!} (already on disk).
+        \item LSN 20 ($P_2$): $\texttt{pageLSN}(P_2) = 0 < 20 \implies$ Redo $50 \to 80$, set $\texttt{pageLSN}(P_2) = 20$.
+        \item LSN 50 ($P_1$): $\texttt{pageLSN}(P_1) = 10 < 50 \implies$ Redo $200 \to 300$, set $\texttt{pageLSN}(P_1) = 50$ (repeating history!).
+    \end{itemize}
+    \item \textbf{Undo:} \texttt{ToUndo} $= \{50\}$ (from loser $T_2$):
+    \begin{itemize}
+        \item Pop LSN 50: Write \texttt{CLR(LSN=60, Tx=$T\_2$, UndoNextLSN=20)}, restore $P_1$ back to $200$, set $\texttt{pageLSN}(P_1) = 60$. Push $20$.
+        \item Pop LSN 20: Write \texttt{CLR(LSN=70, Tx=$T\_2$, UndoNextLSN=NULL)}, restore $P_2$ back to $50$, set $\texttt{pageLSN}(P_2) = 70$. Write \texttt{END} for $T_2$ at LSN 80!
+    \end{itemize}
+\end{enumerate}
+Final state: $P_1 = 200$ ($T_1$'s committed value) and $P_2 = 50$ (original pre-$T_2$ value), guaranteeing Atomicity and Durability!
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.92\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 1.1cm]
+    \node[blkamber, minimum width=2.8cm] (shad) {\textbf{Shadow Page Table}\\(Immutable; points to\\original disk blocks)};
+    \node[blkblue, right=2.4cm of shad, minimum width=2.8cm] (curr) {\textbf{Current Page Table}\\(Modified entries point\\to new disk blocks)};
+    \node[blkpurple, above=0.8cm of {$(shad)!0.5!(curr)$}, minimum width=3.2cm] (root) {\textbf{Master Root Pointer}\\Atomic disk switch on \texttt{COMMIT}};
+    \node[blkgreen, below=0.9cm of shad, minimum width=2.8cm] (oldb) {Old Blocks $B_1, B_2$};
+    \node[blkred, below=0.9cm of curr, minimum width=2.8cm] (newb) {New Block $B'_2$ (Copy-on-Write)};
+
+    \draw[arr] (root) -- (shad) node[midway, left, font=\scriptsize] {Pre-commit};
+    \draw[darr] (root) -- (curr) node[midway, right, font=\scriptsize] {On Commit};
+    \draw[arr] (shad) -- (oldb);
+    \draw[arr] (curr) -- (oldb);
+    \draw[arr] (curr) -- (newb);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Shadow Paging Architecture (Avoids Log Replay at the Cost of Physical Page Fragmentation).}
+\end{figure}
+
+\textbf{Shadow Paging Alternative \& Why WAL Wins:} Historically, System R prototyped \textit{Shadow Paging} (maintaining an immutable Shadow Page Table pointing to pre-tx disk pages and atomically flipping a root pointer to the Current Page Table on commit). While needing zero log replay, Shadow Paging destroys contiguous disk clustering (fragmenting range scans), triggers heavy copy-on-write page table overhead, and fails to support concurrent Steal transactions cleanly---making ARIES WAL universal.
+
+\begin{examplebox}{ARIES Recovery Trace With Fuzzy Checkpoint \& Two Losers}
+Suppose at \texttt{BEGIN\_CKPT} (LSN 100), $T_1$ is active ($\texttt{lastLSN}=80$) and DPT holds $(P_3, \mathrm{recLSN}=70)$. At LSN 110, \texttt{END\_CKPT} writes $(TT=\{T_1(80)\}, DPT=\{P_3(70)\})$. Then WAL records: LSN 120 ($T_2$ updates $P_4$), LSN 130 ($T_1$ commits), LSN 140 ($T_1$ \texttt{END}), LSN 150 ($T_2$ updates $P_3$), LSN 160 ($T_3$ updates $P_5$), followed by crash! Disk states: $\mathrm{pageLSN}(P_3)=70$, $P_4=0$, $P_5=0$.
+\begin{enumerate}
+    \item \textbf{Analysis:} Starts from \texttt{END\_CKPT} (LSN 110) with $TT=\{T_1(80)\}$, $DPT=\{P_3(70)\}$. Reads LSN 120--160: $T_1$ ends at LSN 140 (removed); losers remaining in TT are $T_2(150)$ and $T_3(160)$. Final DPT: $\{P_3(70), P_4(120), P_5(160)\}$.
+    \item \textbf{Redo:} Starts at $\min(\mathrm{recLSN}) = 70$. Skips LSN 70 on $P_3$ ($\mathrm{pageLSN} = 70 \ge 70$); redoes LSN 120 ($P_4$), LSN 150 ($P_3$), and LSN 160 ($P_5$).
+    \item \textbf{Undo:} \texttt{ToUndo} $= \{160 (T_3), 150 (T_2)\}$. Undoes in strictly descending LSN order: $160 \to$ CLR + END($T_3$), then $150 \to$ CLR($\texttt{UndoNextLSN}=120$) $\to 120 \to$ CLR + END($T_2$)!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Media Recovery \& Point-in-Time Recovery (PITR)}
+WAL protects against \emph{instance crashes} (RAM loss) assuming disks survive. To survive \emph{media failure} (corrupted disk sectors or accidental \texttt{DROP TABLE}):
+\begin{enumerate}
+    \item Restore the latest physical \textbf{Base Backup} (online hot backup taken while WAL runs).
+    \item Replay all \textbf{Archived Redo / WAL Logs} forward from the backup's start LSN up to either the current time (zero data loss) or a user-specified \texttt{STOP TIME} / LSN just prior to an accidental human deletion (\textbf{PITR}).
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.75cm]
+    \node[blk, minimum width=2.5cm] (l10) {\textbf{LSN 10} ($T_1$)\\UPDATE $P_1$\\$\mathrm{prevLSN}=0$};
+    \node[blkblue, right=0.7cm of l10, minimum width=2.5cm] (l20) {\textbf{LSN 20} ($T_2$)\\UPDATE $P_2$\\$\mathrm{prevLSN}=0$};
+    \node[blkamber, right=0.7cm of l20, minimum width=2.5cm] (l50) {\textbf{LSN 50} ($T_2$)\\UPDATE $P_1$\\$\mathrm{prevLSN}=20$};
+    \node[blkpurple, right=0.7cm of l50, minimum width=2.8cm] (l60) {\textbf{LSN 60} ($T_2$ \textbf{CLR})\\Undo LSN 50\\$\mathrm{UndoNext}=20$};
+
+    \draw[arr] (l50.north) to[bend right=22] node[above, font=\scriptsize] {\texttt{prevLSN}} (l20.north);
+    \draw[darr] (l60.south) to[bend left=22] node[below, font=\scriptsize] {\texttt{UndoNextLSN} skips LSN 50!} (l20.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{ARIES Log Record Chaining via \texttt{prevLSN} and Idempotent \texttt{CLR.UndoNextLSN} Pointers.}
+\end{figure}
+
+\subsection{Savepoints \& Partial Transaction Rollback}
+SQL \texttt{SAVEPOINT sp1} creates a named rollback marker inside an active transaction by recording the transaction's current \texttt{lastLSN}. Issuing \texttt{ROLLBACK TO sp1} invokes ARIES Undo backward only down to that saved LSN (writing \texttt{CLR}s for undone steps) without aborting earlier work in the same transaction!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={Checkpoint Interval (Minutes Between Checkpoints)},
+    ylabel={Normalized Time / I/O Cost},
+    xmin=1, xmax=30, ymin=0, ymax=3.2,
+    grid=major,
+    legend pos=north west,
+    title={\sffamily\bfseries Checkpoint Interval Trade-Off: Runtime Flush Overhead vs. Crash Recovery Time}
+]
+\addplot[domain=1:30, samples=30, ultra thick, color=dbSecondary] {2.2 / x};
+\addlegendentry{Runtime Dirty-Page Flush Overhead}
+\addplot[domain=1:30, samples=30, ultra thick, color=dbAccent] {0.09 * x};
+\addlegendentry{Post-Crash Redo Replay Time}
+\draw[dashed, thick, color=dbGreen] (axis cs:5,0) -- (axis cs:5,2.5);
+\node[fill=white, font=\scriptsize\sffamily, color=dbGreen] at (axis cs:10.5,2.0) {Balanced Target ($\sim 5$--$10$ min)};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Tuning Checkpoint Frequency: Balancing Runtime I/O Against Bounded ARIES Redo Time.}
+\end{figure}
+
+\section*{Chapter 3 Practice Exercises}
+\begin{enumerate}
+    \item Draw the precedence graph for schedule $S$: $R_1(X), R_2(X), W_1(X), W_2(X)$ and determine whether $S$ is conflict serializable, view serializable, or neither.
+    \item Prove why every Strict schedule is necessarily Cascadeless, and give a counterexample of a Recoverable schedule that is NOT Cascadeless.
+    \item Explain why ARIES repeats history during Redo (even for aborted/loser transactions) before running Undo.
+    \item In the worked ARIES example above, what would happen if power failed right after LSN 60 (mid-Undo) and the DBMS restarted a second time?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 3 Key Takeaways}
+\begin{itemize}
+    \item Conflict serializability is checked in polynomial time via acyclicity of the Precedence Graph.
+    \item Modern DBMSs use \textbf{Steal / No-Force} buffering backed by Write-Ahead Logging (WAL).
+    \item ARIES recovers via \textbf{Analysis} (rebuild TT \& DPT), \textbf{Redo} (repeat history from $\min(\mathrm{recLSN})$), and \textbf{Undo} (roll back losers backwards using idempotent \texttt{CLR}s).
+\end{itemize}
+\end{summarybox}

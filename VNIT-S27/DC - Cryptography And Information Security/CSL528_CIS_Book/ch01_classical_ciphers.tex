@@ -1,0 +1,476 @@
+% ==============================================================================
+% CHAPTER 1: INTRODUCTION AND CLASSICAL CIPHERS
+% ==============================================================================
+\chapter{Introduction to Information Security \& Classical Ciphers}
+\label{ch:classical}
+
+\begin{corebox}{Why Classical Cryptography Matters}
+Modern symmetric ciphers such as DES and AES appear complex on the surface, yet every single design principle they rely upon---substitution (confusion), transposition (diffusion), key-driven permutations, and algebraic invertibility---originated in classical cryptography. Understanding classical ciphers also teaches the foundational mindset of cryptanalysis: how statistical regularities, linear algebra, and chosen-plaintext observations break seemingly clever schemes.
+\end{corebox}
+
+% ==============================================================================
+\section{Information Security Concepts \& OSI Security Architecture (X.800)}
+\label{sec:osi_security}
+% ==============================================================================
+
+Before designing cryptographic primitives, an engineer must formalize what is being protected, against whom, and by what mechanisms. The ITU-T \textbf{X.800} standard (\textit{Security Architecture for OSI}) defines three fundamental pillars:
+\begin{enumerate}
+    \item \textbf{Security Attack:} Any action that compromises the security of information owned by an organization.
+    \item \textbf{Security Mechanism:} A process (or device incorporating such a process) designed to detect, prevent, or recover from a security attack.
+    \item \textbf{Security Service:} A processing or communication service that enhances the security of data processing systems and information transfers, intended to counter security attacks using one or more security mechanisms.
+\end{enumerate}
+
+\subsection{The CIA Triad and Extended Security Services}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.4cm]
+    \node[blkblue, minimum width=3.2cm] (conf) {\textbf{Confidentiality}\\Prevent unauthorized\\disclosure of data};
+    \node[blkgreen, below left=1.1cm and 0.6cm of conf, minimum width=3.2cm] (integ) {\textbf{Integrity}\\Ensure data is not\\altered undetected};
+    \node[blkamber, below right=1.1cm and 0.6cm of conf, minimum width=3.2cm] (avail) {\textbf{Availability}\\Ensure timely, reliable\\access for authorized users};
+    \node[blkpurple, below=1.8cm of conf, minimum width=4.2cm] (ext) {\textbf{Extended X.800 Services}\\Authentication $\bullet$ Access Control\\Non-Repudiation};
+
+    \draw[biarr] (conf) -- (integ);
+    \draw[biarr] (conf) -- (avail);
+    \draw[biarr] (integ) -- (avail);
+    \draw[darr] (ext) -- (integ);
+    \draw[darr] (ext) -- (avail);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The CIA Triad and Extended X.800 Security Services.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X p{4.2cm}}
+\toprule
+X.800 Service & Definition & Primary Cryptographic Mechanisms \\
+\midrule
+Confidentiality & Protection of transmitted or stored data from passive interception. & Symmetric/Asymmetric Encryption, Traffic Padding \\
+Authentication & Assurance that a communicating entity (peer or data origin) is the one claimed. & MACs, Digital Signatures, Challenge-Response, Kerberos \\
+Data Integrity & Assurance that data received are exactly as sent (no modification, insertion, deletion, or replay). & Cryptographic Hashes (SHA-512), MACs, Digital Signatures \\
+Non-Repudiation & Prevents either sender or receiver from denying a transmitted message after the fact. & Digital Signatures (RSA, ElGamal, Schnorr, DSA) \\
+Access Control & Prevention of unauthorized use of a resource (who can read/write/execute). & Capabilities, ACLs, Firewalls, Kerberos Tickets \\
+Availability & Protection against Denial-of-Service (DoS) ensuring system uptime. & Redundancy, Firewalls, Rate Limiting \\
+\bottomrule
+\end{tabularx}
+\caption{Mapping of X.800 Security Services to Cryptographic Mechanisms.}
+\end{table}
+
+\subsection{Taxonomy of Security Attacks: Passive vs. Active}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    \node[blk, minimum width=4.2cm] (att) {\textbf{Security Attacks}};
+    \node[blkblue, below left=0.8cm and 1.2cm of att, minimum width=4.4cm] (pass) {\textbf{Passive Attacks}\\(Eavesdropping / Monitoring)\\Hard to detect; prevent via encryption};
+    \node[blkred, below right=0.8cm and 1.2cm of att, minimum width=4.8cm] (act) {\textbf{Active Attacks}\\(Alteration / Fabrication)\\Hard to prevent; detect \& recover};
+
+    \node[blk, below=0.7cm of pass, xshift=-1.3cm, minimum width=2.4cm] (rel) {Release of\\Message Contents};
+    \node[blk, below=0.7cm of pass, xshift=1.3cm, minimum width=2.4cm] (traf) {Traffic\\Analysis};
+
+    \node[blk, below=0.7cm of act, xshift=-2.1cm, minimum width=1.9cm] (masq) {Masquerade};
+    \node[blk, below=0.7cm of act, xshift=-0.1cm, minimum width=1.7cm] (rep) {Replay};
+    \node[blk, below=0.7cm of act, xshift=1.8cm, minimum width=1.9cm] (mod) {Modification};
+    \node[blk, below=0.7cm of act, xshift=3.7cm, minimum width=1.4cm] (dos) {DoS};
+
+    \draw[arr] (att) -- (pass);
+    \draw[arr] (att) -- (act);
+    \draw[arr] (pass) -- (rel);
+    \draw[arr] (pass) -- (traf);
+    \draw[arr] (act) -- (masq);
+    \draw[arr] (act) -- (rep);
+    \draw[arr] (act) -- (mod);
+    \draw[arr] (act) -- (dos);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Classification of Passive and Active Security Attacks.}
+\end{figure}
+
+\subsection{X.800 Security Mechanisms \& Network Security Model}
+To enforce the security services above, X.800 defines \textbf{eight specific security mechanisms} (implemented in specific protocol layers) and \textbf{five pervasive mechanisms} (trusted functionality, security labels, event detection, security audit trail, and security recovery):
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.8cm} X}
+\toprule
+X.800 Security Mechanism & Functional Role in Systems \\
+\midrule
+Encipherment & Mathematical transformation of data into unintelligible form via symmetric or asymmetric algorithms. \\
+Digital Signature & Cryptographic data appended to a unit proving source identity and protecting against forgery. \\
+Access Control & Mechanisms enforcing permissions on resources based on authenticated identity or role. \\
+Data Integrity & Appendages (checksums, hashes, MACs) verifying a data unit or stream was not modified. \\
+Authentication Exchange & Interactive challenge--response handshakes (nonces, timestamps, Kerberos) proving peer identity. \\
+Traffic Padding & Insertion of dummy bits/packets into gaps to frustrate traffic-volume and timing analysis. \\
+Routing Control & Dynamically choosing physically secure subnetworks or avoiding compromised links. \\
+Notarization & Use of a trusted third party (TTP / Timestamping Authority) to assure properties like origin, time, and delivery. \\
+\bottomrule
+\end{tabularx}
+\caption{Specific Security Mechanisms Defined in ITU-T Recommendation X.800.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    \node[blkblue, minimum width=2.5cm] (snd) {\textbf{Sender}\\Message $M$};
+    \node[blkamber, right=0.8cm of snd, minimum width=2.9cm] (tr1) {Security Transform\\(Encrypt / Sign / MAC)};
+    \node[blkred, right=0.9cm of tr1, minimum width=3.1cm] (net) {\textbf{Information Channel}\\(Untrusted Network +\\Opponent / Attacker)};
+    \node[blkamber, right=0.9cm of net, minimum width=2.9cm] (tr2) {Inverse Transform\\(Decrypt / Verify)};
+    \node[blkgreen, right=0.8cm of tr2, minimum width=2.5cm] (rcp) {\textbf{Recipient}\\Verified $M$};
+    \node[blkpurple, below=0.9cm of net, minimum width=5.6cm] (ttp) {\textbf{Trusted Third Party (TTP / CA / KDC)}\\Distributes Secret Keys, Certificates \& Parameters};
+
+    \draw[arr] (snd)--(tr1); \draw[arr] (tr1)--(net); \draw[arr] (net)--(tr2); \draw[arr] (tr2)--(rcp);
+    \draw[darr] (ttp.west) -| (tr1.south);
+    \draw[darr] (ttp.east) -| (tr2.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{General Model for Network Security (Stallings).}
+\end{figure}
+
+% ==============================================================================
+\section{Symmetric Cipher Model, Kerckhoffs's Principle \& Cryptanalysis}
+\label{sec:sym_model}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    \node[blk, minimum width=2.0cm] (pt) {Plaintext\\$X$};
+    \node[blkblue, right=1.0cm of pt, minimum width=2.7cm] (enc) {Encryption Alg.\\$Y = E(K, X)$};
+    \node[blkred, right=1.2cm of enc, minimum width=2.4cm] (chan) {Insecure Channel\\(Ciphertext $Y$)};
+    \node[blkgreen, right=1.2cm of chan, minimum width=2.7cm] (dec) {Decryption Alg.\\$X = D(K, Y)$};
+    \node[blk, right=1.0cm of dec, minimum width=2.0cm] (pt2) {Plaintext\\$X$};
+
+    \node[blkamber, below=1.1cm of chan, minimum width=3.4cm] (key) {Secret Key $K$\\(Shared via Secure Channel)};
+    \node[blkred, above=0.9cm of chan, minimum width=3.0cm] (eve) {Cryptanalyst (Eve)\\Observes $Y$};
+
+    \draw[arr] (pt) -- (enc);
+    \draw[arr] (enc) -- (chan);
+    \draw[arr] (chan) -- (dec);
+    \draw[arr] (dec) -- (pt2);
+    \draw[arr] (key.west) -| (enc.south);
+    \draw[arr] (key.east) -| (dec.south);
+    \draw[darr] (chan) -- (eve);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Simplified Model of Symmetric (Conventional) Encryption.}
+\end{figure}
+
+\begin{corebox}{Kerckhoffs's Principle \& Security Definitions}
+\textbf{Kerckhoffs's Principle (1883):} A cryptosystem should remain secure even if everything about the system, except the secret key $K$, is public knowledge. Security by obscurity fails because algorithms are reverse-engineered or leaked, whereas keys can be rotated rapidly.
+\begin{itemize}
+    \item \textbf{Unconditional Security:} The ciphertext provides insufficient information to uniquely determine the plaintext regardless of computing power (only the One-Time Pad achieves this).
+    \item \textbf{Computational Security:} Breaking the cipher requires either (a) cost exceeding the value of the information, or (b) time exceeding the useful lifetime of the information.
+\end{itemize}
+\end{corebox}
+
+\subsection{Cryptanalytic Attack Models}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} X p{4.2cm}}
+\toprule
+Attack Model & Information Available to Adversary & Typical Difficulty / Example \\
+\midrule
+Ciphertext-Only (COA) & Encryption algorithm and ciphertext $C$ only. & Hardest to mount; exploits language frequency statistics. \\
+Known-Plaintext (KPA) & Ciphertext $C$ plus one or more $(P_i, C_i)$ pairs. & Breaks Hill cipher via linear algebra; exploits crib headers. \\
+Chosen-Plaintext (CPA) & Adversary selects arbitrary $P_i$ and obtains $C_i = E_K(P_i)$. & Differential cryptanalysis; IND-CPA security game. \\
+Chosen-Ciphertext (CCA) & Adversary selects arbitrary $C_i$ and obtains $P_i = D_K(C_i)$. & Padding oracle attacks; Bleichenbacher RSA attack. \\
+Brute-Force Search & Algorithm and $C$; tests every key in keyspace $|\mathcal{K}|$. & Average $\frac{1}{2}|\mathcal{K}|$ trials; 56-bit DES is broken, 128-bit AES is infeasible. \\
+\bottomrule
+\end{tabularx}
+\caption{Hierarchy of Cryptanalytic Attack Models (Ordered from Weakest to Strongest Adversary).}
+\end{table}
+
+% ==============================================================================
+\section{Classical Substitution Techniques}
+\label{sec:substitution}
+% ==============================================================================
+
+A \textbf{substitution technique} replaces plaintext symbols (letters, bits, or blocks) with other symbols while keeping their positions fixed.
+
+\subsection{Caesar and Affine Ciphers: Mathematics \& Known-Plaintext Attack}
+Each letter $p \in \{0, 1, \dots, 25\}$ (representing $\text{A}=0, \dots, \text{Z}=25$) is shifted by key $k \in \{0, \dots, 25\}$:
+\[
+    C = E(k, p) = (p + k) \bmod 26, \qquad P = D(k, C) = (C - k) \bmod 26.
+\]
+The \textbf{Affine Cipher} generalizes shift encryption into a linear congruence over $\Z_{26}$ using a key pair $(a, b)$:
+\[
+    C = E(a, b, p) = (ap + b) \bmod 26, \qquad P = D(a, b, C) = a^{-1}(C - b) \bmod 26.
+\]
+\textbf{Keyspace Size of Affine Cipher:} Decryption requires $a^{-1} \bmod 26$ to exist, which holds iff $\gcd(a, 26) = 1$. There are $\phi(26) = \phi(2)\phi(13) = 1 \times 12 = 12$ valid multipliers $a \in \{1, 3, 5, 7, 9, 11,$ $15, 17, 19, 21, 23, 25\}$ and $26$ shift values $b \in \{0, \dots, 25\}$, giving $12 \times 26 = 312$ total keys (311 non-trivial keys).
+
+\begin{examplebox}{Affine Cipher Known-Plaintext Attack}
+Suppose an adversary intercepts ciphertext encrypted with an Affine Cipher and knows that plaintext \texttt{E} ($p_1 = 4$) encrypts to \texttt{H} ($c_1 = 7$) and plaintext \texttt{T} ($p_2 = 19$) encrypts to \texttt{I} ($c_2 = 8$). Recover $(a, b)$!
+\begin{enumerate}
+    \item Set up the two linear congruences modulo $26$:
+    \[
+        4a + b \equiv 7 \pmod{26}, \qquad 19a + b \equiv 8 \pmod{26}.
+    \]
+    \item Subtract the first congruence from the second to eliminate $b$:
+    \[
+        (19 - 4)a \equiv 8 - 7 \pmod{26} \implies 15a \equiv 1 \pmod{26}.
+    \]
+    \item Since $\gcd(15, 26) = 1$, find $15^{-1} \bmod 26$: $15 \times 7 = 105 = 4 \times 26 + 1 \implies a \equiv \mathbf{7} \pmod{26}$.
+    \item Substitute $a = 7$ into $4a + b \equiv 7$: $28 + b \equiv 7 \implies 2 + b \equiv 7 \implies b = \mathbf{5}$.
+\end{enumerate}
+Thus the entire key $(a, b) = (7, 5)$ is broken from just two known plaintext--ciphertext letters!
+\end{examplebox}
+
+\begin{securitybox}{Breaking the Caesar Cipher}
+Because the Caesar keyspace has only $|\mathcal{K}| = 25$ non-trivial shifts, a brute-force search recovers the plaintext in milliseconds. For example, ciphertext \texttt{PHHW PH DIWHU WKH WRJD SDUWB} shifted by $k = -3$ yields \texttt{MEET ME AFTER THE TOGA PARTY}.
+\end{securitybox}
+
+\subsection{Monoalphabetic Substitution Cipher \& Frequency Analysis}
+Instead of a cyclic shift, the key is an arbitrary permutation $\pi$ of the 26-letter alphabet, yielding $26! \approx 4 \times 10^{26}$ keys. Despite the vast keyspace, monoalphabetic ciphers fall rapidly to \textbf{frequency analysis} because the relative frequencies of single letters, digrams (\texttt{TH}, \texttt{HE}, \texttt{IN}, \texttt{ER}, \texttt{AN}), and trigrams (\texttt{THE}, \texttt{AND}, \texttt{ING}) remain invariant under fixed one-to-one substitution.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{ccccccccccccc}
+\toprule
+\textbf{E} & \textbf{T} & \textbf{A} & \textbf{O} & \textbf{I} & \textbf{N} & \textbf{S} & \textbf{H} & \textbf{R} & \textbf{D} & \textbf{L} & \textbf{C} & \textbf{U} \\
+12.7\% & 9.1\% & 8.2\% & 7.5\% & 7.0\% & 6.7\% & 6.3\% & 6.1\% & 6.0\% & 4.3\% & 4.0\% & 2.8\% & 2.8\% \\
+\midrule
+\textbf{M} & \textbf{W} & \textbf{F} & \textbf{G} & \textbf{Y} & \textbf{P} & \textbf{B} & \textbf{V} & \textbf{K} & \textbf{J} & \textbf{X} & \textbf{Q} & \textbf{Z} \\
+2.4\% & 2.4\% & 2.2\% & 2.0\% & 2.0\% & 1.9\% & 1.5\% & 1.0\% & 0.8\% & 0.15\% & 0.15\% & 0.10\% & 0.07\% \\
+\bottomrule
+\end{tabular}
+\caption{Standard English Letter Frequencies Exploited in Monoalphabetic Cryptanalysis.}
+\end{table}
+
+\begin{examplebox}{Cryptanalysis Workflow Against a Monoalphabetic Cipher}
+\begin{enumerate}
+    \item Tally relative frequencies of all 26 ciphertext symbols; map the highest-frequency symbol ($\sim 12$--$13\%$) tentatively to \texttt{E}, and the next peak to \texttt{T} or \texttt{A}.
+    \item Scan for frequent 3-letter ciphertext patterns ending in the candidate for \texttt{E} (likely \texttt{THE}), identifying \texttt{T} and \texttt{H} simultaneously.
+    \item Identify single-letter words (\texttt{A} or \texttt{I}) and doubled letters (\texttt{LL}, \texttt{EE}, \texttt{SS}, \texttt{OO}, \texttt{TT}) to lock remaining consonants via contextual guessing.
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Playfair Cipher (Digram Substitution)}
+Invented by Charles Wheatstone (1854), the Playfair cipher encrypts \textbf{pairs of letters (digrams)} using a $5 \times 5$ key matrix (merging \texttt{I} and \texttt{J} into one cell), flattening single-letter frequency profiles across $26 \times 26 = 676$ digrams.
+
+\begin{algobox}{Playfair Matrix Construction \& Encryption Rules}
+\begin{algorithmic}[1]
+\State Fill a $5 \times 5$ grid left-to-right, top-to-bottom with unique letters of keyword $K$ (treating \texttt{J} as \texttt{I}), followed by remaining unused alphabet letters.
+\State Split plaintext into digrams; if a pair has identical letters (e.g., \texttt{LL}), insert filler \texttt{X} between them (\texttt{LX}); append \texttt{X} if total length is odd.
+\For{each digram $(a, b)$ at coordinates $(r_a, c_a)$ and $(r_b, c_b)$}
+    \If{$r_a = r_b$ (same row)}
+        \State Replace with $(r_a, (c_a+1)\bmod 5)$ and $(r_b, (c_b+1)\bmod 5)$ (wrap right).
+    \ElsIf{$c_a = c_b$ (same column)}
+        \State Replace with $((r_a+1)\bmod 5, c_a)$ and $((r_b+1)\bmod 5, c_b)$ (wrap down).
+    \Else \ (rectangle)
+        \State Replace with $(r_a, c_b)$ and $(r_b, c_a)$ (same row, swapped column).
+    \EndIf
+\EndFor
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Playfair Encryption of ``BALLOON'' with Keyword ``MONARCHY''}
+\textbf{Step 1: Construct $5\times 5$ Key Matrix:}
+\[
+\begin{array}{|c|c|c|c|c|}
+\hline
+\textbf{M} & \textbf{O} & \textbf{N} & \textbf{A} & \textbf{R} \\ \hline
+\textbf{C} & \textbf{H} & \textbf{Y} & B & D \\ \hline
+E & F & G & I/J & K \\ \hline
+L & P & Q & S & T \\ \hline
+U & V & W & X & Z \\ \hline
+\end{array}
+\]
+\textbf{Step 2: Digram Preparation:} \texttt{BALLOON} $\to$ \texttt{BA} \texttt{LL} $\to$ \texttt{BA LX LO ON}.\\
+\textbf{Step 3: Encrypt Each Digram:}
+\begin{itemize}
+    \item \texttt{BA}: Same column (col 4: $B=(1,3), A=(0,3)$) $\to$ shift down: $(2,3)=\texttt{I}$, $(1,3)=\texttt{B}$ $\implies$ \texttt{IB}.
+    \item \texttt{LX}: Rectangle ($L=(3,0), X=(4,3)$) $\to$ $(3,3)=\texttt{S}$, $(4,0)=\texttt{U}$ $\implies$ \texttt{SU}.
+    \item \texttt{LO}: Rectangle ($L=(3,0), O=(0,1)$) $\to$ $(3,1)=\texttt{P}$, $(0,0)=\texttt{M}$ $\implies$ \texttt{PM}.
+    \item \texttt{ON}: Same row (row 0: $O=(0,1), N=(0,2)$) $\to$ shift right: $(0,2)=\texttt{N}$, $(0,3)=\texttt{A}$ $\implies$ \texttt{NA}.
+\end{itemize}
+\textbf{Ciphertext:} \texttt{IBSUPMNA}.
+\end{examplebox}
+
+\subsection{Hill Cipher (Polygraphic Linear Algebra Cipher)}
+Developed by Lester Hill (1929), the Hill cipher treats blocks of $m$ plaintext letters as a column vector $\mathbf{p} \in \Z_{26}^m$ and multiplies by an $m \times m$ key matrix $\mathbf{K}$:
+\[
+    \mathbf{c} = \mathbf{K}\mathbf{p} \bmod 26, \qquad \mathbf{p} = \mathbf{K}^{-1}\mathbf{c} \bmod 26.
+\]
+For decryption to exist, $\mathbf{K}$ must be invertible modulo $26$, which holds if and only if $\gcd(\det(\mathbf{K}), 26) = 1$ (i.e., $\det(\mathbf{K}) \not\equiv 0 \pmod 2$ and $\det(\mathbf{K}) \not\equiv 0 \pmod{13}$). The inverse is computed via:
+\[
+    \mathbf{K}^{-1} \equiv (\det \mathbf{K})^{-1} \cdot \operatorname{adj}(\mathbf{K}) \pmod{26}.
+\]
+
+\begin{examplebox}{2$\times$2 Hill Cipher Encryption \& Decryption}
+Let key $\mathbf{K} = \begin{pmatrix} 3 & 3 \\ 2 & 5 \end{pmatrix}$ and plaintext \texttt{HELP} ($\mathbf{p}_1 = \begin{pmatrix} 7 \\ 4 \end{pmatrix}$, $\mathbf{p}_2 = \begin{pmatrix} 11 \\ 15 \end{pmatrix}$).\\
+\textbf{1. Encryption:}
+\[
+    \mathbf{c}_1 = \begin{pmatrix} 3 & 3 \\ 2 & 5 \end{pmatrix}\begin{pmatrix} 7 \\ 4 \end{pmatrix} = \begin{pmatrix} 33 \\ 34 \end{pmatrix} \equiv \begin{pmatrix} 7 \\ 8 \end{pmatrix} = \texttt{HI}, \qquad
+    \mathbf{c}_2 = \begin{pmatrix} 3 & 3 \\ 2 & 5 \end{pmatrix}\begin{pmatrix} 11 \\ 15 \end{pmatrix} = \begin{pmatrix} 78 \\ 97 \end{pmatrix} \equiv \begin{pmatrix} 0 \\ 19 \end{pmatrix} = \texttt{AT}.
+\]
+Ciphertext is \texttt{HIAT}.\\
+\textbf{2. Invertibility \& Key Inverse:}
+$\det(\mathbf{K}) = 3(5) - 3(2) = 9$. Since $\gcd(9,26)=1$ and $9 \times 3 = 27 \equiv 1 \pmod{26}$, we have $9^{-1} \equiv 3 \pmod{26}$.
+\[
+    \operatorname{adj}(\mathbf{K}) = \begin{pmatrix} 5 & -3 \\ -2 & 3 \end{pmatrix} \equiv \begin{pmatrix} 5 & 23 \\ 24 & 3 \end{pmatrix}, \quad
+    \mathbf{K}^{-1} = 3\begin{pmatrix} 5 & 23 \\ 24 & 3 \end{pmatrix} = \begin{pmatrix} 15 & 69 \\ 72 & 9 \end{pmatrix} \equiv \begin{pmatrix} 15 & 17 \\ 20 & 9 \end{pmatrix} \pmod{26}.
+\]
+\textbf{3. Decryption Check on $\mathbf{c}_1$:}
+$\mathbf{p}_1 = \begin{pmatrix} 15 & 17 \\ 20 & 9 \end{pmatrix}\begin{pmatrix} 7 \\ 8 \end{pmatrix} = \begin{pmatrix} 241 \\ 212 \end{pmatrix} \equiv \begin{pmatrix} 7 \\ 4 \end{pmatrix} = \texttt{HE}$ (since $241 = 9\cdot 26 + 7$ and $212 = 8\cdot 26 + 4$).
+\end{examplebox}
+
+\begin{securitybox}{Known-Plaintext Attack Against Hill Cipher (Worked Key Recovery)}
+Although Hill resists ciphertext-only frequency analysis due to multi-letter diffusion, it is completely linear! If an attacker obtains $m$ linearly independent plaintext--ciphertext vector pairs $(\mathbf{p}_i, \mathbf{c}_i)$, forming matrices $\mathbf{P} = [\mathbf{p}_1 \dots \mathbf{p}_m]$ and $\mathbf{C} = [\mathbf{c}_1 \dots \mathbf{c}_m]$ yields $\mathbf{K} = \mathbf{C}\mathbf{P}^{-1} \bmod 26$.\\
+\textbf{Worked Trace:} Suppose a $2 \times 2$ Hill cipher maps \texttt{HELP} ($\mathbf{p}_1 = [7,4]^T,\ \mathbf{p}_2 = [11,15]^T$) to \texttt{BLDE} ($\mathbf{c}_1 = [1, 11]^T,\ \mathbf{c}_2 = [3, 4]^T$).
+\begin{enumerate}
+    \item Form $\mathbf{P} = \begin{pmatrix} 7 & 11 \\ 4 & 15 \end{pmatrix}$ and $\mathbf{C} = \begin{pmatrix} 1 & 3 \\ 11 & 4 \end{pmatrix}$.
+    \item $\det(\mathbf{P}) = 7(15) - 11(4) = 61 \equiv 9 \pmod{26}$, and $9^{-1} \bmod 26 = 3$.
+    \item Invert $\mathbf{P}$: $\mathbf{P}^{-1} \equiv 3 \begin{pmatrix} 15 & -11 \\ -4 & 7 \end{pmatrix} \equiv \begin{pmatrix} 45 & -33 \\ -12 & 21 \end{pmatrix} \equiv \begin{pmatrix} 19 & 19 \\ 14 & 21 \end{pmatrix} \pmod{26}$.
+    \item Recover secret key $\mathbf{K}$:
+    \[
+        \mathbf{K} = \mathbf{C}\mathbf{P}^{-1} \bmod 26 = \begin{pmatrix} 1 & 3 \\ 11 & 4 \end{pmatrix}\begin{pmatrix} 19 & 19 \\ 14 & 21 \end{pmatrix} = \begin{pmatrix} 61 & 82 \\ 265 & 293 \end{pmatrix} \equiv \begin{pmatrix} 9 & 4 \\ 5 & 7 \end{pmatrix} \pmod{26}.
+    \]
+\end{enumerate}
+\end{securitybox}
+
+\subsection{Polyalphabetic Ciphers: Vigen\`ere, Autokey \& One-Time Pad (Vernam)}
+\begin{itemize}
+    \item \textbf{Vigen\`ere Cipher:} Uses a repeating keyword $K = (k_0, k_1, \dots, k_{m-1})$ of period $m$:
+    \[
+        c_i = (p_i + k_{i \bmod m}) \bmod 26, \qquad p_i = (c_i - k_{i \bmod m}) \bmod 26.
+    \]
+    \item \textbf{Autokey Cipher:} Eliminates periodic repetition by appending the plaintext itself after the keyword: $K_{\text{stream}} = (k_0, \dots, k_{m-1}, p_0, p_1, \dots)$.
+    \item \textbf{Vernam Cipher \& One-Time Pad (OTP):} Uses a truly random, non-repeating key stream $k_i$ at least as long as the plaintext: $c_i = p_i \oplus k_i$.
+\end{itemize}
+
+\begin{algobox}{Breaking Vigen\`ere: Kasiski Examination \& Index of Coincidence}
+\begin{enumerate}
+    \item \textbf{Kasiski Test:} Locate identical ciphertext segments of length $\ge 3$ (e.g., two occurrences of \texttt{VHV} separated by 18 characters). Since identical plaintext trigrams aligned with the same key offset produce identical ciphertext, the key period $m$ likely divides $\gcd(\text{distances})$.
+    \item \textbf{Index of Coincidence (IoC):} For a text of length $N$ with letter counts $f_0 \dots f_{25}$:
+    \[
+        \mathrm{IC} = \frac{\sum_{i=0}^{25} f_i(f_i - 1)}{N(N - 1)}.
+    \]
+    English monoalphabetic text has $\mathrm{IC} \approx 0.066$, whereas uniform random/long-key text has $\mathrm{IC} \approx 1/26 \approx 0.0385$. Partitioning ciphertext into $m$ cosets (every $m$-th letter) and finding the smallest $m$ where average coset $\mathrm{IC} \approx 0.066$ reveals $m$; each coset is then cracked like an independent Caesar cipher!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked Vigen\`ere Encryption \& Kasiski + IoC Cryptanalysis}
+\textbf{Part A (Encryption):} Encrypt plaintext \texttt{WEAREDISCOVEREDSAVEYOURSELF} with keyword \texttt{DECEPTIVE} ($m = 9$):
+\begin{center}
+\scriptsize
+\texttt{
+Key:\ \ \ \ \ DECEPTIVEDECEPTIVEDECEPTIVE\\
+Plain:\ \ \ WEAREDISCOVEREDSAVEYOURSELF\\
+Cipher:\ \ ZICVTWQNGRZGVTWAVZHCQYGLMGJ
+}
+\end{center}
+Check first letter: $\texttt{W}(22) + \texttt{D}(3) = 25 \to \texttt{Z}$; second: $\texttt{E}(4) + \texttt{E}(4) = 8 \to \texttt{I}$; tenth: $\texttt{V}(21) + \texttt{D}(3) = 24 \to \texttt{Y}$? Wait: position 9 (0-indexed) is $\texttt{O}(14) + \texttt{D}(3) = 17 \to \texttt{R}$! Notice how the trigram \texttt{RED} at positions 3 and 12 aligns with \texttt{EPT} both times ($12 - 3 = 9$), producing the repeated ciphertext trigram \texttt{VTW} at distance $9$!\\
+\textbf{Part B (Cryptanalysis via Kasiski):} Seeing \texttt{VTW} at indices 3 and 12 gives distance $d = 9$, strongly suggesting period $m \in \{3, 9\}$. Testing coset Index of Coincidence confirms $m = 9$ ($\overline{\mathrm{IC}} \approx 0.066$), reducing the problem to 9 single-letter Caesar shifts.
+\end{examplebox}
+
+\begin{mathbox}{Shannon's Perfect Secrecy Theorem (One-Time Pad)}
+A cryptosystem satisfies \textbf{perfect secrecy} if $\Pr[P = p \mid C = c] = \Pr[P = p]$ for all plaintexts $p$ and ciphertexts $c$ (ciphertext reveals zero information about plaintext).\\
+\textbf{Proof for OTP:} For bit strings of length $n$, let $K \sim \text{Uniform}(\{0,1\}^n)$ independent of $P$. For any fixed $p, c \in \{0,1\}^n$, there exists a unique key $k = p \oplus c$ mapping $p \to c$. Thus $\Pr[C = c \mid P = p] = \Pr[K = p \oplus c] = 2^{-n}$ (independent of $p$). By Bayes' theorem, $\Pr[P=p \mid C=c] = \Pr[P=p]$.\\
+\textbf{Practical Limitation:} Requires key distribution of length $|K| \ge |P|$ and strict single-use (reusing a key reveals $c_1 \oplus c_2 = p_1 \oplus p_2$, the ``two-time pad'' catastrophe).
+\end{mathbox}
+
+% ==============================================================================
+\section{Classical Transposition Techniques, Rotor Machines \& Steganography}
+\label{sec:transposition}
+% ==============================================================================
+
+A \textbf{transposition cipher} permutes the positions of plaintext characters without changing their identities (pure \textit{diffusion}, preserving exact single-letter frequencies).
+
+\subsection{Rail Fence and Double Columnar Transposition}
+\begin{itemize}
+    \item \textbf{Rail Fence Cipher:} Writes plaintext diagonally down and up across $r$ rails, then reads row by row. For example, \texttt{MEETMEAFTERTHEPARTY} on $r=2$ rails yields \texttt{MEMAFETEAEY} (row 1) + \texttt{ETETRHRPT} (row 2) = \texttt{MEMAFETEAEYETETRHRPT}.
+    \item \textbf{Row/Columnar Transposition:} Plaintext is written row-by-row into a rectangle of width $m$; columns are read out in an order dictated by a numeric key permutation. Applying a second columnar transposition (\textbf{Double Transposition}) dramatically destroys digram adjacency and was widely used up through WWII.
+\end{itemize}
+
+\begin{examplebox}{Worked Double Columnar Transposition}
+Plaintext: \texttt{ATTACKPOSTPONEDUNTILTWOAM} (25 letters) + filler \texttt{XYZ} (28 letters, $4 \times 7$ grid), Key = \texttt{4 3 1 2 5 6 7}:
+\[
+\begin{array}{ccccccc}
+\textbf{4} & \textbf{3} & \textbf{1} & \textbf{2} & \textbf{5} & \textbf{6} & \textbf{7} \\ \hline
+A & T & T & A & C & K & P \\
+O & S & T & P & O & N & E \\
+D & U & N & T & I & L & T \\
+W & O & A & M & X & Y & Z \\
+\end{array}
+\]
+Read columns in key order $1 \to 2 \to 3 \to 4 \to 5 \to 6 \to 7$:
+\begin{center}
+\texttt{TTNA} (col 1) $\parallel$ \texttt{APTM} (col 2) $\parallel$ \texttt{TSUO} (col 3) $\parallel$ \texttt{AODW} (col 4) $\parallel$ \texttt{COIX} (col 5) $\parallel$ \texttt{KNLY} (col 6) $\parallel$ \texttt{PETZ} (col 7)
+\end{center}
+\textbf{Stage-1 Ciphertext:} \texttt{TTNAAPTMTSUOAODWCOIXKNLYPETZ}.\\
+Feeding Stage-1 back into a $4 \times 7$ grid with the same key and reading columns $1 \dots 7$ yields \textbf{Stage-2 Ciphertext}: \texttt{NSCYAUOPTTWLTMDNAOIEPAXTTOKZ}.
+\end{examplebox}
+
+\subsection{Rotor Machines \& Steganography}
+\textbf{Rotor Machines} (e.g., German Enigma, Hebern machine) chained multiple wired rotating cylinders whose stepping turned a monoalphabetic substitution into a polyalphabetic cipher with period $26^k$ (for $k$ rotors).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.8cm]
+    \node[blk, minimum width=1.8cm] (in) {Keypress\\(\texttt{A}--\texttt{Z})};
+    \node[blkblue, right=0.6cm of in, minimum width=2.1cm] (r1) {Fast Rotor 1\\(Steps every char)};
+    \node[blkamber, right=0.6cm of r1, minimum width=2.1cm] (r2) {Medium Rotor 2\\(Steps every 26)};
+    \node[blkpurple, right=0.6cm of r2, minimum width=2.1cm] (r3) {Slow Rotor 3\\(Steps every 676)};
+    \node[blkgreen, right=0.6cm of r3, minimum width=2.1cm] (ref) {Reflector\\(Involution)};
+    \node[blkred, below=0.7cm of r1, minimum width=3.2cm] (lamp) {Lampboard Output (No letter maps to itself!)};
+
+    \draw[arr] (in)--(r1); \draw[arr] (r1)--(r2); \draw[arr] (r2)--(r3); \draw[arr] (r3)--(ref);
+    \draw[darr] (ref.south) |- (lamp.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Rotor Stepping Architecture Inspired by WWII Rotor Machines (Period $26^3 = 17{,}576$).}
+\end{figure}
+
+\textbf{Steganography} conceals the \textit{existence} of a message rather than scrambling its content. Common digital techniques include \textbf{LSB (Least Significant Bit) Image Embedding}: replacing the lowest bit of each 8-bit R/G/B pixel channel in a 24-bit BMP/PNG image alters pixel intensity by at most $1/255$ (imperceptible to the human eye), hiding 3 bits per pixel. For example, embedding ASCII `\texttt{A}` (\texttt{01000001}) into 8 grayscale bytes $(\texttt{11010010}, \texttt{11010011}, \dots)$ modifies only their rightmost bits to carry `\texttt{0,1,0,0,0,0,0,1}`. Best practice encrypts the payload first, then embeds the ciphertext via steganography.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.4cm} p{2.4cm} X}
+\toprule
+Cipher & Class & Keyspace & Primary Cryptanalytic Weakness \\
+\midrule
+Caesar & Monoalphabetic & $25$ & Brute force ($25$ trials) \\
+Affine & Monoalphabetic & $311$ & Known-plaintext (2 pairs) or brute force \\
+Monoalphabetic & Substitution & $26! \approx 2^{88}$ & Single-letter frequency distribution \\
+Playfair & Digram Sub. & $25! \approx 2^{83}$ & Digram frequency statistics (676 pairs) \\
+Hill ($m \times m$) & Polygraphic & $\approx 26^{m^2}$ & Known-plaintext linear algebra ($\mathbf{K}=\mathbf{C}\mathbf{P}^{-1}$) \\
+Vigen\`ere & Polyalphabetic & $26^m$ & Kasiski test + Index of Coincidence \\
+One-Time Pad & Polyalphabetic & $2^n$ (no reuse) & Unbreakable if truly random \& used once; key distribution \\
+Columnar Trans. & Transposition & $m!$ & Unaltered letter counts + anagramming \\
+\bottomrule
+\end{tabularx}
+\caption{Summary Comparison of Classical Ciphers.}
+\end{table}
+
+\section*{Chapter 1 Practice Exercises}
+\begin{enumerate}
+    \item Encrypt \texttt{VNITNAGPUR} using an Affine Cipher with $(a, b) = (9, 4)$ and show the inverse decryption formula.
+    \item Construct the $5 \times 5$ Playfair matrix for keyword \texttt{CRYPTOGRAPHY} and encrypt \texttt{SECURITY}.
+    \item Prove whether the Hill cipher matrix $\mathbf{K} = \begin{pmatrix} 4 & 3 \\ 6 & 5 \end{pmatrix}$ is invertible modulo $26$.
+    \item Compute the Index of Coincidence for a sample ciphertext and explain why $\mathrm{IC}$ drops from $0.066$ to $0.0385$ as Vigen\`ere key length grows.
+    \item Decrypt the 2-rail Rail Fence ciphertext \texttt{CYRGAYPTOPRH} (hint: 12 characters, 6 per rail).
+\end{enumerate}
+
+\begin{summarybox}{Chapter 1 Key Takeaways}
+\begin{itemize}
+    \item Distinguish X.800 services (Confidentiality, Integrity, Authentication, Non-Repudiation, Access Control, Availability) and Passive vs. Active attacks.
+    \item Always remember \textbf{Shannon's two design principles}: \textit{Confusion} (substitution) and \textit{Diffusion} (transposition).
+    \item For Hill Cipher exams, verify $\gcd(\det \mathbf{K}, 26) = 1$ before inverting modulo $26$.
+\end{itemize}
+\end{summarybox}

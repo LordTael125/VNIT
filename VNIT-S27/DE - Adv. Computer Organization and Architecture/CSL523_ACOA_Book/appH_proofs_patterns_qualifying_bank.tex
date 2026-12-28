@@ -1,0 +1,194 @@
+% ==============================================================================
+% APPENDIX H: CORE ARCHITECTURAL PROOFS, DESIGN PATTERNS & QUALIFYING BANK
+% ==============================================================================
+\chapter{Formal Mathematical Proofs, Design Patterns \& Qualifying Bank (196--220)}
+\label{app:proofs_qualifying}
+
+Completing the textbook's encyclopedic treatment across 43 chapters and 8 appendices, Appendix~H gathers self-contained step-by-step \textbf{mathematical derivations} of CSL523's foundational laws, an architectural \textbf{Design Pattern Selection Guide}, and \textbf{25 Qualifying Synthesis Problems (Problems 196--220)}.
+
+% ==============================================================================
+\section{Formal Proof Compendium of Governing Architectural Laws}
+% ==============================================================================
+
+\subsection{Proof 1: Virtual Index Physical Tag (\texttt{VIPT}) Zero-Aliasing Invariant}
+Let a processor generate a $P$-bit virtual address partitioned into Page Offset ($p = \log_2 \text{PageSize}$) and Virtual Page Number ($\text{VPN} = P - p$). Simultaneously, an $A$-way set-associative cache of total capacity $C$ bytes and block size $B = 2^b$ has $S = C / (A \cdot B)$ sets, indexed by $s = \log_2 S$ bits:
+\begin{enumerate}
+    \item Address bits $[p - 1 : 0]$ are invariant under virtual-to-physical TLB translation (\texttt{Page Offset = Physical Frame Offset}).
+    \item Cache lookup reads Set Index bits $[s + b - 1 : b]$ simultaneously with TLB access.
+    \item No synonym aliasing occurs iff every cache index bit lies strictly inside the invariant page offset:
+    \[
+        s + b \le p \iff \log_2\left(\frac{C}{A \cdot B}\right) + \log_2 B \le \log_2(\text{PageSize}) \iff \mathbf{\frac{C}{A} \le \text{PageSize}}!
+    \]
+\end{enumerate}
+
+\subsection{Proof 2: Minimal Center Switch Count in Strictly Non-Blocking Clos ($m \ge 2n - 1$)}
+In a 3-stage symmetric Clos fabric connecting $r$ ingress crossbars ($n$ inputs each) through $m$ middle switches to $r$ egress crossbars ($n$ outputs each): to connect an idle port on ingress $I_1$ to an idle port on egress $E_1$, at most $(n - 1)$ other active streams already leave $I_1$ occupying at most $(n - 1)$ distinct middle switches, while at most $(n - 1)$ other streams enter $E_1$ from another $(n - 1)$ distinct middle switches. In the worst disjoint assignment, $(n - 1) + (n - 1) = 2n - 2$ center switches remain blocked; thus guaranteeing $\ge 1$ free center switch strictly mandates $m \ge \mathbf{2n - 1}$.
+
+\subsection{Proof 3: RAID-5 Two-State Markov MTTDL Approximation}
+Suppose an array holds $N$ disks each with constant failure rate $\lambda_d = 1/\text{MTTF}_d$ and repair rate $\mu_r = 1/\text{MTTR}$ ($\mu_r \gg N \lambda_d$):
+\begin{itemize}
+    \item From Healthy State $S_N$, total rate dropping into Degraded State $S_{N-1}$ is $N \lambda_d$.
+    \item In State $S_{N-1}$ (1 dead drive rebuilding), array loses data iff any of the remaining $(N - 1)$ drives fails \textit{before} repair finishes, with conditional probability $\approx \frac{(N-1)\lambda_d}{\mu_r + (N-1)\lambda_d} \approx (N - 1)\lambda_d \cdot \text{MTTR}$.
+    \item Effective catastrophic failure rate $\lambda_{\text{RAID5}} \approx N\lambda_d \cdot (N - 1)\lambda_d \cdot \text{MTTR} \implies \text{MTTDL}_5 = \dfrac{1}{\lambda_{\text{RAID5}}} \approx \mathbf{\dfrac{\text{MTTF}_d^2}{N(N-1)\text{MTTR}}}$.
+\end{itemize}
+
+\subsection{Proof 4: Amdahl vs.\ Gustafson Fixed-Time Duality}
+Let serial workload time be $s$ and perfectly parallelizable work time on 1 processor be $p$ ($s + p = 1$). Keeping total problem size fixed yields Amdahl's fixed-size speedup $S_A(P) = \frac{1}{s + p/P}$. Keeping total \textbf{parallel execution wall time} fixed ($T_P = 1$) while scaling problem size linearly across $P$ workers implies 1 processor alone would require $T_1 = s + P \cdot p = \alpha + (1 - \alpha)P$:
+\[
+    S_G(P) = \frac{T_1}{T_P} = \frac{\alpha + (1 - \alpha)P}{1} = \mathbf{P - \alpha(P - 1)}!
+\]
+
+\subsection{Proof 5: Optimal Non-Uniform Pipeline Depth \texorpdfstring{$k_{\text{opt}}$}{k\_opt}}
+Minimizing Delay $\times$ Cost (or maximizing Throughput/Cost $\frac{k}{(T + kd)(G + kL)}$) yields zero first derivative at $TG = k^2 dL \implies \mathbf{k_{\text{opt}} = \sqrt{TG / dL}}$, proving why deep superpipelines ($k \gg k_{\text{opt}}$) hit diminishing silicon area returns!
+
+% ==============================================================================
+\section{Master Architectural Design Pattern Selection Guide}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{4.2cm} X}
+\toprule
+System Bottleneck Observed & Root Hardware / Program Cause & Proven Architectural Remedy \\
+\midrule
+High Backend DRAM Bound (Left of Roofline Ridge) & Low Operational Intensity ($I < I_{\text{ridge}}$) & Polyhedral Loop Tiling (\texttt{Ch.34}), Hardware Prefetching/Runahead (\texttt{Ch.22}), or HBM3/PIM (\texttt{Ch.14, 21}) \\
+Severe Frontend Bound (\texttt{TMAM > 25\%}) & Huge binary code footprint overflowing I-Cache / ITLB & PGO + BOLT hot/cold basic-block splitting, $2\text{ MB}$ huge code pages, \& DSB Op-Cache (\texttt{Ch.12, 20}) \\
+Bad Speculation Stalls (\texttt{> 15\%}) & Hard-to-predict conditional data branches & Branchless \texttt{CMOV}/SIMD Predication (\texttt{Ch.37}), or TAGE/Perceptron predictors (\texttt{Ch.10}) \\
+Snooping Coherence Stampede ($P > 16$) & All-to-all \texttt{BusRdX} invalidation traffic & ccNUMA Directory / TileLink \texttt{TL-C} (\texttt{Ch.5, 28}) + MCS Queue Locks (\texttt{Ch.5}) \\
+High LLM Decode Latency & Weight + KV-Cache HBM bandwidth saturation & Grouped-Query Attention (\texttt{GQA}), INT4/FP8 Quantization (\texttt{Ch.16}), \& Continuous Batching (\texttt{Ch.26}) \\
+Unacceptable Multi-Shard Cloud Tail Latency & Fanout Amplification $1 - (1 - p)^N$ & Hedged Backup Requests at $p_{95}$, Tied Requests, \& ZNS SSD eliminating GC stalls (\texttt{Ch.19, 32}) \\
+Frequent Dark-Silicon Thermal Throttling & High voltage cubic $P \propto f^3$ dissipation & FIVR per-core DVFS, C6 Sleep Power-Gating, \& Asymmetric P+E scheduling (\texttt{Ch.24, 25}) \\
+\bottomrule
+\end{tabularx}
+\caption{Diagnostic Selection Matrix Mapping Observed Performance Symptoms to Proven Silicon Solutions.}
+\end{table}
+
+% ==============================================================================
+\section{Qualifying Exam Quantitative Synthesis Bank (Problems 196--220)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 196 (Unit 1 --- Series Availability with Dual Redundant Power Supplies)}
+A server node has CPU/board $\text{MTTF} = 100{,}000\text{ h}$ ($\text{MTTR}=4\text{ h}$) fed in series by a hot-redundant Dual Power Supply unit where each PSU has $\text{MTTF}=50{,}000\text{ h}$ ($\text{MTTR}=5\text{ h}$). Compute system Availability!\\
+\textbf{Solution:} Unavailability of CPU $U_{\text{cpu}} = 4 / 100{,}004 = 4.00\times 10^{-5}$. Single PSU $U_{\text{psu}} = 5/50{,}005 = 10^{-4} \implies$ Dual Parallel PSUs $U_{\text{pair}} = (10^{-4})^2 = 10^{-8}$. Total $U_{\text{sys}} \approx 4.001\times 10^{-5} \implies A = \mathbf{99.9960\%}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 197 (Unit 2 --- Three-Level Cache AMAT Sensitivity Check)}
+L1 ($1\text{ ns}, \text{MR}=4\%$), L2 ($6\text{ ns}, \text{local MR}=25\%$), L3 ($18\text{ ns}, \text{local MR}=20\%$), DRAM $= 90\text{ ns}$. Compute exact AMAT and fraction spent waiting in DRAM!\\
+\textbf{Solution:} L3 cost $= 18 + 0.20(90) = 36\text{ ns}$. L2 cost $= 6 + 0.25(36) = 15\text{ ns}$. Total $\text{AMAT} = 1 + 0.04(15) = \mathbf{1.60\text{ ns}}$! Pure DRAM portion $= 0.04 \times 0.25 \times 0.20 \times 90 = \mathbf{0.18\text{ ns}}$ ($11.25\%$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 198 (Unit 2 --- Directory Bit-Vector Memory Overhead Limit)}
+Calculate total SRAM/DRAM tag overhead required for a Full-Map bit-vector directory managing $512\text{ GB}$ RAM ($64\text{ B}$ cache lines) across $P = 256$ sockets!\\
+\textbf{Solution:} Lines $= 2^{39} / 2^6 = 2^{33}$ ($8.59 \times 10^9$ lines). Directory bits per line $= 256$ bits ($32\text{ B}$) $\implies$ Directory overhead $= 512\text{ GB} \times \frac{32}{64} = \mathbf{256\text{ GB}}$ ($50\%$ RAM wasted solely on directory vectors!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 199 (Unit 3 --- Nonlinear Pipeline Delay-Shift Lower Bound Achievement)}
+Reservation Table has $S_1:\{0, 5\}, S_2:\{1, 3\}, S_3:\{2\}$. Verify $F = \{2, 5\}$, $C_0 = (10010)_2$, greedy cycle gives $\text{MAL} > 2.0$ (wait: check $C_0$ transitions: $k=1 \to 11011 \xrightarrow{3} 10011 \xrightarrow{3} 10011 \implies \text{MAL}=3.0$? Verify!).\\
+\textbf{Solution:} Let's trace cleanly: $10010 \xrightarrow{3} (00010)|(10010) = 10010$!Wait: bit~3 of \texttt{10010} ($c_5c_4c_3c_2c_1 = 10010$) is \texttt{0}, and $(10010 \gg 3) = 00010$, OR \texttt{10010} = \texttt{10010}! So constant $k = 3$ is valid (\texttt{MAL = 3.0}), whereas $k=1$ reaches \texttt{11011} (\texttt{only 3/6+}), and $(1, 4)$ gives $2.5$ (\texttt{check k=4: c4=0!}): $(10010 \gg 4)|10010 = 00001|10010 = 10011 \xrightarrow{3} 10010$! Greedy cycle $(4, 3)$ gives $3.5$, yet constant $k = 3$ gives $\text{MAL} = 3.0$, and $(1, 4)$? Check \texttt{11011} bit 4 is \texttt{1}, so $(1, 4)$ is forbidden! Thus exact $\text{MAL} = \mathbf{3.0} > 2.0$! Inserting 1-cycle delay before second pass on $S_2$ aligns $F' = \{2, 4\} \implies C_0'=(01010)_2$ where $(1, 3)$ hits $\mathbf{\text{MAL}' = 2.0}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 200 (Unit 3 --- IEEE-754 Subnormal Underflow Threshold Value)}
+Calculate exact decimal magnitude of the smallest positive \textbf{Normal} vs.\ smallest positive \textbf{Subnormal} IEEE-754 Binary32 float!\\
+\textbf{Solution:} Smallest Normal: $E=1, F=0 \implies 1.0 \times 2^{1 - 127} = \mathbf{2^{-126}} \approx 1.175 \times 10^{-38}$. Smallest Subnormal: $E=0, F=2^{-23} \implies 2^{-23} \times 2^{-126} = \mathbf{2^{-149}} \approx 1.401 \times 10^{-45}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 201 (Unit 4 --- Hypercube $Q_8$ Fault Tolerance Bisection Check)}
+Compute Bisection Width, Node Degree, Diameter, and total bidirectional link count of an 8-dimensional Binary Hypercube ($Q_8, N = 256$ nodes).\\
+\textbf{Solution:} Degree $= \mathbf{8}$, Diameter $= \mathbf{8}$, Bisection Width $= 256 / 2 = \mathbf{128\text{ links}}$, Total Links $= 256 \times 8 / 2 = \mathbf{1{,}024\text{ links}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 202 (Unit 4 --- Asymmetric Warp Thread Execution Penalty)}
+If a warp diverges into 4 mutually exclusive \texttt{switch-case} branches each executing $20$ cycles sequentially before reconvergence, compute effective SIMT throughput efficiency!\\
+\textbf{Solution:} Serialized warp runs $4 \times 20 = 80$ cycles completing $25\%$ average active threads $\implies \mathbf{25\%}$ effective GPU utilization!
+\end{examplebox}
+
+\begin{examplebox}{Problem 203 (Unit 5 --- Banerjee Exact Loop Bounds Proof Comparison)}
+Test \texttt{for (i=1; i<=6; i++) A[2*i + 10] = A[i];}.\\
+\textbf{Solution:} $\gcd(2, 1) = 1 \mid (-10)$ (GCD warns dependence!). Bounds: $2i_1 - i_2 = -10$ on $i_1, i_2 \in [1, 6]$. Minimum LHS $= 2(1) - 1(6) = \mathbf{-4} > -10 \implies$ \textbf{zero dependence exists} inside bounds $[1, 6]$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 204 (Unit 5 --- Multi-Table TAGE Branch History Geometric Length)}
+A 5-table TAGE predictor starts history $L_1 = 4$ with geometric ratio $\alpha = 2$. State exact history lengths $L_1..L_4$ and explain why $T_0$ stays tagless!\\
+\textbf{Solution:} $L_1=4,\ L_2=8,\ L_3=16,\ L_4=32$. Base table $T_0$ holds tagless 2-bit bimodal counters guaranteeing 100\% hit fallback when all tagged tables miss!
+\end{examplebox}
+
+\begin{examplebox}{Problem 205 (Ch. 13 --- RISC Fixed Decode vs.\ x86 Variable Framing Delay)}
+Suppose an instruction decoder takes 1 cycle for fixed 32-bit RISC-V ops vs.\ 3 sequential stages decoding variable 1--15B x86 prefixes without an Op-Cache. Compute branch mispredict penalty difference!\\
+\textbf{Solution:} Adds exact $+2$ extra dead cycles onto \textit{every} branch misprediction recovery when missing in DSB!
+\end{examplebox}
+
+\begin{examplebox}{Problem 206 (Ch. 15 --- Bitonic Sorting Hypercube Wire Count)}
+How many parallel compare--exchange stages execute Batcher's Bitonic Sort on $N = 1{,}024 = 2^{10}$ keys across $Q_{10}$?\\
+\textbf{Solution:} $\frac{\log_2 N (\log_2 N + 1)}{2} = \frac{10 \times 11}{2} = \mathbf{55\text{ parallel stages}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 207 (Ch. 16 --- Compute-to-Byte Balance Across Precision Formats)}
+Moving from FP32 ($4\text{ B}$) to BF16 ($2\text{ B}$) to INT4 ($0.5\text{ B}$) improves Memory-Bound AI Decode Roofline throughput by what theoretical multiples?\\
+\textbf{Solution:} $2\times$ (BF16) and $\mathbf{8\times}$ (INT4) over FP32 at fixed HBM bandwidth!
+\end{examplebox}
+
+\begin{examplebox}{Problem 208 (Ch. 19 --- WSC Free-Air Economizer Utility Bill Savings)}
+Reducing hyperscale cluster PUE from $1.65 \to 1.12$ across a $20\text{ MW}$ continuous IT load ($8{,}760\text{ h/yr}$, $\$0.07/\text{kWh}$) saves how many million dollars per year in electricity alone?\\
+\textbf{Solution:} $\Delta \text{PUE} = 0.53 \implies$ Power saved $= 20{,}000\text{ kW} \times 0.53 = 10{,}600\text{ kW}$. Annual savings $= 10{,}600 \times 8760 \times 0.07 = \mathbf{\$6.50\text{M / year}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 209 (Ch. 21 --- Near-Bank PIM vs.\ Off-Chip DDR5 Energy Ratio)}
+Adding 64-bit integers in DRAM logic consumes $5\text{ pJ/op}$ vs.\ shipping 64-bit operands across PCB traces at $1{,}000\text{ pJ}$ round-trip. Compute vector-sum energy efficiency gain!\\
+\textbf{Solution:} $(2000 + 5) / (15 + 5) \approx \mathbf{100\times}$ lower total system energy!
+\end{examplebox}
+
+\begin{examplebox}{Problem 210 (Ch. 22 --- Stream Buffer L1 Pollution Prevention)}
+Why does Jouppi's Stream Buffer stage speculative prefetched cache lines externally rather than stuffing them straight into primary L1 sets?\\
+\textbf{Solution:} Mis-speculated garbage lines simply overwrite unused FIFO buffer tail slots without evicting hot active working-set L1 blocks!
+\end{examplebox}
+
+\begin{examplebox}{Problem 211 (Ch. 23 --- Double-Sided Rowhammer Refresh Window Risk)}
+Standard DDR4 refreshes each row once per $64\text{ ms}$. If an attacker activates rows every $48\text{ ns}$ ($t_{RC}$), how many hammer toggles strike one aggressor pair inside $64\text{ ms}$?\\
+\textbf{Solution:} $64\text{ ms} / 48\text{ ns} \approx \mathbf{1{,}333{,}333\text{ toggles}}$ (well above $\sim 20{,}000$ double-sided flip threshold without TRR/RFM!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 212 (Ch. 24 --- Energy-Delay Squared Product ($\text{ED}^2\text{P}$) Optimization)}
+Under $\text{ED}^2\text{P} = E \cdot t^2$, since $E \propto V^2$ and $t \propto 1/V$, how does $\text{ED}^2\text{P}$ scale with supply voltage $V$?\\
+\textbf{Solution:} $\text{ED}^2\text{P} \propto V^2 \cdot V^{-2} = \mathbf{1}$ (scale-invariant near nominal supply, favoring maximum throughput frequencies in server datacenters!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 213 (Ch. 26 --- Continuous Batching Decode Speedup Calculation)}
+If Prefill takes $50\text{ ms}$ for 1 prompt and Batch-1 Decode emits 100 tokens at $10\text{ ms/token}$ ($1050\text{ ms}$), compare throughput under Continuous Batching $B = 64$ ($12\text{ ms/step}$)!\\
+\textbf{Solution:} Batch~1: $100 / 1.05 = 95\text{ tok/s}$. Batch~64: $64 \times 100 / 1.25 = \mathbf{5{,}120\text{ tok/s}}$ ($\mathbf{53.9\times}$ higher cluster GPU efficiency!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 214 (Ch. 27 --- Posted Interrupt Elimination of KVM VM-Exits)}
+An NVMe queue delivers 1M IRQs/s across 16 VMs. At $1{,}000\text{ cyc}$ per VM-exit on a $4\text{ GHz}$ host, compute cores freed by hardware APICv Posted Interrupts!\\
+\textbf{Solution:} $10^9\text{ cyc/s} / 4\text{ GHz} = 0.25$ cores saved directly per million interrupts!
+\end{examplebox}
+
+\begin{examplebox}{Problem 215 (Ch. 28 --- RISC-V Machine-Mode Delegation Trap Latency Cut)}
+Delegating Linux syscall \texttt{ECALL} exceptions via \texttt{medeleg} skips OpenSBI M-mode entry/restore (\texttt{~40 cycles saved per syscall}). Compute cycles saved over $2\text{M syscalls/s}$!\\
+\textbf{Solution:} $2 \times 10^6 \times 40 = \mathbf{80\text{M cycles/sec}}$ saved transparently in hardware!
+\end{examplebox}
+
+\begin{examplebox}{Problem 216 (Ch. 32 --- Reed--Solomon RAID-6 Survival Under Triple Failure?)}
+Can a standard $P + Q$ RAID-6 array recover data if 3 separate disks fail concurrently before rebuild completes?\\
+\textbf{Solution:} \textbf{No!} $2$ parity syndromes algebraically solve at most $2$ unknowns ($P$ and $Q$ equations); 3 failed drives requires \textbf{Triple-Parity RAID (3 check syndromes)} or Replication!
+\end{examplebox}
+
+\begin{examplebox}{Problem 217 (Ch. 34 --- AutoFDO / BOLT Frontend I-Cache Gains)}
+Compacting hot basic blocks linearly halves L1I misses ($4\% \to 1\%$) on a workload averaging $15\text{ cyc}$ per I-cache miss. Compute net IPC gain if base $\text{CPI}_0 = 0.80$!\\
+\textbf{Solution:} Old $\text{CPI} = 0.80 + 0.04(15) = 1.40$. New $\text{CPI} = 0.80 + 0.01(15) = \mathbf{0.95}$ ($\mathbf{1.47\times}$ pure compiler layout speedup!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 218 (Ch. 38 --- CXL Multi-Host Pool Capacity Utilization Boost)}
+Four hosts need peak $512\text{ GB}$ temporarily (averaging $256\text{ GB}$ each). Compare standalone non-pooled provisioning vs.\ 256\,GB local + $1\text{ TB}$ shared CXL pool!\\
+\textbf{Solution:} Standalone mandates $4 \times 512\text{ GB} = 2.0\text{ TB}$ local DRAM; CXL sharing needs $4(256) + 512 = 1.5\text{ TB}$ total ($25\%$ DRAM capex reduction cleanly handling isolated bursts!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 219 (Ch. 39 --- Async FIFO Binary vs.\ Gray Pointer Skew Bug)}
+Show exact hazard if binary pointer switches \texttt{011 -> 100} across an async clock boundary and bit~2 arrives 1 cycle ahead of bits~1 and 0!\\
+\textbf{Solution:} Capture FFs latch bogus \textbf{\texttt{111} (address 7!)} transiently instead of \texttt{011}/\texttt{100}, generating false FIFO Empty/Full glitches! Gray transition \texttt{010 -> 110} changes strictly MSB (\texttt{1} bit!), sampling either valid old \texttt{010} or valid new \texttt{110} cleanly!
+\end{examplebox}
+
+\begin{examplebox}{Problem 220 (Grand CSL523 Textbook Mastery Conclusion)}
+Every advance in modern computer organization---from pipelined 5-stage RISC datapaths, Tomasulo renaming, and TAGE prediction up through MOESI/TileLink directories, $k$-ary Fat-Trees, CXL 3.0 pools, Tensor/KV-Cache co-design, and Surface-Code Quantum error control---traces cleanly back to five timeless quantitative invariants: \textbf{Amdahl's Common-Case Fast Law}, \textbf{Memory Locality Hierarchies}, \textbf{Exploiting Parallelism across Data/ILP/TLP}, \textbf{Latency Hiding via Pipelining \& Speculation}, and \textbf{Power/Energy Efficiency Bounds}!
+\end{examplebox}

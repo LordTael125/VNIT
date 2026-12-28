@@ -1,0 +1,173 @@
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.92in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds, chains, shapes.multipart}
+
+% --- Color Palette (Distributed Systems Deep Indigo/Teal/Crimson) ---
+\definecolor{dsPrimary}{RGB}{18, 48, 82}       % Deep Midnight Navy
+\definecolor{dsSecondary}{RGB}{0, 118, 168}    % Electric Cerulean
+\definecolor{dsAccent}{RGB}{185, 42, 48}       % Fault/Byzantine Crimson
+\definecolor{dsGreen}{RGB}{22, 125, 74}        % Live/Commit Emerald
+\definecolor{dsAmber}{RGB}{185, 112, 12}       % Consensus/Wait Amber
+\definecolor{dsPurple}{RGB}{98, 48, 128}       % Formal/Proof Purple
+\definecolor{dsLightGray}{RGB}{245, 247, 251}  % Soft Tint Background
+\definecolor{dsDarkText}{RGB}{28, 34, 42}      % High-Contrast Charcoal
+
+\color{dsDarkText}
+\setlength{\parskip}{0.42em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2.5pt, topsep=3pt, leftmargin=1.6em}
+
+% --- Hyperref ---
+\usepackage[
+    colorlinks=true,
+    linkcolor=dsPrimary,
+    citecolor=dsSecondary,
+    urlcolor=dsSecondary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true,
+    pdftitle={CSL519: Distributed Systems - Complete Textbook & Lab Reference (S27)},
+    pdfauthor={Department of CSE, VNIT Nagpur}
+]{hyperref}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{26pt}
+\addtolength{\topmargin}{-12pt}
+\fancyhead[LE,RO]{\footnotesize\sffamily\color{dsPrimary}\textbf{Page \thepage}}
+\fancyhead[RE]{\parbox[b]{0.82\textwidth}{\raggedleft\footnotesize\sffamily\color{dsSecondary}\nouppercase{\leftmark}}}
+\fancyhead[LO]{\parbox[b]{0.82\textwidth}{\raggedright\footnotesize\sffamily\color{dsDarkText}\nouppercase{\rightmark}}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{dsSecondary!60}\leaders\hrule height \headrulewidth\hfill}}
+
+% --- Chapter & Section Formatting ---
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\huge\bfseries\color{dsPrimary}}
+  {\filleft\Large\color{dsSecondary}\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {0.8ex}
+  {\titlerule[1.5pt]\vspace{1.2ex}\filright}
+  [\vspace{1ex}\titlerule]
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\sffamily\Large\bfseries\color{dsPrimary}}
+  {\thesection}{0.8em}{}[\vspace{2pt}\titlerule]
+\titlespacing*{\section}{0pt}{14pt}{7pt}
+
+\titleformat{\subsection}
+  {\normalfont\sffamily\large\bfseries\color{dsSecondary}}
+  {\thesubsection}{0.7em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\normalsize\bfseries\color{dsDarkText}}
+  {\thesubsubsection}{0.6em}{}
+
+% --- Custom tcolorbox Environments ---
+\newtcolorbox{corebox}[1]{
+    enhanced, breakable,
+    colback=dsLightGray, colframe=dsPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CORE IDEA: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{algobox}[1]{
+    enhanced, breakable,
+    colback=dsSecondary!4!white, colframe=dsSecondary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={METHODOLOGY \& ALGORITHM: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{examplebox}[1]{
+    enhanced, breakable,
+    colback=dsGreen!4!white, colframe=dsGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={WORKED EXAMPLE: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{faultbox}[1]{
+    enhanced, breakable,
+    colback=dsAccent!4!white, colframe=dsAccent,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={FAULT MODEL \& SAFETY CRITICAL NOTE: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{notebox}[1]{
+    enhanced, breakable,
+    colback=dsAmber!5!white, colframe=dsAmber!90!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={EXAM \& IMPLEMENTATION INSIGHT: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- Code Listing Setup ---
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{dsLightGray},
+    frame=single,
+    rulecolor=\color{dsSecondary!50},
+    keywordstyle=\color{dsPrimary}\bfseries,
+    commentstyle=\color{dsGreen!80!black}\itshape,
+    stringstyle=\color{dsAccent},
+    numberstyle=\tiny\color{gray},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=4,
+    aboveskip=7pt,
+    belowskip=7pt,
+    xleftmargin=4pt,
+    xrightmargin=4pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=dsPrimary, fill=dsLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=dsSecondary, fill=dsSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=dsGreen, fill=dsGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=dsAmber, fill=dsAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=dsPurple, fill=dsPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=dsAccent, fill=dsAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    proc/.style={circle, draw=dsPrimary, fill=dsSecondary!10, thick, minimum size=0.8cm, align=center, font=\footnotesize\sffamily\bfseries},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=dsPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=dsSecondary},
+    rarrow/.style={-{Stealth[length=2.1mm]}, thick, color=dsAccent},
+    biarr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, color=dsPrimary}
+}
+
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{lemma}{Lemma}[chapter]

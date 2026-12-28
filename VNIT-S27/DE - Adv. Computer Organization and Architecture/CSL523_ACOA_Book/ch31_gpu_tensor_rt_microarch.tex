@@ -1,0 +1,91 @@
+% ==============================================================================
+% CHAPTER 31: GPU MICROARCHITECTURE DEEP DIVE: TENSOR CORES & RAY TRACING
+% ==============================================================================
+\chapter{GPU Microarchitecture Deep Dive: Tensor Cores, RT Cores \& Banking}
+\label{ch:gpu_microarch_deep}
+
+Expanding Chapter~9's introduction to SIMT execution and Chapter~26's AI clusters, modern Graphics Processing Units (\texttt{GPUs}) stack three distinct hardware pipelines inside every Streaming Multiprocessor (\texttt{SM}): \textbf{SIMT Scalar ALUs}, \textbf{Matrix Tensor Cores}, and \textbf{BVH Ray-Tracing Engines}. This chapter examines warp scheduling partitioning, shared-memory conflict mitigation, and SM occupancy tuning.
+
+% ==============================================================================
+\section{Streaming Multiprocessor (\texttt{SM}) Sub-Core Architecture}
+% ==============================================================================
+
+A high-end GPU die replicates $100+$ identical \textbf{Streaming Multiprocessors (\texttt{SMs})} across a shared sliced L2 Cache + HBM3 crossbar. Rather than sharing one massive multi-ported register file across 128 CUDA ALUs, every SM partitions cleanly into \textbf{four independent Processing Blocks (Sub-Cores)}:
+\begin{itemize}
+    \item \textbf{Dedicated Warp Scheduler \& Dispatch Unit:} Each sub-core manages up to 16 resident 32-thread warps, tracking Instruction-Cache prefetch buffers and hardware scoreboards to switch cleanly to a \textit{zero-stall ready warp} in 1 single clock cycle whenever the active warp blocks on HBM3 latency!
+    \item \textbf{Giant Distributed Register File ($256\text{ KB/SM}$):} $65{,}536$ 32-bit registers per SM permit keeping context state for 64 concurrent warps simultaneously in SRAM (\texttt{contrast x86 cores having tiny architectural files forcing slow stack memory context switches!}).
+    \item \textbf{Unified Shared Memory / L1 Data Cache ($128\text{--}256\text{ KB}$):} Dynamically partitionable programmer-managed scratchpad SRAM sitting directly alongside hardware L1 tags (\texttt{e.g.\ 192\,KB Shared + 64\,KB L1}), feeding matrix tiles cleanly without off-chip HBM round trips.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkpurple, text width=3.1cm] (ws) at (0,2.2) {\textbf{Sub-Core Scheduler}\\Warp Scoreboard\\1-Cyc Context Swap};
+    \node[blkblue, text width=3.1cm] (rf) at (4.2,2.2) {\textbf{64\,KB Register Bank}\\16,384 $\times$ 32b Words\\Zero Switch Spill!};
+    \node[blkgreen, text width=3.2cm] (alu) at (8.6,2.2) {\textbf{32 FP32 + 16 INT32}\\+ \textbf{1 Tensor Core}\\(\texttt{4x4x4 HMMA MAC})};
+    \node[blkamber, text width=11.8cm] (smem) at (4.3,0.3) {\textbf{Unified 32-Bank Shared Scratchpad / L1 Cache ($128\text{--}256\text{ KB}$)} + \textbf{Hardware RT Core (BVH Engine)}};
+    \draw[arr] (ws) -- (rf); \draw[arr] (rf) -- (alu);
+    \draw[biarr] (alu.south) -- (alu.south |- smem.north);
+    \draw[biarr] (rf.south) -- (rf.south |- smem.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Internal Architecture of One GPU Streaming Multiprocessor Sub-Core Partitioned Into Register Banks, SIMT ALUs, Tensor Matrix Engines, and Unified 32-Bank Shared Memory.}
+\end{figure}
+
+% ==============================================================================
+\section{Matrix Tensor Cores (\texttt{HMMA}) vs.\ Scalar SIMT ALUs}
+% ==============================================================================
+
+A conventional SIMT FP32 ALU executes 1 fused multiply-add per lane per cycle ($2\text{ FLOPs/cycle}$), burning massive register-file read/write port energy reading 3 registers per scalar instruction (\texttt{read A, B, C -> write D} = 4 register accesses per 2 FLOPs!). \textbf{Tensor Cores} amortize register-port energy across a dedicated spatial matrix dot-product grid executing an entire warp-cooperative $16 \times 8 \times 16$ mixed-precision multiply-accumulate ($\mathbf{D = A \cdot B + C}$, FP16/BF16 multiply into FP32 accumulator!) inside one instruction:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c p{3.2cm} X}
+\toprule
+Execution Unit & Ops / Cycle / Core & Reg Accesses / Op & Precision Mix & Architectural Bottleneck Relieved \\
+\midrule
+Scalar SIMT CUDA & $2\text{ FLOPs}$ & \textbf{2.0 reg/FLOP} & FP32 / INT32 & Register file bandwidth \& power density \\
+4th-Gen Tensor Core & $\mathbf{512\text{ FLOPs}}$ & \textbf{0.08 reg/FLOP} & FP8 / BF16 $\to$ FP32 & $16\times$ dense GEMM peak throughput! \\
+\bottomrule
+\end{tabularx}
+\caption{Register-Port Amortization Explaining Why Tensor Cores Deliver $> 10\times$ Higher Compute Density.}
+\end{table}
+
+% ==============================================================================
+\section{Hardware Ray Tracing (\texttt{RT Core}) \& \texttt{BVH} Acceleration}
+% ==============================================================================
+
+Real-time photorealistic ray tracing shoots billions of secondary bounce rays querying scene geometry across deeply nested trees—creating severe \textbf{control divergence and irregular pointer-chasing stalls} inside ordinary SIMT CUDA warps! Dedicated \textbf{Hardware RT Cores} offload two inner graphics kernels completely from SMs:
+\begin{enumerate}
+    \item \textbf{BVH Box Intersection Pipeline:} Traverses Bounding Volume Hierarchy axis-aligned bounding boxes (\texttt{AABBs}) autonomously using fixed-function ray-slab min/max comparators ($t_{\min} \le t_{\max}$).
+    \item \textbf{Ray--Triangle Intersection Unit:} Tests leaf triangles directly using fixed-function hardware arithmetic, returning hit distance + barycentric coordinates back to SM warps only upon hitting opaque surfaces!
+\end{enumerate}
+
+% ==============================================================================
+\section{Shared Memory Banking Conflicts \& SM Occupancy Calculation}
+% ==============================================================================
+
+To keep 32 threads inside a warp running conflict-free at peak SRAM bandwidth, SM Shared Memory interleaves successive 32-bit words strictly across \textbf{32 physical SRAM banks}: $\text{Bank}(w) = w \bmod 32$. Broadcasts (all 32 threads reading the \textit{exact same} word address) satisfy in 1 cycle cleanly, whereas $k$ threads touching \textit{different} words inside the identical bank trigger an \textbf{$k\text{-way bank conflict replay stall}$}.
+
+\begin{examplebox}{Worked Problem: Calculating GPU SM Occupancy Under Register \& Shared SRAM Limits}
+An SM specs: max $2{,}048$ threads ($64$ warps), $65{,}536$ 32-bit registers, and $96\text{ KB}$ Shared SRAM. A deep-learning kernel launches thread blocks of \textbf{256 threads} ($8$ warps/block) consuming \textbf{$40\text{ registers/thread}$} and \textbf{$20\text{ KB}$ Shared SRAM per block}. Find theoretical SM occupancy!
+\begin{itemize}
+    \item \textbf{Thread Limit:} $2048 / 256 = 8$ blocks max ($64$ warps).
+    \item \textbf{Register Limit:} Registers per block $= 256 \times 40 = 10{,}240$ regs $\implies \lfloor 65{,}536 / 10{,}240 \rfloor = 6$ blocks ($48$ warps).
+    \item \textbf{Shared Memory Limit:} $\lfloor 96\text{ KB} / 20\text{ KB} \rfloor = \mathbf{4\text{ blocks}}$ ($4 \times 8 = \mathbf{32\text{ warps}}$)!
+    \item \textbf{Achieved Occupancy:} $\min(8, 6, 4) = 4$ blocks $= 32 / 64 = \mathbf{50\%\text{ occupancy}}$ (\texttt{Shared-SRAM-limited! Dropping block SRAM to 16 KB raises occupancy immediately to 75\%!}).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why does an SM partition its ALUs and Register File across 4 independent Sub-Cores instead of building one giant unified crossbar across all 128 CUDA cores?
+    \item Compute Register-Port Reads per FLOP ratio saved by a Tensor Core executing $16 \times 8 \times 16$ BF16 matrix multiplies vs.\ scalar CUDA FMAs.
+    \item Why would loading a $32 \times 32$ column of floats out of \texttt{\_\_shared\_\_ float tile[32][32]} stall 32 cycles, and how does changing dimension to \texttt{tile[32][33]} cure it cleanly?
+    \item An SM supports 64 warps, 64K registers, and 64\,KB shared SRAM. Compute active occupancy for a 128-thread block using 48 registers/thread and 12\,KB SRAM/block.
+\end{enumerate}

@@ -1,0 +1,327 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[
+    colorlinks=true,
+    linkcolor=caPrimary,
+    urlcolor=caSecondary,
+    citecolor=caPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{caPrimary}{RGB}{22, 46, 86}
+\definecolor{caSecondary}{RGB}{30, 110, 162}
+\definecolor{caAccent}{RGB}{178, 42, 48}
+\definecolor{caGreen}{RGB}{26, 122, 74}
+\definecolor{caAmber}{RGB}{185, 110, 14}
+\definecolor{caPurple}{RGB}{96, 48, 128}
+\definecolor{caLightGray}{RGB}{245, 247, 251}
+\definecolor{caDarkText}{RGB}{32, 38, 46}
+
+\color{caDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{caPrimary}\textbf{CSL523: Advanced Computer Architecture}}
+\fancyhead[R]{\footnotesize\sffamily\color{caDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{caDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{caPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{caSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% --- tcolorbox Environments ---
+\newtcolorbox{archbox}[1]{
+    enhanced, breakable,
+    colback=caLightGray, colframe=caPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={ARCHITECTURAL PRINCIPLE: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{lawbox}[1]{
+    enhanced, breakable,
+    colback=caPurple!5!white, colframe=caPurple,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={QUANTITATIVE LAW / METRIC: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=caPrimary, fill=caLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=caSecondary, fill=caSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=caGreen, fill=caGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=caAmber, fill=caAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=caPurple, fill=caPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=caAccent, fill=caAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=caPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=caSecondary}
+}
+
+\hypersetup{
+    pdftitle={CSL523: Advanced Computer Architecture - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=caPrimary, colframe=caPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{caAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSL523: Advanced Computer Architecture}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Syllabus Content Compilation with Pipeline Reservation Diagrams, Memory Hierarchies \& ILP/TLP Flowcharts}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Objectives \& Outcomes}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.4cm} X >{\bfseries}p{3.0cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSL523: Advanced Computer Architecture} & Credits & \textbf{3} (L--T--P: 3--0--0) \\
+\midrule
+Course Type & DE (Department Elective) & Programme & B.Tech. / M.Tech. in CSE \\
+Prerequisites & CSLA2XX: CAO & Lab Component & NA \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSL523 (Annexure-IV, S27 Session).}
+\end{table}
+
+\textbf{Course Objective:} Expose the ideas and techniques that define the art of computer architecture, organization, and design, providing the architectural framework and foundation needed to understand future design trends.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Understand evolution, trends, and cost-performance analysis in computer architecture. & 1 & 2 & 1 & 1 \\
+CO2 & Apply quantitative design principles and evaluate performance of advanced processors and memory systems. & 1 & 2 & 1 & 1 \\
+CO3 & Analyze the memory subsystem including cache and virtual memory mechanisms. & 1 & 2 & 1 & 1 \\
+CO4 & Design and optimize pipelined processors and superscalar architectures. & -- & -- & -- & -- \\
+CO5 & Analyze and apply instruction-level and thread-level parallelism techniques. & -- & -- & -- & -- \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and PO Mapping (PDF Section 7 reports PO mappings for CO-1 through CO-3).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c X c c}
+\toprule
+\textbf{Unit} & \textbf{Syllabus Topics} & \textbf{CO(s)} & \textbf{Weeks} \\
+\midrule
+1 & Classes of computers, Trends in technology, power and costs, dependability, quantitative principles of design, computing models & CO1 & 1 \\
+2 & Scalable performance, metrics, speedup laws, superscalar/VLIW, cache \& shared memory organizations, virtual memory, protection, cache coherence & CO2 & 4 \\
+3 & Pipeline \& superscalar techniques, reservation \& latency analysis, collision-free scheduling, instruction \& arithmetic pipelines, superpipeline & CO2, CO4 & 4 \\
+4 & Multiprocessors and multi-computers, SIMD, MIMD, vector \& multi-core architectures & CO4, CO5 & 3 \\
+5 & Dependence analysis, extraction of parallelism, branch prediction, dynamic scheduling, multiple issue \& speculation, ILP limits, TLP & CO4, CO5 & 3 \\
+\bottomrule
+\end{tabularx}
+\caption{Unit-wise Syllabus Plan (Total: 15 Weeks).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 1--2: Quantitative Principles, Memory Hierarchy \& Coherence}
+\label{sec:unit12}
+% ==============================================================================
+
+\begin{lawbox}{Quantitative Design Laws \& Performance Metrics}
+\begin{itemize}
+    \item \textbf{CPU Execution Time (Iron Law):} $T_{\text{CPU}} = \text{IC} \times \text{CPI} \times T_{\text{clk}}$.
+    \item \textbf{Amdahl's Law (Fixed-Size Speedup):} $S_{\text{overall}} = \dfrac{1}{(1 - f_{\text{enh}}) + \dfrac{f_{\text{enh}}}{S_{\text{enh}}}}$.
+    \item \textbf{Gustafson's Law (Scaled Speedup):} $S(P) = P - \alpha(P - 1)$, where $\alpha$ is the sequential fraction.
+    \item \textbf{Dependability:} $\text{Availability} = \dfrac{\text{MTTF}}{\text{MTTF} + \text{MTTR}}$; cost scales with wafer yield and die area.
+    \item \textbf{Average Memory Access Time:} $\text{AMAT} = \text{Hit Time} + \text{Miss Rate} \times \text{Miss Penalty}$.
+\end{itemize}
+\end{lawbox}
+
+\subsection{Memory Hierarchy, Virtual Memory \& Cache Coherence}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    % Hierarchy
+    \node[blkblue, minimum width=2.8cm] (cpu) {CPU Core\\(Virtual Address)};
+    \node[blkamber, right=0.8cm of cpu, minimum width=2.7cm] (tlb) {TLB + Page Table\\(VA $\to$ PA Translation)};
+    \node[blkgreen, right=0.8cm of tlb, minimum width=2.8cm] (l1) {L1 / L2 / L3 Caches\\(Set-Assoc., VIPT/PIPT)};
+    \node[blkpurple, right=0.8cm of l1, minimum width=2.6cm] (mem) {Main Memory\\(DRAM Banks)};
+
+    \node[blkred, below=0.8cm of l1, minimum width=6.2cm] (coh) {\textbf{Cache Coherence Protocols (Shared Memory)}\\Snooping (MESI / MOESI over Shared Bus) vs. Directory-Based (Distributed NUMA)};
+
+    \draw[arr] (cpu) -- (tlb);
+    \draw[arr] (tlb) -- (l1);
+    \draw[arr] (l1) -- (mem);
+    \draw[darr] (l1) -- (coh);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Virtual Address Translation, Cache Hierarchy, and Coherence Mechanisms.}
+\end{figure}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 3: Pipeline Reservation Analysis \& Superscalar Design}
+\label{sec:unit3}
+% ==============================================================================
+
+\subsection{Collision-Free Scheduling via Reservation Tables \& MAL State Diagrams}
+For a non-linear (multifunction or feedback) pipeline, a \textbf{Reservation Table} marks which stages are occupied at each clock cycle. Forbidden latencies ($F$) are differences between cycle marks in the same row; the binary \textbf{Collision Vector} $C = (c_m \dots c_2 c_1)$ encodes $c_k = 1$ iff $k \in F$.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.2cm]
+    % Pipeline Reservation Example
+    \node[blk, minimum width=4.2cm] (rt) {\textbf{1. Reservation Table}\\Stage $S_1$: cycles $\{0, 3\}$\\Stage $S_2$: cycle $\{1\}$\\Stage $S_3$: cycle $\{2\}$};
+    \node[blkamber, right=0.9cm of rt, minimum width=3.2cm] (cv) {\textbf{2. Collision Vector}\\Forbidden $F = \{3\}$\\Initial $C_0 = (100)_2$};
+    \node[blkgreen, right=0.9cm of cv, minimum width=3.8cm] (sd) {\textbf{3. State Diagram}\\Shift $C$ right by $k$ ($c_k=0$),\\OR with $C_0$: $C' = (C \gg k) \lor C_0$};
+    \node[blkpurple, below=0.7cm of cv, minimum width=6.5cm] (mal) {\textbf{4. Greedy / Optimal Cycle $\implies$ MAL}\\Find minimum average latency cycle (e.g., $(1,1,4)$ or $(2)$) for collision-free initiation.};
+
+    \draw[arr] (rt) -- (cv);
+    \draw[arr] (cv) -- (sd);
+    \draw[arr] (sd.south) |- (mal.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Pipeline Reservation Table Analysis and Collision-Free Schedule Synthesis.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+Processor Class & Issue Width & Pipeline Depth & Key Architectural Characteristics \\
+\midrule
+Scalar Pipeline & 1 instr/cycle & Base ($k$) & Ideal $\text{CPI} \to 1$; limited by structural, data, and control hazards. \\
+Superpipelined & 1 instr/subcycle & $> k$ (deep) & Splits stages into finer sub-stages; higher clock rate, higher branch penalty. \\
+Superscalar & $>1$ instr/cycle & Base ($k$) & Dynamic hardware issue of independent instructions; out-of-order / speculative. \\
+VLIW & Multi-op bundle & Base ($k$) & Compiler statically packs independent ops into wide instruction words. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Scalar, Superpipelined, Superscalar, and VLIW Processors.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 4--5: Parallel Architectures, Dynamic Scheduling \& ILP/TLP}
+\label{sec:unit45}
+% ==============================================================================
+
+\subsection{Flynn's Taxonomy, Vector \& Multi-Core Architectures}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{3.2cm} X}
+\toprule
+Model & Stream Pairing & Architectural Realization \\
+\midrule
+SISD & Single Instr, Single Data & Uniprocessor (scalar or pipelined). \\
+SIMD & Single Instr, Multiple Data & Vector processors (deep vector pipelines/chaining), GPU warps, AVX/NEON lanes. \\
+MIMD & Multiple Instr, Multiple Data & \textbf{Multiprocessors} (shared address space: UMA/NUMA) \& \textbf{Multicomputers} (message-passing). \\
+Multi-Core (CMP) & Replicated cores on die & Combines Thread-Level Parallelism (TLP) via SMT/CMP with per-core ILP caches. \\
+\bottomrule
+\end{tabularx}
+\caption{Parallel Computing Models and Multi-Core Overview.}
+\end{table}
+
+\subsection{Dependence Analysis, Tomasulo Dynamic Scheduling \& Speculation}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.8cm]
+    \node[blkblue, minimum width=2.4cm] (if) {Fetch +\\Branch Predictor};
+    \node[blk, right=0.7cm of if, minimum width=2.7cm] (id) {Decode / Rename\\(Eliminates WAR/WAW)};
+    \node[blkamber, right=0.7cm of id, minimum width=2.8cm] (rs) {Reservation Stations\\(Wait for Operands)};
+    \node[blkgreen, right=0.7cm of rs, minimum width=2.4cm] (ex) {Functional Units\\(CDB Broadcast)};
+    \node[blkpurple, right=0.7cm of ex, minimum width=2.6cm] (rob) {Reorder Buffer\\(In-Order Commit)};
+
+    \draw[arr] (if) -- (id);
+    \draw[arr] (id) -- (rs);
+    \draw[arr] (rs) -- (ex);
+    \draw[arr] (ex) -- (rob);
+    \draw[darr] (ex.south) -- ++(0,-0.45) -| (rs.south) node[pos=0.25, below, font=\scriptsize] {Common Data Bus (Forwarding)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hardware Speculation Pipeline: Register Renaming, Reservation Stations, and Reorder Buffer (ROB).}
+\end{figure}
+
+\begin{archbox}{Dependences, ILP Extraction \& Limits}
+\begin{itemize}
+    \item \textbf{Data Dependences:} True dependence (\textbf{RAW}), Anti-dependence (\textbf{WAR}), and Output dependence (\textbf{WAW}). Only RAW is fundamental; WAR and WAW are name dependences eliminated by register renaming.
+    \item \textbf{ILP Extraction:} Dynamic branch prediction (2-bit saturating counters, correlating/tournament predictors, BTB), loop unrolling, software pipelining, and speculative multiple issue.
+    \item \textbf{Limits on ILP \& Shift to TLP:} Diminishing returns from wide-issue hardware (power wall, memory wall, ILP wall) motivate Thread-Level Parallelism (SMT / Simultaneous Multithreading and Chip Multiprocessors).
+\end{itemize}
+\end{archbox}
+
+\textbf{Textbooks:} (1) Kai Hwang, \textit{Advanced Computer Architecture}; (2) Hennessy \& Patterson, \textit{Computer Architecture: A Quantitative Approach}; (3) Patterson \& Hennessy, \textit{Computer Organization and Design}.\\
+\textbf{References:} M. Morris Mano (\textit{Computer System Architecture}); Culler \& Singh (\textit{Parallel Computer Architecture}); Tanenbaum \& Austin (\textit{Structured Computer Organization}).
+
+\end{document}

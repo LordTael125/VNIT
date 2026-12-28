@@ -1,0 +1,108 @@
+% ==============================================================================
+% FRONTMATTER: COVER PAGE, PREFACE, COURSE OUTCOMES & SYLLABUS MAP
+% ==============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{0.4cm}
+
+\begin{tcolorbox}[
+    enhanced, colback=dsPrimary, colframe=dsPrimary,
+    arc=6pt, left=16pt, right=16pt, top=22pt, bottom=22pt,
+    width=\textwidth
+]
+\centering
+{\large\sffamily\bfseries\color{white!90!dsAmber} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[5pt]
+{\normalsize\sffamily\color{white!85!black} Department of Computer Science \& Engineering --- M.Tech. CSE (2nd Sem / S27)}\\[14pt]
+\rule{0.82\textwidth}{0.8pt}\\[16pt]
+{\Huge\sffamily\bfseries\color{white} DISTRIBUTED SYSTEMS}\\[10pt]
+{\large\sffamily\color{dsAmber!55!white} CSL519 --- Complete Comprehensive Textbook \& Lab Reference}\\[16pt]
+\rule{0.82\textwidth}{0.8pt}\\[12pt]
+{\small\sffamily\color{white!90!black}
+Core Ideas $\bullet$ Formal Algorithms $\bullet$ Space-Time Traces $\bullet$ Complexity Analysis\\
+Sockets/RPC/RMI \& DFS $\bullet$ POSIX/C Lab Manual $\bullet$ Fault Tolerance \& Byzantine Consensus}
+\end{tcolorbox}
+
+\vfill
+
+\begin{tcolorbox}[
+    enhanced, colback=dsLightGray, colframe=dsSecondary,
+    arc=4pt, boxrule=1pt, left=12pt, right=12pt, top=10pt, bottom=10pt,
+    width=\textwidth
+]
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.3cm} X}
+Course Code \& Title & CSL519: Distributed Systems \\
+Course Type \& Credits & DC (Department Core) $\mid$ L--T--P: 3--0--2 $\mid$ 4 Credits \\
+Programme & 2nd Sem M.Tech. in Computer Science \& Engineering (Annexure-IV) \\
+Pre-requisites & None (OS \& sequential program design assumed) \\
+Evaluation Breakdown & Mid Exam: CO1 (60\%), CO2 (40\%) $\mid$ Assignment: CO1 (20\%), CO2 (30\%), CO3 (20\%), CO4 (10\%) $\mid$ Final: CO1 (30\%), CO2 (30\%), CO3 (10\%), CO4 (10\%) \\
+Primary Textbook & Mukesh Singhal \& Niranjan G. Shivaratri, \textit{Advanced Concepts in Operating Systems}, McGraw-Hill \\
+Reference Books & (1) George Coulouris, Jean Dollimore, Tim Kindberg \& Gordon Blair, \textit{Distributed Systems}, Pearson / AWL \\
+ & (2) Andrew S. Tanenbaum, \textit{Modern Operating Systems}, Prentice Hall \\
+\end{tabularx}
+\end{tcolorbox}
+
+\vspace{0.8cm}
+{\small\sffamily\color{dsDarkText} Compiled for the S27 Academic Session --- Complete Coverage of Syllabus Modules 1--10 \& Indicative Labs 1--6.}
+\end{titlepage}
+
+% --- Preface ---
+\chapter*{Preface \& Complete Syllabus Coverage Map}
+\addcontentsline{toc}{chapter}{Preface \& Complete Syllabus Coverage Map}
+
+This textbook delivers an authoritative, self-contained, systems- and algorithm-level treatment of \textbf{CSL519: Distributed Systems} as prescribed in Annexure-IV of the Department of Computer Science \& Engineering, VNIT Nagpur (2nd Semester M.Tech. CSE). Every single module and laboratory experiment is unpacked with:
+\begin{itemize}
+    \item \textbf{Core Idea \& First-Principles Motivation:} Why the coordination, timing, deadlock, or fault-tolerance problem arises without shared memory or a global clock, and the design invariants every protocol must preserve.
+    \item \textbf{Formal Methodologies, Algorithms \& Pseudocode:} Complete, step-by-step protocols for sockets, RPC, RMI, NFS, AFS, HDFS, NTP, Lamport and Vector clocks, BSS/SES, Ring and Dijkstra--Scholten termination, Chang--Roberts, Franklin, and Bully election, Lamport, Ricart--Agarwala, Maekawa, Suzuki--Kasami, and Raymond mutual exclusion, Centralized, Edge-Chasing, Path-Pushing, and Hierarchical deadlock detection, 2PC, 3PC, Birman--Joseph ABCAST, Voting, Undo--Redo Checkpointing, and LSP Oral/Signed Byzantine Agreement.
+    \item \textbf{Space-Time Diagrams, State Machines \& Block Architectures:} Detailed TikZ vector graphics illustrating causal cuts, token trees, blocking uncertainty windows, probe paths, and distributed failure scenarios.
+    \item \textbf{Worked Numerical Problems \& Complete Linux C Implementations:} Hand-traceable examples plus complete, multi-threaded and multi-process Linux POSIX C implementations for all six syllabus lab experiments.
+\end{itemize}
+
+\section*{Course Objective \& Course Outcomes (CO--PO Alignment)}
+\textbf{Course Objective:} Given the knowledge of operating systems and sequential program design, students of the second semester M.Tech. CSE will be able to design and develop fault-tolerant and efficient distributed algorithms to solve large problems where data and control are distributed over different nodes.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.0cm} X c c c c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 & Mid & Assign & Final \\
+\midrule
+CO1 & Identify the motivation and key challenges in designing distributed systems. & 1 & 1 & -- & -- & 60\% & 20\% & 30\% \\
+CO2 & Develop distributed programs using sockets and RPC/RMI. & -- & 1 & 2 & 2 & 40\% & 30\% & 30\% \\
+CO3 & Implement and analyze fundamental mechanisms: termination detection, leader election, mutual exclusion, etc. & 1 & 1 & 2 & 1 & 0\% & 20\% & 10\% \\
+CO4 & Differentiate fault types and fault handling techniques to design fault-tolerant distributed systems. & 1 & -- & 2 & 2 & 0\% & 10\% & 10\% \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes, PO Mapping (1 = Slight, 2 = Moderate), and Evaluation Matrix (Annexure-IV).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c X c p{3.1cm}}
+\toprule
+\textbf{Mod.} & \textbf{Official Syllabus Topics} & \textbf{CO(s)} & \textbf{Book Chapter(s)} \\
+\midrule
+1 & Introduction, motivation, characteristics, applications, challenges, architecture types, fundamental models (2 wks) & CO1 & Chapter 1 \\
+2 & IPC using Sockets (connection-oriented \& connection-less), RPC, RMI (1 wk) & CO2 & Chapter 2, App. B \\
+3 & DFS Design \& Implementation (NFS, AFS, HDFS), Distributed Resource Management (1 wk) & CO1, CO2 & Chapter 3, App. B \\
+4 & Clock Synchronization, NTP, Logical Clocks, Vector Clocks (1 wk) & CO1, CO3 & Chapter 4 \\
+5 & Causally Ordered Broadcast/Unicast; Termination Detection (Ring, Dijkstra-Scholten); Leader Election (Ring, Franklin, Bully) (2 wks) & CO1, CO3 & Chapter 5 \\
+6 & Distributed Mutual Exclusion (Lamport, Ricart-Agarwala, Maekawa; Suzuki-Kasami, Raymond) \& Comparison (2 wks) & CO1, CO3 & Chapter 6, App. B \\
+7 & Distributed Deadlock Detection (Resource \& Comm.; Centralized, Edge-chasing, Path-pushing, Hierarchical) \& Recovery (1 wk) & CO1, CO3 & Chapter 7 \\
+8 & Fault Tolerance: Crash faults, 2PC, Non-blocking 3PC, Birman-Joseph Atomic Broadcast, Voting (2 wks) & CO4 & Chapter 8 \\
+9 & Recovery: Forward/backward, undo-redo logs, Coordinated \& Uncoordinated Checkpointing (1 wk) & CO4 & Chapter 9 \\
+10 & Agreement Protocols: LSP Oral Messages, Agreement using Signed Messages (1 wk) & CO4 & Chapter 10 \\
+Labs & 6 Indicative Experiments (Readers-Writers, Producer-Consumer, TCP/UDP File Servers, Ricart-Agarwala, Suzuki-Kasami) & CO2--CO3 & Appendix B \\
+\bottomrule
+\end{tabularx}
+\caption{100\% Syllabus-to-Chapter Mapping Across the 14-Week Curriculum.}
+\end{table}
+
+% --- Table of Contents ---
+\tableofcontents
+\clearpage

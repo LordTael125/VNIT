@@ -1,0 +1,102 @@
+% ==============================================================================
+% CHAPTER 25: EMBEDDED, HETEROGENEOUS SOCs & REAL-TIME ARCHITECTURES
+% ==============================================================================
+\chapter{Embedded Systems, Heterogeneous SoCs \& Real-Time Architectures}
+\label{ch:embedded_socs}
+
+Completing Chapter~1's taxonomy of Class~5 Embedded Systems and Chapter~9's Asymmetric Multi-Core processors, battery-powered mobile SoCs, avionics flight controllers, and automotive ECUs optimize for \textbf{strict Millijoule energy budgets} and \textbf{Deterministic Worst-Case Execution Time (\texttt{WCET})} rather than average-case server throughput.
+
+% ==============================================================================
+\section{Asymmetric Heterogeneous Multi-Core (\texttt{ARM big.LITTLE / DynamIQ})}
+% ==============================================================================
+
+Because mobile workloads alternate sharply between interactive frame spikes and background OS housekeeping, symmetric quad-core designs waste power on idle background loops. \textbf{Heterogeneous Multi-Processing} integrates two distinct ISA-compatible microarchitectures inside one coherent cluster:
+\begin{itemize}
+    \item \textbf{Performance (\texttt{``big'' / P-Core}):} Wide 6--8 issue Out-of-Order speculative superscalar (\texttt{deep ROB, large TAGE, high Vdd}) delivering peak single-thread IPC at high wattage ($\sim 3\text{--}6\text{ W/core}$).
+    \item \textbf{Efficiency (\texttt{``LITTLE'' / E-Core}):} Narrow 2--3 issue compact in-order or shallow OoO microarchitecture executing the identical \texttt{ARMv9 / x86-64} ISA at $\sim 3\times\text{--}5\times$ better \textbf{Instructions per Joule} ($\sim 0.3\text{--}0.8\text{ W/core}$).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.4cm and 0.6cm]
+    \node[blkred, text width=2.8cm] (big1) at (0,2.2) {\textbf{big P-Core 0}\\6-Wide OoO ($3.2\text{ GHz}$)};
+    \node[blkred, text width=2.8cm] (big2) at (3.4,2.2) {\textbf{big P-Core 1}\\6-Wide OoO ($3.2\text{ GHz}$)};
+    \node[blkgreen, text width=2.8cm] (lit1) at (6.8,2.2) {\textbf{LITTLE E-Core 2}\\2-Wide In-Order ($1.8\text{ GHz}$)};
+    \node[blkgreen, text width=2.8cm] (lit2) at (10.2,2.2) {\textbf{LITTLE E-Core 3}\\2-Wide In-Order ($1.8\text{ GHz}$)};
+    \node[blkblue, text width=12.8cm] (chi) at (5.1,0.5) {\textbf{Shared Coherent Interconnect (\texttt{ARM DynamIQ DSU / CHI Coherent Mesh}) + Shared L3 LLC (MOESI)}};
+    \node[blkamber, text width=3.8cm] (npu) at (1.5,-1.2) {\textbf{NPU / Tensor Core}\\INT8 Systolic Array};
+    \node[blkpurple, text width=3.8cm] (gpu) at (5.5,-1.2) {\textbf{Integrated GPU}\\SIMT Shader Tiles};
+    \node[blkamber, text width=3.2cm] (isp) at (9.3,-1.2) {\textbf{Camera ISP / DSP}\\Fixed-Point MAC};
+    \draw[biarr] (big1) -- (chi); \draw[biarr] (big2) -- (chi); \draw[biarr] (lit1) -- (chi); \draw[biarr] (lit2) -- (chi);
+    \draw[biarr] (npu) -- (chi); \draw[biarr] (gpu) -- (chi); \draw[biarr] (isp) -- (chi);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modern Heterogeneous Mobile System-on-Chip (\texttt{SoC}) Unifying Asymmetric \texttt{big.LITTLE} CPUs and Accelerators via Coherent Mesh.}
+\end{figure}
+
+% ==============================================================================
+\section{Hard Real-Time Predictability: Scratchpad Memory \& Cache Locking}
+% ==============================================================================
+
+In safety-critical automotive braking (\texttt{ABS}) and fly-by-wire avionics, an unpredicted DRAM cache miss violating a $1\text{ ms}$ control deadline is catastrophic. Speculative hardware structures (Caches, Branch Predictors, Dynamic Prefetchers) create wide variance between Best-Case Execution Time (\texttt{BCET}) and \textbf{Worst-Case Execution Time (\texttt{WCET})}:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.4cm} p{3.0cm} X}
+\toprule
+Real-Time Mechanism & Hardware Behavior & WCET Impact & Engineering Trade-Off \\
+\midrule
+Scratchpad Memory (\texttt{SPM}) & Software-addressed on-chip SRAM (\texttt{no tag arrays / LRU!}) & $\mathbf{100\%}$ deterministic $1\text{ cyc}$ access! & Requires explicit compiler/DMA overlays (\texttt{no automatic eviction}) \\
+Way Cache Locking & Pins critical interrupt ISRs inside fixed L1/L2 ways & Guarantees zero ISR eviction misses & Shrinks associative capacity available to background OS tasks \\
+Static Branch Prediction & Disables dynamic TAGE history; relies on ISA hint bits & Exact bound on pipeline flush cycles & Sacrifices average-case IPC to tighten formal WCET proof \\
+\bottomrule
+\end{tabularx}
+\caption{Microarchitectural Mechanisms Guaranteeing Bounded Worst-Case Execution Time (\texttt{WCET}) in Safety-Critical Systems.}
+\end{table}
+
+% ==============================================================================
+\section{DSP Extensions, Zero-Overhead Hardware Loops \& SoC Fabrics}
+% ==============================================================================
+
+Embedded Digital Signal Processors (\texttt{ARM Helium MVE}, \texttt{Hexagon}, \texttt{RISC-V P-ext}) strip out speculative branch predictors while integrating specialized datapath units:
+\begin{enumerate}
+    \item \textbf{Saturating Fixed-Point MAC (\texttt{Q15 / Q31}):} Prevents audio/control overflow wraparound by clamping sums at $[-\text{MAX}, +\text{MAX}]$ in single-cycle Harvard dual-load datapaths ($X$ and $Y$ memories read simultaneously!).
+    \item \textbf{Zero-Overhead Hardware Loops:} Hardware Loop-Count (\texttt{LC}) and Loop-End (\texttt{LE}) registers automatically redirect \texttt{PC -> Loop\_Start} upon matching \texttt{PC == LE}, eliminating loop counter \texttt{SUB}/\texttt{BNE} overhead and branch penalties cleanly!
+    \item \textbf{On-Chip Bus Fabrics (\texttt{AXI4} vs.\ \texttt{CHI}):} Non-coherent DMA accelerators use split read/write transaction channels (\textbf{ARM AMBA AXI4}), whereas coherent CPU clusters + CXL peripherals communicate over packetized directory-coherent rings/meshes (\textbf{AMBA CHI}).
+\end{enumerate}
+
+\begin{examplebox}{Worked Problem: Asymmetric \texttt{big.LITTLE} Battery Energy Optimization}
+A background sensor fusion task needs $6.0 \times 10^8$ instructions every $1.0\text{ s}$ deadline. Compare running on:
+\begin{itemize}
+    \item \textbf{big P-Core:} $3.0\text{ GHz}, \text{IPC}=2.5 \implies \text{Throughput} = 7.5\text{ BIPS}$, active power $= 4.5\text{ W}$ (\texttt{Race-to-Idle} sleeps in $0.05\text{ W}$ C6).
+    \item \textbf{LITTLE E-Core:} $1.5\text{ GHz}, \text{IPC}=1.0 \implies \text{Throughput} = 1.5\text{ BIPS}$, active power $= 0.45\text{ W}$.
+\end{itemize}
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{big P-Core:} Execution time $= \frac{0.6 \times 10^9}{7.5 \times 10^9} = 0.08\text{ s}$ (meets $1\text{ s}$ easily!). Total 1s energy $= (4.5 \times 0.08) + (0.05 \times 0.92) = 0.36 + 0.046 = \mathbf{0.406\text{ J}}$.
+    \item \textbf{LITTLE E-Core:} Execution time $= \frac{0.6 \times 10^9}{1.5 \times 10^9} = 0.40\text{ s}$ (still clears $1.0\text{ s}$ deadline!). Total 1s energy $= (0.45 \times 0.40) + (0.05 \times 0.60) = 0.18 + 0.03 = \mathbf{0.210\text{ J}}$ ($\mathbf{48.3\%}$ \textbf{battery energy savings!}).
+\end{itemize}
+\end{examplebox}
+
+\subsection{Static WCET Verification via Implicit Path Enumeration (\texttt{IPET})}
+Rather than enumerating exponentially many control paths dynamically, real-time verification tools (\texttt{aiT}) solve \textbf{Implicit Path Enumeration Technique (\texttt{IPET})} over the program Control-Flow Graph by formulating an exact Integer Linear Program (\texttt{ILP}):
+\begin{equation}
+    \text{Maximize } \text{WCET} = \sum_{i \in \text{BasicBlocks}} c_i \, x_i, \qquad \text{subject to } \sum_{e \in \text{in}(i)} f_e = x_i = \sum_{e \in \text{out}(i)} f_e,
+\end{equation}
+where $c_i$ is microarchitecturally bounded block cost (from Cache/Pipeline abstract interpretation!) and loop-iteration constraints ($x_{\text{body}} \le N \cdot x_{\text{header}}$) yield a provable mathematically sound upper bound!
+
+\subsection{Dual-Core Lockstep (\texttt{DCLS}) \& Ping-Pong DMA Buffering}
+In \textbf{ISO 26262 ASIL-D} automotive microcontrollers (\texttt{ARM Cortex-R52 / AURIX TriCore}), two identical CPU cores execute the \textit{same} instruction stream with Core~2 deliberately delayed by $2$ clock cycles so identical common-mode clock/supply glitches affect distinct pipeline stages! A hardware comparator flags any cycle-level mismatch instantaneously for fault-safe braking failover. Simultaneously, real-time DSPs pair \textbf{Ping-Pong Double-Buffered DMA} with Scratchpad SRAM so DMA fills Buffer~B seamlessly in background while ALU loops consume Buffer~A at zero stall!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can \textbf{Race-to-Idle} on a high-power \texttt{big} core actually consume \textit{more} total battery energy than running steadily on an energy-efficient \texttt{LITTLE} core when both meet the real-time deadline?
+    \item Contrast \textbf{Scratchpad Memory (\texttt{SPM})} vs.\ standard hardware set-associative L1 SRAM caches regarding tag overhead, energy per access, and formal \textbf{WCET} verification.
+    \item Explain how \textbf{Zero-Overhead Hardware Loops} (\texttt{LC/LE}) boost tight FIR digital-filter inner loops inside embedded DSPs without needing complex TAGE branch predictors.
+    \item Distinguish split-transaction non-coherent \textbf{AMBA AXI4} buses from directory-coherent \textbf{AMBA CHI} meshes inside heterogeneous mobile SoCs.
+\end{enumerate}

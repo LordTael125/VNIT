@@ -1,0 +1,357 @@
+% ==============================================================================
+% CHAPTER 1: DBMS FOUNDATIONS & COMPREHENSIVE SQL OVERVIEW
+% ==============================================================================
+\chapter{DBMS Foundations \& Comprehensive SQL Overview}
+\label{ch:sql_overview}
+
+\begin{corebox}{Why Database Systems Exist Beyond File Systems}
+Raw operating-system files force every application to manually manage byte layouts, concurrent file locks, crash recovery, and access permissions---creating data redundancy, inconsistency, and rigidity. A \textbf{Database Management System (DBMS)} introduces a declarative \textbf{data abstraction layer} backed by mathematical set theory (Relational Algebra) so developers specify \emph{what} data they need in SQL while the engine decides \emph{how} to store, index, lock, recover, and execute queries safely at scale.
+\end{corebox}
+
+% ==============================================================================
+\section{ANSI-SPARC Three-Schema Architecture \& Data Independence}
+\label{sec:three_schema}
+% ==============================================================================
+
+Introduced to decouple user applications from physical disk layouts, the \textbf{ANSI-SPARC Architecture} organizes a DBMS into three abstraction levels:
+\begin{enumerate}
+    \item \textbf{External Level (View Level):} Multiple tailored user views exposing only authorized subsets or derived aggregations of the database.
+    \item \textbf{Conceptual Level (Logical Schema):} The enterprise-wide logical description of all entities, attributes, data types, relationships, and integrity constraints (tables, keys, foreign keys).
+    \item \textbf{Internal Level (Physical Schema):} Exact byte layouts, file groups/tablespaces, B+ Tree or hash indexes, compression, and partitioning strategies.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (v1) {External View 1\\(HR Payroll App)};
+    \node[blkblue, right=0.6cm of v1, minimum width=2.8cm] (v2) {External View 2\\(BI Analytics)};
+    \node[blkblue, right=0.6cm of v2, minimum width=2.8cm] (v3) {External View 3\\(Web API)};
+
+    \node[blkamber, below=1.0cm of v2, minimum width=8.6cm] (conc) {\textbf{Conceptual Schema (Logical Model)}\\Relations, Domains, Primary/Foreign Keys, Constraints};
+
+    \node[blkgreen, below=1.0cm of conc, minimum width=8.6cm] (phys) {\textbf{Internal Schema (Physical Storage)}\\Slotted Pages, B+ Trees, Hash Clusters, Partitions, Compression};
+
+    \node[blkred, below=0.7cm of phys, minimum width=5.6cm] (disk) {Stored Database on Non-Volatile Media (NVMe / HDD)};
+
+    \draw[biarr] (v1.south) -- ++(0,-0.4) -| ($(conc.north)+(-2.5,0)$);
+    \draw[biarr] (v2.south) -- (conc.north);
+    \draw[biarr] (v3.south) -- ++(0,-0.4) -| ($(conc.north)+(2.5,0)$);
+    \draw[biarr] (conc) -- (phys) node[midway, right, font=\scriptsize] {Logical/Physical Mapping};
+    \draw[arr] (phys) -- (disk);
+
+    \node[right=0.4cm of {$(v3.south)+(0,-0.4)$}, font=\scriptsize\sffamily\color{dbSecondary}, align=left] {Logical Data\\Independence};
+    \node[right=0.4cm of {$(conc.south)+(0,-0.5)$}, font=\scriptsize\sffamily\color{dbGreen}, align=left] {Physical Data\\Independence};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{ANSI-SPARC Three-Level DBMS Architecture Supporting Logical and Physical Data Independence.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Logical Data Independence:} Capacity to change the conceptual schema (e.g., splitting a table vertically or adding a new attribute) without rewriting existing application views.
+    \item \textbf{Physical Data Independence:} Capacity to change storage structures (adding a B+ Tree index, switching from heap to Index-Organized Table, partitioning across disks) without modifying the conceptual schema or any SQL query!
+\end{itemize}
+
+% ==============================================================================
+\section{Relational Model Foundations \& SQL Language Subsets}
+\label{sec:sql_subsets}
+% ==============================================================================
+
+A \textbf{relation} $r(R)$ over schema $R = (A_1, A_2, \dots, A_k)$ is a subset of the Cartesian product $\mathrm{dom}(A_1) \times \dots \times \mathrm{dom}(A_k)$ containing unordered tuples with atomic values (First Normal Form).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{4.2cm} X}
+\toprule
+SQL Subset & Representative Commands & Architectural Purpose \\
+\midrule
+DDL & \texttt{CREATE}, \texttt{ALTER}, \texttt{DROP}, \texttt{TRUNCATE} & Defines schemas, tables, constraints, indexes, partitions, and tablespaces in the system catalog. \\
+DML & \texttt{SELECT}, \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, \texttt{MERGE} & Queries and modifies relation tuples declaratively under optimizer \& concurrency control. \\
+DCL & \texttt{GRANT}, \texttt{REVOKE} & Controls Discretionary Access Control (DAC) privileges and roles. \\
+TCL & \texttt{COMMIT}, \texttt{ROLLBACK}, \texttt{SAVEPOINT} & Demarcates ACID transaction boundaries and interacts with WAL/Undo logs. \\
+\bottomrule
+\end{tabularx}
+\caption{Classification of SQL Statements by Functional Role.}
+\end{table}
+
+\subsection{Relational Integrity Constraints \& Division ($\div$) Operation}
+Beyond structure, the relational model enforces four declarative constraints:
+\begin{itemize}
+    \item \textbf{Domain Constraint:} Every attribute value $A_i$ must be atomic and belong to $\mathrm{dom}(A_i)$.
+    \item \textbf{Key \& Entity Integrity:} No primary key attribute may be \texttt{NULL} (identifying tuples uniquely).
+    \item \textbf{Referential Integrity:} A foreign key $FK$ in referencing relation $r_1$ must either match a primary/candidate key $PK$ in $r_2$ or be \texttt{NULL}. Violation policies include \texttt{RESTRICT}, \texttt{CASCADE}, \texttt{SET NULL}, and \texttt{SET DEFAULT}.
+\end{itemize}
+
+\begin{examplebox}{Relational Division ($\div$) via Double-Negated \texttt{NOT EXISTS}}
+Universal quantification (``Find students enrolled in \textbf{ALL} core courses'') corresponds to Relational Division $\texttt{Enrolled}(sid, cid) \div \texttt{CoreCourse}(cid)$:
+\[
+    r \div s = \proj_{R \setminus S}(r) \;-\; \proj_{R \setminus S}\Big( (\proj_{R \setminus S}(r) \times s) - r \Big).
+\]
+In SQL (which lacks a native $\div$ operator), express ``there does NOT exist a core course that student $s$ has NOT taken'':
+\begin{lstlisting}[language=SQL]
+SELECT st.sid, st.sname FROM Student st
+WHERE NOT EXISTS (
+    SELECT c.cid FROM CoreCourse c
+    WHERE NOT EXISTS (
+        SELECT 1 FROM Enrolled e WHERE e.sid = st.sid AND e.cid = c.cid
+    )
+);
+\end{lstlisting}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} c X}
+\toprule
+Operator & Symbol & Formal Semantics \& SQL Correspondence \\
+\midrule
+Selection & $\sel_P(r)$ & Filters rows satisfying predicate $P$ (\texttt{WHERE}). \\
+Projection & $\proj_L(r)$ & Retains columns in list $L$, eliminating duplicates (\texttt{SELECT DISTINCT}). \\
+Rename & $\ren_{x(A_1\dots)}(E)$ & Renames relation or attributes (\texttt{AS}). \\
+Union / Diff / Intersect & $r \cup s,\ r - s,\ r \cap s$ & Set operations requiring union-compatible schemas (\texttt{UNION}, \texttt{EXCEPT}, \texttt{INTERSECT}). \\
+Cartesian Prod. & $r \times s$ & Pairs every $r$ tuple with every $s$ tuple (\texttt{CROSS JOIN}). \\
+Natural / Theta Join & $r \njoin s,\ r \njoin_\theta s$ & Filters $r \times s$ on matching keys or predicate $\theta$ (\texttt{INNER JOIN}). \\
+Outer Joins & $r \ljoin s,\ r \rjoin s,\ r \mathbin{\supset\!\!\bowtie\!\!\subset} s$ & Preserves unmatched tuples with \texttt{NULL} padding (\texttt{LEFT/RIGHT/FULL JOIN}). \\
+Division & $r \div s$ & Universal quantification (``for all $s$''); implemented via double \texttt{NOT EXISTS}. \\
+Aggregation & $_{G}\gamma_{F(A)}(r)$ & Groups by $G$ and evaluates aggregates $F(A)$ (\texttt{GROUP BY}). \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Relational Algebra Operator Set Mapped to SQL.}
+\end{table}
+
+\subsection{SQL Set Operations \& Correlated Subquery Execution}
+Set operators (\texttt{UNION}, \texttt{INTERSECT}, \texttt{EXCEPT}) eliminate duplicates by default (triggering an expensive Sort/Hash Distinct), whereas appending \texttt{ALL} (\texttt{UNION ALL}) streams rows directly in $O(N)$ time. Meanwhile, a correlated subquery references an outer alias (\texttt{e.did}) and conceptually re-evaluates per outer tuple---though modern optimizers *unnest* (decorrelate) \texttt{EXISTS} into a fast Hash Semi-Join!
+\subsection{Logical Query Evaluation Order vs. Written Syntax}
+While SQL is written starting with \texttt{SELECT ... FROM ... WHERE ...}, the relational engine evaluates clauses in a strict logical pipeline:
+\begin{align*}
+    \texttt{FROM/JOIN} &\;\longrightarrow\; \texttt{WHERE} \;\longrightarrow\; \texttt{GROUP BY} \;\longrightarrow\; \texttt{HAVING} \;\longrightarrow\; \texttt{WINDOW} \\
+    &\;\longrightarrow\; \texttt{SELECT} \;\longrightarrow\; \texttt{DISTINCT} \;\longrightarrow\; \texttt{ORDER BY} \;\longrightarrow\; \texttt{LIMIT}.
+\end{align*}
+This explains why column aliases created in \texttt{SELECT} cannot be referenced in \texttt{WHERE} or \texttt{GROUP BY}, yet \emph{can} be referenced in \texttt{ORDER BY}!
+
+% ==============================================================================
+\section{Joins, Subqueries (\texttt{IN}, \texttt{EXISTS}), Grouping \& Set Operations}
+\label{sec:sql_joins}
+% ==============================================================================
+
+This section directly covers Indicative Lab Experiment 1 (\textit{joins, \texttt{IN}, \texttt{EXISTS}, SQL functions, \texttt{GROUP BY}, \texttt{ORDER BY}}).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Join Type & Semantics & Handling of Unmatched Tuples \\
+\midrule
+Inner Join & Returns pairs $(r, s)$ matching join predicate $\theta$. & Unmatched tuples from both $r$ and $s$ are discarded. \\
+Left Outer Join & Preserves every tuple in left relation $r$. & Unmatched $r$ tuples padded with \texttt{NULL}s for $s$ columns. \\
+Right Outer Join & Preserves every tuple in right relation $s$. & Unmatched $s$ tuples padded with \texttt{NULL}s for $r$ columns. \\
+Full Outer Join & Union of Left and Right Outer Joins. & Unmatched tuples on \emph{either} side padded with \texttt{NULL}s. \\
+Semi-Join ($r \semijoin s$) & Expressed via \texttt{WHERE EXISTS (...)} or \texttt{IN}. & Returns $r$ tuples with at least one match in $s$ (no duplicate amplification!). \\
+Anti-Join ($r \triangleright s$) & Expressed via \texttt{WHERE NOT EXISTS (...)}. & Returns $r$ tuples having zero matching rows in $s$. \\
+\bottomrule
+\end{tabularx}
+\caption{Relational Join Taxonomy and Null-Padding Semantics.}
+\end{table}
+
+\begin{pitfallbox}{The \texttt{NOT IN} Three-Valued Logic (\texttt{NULL}) Trap}
+In SQL's three-valued logic (\texttt{TRUE}, \texttt{FALSE}, \texttt{UNKNOWN}), \texttt{x NOT IN (10, 20, NULL)} expands to:
+\[
+    (x \neq 10) \;\land\; (x \neq 20) \;\land\; (x \neq \texttt{NULL}).
+\]
+Because $(x \neq \texttt{NULL})$ always evaluates to \texttt{UNKNOWN}, the entire \texttt{AND} expression never evaluates to \texttt{TRUE}---causing \texttt{NOT IN} to silently return \textbf{zero rows} whenever the subquery returns even a single \texttt{NULL}! Always prefer \texttt{NOT EXISTS} (which uses two-valued boolean existence and handles \texttt{NULL}s safely) or filter \texttt{IS NOT NULL} inside the subquery.
+\end{pitfallbox}
+
+\begin{examplebox}{Worked Comparison: \texttt{IN} vs. \texttt{EXISTS} \& Multi-Level Grouping}
+Consider relations \texttt{Dept(did, dname, budget)} and \texttt{Emp(eid, ename, did, salary)}:
+\begin{lstlisting}[language=SQL]
+-- 1. Correlated EXISTS (safe with NULLs, stops at first match -> Semi-Join)
+SELECT d.dname FROM Dept d
+WHERE EXISTS (SELECT 1 FROM Emp e WHERE e.did = d.did AND e.salary > 90000);
+
+-- 2. GROUP BY + HAVING + Multi-column ORDER BY
+SELECT d.dname, COUNT(e.eid) AS emp_cnt, AVG(e.salary) AS avg_sal
+FROM Dept d LEFT JOIN Emp e ON d.did = e.did
+GROUP BY d.did, d.dname
+HAVING COUNT(e.eid) >= 3
+ORDER BY avg_sal DESC, d.dname ASC;
+\end{lstlisting}
+Notice how \texttt{LEFT JOIN} combined with \texttt{COUNT(e.eid)} (not \texttt{COUNT(*)}) accurately counts $0$ employees for empty departments because \texttt{COUNT(col)} ignores \texttt{NULL}s while \texttt{COUNT(*)} counts null-padded rows!
+\end{examplebox}
+
+\subsection{Multidimensional Aggregation: \texttt{ROLLUP}, \texttt{CUBE} \& \texttt{GROUPING SETS}}
+Standard \texttt{GROUP BY (a, b)} produces a single granularity. OLAP workloads generate subtotals across hierarchies in one scan:
+\begin{itemize}
+    \item \texttt{GROUP BY ROLLUP(region, city)}: Produces 3 levels: $(region, city)$, $(region)$, and grand total $()$. For $k$ columns, yields $k + 1$ grouping levels.
+    \item \texttt{GROUP BY CUBE(region, city)}: Produces all $2^k = 4$ combinations: $(region, city)$, $(region)$, $(city)$, and $()$.
+    \item \texttt{GROUPING(col)}: Returns $1$ when a \texttt{NULL} represents a synthetic subtotal row, distinguishing it from a real \texttt{NULL} data value!
+\end{itemize}
+
+\begin{examplebox}{Worked \texttt{ROLLUP} vs. \texttt{CUBE} Result Matrix with \texttt{GROUPING()}}
+For table \texttt{Sales(region, cat, amt)} with \texttt{('East','Laptop',500)}, \texttt{('East','Phone',300)}, \texttt{('West','Laptop',200)}:
+\begin{center}
+\small
+\begin{tabular}{ccccc}
+\toprule
+\textbf{region} & \textbf{cat} & \textbf{SUM(amt)} & \textbf{GROUPING(region)} & \textbf{GROUPING(cat)} \\
+\midrule
+East & Laptop & 500 & 0 & 0 \\
+East & Phone & 300 & 0 & 0 \\
+East & \texttt{NULL} & 800 & 0 & 1 \\
+West & Laptop & 200 & 0 & 0 \\
+West & \texttt{NULL} & 200 & 0 & 1 \\
+\texttt{NULL} & Laptop & 700 & 1 & 0 \quad (\textit{CUBE only!}) \\
+\texttt{NULL} & Phone & 300 & 1 & 0 \quad (\textit{CUBE only!}) \\
+\texttt{NULL} & \texttt{NULL} & 1000 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{examplebox}
+
+\subsection{Common Table Expressions (\texttt{WITH}) \& Recursive SQL}
+\textbf{CTEs} improve modularity without materializing intermediate tables unless needed. \textbf{Recursive CTEs} (\texttt{WITH RECURSIVE}) evaluate hierarchical graphs (employee reporting trees, bill-of-materials, shortest paths) via an anchor base query \texttt{UNION ALL} a recursive step referencing the CTE itself:
+\begin{lstlisting}[language=SQL]
+WITH RECURSIVE OrgChart(emp_id, mgr_id, lvl) AS (
+    SELECT emp_id, mgr_id, 1 FROM Employees WHERE mgr_id IS NULL      -- Anchor
+    UNION ALL
+    SELECT e.emp_id, e.mgr_id, o.lvl + 1
+    FROM Employees e JOIN OrgChart o ON e.mgr_id = o.emp_id            -- Recursive Step
+)
+SELECT * FROM OrgChart ORDER BY lvl, emp_id;
+\end{lstlisting}
+
+% ==============================================================================
+\section{Analytical Functions, Statistical Functions \& SQL \texttt{MODEL} Clause}
+\label{sec:sql_analytics}
+% ==============================================================================
+
+Directly addressing Lab Experiment 2 (\textit{analytical functions, statistical functions, \texttt{MODEL} concepts}), modern SQL evaluates analytics \emph{without collapsing rows} like \texttt{GROUP BY}.
+
+\subsection{Window Functions \& Frame Specifications}
+A window function takes the form:
+\[
+    \texttt{func(args) OVER ( [PARTITION BY p\_cols] [ORDER BY o\_cols] [ROWS|RANGE frame] )}
+\]
+\begin{itemize}
+    \item \textbf{Ranking Functions:} \texttt{ROW\_NUMBER()} (strictly $1,2,3,4$), \texttt{RANK()} (gaps on ties: $1,2,2,4$), \texttt{DENSE\_RANK()} (no gaps on ties: $1,2,2,3$), and \texttt{NTILE(k)} (divides partition into $k$ equal buckets).
+    \item \textbf{Value / Navigation Functions:} \texttt{LAG(col, offset, default)} and \texttt{LEAD(col, offset, default)} compare the current row with prior/next rows without an expensive self-join!
+    \item \textbf{Window Frames (\texttt{ROWS} vs. \texttt{RANGE}):} \texttt{ROWS BETWEEN 2 PRECEDING AND CURRENT ROW} defines a physical 3-row sliding window (for moving averages), whereas \texttt{RANGE} groups peers with equal \texttt{ORDER BY} values together.
+\end{itemize}
+
+\begin{examplebox}{Worked Window Trace: Ranking \& 3-Month Moving Average}
+Given monthly sales rows \texttt{(Jan, 100), (Feb, 150), (Mar, 150), (Apr, 200)}:
+\begin{lstlisting}[language=SQL]
+SELECT month, rev,
+  RANK()       OVER (ORDER BY rev DESC) AS rnk,
+  DENSE_RANK() OVER (ORDER BY rev DESC) AS drnk,
+  AVG(rev)     OVER (ORDER BY month_num ROWS BETWEEN 1 PRECEDING AND 1 FOLLOWING) AS mov_avg
+FROM MonthlySales;
+\end{lstlisting}
+\begin{center}
+\small
+\begin{tabular}{ccccc}
+\toprule
+\textbf{Month} & \textbf{Revenue} & \textbf{RANK} & \textbf{DENSE\_RANK} & \textbf{Centered 3-Mo Avg} \\
+\midrule
+Jan & 100 & 4 & 3 & $(100+150)/2 = 125.0$ \\
+Feb & 150 & 2 & 2 & $(100+150+150)/3 = 133.3$ \\
+Mar & 150 & 2 & 2 & $(150+150+200)/3 = 166.7$ \\
+Apr & 200 & 1 & 1 & $(150+200)/2 = 175.0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{examplebox}
+
+\subsection{Statistical Functions in SQL}
+Enterprise RDBMS engines natively provide statistical aggregates inside SQL:
+\begin{itemize}
+    \item \textbf{Dispersion:} \texttt{STDDEV\_POP(x)}, \texttt{STDDEV\_SAMP(x)}, \texttt{VAR\_POP(x)}, \texttt{VAR\_SAMP(x)}.
+    \item \textbf{Bivariate Correlation \& Regression:} \texttt{CORR(y, x)} (Pearson correlation coefficient), \texttt{COVAR\_POP(y, x)}, \texttt{REGR\_SLOPE(y, x)}, and \texttt{REGR\_INTERCEPT(y, x)}.
+    \item \textbf{Ordered-Set Percentiles:} \texttt{PERCENTILE\_CONT(0.5) WITHIN GROUP (ORDER BY sal)} computes the exact interpolated median.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.65cm]
+    \node[blkblue, minimum width=2.5cm] (p) {1. \texttt{PARTITION BY}\\Split rows into groups};
+    \node[blkamber, right=0.6cm of p, minimum width=2.5cm] (o) {2. \texttt{ORDER BY}\\Sort within partition};
+    \node[blkpurple, right=0.6cm of o, minimum width=2.9cm] (f) {3. \texttt{ROWS / RANGE}\\Define sliding frame};
+    \node[blkgreen, right=0.6cm of f, minimum width=2.8cm] (w) {4. Window Function\\Emit 1 value \emph{per row}};
+    \draw[arr] (p)--(o); \draw[arr] (o)--(f); \draw[arr] (f)--(w);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Four-Stage Execution Pipeline of SQL Analytical Window Functions.}
+\end{figure}
+
+\subsection{Oracle SQL \texttt{MODEL} Clause (Inter-Row Spreadsheet Engine)}
+Traditional SQL struggles with recursive inter-row formulas (e.g., calculating compound financial forecasts or inventory carry-over where Month $t$ depends on Month $t-1$). The SQL \textbf{\texttt{MODEL}} clause transforms a query result into a multidimensional array indexed by \texttt{DIMENSION BY} keys, holding \texttt{MEASURES} cells, updated by declarative \texttt{RULES}:
+
+\begin{examplebox}{Forecasting Inventory with the SQL \texttt{MODEL} Clause}
+\begin{lstlisting}[language=SQL]
+SELECT prod_id, yr, sales, forecast
+FROM SalesHistory
+MODEL
+  PARTITION BY (prod_id)
+  DIMENSION BY (yr)
+  MEASURES (sales, 0 AS forecast)
+  RULES SEQUENTIAL ORDER (
+    forecast[2026] = sales[2025] * 1.10,
+    forecast[FOR yr FROM 2027 TO 2028 INCREMENT 1] = forecast[CV(yr) - 1] * 1.10
+  );
+\end{lstlisting}
+Here \texttt{CV(yr)} returns the current dimension key being evaluated, and \texttt{SEQUENTIAL ORDER} ensures year 2027 completes before year 2028 reads \texttt{forecast[2027]}!
+
+\begin{center}
+\small
+\begin{tabular}{cccc}
+\toprule
+\textbf{prod\_id} & \textbf{yr} & \textbf{sales} & \textbf{forecast} \\
+\midrule
+P10 & 2025 & 1000.0 & 0.0 \\
+P10 & 2026 & -- & $1000.0 \times 1.10 = \mathbf{1100.0}$ \\
+P10 & 2027 & -- & $1100.0 \times 1.10 = \mathbf{1210.0}$ \\
+P10 & 2028 & -- & $1210.0 \times 1.10 = \mathbf{1331.0}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{examplebox}
+
+\subsection{SQL Null-Handling Functions \& \texttt{LATERAL} Joins}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+SQL Construct & Semantics & Common Use Case \\
+\midrule
+\texttt{COALESCE(a, b, 0)} & Returns the first non-\texttt{NULL} argument from left to right. & Replacing missing outer-join metrics with zeros. \\
+\texttt{NULLIF(a, b)} & Returns \texttt{NULL} if $a = b$; otherwise returns $a$. & Preventing division-by-zero: \texttt{rev / NULLIF(qty, 0)}. \\
+\texttt{IS DISTINCT FROM} & Null-safe inequality (\texttt{NULL} equals \texttt{NULL} = False). & Change-data-capture diff triggers comparing nullable columns. \\
+\texttt{CROSS JOIN LATERAL} & Allows a subquery in \texttt{FROM} to reference columns from preceding tables. & Top-$N$ per group (e.g., latest 3 orders per customer) via index lookup. \\
+\bottomrule
+\end{tabularx}
+\caption{Essential SQL Null-Handling and Lateral Subquery Constructs.}
+\end{table}
+
+\section*{Chapter 1 Practice Exercises}
+\begin{enumerate}
+    \item Explain the difference between Logical Data Independence and Physical Data Independence with a concrete schema evolution example for each.
+    \item Rewrite \texttt{SELECT * FROM Emp WHERE did NOT IN (SELECT did FROM Dept)} safely using \texttt{NOT EXISTS}, explaining why the original query fails if any \texttt{Dept.did} is \texttt{NULL}.
+    \item Given 4 grouping columns in \texttt{ROLLUP(a,b,c,d)} vs. \texttt{CUBE(a,b,c,d)}, how many distinct grouping sets does each produce?
+    \item Contrast \texttt{ROWS BETWEEN 1 PRECEDING AND CURRENT ROW} with \texttt{RANGE BETWEEN 1 PRECEDING AND CURRENT ROW} when duplicate sort keys exist.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 1 Key Takeaways}
+\begin{itemize}
+    \item ANSI-SPARC separates External, Conceptual, and Internal schemas to deliver Logical and Physical Data Independence.
+    \item Prefer \texttt{NOT EXISTS} over \texttt{NOT IN} to avoid silent empty results from three-valued \texttt{NULL} logic.
+    \item Window functions, \texttt{ROLLUP}/\texttt{CUBE}, statistical aggregates, and the SQL \texttt{MODEL} clause enable complex analytics inside a single SQL pass.
+\end{itemize}
+\end{summarybox}

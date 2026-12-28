@@ -1,0 +1,321 @@
+% ==============================================================================
+% CHAPTER 8: HASH FUNCTIONS AND MESSAGE AUTHENTICATION CODES (SHA-512 & HMAC)
+% ==============================================================================
+\chapter{Cryptographic Hash Functions, SHA-512 \& MACs}
+\label{ch:hash_mac}
+
+\begin{corebox}{Fingerprints \& Integrity Tags in Digital Security}
+Symmetric encryption provides confidentiality, NOT integrity (an attacker flipping random CBC or CTR bits still produces valid-looking ciphertext). \textbf{Cryptographic Hash Functions} (like \textbf{SHA-512}) compress arbitrary-length messages into fixed-length unforgeable digests without a key, while \textbf{Message Authentication Codes (MACs / HMAC)} incorporate a shared secret key to authenticate both data integrity and origin.
+\end{corebox}
+
+% ==============================================================================
+\section{Hash Properties, Birthday Paradox \& Merkle--Damg\aa rd}
+\label{sec:hash_theory}
+% ==============================================================================
+
+A cryptographic hash function $H: \{0, 1\}^* \to \{0, 1\}^n$ must satisfy three core hardness properties:
+\begin{enumerate}
+    \item \textbf{Preimage Resistance (One-Wayness):} Given digest $h$, it is computationally infeasible ($\sim 2^n$ work) to find any $M$ such that $H(M) = h$.
+    \item \textbf{Second-Preimage Resistance (Weak Collision Resistance):} Given a specific message $M_1$, it is infeasible ($\sim 2^n$ work) to find $M_2 \neq M_1$ such that $H(M_2) = H(M_1)$.
+    \item \textbf{Collision Resistance (Strong Collision Resistance):} It is infeasible ($\sim 2^{n/2}$ work) to find \emph{any} pair $(M_1, M_2)$ with $M_1 \neq M_2$ such that $H(M_1) = H(M_2)$.
+\end{enumerate}
+
+\begin{mathbox}{The Birthday Paradox \& Why Hash Length Must Be $\ge 256$ Bits}
+If a hash produces $n$-bit outputs ($N = 2^n$ buckets) and an attacker hashes $k$ distinct inputs, the probability of at least one collision is:
+\[
+    P_{\text{coll}}(k) = 1 - \prod_{i=0}^{k-1}\left(1 - \frac{i}{N}\right) \approx 1 - \exp\!\left(-\frac{k(k-1)}{2N}\right).
+\]
+Setting $P_{\text{coll}}(k) \ge 0.5$ yields $k \approx 1.177\sqrt{N} = 1.177 \cdot 2^{n/2}$. Thus:
+\begin{itemize}
+    \item \textbf{MD5 ($n=128$):} Birthday bound is $2^{64}$ (and structural flaws break it in seconds!).
+    \item \textbf{SHA-1 ($n=160$):} Birthday bound $2^{80}$ (broken by SHAttered in $2^{63}$ ops in 2017).
+    \item \textbf{SHA-256 / SHA-512 ($n=256 / 512$):} Collision work is $2^{128}$ and $2^{256}$ respectively---secure even against quantum Grover search ($2^{n/3}$ or $2^{n/2}$).
+\end{itemize}
+\end{mathbox}
+
+\subsection{Implication Hierarchy \& Davies--Meyer Compression}
+Notice that \textbf{Collision Resistance $\implies$ Second-Preimage Resistance}: any algorithm that finds $M_2 \neq M_1$ with $H(M_2) = H(M_1)$ for a given $M_1$ automatically produces a colliding pair $(M_1, M_2)$. Inside the \textbf{Merkle--Damg\aa rd Theorem}, if the fixed-input compression function $f: \{0,1\}^{n+b} \to \{0,1\}^n$ is collision-resistant AND the padding appends the exact message length (\textbf{MD-strengthening}), then the iterated hash $H$ over arbitrary-length messages is guaranteed to be collision-resistant! Many classic hashes build $f$ via the \textbf{Davies--Meyer} feed-forward construction $H_i = E_{M_i}(H_{i-1}) \oplus H_{i-1}$ (where XORing $H_{i-1}$ prevents inverting the block cipher backwards).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.85\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11cm, height=5.5cm,
+    xlabel={Number of Hash Evaluations $k$ (Normalized to $\sqrt{N}$)},
+    ylabel={Collision Probability $P_{\text{coll}}$},
+    xmin=0, xmax=3.5, ymin=0, ymax=1.05,
+    grid=major,
+    legend pos=south east,
+    title={\sffamily\bfseries Birthday Attack Collision Curve: $P \approx 1 - e^{-x^2/2}$}
+]
+\addplot[domain=0:3.5, samples=80, ultra thick, color=cisSecondary] {1 - exp(-(x^2)/2)};
+\addlegendentry{$P_{\text{coll}}(x)$ where $x = k / \sqrt{2^n}$}
+\draw[dashed, color=cisAccent, thick] (axis cs:1.177,0) -- (axis cs:1.177,0.5) -- (axis cs:0,0.5);
+\node[fill=white, font=\scriptsize\sffamily, color=cisAccent] at (axis cs:1.75,0.45) {50\% collision at $k \approx 1.18\cdot 2^{n/2}$};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Birthday Attack Collision Probability Scaling.}
+\end{figure}
+
+% ==============================================================================
+\section{SHA-512 Architecture (FIPS 180-4)}
+\label{sec:sha512}
+% ==============================================================================
+
+\textbf{SHA-512} (the flagship 64-bit member of the SHA-2 family) accepts messages up to $2^{128}-1$ bits, processes them in \textbf{1024-bit blocks} through \textbf{80 rounds} of a Merkle--Damg\aa rd compression function, and outputs a \textbf{512-bit digest}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Variant} & \textbf{Digest Size} & \textbf{Block Size} & \textbf{Word Size} & \textbf{Rounds} \\
+\midrule
+SHA-1 & 160 bits & 512 bits & 32 bits & 80 \\
+SHA-256 & 256 bits & 512 bits & 32 bits & 64 \\
+SHA-384 & 384 bits (truncated) & 1024 bits & 64 bits & 80 \\
+\textbf{SHA-512} & \textbf{512 bits} & \textbf{1024 bits} & \textbf{64 bits} & \textbf{80} \\
+\bottomrule
+\end{tabular}
+\caption{Comparison of SHA-1 and SHA-2 Hash Family Parameters.}
+\end{table}
+
+\subsection{Step-by-Step SHA-512 Processing Pipeline}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blk, minimum width=2.4cm] (pad) {Message $M$\\+ Pad (\texttt{10..0})\\+ 128-bit Length};
+    \node[blkblue, right=0.8cm of pad, minimum width=2.4cm] (split) {Split into $N$ blocks\\$M^{(1)}, \dots, M^{(N)}$\\(1024 bits each)};
+    \node[blkamber, right=0.8cm of split, minimum width=2.8cm] (sched) {Message Schedule\\$W_0 \dots W_{15}$ (block)\\$W_{16} \dots W_{79}$ (expand)};
+    \node[blkpurple, right=0.9cm of sched, minimum width=3.2cm] (comp) {80-Round Compression\\Update $(a,b,c,d,e,f,g,h)$\\with $K_t$ \& $W_t$};
+    \node[blkgreen, below=0.8cm of comp, minimum width=3.2cm] (add) {Feed-Forward Addition\\$H^{(i)} = H^{(i-1)} + (a\dots h) \bmod 2^{64}$};
+    \node[blkred, left=1.2cm of add, minimum width=2.8cm] (iv) {Initial Hash $H^{(0)}$\\8 $\times$ 64-bit primes sqrt};
+
+    \draw[arr] (pad)--(split); \draw[arr] (split)--(sched); \draw[arr] (sched)--(comp);
+    \draw[arr] (comp)--(add); \draw[arr] (iv)--(add);
+    \draw[darr] (add.west) -- ++(-0.4,0) |- (comp.south west) node[pos=0.25, left, font=\scriptsize] {Next Block};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SHA-512 Merkle--Damg\aa rd Compression Pipeline.}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Padding \& Length Appending:} Append a single `\texttt{1}' bit followed by $k$ `\texttt{0}' bits so the length satisfies $|M| + 1 + k \equiv 896 \pmod{1024}$, then append the original bit-length $|M|$ as a \textbf{128-bit big-endian integer}.
+    \item \textbf{Initialization ($H^{(0)}$):} Eight 64-bit state registers $(a, b, c, d, e, f, g, h)$ are initialized to the first 64 fractional bits of the square roots of the first 8 primes ($2, 3, 5, 7, 11, 13, 17, 19$).
+    \item \textbf{Message Schedule ($W_0 \dots W_{79}$):} Each 1024-bit block splits into sixteen 64-bit words $W_0 \dots W_{15}$; words $W_{16} \dots W_{79}$ are expanded via:
+    \[
+        W_t = \sigma_1^{512}(W_{t-2}) + W_{t-7} + \sigma_0^{512}(W_{t-15}) + W_{t-16} \pmod{2^{64}},
+    \]
+    where $\sigma_0(x) = (x \ggg 1) \oplus (x \ggg 8) \oplus (x \gg 7)$ and $\sigma_1(x) = (x \ggg 19) \oplus (x \ggg 61) \oplus (x \gg 6)$.
+    \item \textbf{Single Compression Round ($t = 0 \dots 79$):} Uses 64-bit round constants $K_t$ (fractional cube roots of first 80 primes) and non-linear bitwise mixers:
+    \begin{align*}
+        \mathrm{Ch}(e,f,g) &= (e \land f) \oplus (\neg e \land g), \\
+        \mathrm{Maj}(a,b,c) &= (a \land b) \oplus (a \land c) \oplus (b \land c), \\
+        \Sigma_0(a) &= (a \ggg 28) \oplus (a \ggg 34) \oplus (a \ggg 39), \\
+        \Sigma_1(e) &= (e \ggg 14) \oplus (e \ggg 18) \oplus (e \ggg 41), \\
+        T_1 &= h + \Sigma_1(e) + \mathrm{Ch}(e,f,g) + K_t + W_t \pmod{2^{64}}, \\
+        T_2 &= \Sigma_0(a) + \mathrm{Maj}(a,b,c) \pmod{2^{64}}, \\
+        (a,b,c,d,e,f,g,h) &\leftarrow (T_1 + T_2,\ a,\ b,\ c,\ d + T_1,\ e,\ f,\ g).
+    \end{align*}
+    \item \textbf{Feed-Forward:} After 80 rounds, add $(a \dots h)$ wordwise $\bmod 2^{64}$ into $H^{(i-1)}$. Output of final block is $H^{(N)}_{0\dots 7}$ concatenated (512 bits).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{cc|cc}
+\toprule
+\textbf{Register} & \textbf{Initial Hex Value $H_i^{(0)}$ ($\sqrt{p_i}$)} & \textbf{Constants} & \textbf{First 8 Round Constants $K_0 \dots K_7$ ($\sqrt[3]{p_t}$)} \\
+\midrule
+$H_0^{(0)}$ ($\sqrt{2}$) & \texttt{0x6a09e667f3bcc908} & $K_0$ ($\sqrt[3]{2}$) & \texttt{0x428a2f98d728ae22} \\
+$H_1^{(0)}$ ($\sqrt{3}$) & \texttt{0xbb67ae8584caa73b} & $K_1$ ($\sqrt[3]{3}$) & \texttt{0x7137449123ef65cd} \\
+$H_2^{(0)}$ ($\sqrt{5}$) & \texttt{0x3c6ef372fe94f82b} & $K_2$ ($\sqrt[3]{5}$) & \texttt{0xb5c0fbcfec4d3b2f} \\
+$H_3^{(0)}$ ($\sqrt{7}$) & \texttt{0xa54ff53a5f1d36f1} & $K_3$ ($\sqrt[3]{7}$) & \texttt{0xe9b5dba58189dbbc} \\
+$H_4^{(0)}$ ($\sqrt{11}$) & \texttt{0x510e527fade682d1} & $K_4$ ($\sqrt[3]{11}$) & \texttt{0x3956c25bf348b538} \\
+$H_5^{(0)}$ ($\sqrt{13}$) & \texttt{0x9b05688c2b3e6c1f} & $K_5$ ($\sqrt[3]{13}$) & \texttt{0x59f111f1b605d019} \\
+$H_6^{(0)}$ ($\sqrt{17}$) & \texttt{0x1f83d9abfb41bd6b} & $K_6$ ($\sqrt[3]{17}$) & \texttt{0x923f82a4af194f9b} \\
+$H_7^{(0)}$ ($\sqrt{19}$) & \texttt{0x5be0cd19137e2179} & $K_7$ ($\sqrt[3]{19}$) & \texttt{0xab1c5ed5da6d8118} \\
+\bottomrule
+\end{tabular}
+\caption{FIPS 180-4 SHA-512 Initial Hash Vector $H^{(0)}$ and First Eight Round Constants $K_0 \dots K_7$.}
+\end{table}
+
+\begin{examplebox}{SHA-512 Round-0 Trace for Message ``\texttt{abc}'' (FIPS 180-4 Vector)}
+For 3-byte ASCII message \texttt{"abc"} ($|M| = 24 = \texttt{0x18}$ bits):
+\begin{enumerate}
+    \item \textbf{Padding:} Append byte $\texttt{0x80}$, followed by $111$ zero bytes, followed by 16-byte big-endian length $\texttt{0x00\dots 0018}$ (total $= 1024$ bits $= 1$ block).
+    \item \textbf{First 64-bit Message Word:} $W_0 = \texttt{0x6162638000000000}$, $W_1 = \dots = W_{14} = 0$, $W_{15} = \texttt{0x0000000000000018}$.
+    \item \textbf{Round $t = 0$ Functions (using $H^{(0)}$ and $K_0$ from Table 8.2):}
+    \begin{align*}
+        \mathrm{Ch}(e,f,g) &= \texttt{0x1f85c98c7b273d3b}, &
+        \mathrm{Maj}(a,b,c) &= \texttt{0x3a6fe667f69ce92b}, \\
+        \Sigma_0(a) &= \texttt{0x08c4db56aac80c2a}, &
+        \Sigma_1(e) &= \texttt{0x9427e33bb5c9dbca}, \\
+        T_1 &= \texttt{0xb37b0cfa1b97e8a0}, &
+        T_2 &= \texttt{0x4334c1bea164f555}.
+    \end{align*}
+    \item \textbf{State Update:} $a_{\text{new}} = (T_1 + T_2) \bmod 2^{64} = \mathbf{\texttt{0xf6afceb8bcfcddf5}}$ and $e_{\text{new}} = (d + T_1) \bmod 2^{64} = \mathbf{\texttt{0x58cb02347ab51f91}}$, while $(b',c',d',f',g',h') = (a,b,c,e,f,g)$. Repeating for $t = 1 \dots 79$ and adding $H^{(0)}$ produces the final 512-bit digest beginning $\texttt{ddaf35a193617abacc417349ae204131...}$.
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Beyond Merkle--Damg\aa rd: Davies--Meyer \& SHA-3 (Keccak Sponge)}
+While SHA-512 remains unbroken and fast on 64-bit CPUs, NIST standardized \textbf{SHA-3 (FIPS 202)} using the \textbf{Sponge Construction} (absorbing input blocks into a 1600-bit state partitioned into rate $r$ and capacity $c$, then squeezing output bits). Because the hidden capacity bits $c$ are never directly output, SHA-3 is inherently immune to length-extension attacks!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.7cm]
+    % Davies-Meyer
+    \node[blk, minimum width=1.6cm] (dmh) {$H_{i-1}$};
+    \node[blkblue, right=0.8cm of dmh, minimum width=2.2cm] (dme) {Block Cipher $E$\\Key = $M_i$};
+    \node[op, right=0.8cm of dme] (dmx) {$\oplus$};
+    \node[blkgreen, right=0.7cm of dmx, minimum width=1.5cm] (dmo) {$H_i$};
+    \draw[arr] (dmh)--(dme); \draw[arr] (dme)--(dmx); \draw[arr] (dmx)--(dmo);
+    \draw[arr] (dmh.north) -- ++(0,0.45) -| (dmx.north);
+    \node[above=0.55cm of dme, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Davies--Meyer Compression ($H_i = E_{M_i}(H_{i-1}) \oplus H_{i-1}$)};
+
+    % Sponge
+    \node[blkamber, below=1.4cm of dmh, xshift=0.3cm, minimum width=1.4cm] (sp0) {$r$-bit\\XOR $P_1$};
+    \node[blkpurple, right=0.5cm of sp0, minimum width=1.3cm] (f1) {$f$};
+    \node[blkamber, right=0.5cm of f1, minimum width=1.4cm] (sp1) {$r$-bit\\XOR $P_2$};
+    \node[blkpurple, right=0.5cm of sp1, minimum width=1.3cm] (f2) {$f$};
+    \node[blkgreen, right=0.6cm of f2, minimum width=1.8cm] (sq) {Squeeze\\$Z_0 \parallel Z_1$};
+    \draw[arr] (sp0)--(f1); \draw[arr] (f1)--(sp1); \draw[arr] (sp1)--(f2); \draw[arr] (f2)--(sq);
+    \node[above=0.18cm of sp1, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {SHA-3 Keccak Sponge (Absorb $\to$ Squeeze)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Davies--Meyer Feed-Forward Compression vs. SHA-3 Sponge Architecture.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \foreach \name/\x in {a/0, b/1.4, c/2.8, d/4.2, e/5.6, f/7.0, g/8.4, h/9.8} {
+        \node[blkblue, minimum width=1.0cm] (\name) at (\x, 2.8) {\name};
+        \node[blkgreen, minimum width=1.0cm] (\name2) at (\x, 0) {\name$'$};
+    }
+    \node[blkamber, minimum width=1.8cm] (sig1) at (6.0, 1.8) {$\Sigma_1, \mathrm{Ch}$};
+    \node[blkpurple, minimum width=1.8cm] (sig0) at (1.8, 1.8) {$\Sigma_0, \mathrm{Maj}$};
+    \node[op] (add1) at (9.8, 1.8) {$+$};
+    \node[op] (add2) at (4.2, 1.1) {$+$};
+    \node[op] (add3) at (0, 1.1) {$+$};
+
+    \node[blkred, right=0.5cm of add1, minimum width=1.4cm] (kw) {$K_t + W_t$};
+
+    \draw[arr] (h)--(add1); \draw[arr] (kw)--(add1); \draw[arr] (sig1)--(add1);
+    \draw[arr] (add1.south) |- (add2.east);
+    \draw[arr] (d)--(add2);
+    \draw[arr] (add2.south) -- (e2.north);
+    \draw[arr] (add1.south) ++(-0.5,0) |- (add3.east);
+    \draw[arr] (sig0.south) -- (add3.north);
+    \draw[arr] (add3)--(a2);
+
+    \draw[darr] (a)--(b2); \draw[darr] (b)--(c2); \draw[darr] (c)--(d2);
+    \draw[darr] (e)--(f2); \draw[darr] (f)--(g2); \draw[darr] (g)--(h2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Elementary Compression Step in Round $t$ of SHA-512.}
+\end{figure}
+
+% ==============================================================================
+\section{Message Authentication Codes: CBC-MAC \& HMAC}
+\label{sec:hmac}
+% ==============================================================================
+
+Because anyone can compute $H(M)$, an unkeyed hash cannot prove who sent $M$. A \textbf{MAC} computes tag $T = \mathrm{MAC}_K(M)$ using a secret key $K$ shared between sender and receiver.
+\begin{itemize}
+    \item \textbf{Na\"ive $H(K \parallel M)$ Pitfall:} Fails under Merkle--Damg\aa rd hashes due to \textbf{Length-Extension Attacks} (an attacker knowing $H(K \parallel M)$ can append padding $+ M'$ and compute $H(K \parallel M \parallel \text{pad} \parallel M')$ without knowing $K$!).
+    \item \textbf{HMAC (RFC 2104):} Defeats length-extension completely using nested inner and outer hashes with fixed constants $\texttt{ipad} = \texttt{0x36}\dots\texttt{36}$ and $\texttt{opad} = \texttt{0x5C}\dots\texttt{5C}$ (block-sized):
+    \[
+        \mathrm{HMAC}_K(M) = H\!\Big((K^+ \oplus \texttt{opad}) \parallel H\big((K^+ \oplus \texttt{ipad}) \parallel M\big)\Big),
+    \]
+    where $K^+$ is $K$ zero-padded to the hash input block size $b$ (128 bytes for SHA-512; if $|K| > b$, hash $K$ first).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkamber, minimum width=1.8cm] (kp) {$K^+$};
+    \node[op, right=0.8cm of kp, yshift=0.7cm] (x1) {$\oplus$};
+    \node[op, right=0.8cm of kp, yshift=-0.7cm] (x2) {$\oplus$};
+    \node[blk, above=0.3cm of x1, minimum width=1.3cm] (ip) {\texttt{ipad}};
+    \node[blk, below=0.3cm of x2, minimum width=1.3cm] (op) {\texttt{opad}};
+
+    \node[blkblue, right=0.9cm of x1, minimum width=2.8cm] (h1) {Inner Hash $H$\\$((K^+\oplus\texttt{ipad}) \parallel M)$};
+    \node[blk, above=0.35cm of h1, minimum width=1.8cm] (msg) {Message $M$};
+    \node[blkgreen, right=1.1cm of x2, yshift=0.7cm, minimum width=3.1cm] (h2) {Outer Hash $H$\\$((K^+\oplus\texttt{opad}) \parallel \text{Inner})$};
+    \node[blkpurple, right=0.8cm of h2, minimum width=2.0cm] (tag) {HMAC Tag};
+
+    \draw[arr] (kp.east) |- (x1.west);
+    \draw[arr] (kp.east) |- (x2.west);
+    \draw[arr] (ip)--(x1); \draw[arr] (op)--(x2);
+    \draw[arr] (x1)--(h1); \draw[arr] (msg)--(h1);
+    \draw[arr] (h1.east) -| (h2.north);
+    \draw[arr] (x2.east) -| (h2.south);
+    \draw[arr] (h2)--(tag);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HMAC Architecture Immune to Length-Extension Attacks.}
+\end{figure}
+
+\begin{corebox}{Authenticated Encryption Composition: Encrypt-then-MAC (EtM)}
+When combining encryption and MACs, always prefer \textbf{Encrypt-then-MAC} ($C = E_{K_1}(P),\ T = \mathrm{MAC}_{K_2}(C)$) over MAC-then-Encrypt or Encrypt-and-MAC: the receiver verifies $T$ over $C$ \emph{before} decrypting, immediately rejecting tampered ciphertexts and preventing padding oracle attacks.
+\end{corebox}
+
+\subsection{Block-Cipher MACs: CBC-MAC, CMAC \& Comparison}
+Symmetric block ciphers can also construct MACs without a hash function:
+\begin{itemize}
+    \item \textbf{CBC-MAC:} Encrypts $M = M_1 \parallel \dots \parallel M_N$ in CBC mode with $\mathrm{IV} = \mathbf{0}$ and outputs \emph{only the final block} $T = C_N$. \textit{Pitfall:} Secure only for fixed-length messages unless length-prepended or keyed separately on the last block!
+    \item \textbf{CMAC (NIST SP 800-38B):} Fixes variable-length vulnerabilities of CBC-MAC by computing $L = E_K(0^{128})$ and deriving two subkeys $K_1, K_2$ via \texttt{xtime} in $\GF(2^{128})$ (with reduction constant \texttt{0x87}): XORing $K_1$ into the last block if $M$ is an exact multiple of 128 bits, or $K_2$ after \texttt{10..0} padding otherwise.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.2cm} p{3.2cm} c X}
+\toprule
+MAC Scheme & Underlying Primitive & Key Length & Strengths \& Security Notes \\
+\midrule
+HMAC-SHA512 & Merkle--Damg\aa rd Hash & Arbitrary & Provably secure against length extension; fast on 64-bit CPUs. \\
+CMAC-AES & Block Cipher (AES) & 128/192/256b & Zero hash code needed; ideal for embedded hardware with AES-NI. \\
+GMAC & AES-CTR + GHASH & 128/192/256b & Ultra-fast parallelizable $\GF(2^{128})$ tag; strict unique-nonce rule. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Standard Message Authentication Code Constructions.}
+\end{table}
+
+\begin{securitybox}{CBC-MAC Variable-Length Forgery \& Length-Extension Attacks}
+\begin{enumerate}
+    \item \textbf{CBC-MAC Variable-Length Forgery:} Suppose an attacker knows valid 1-block MAC tags $T_1 = \mathrm{CBC\text{-}MAC}_K(M_1) = E_K(M_1)$ and $T_2 = \mathrm{CBC\text{-}MAC}_K(M_2) = E_K(M_2)$. By constructing the 2-block message $M^* = M_1 \parallel (M_2 \oplus T_1)$, its CBC-MAC tag is:
+    \[
+        E_K\big(E_K(M_1) \oplus (M_2 \oplus T_1)\big) = E_K\big(T_1 \oplus M_2 \oplus T_1\big) = E_K(M_2) = \mathbf{T_2}!
+    \]
+    Thus $T_2$ is an instant valid forgery for $M^*$ without knowing $K$! (Solved by CMAC subkey XORing or prepending message length.)
+    \item \textbf{Length-Extension on Na\"ive $H(K \parallel M)$:} Because SHA-512 outputs its internal chaining state $(a\dots h)$ after processing $(K \parallel M \parallel \text{pad}_1)$, an attacker knowing $|K|+|M|$ initializes SHA-512 to $H(K \parallel M)$, appends chosen payload $M'$, and computes $H(K \parallel M \parallel \text{pad}_1 \parallel M')$ directly. \textbf{HMAC} completely blocks this via the outer hash with $(K^+ \oplus \texttt{opad})$.
+\end{enumerate}
+\end{securitybox}
+
+\section*{Chapter 8 Practice Exercises}
+\begin{enumerate}
+    \item Compute the exact number of padding bits (zero bits + length bits) and total 1024-bit blocks needed in SHA-512 for messages of length $895$, $896$, and $2000$ bits.
+    \item Using the Birthday Paradox approximation $k \approx 1.177 \cdot 2^{n/2}$, compare the collision-attack work for MD5 ($128$ bits), SHA-1 ($160$ bits), SHA-256 ($256$ bits), and SHA-512 ($512$ bits).
+    \item Write out the full 2-pass equation of $\mathrm{HMAC\text{-}SHA512}_K(M)$ when key $K$ is 160 bytes long ($> 128$-byte block size).
+    \item Explain why Encrypt-then-MAC is strictly preferred over MAC-then-Encrypt against chosen-ciphertext attacks.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 8 Key Takeaways}
+\begin{itemize}
+    \item Understand preimage ($2^n$), second-preimage ($2^n$), and birthday collision ($2^{n/2}$) bounds.
+    \item SHA-512 processes 1024-bit blocks in 80 rounds with 64-bit words, producing a 512-bit digest.
+    \item HMAC wraps the hash twice with $\texttt{ipad}$ ($\texttt{0x36}$) and $\texttt{opad}$ ($\texttt{0x5C}$) to prevent length-extension attacks.
+\end{itemize}
+\end{summarybox}

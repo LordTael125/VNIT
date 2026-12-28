@@ -1,0 +1,261 @@
+% ==============================================================================
+% CHAPTER 9: BIG DATA SYSTEMS: HADOOP ARCHITECTURE, HDFS, MAPREDUCE & YARN
+% ==============================================================================
+\chapter{Big Data Systems: Hadoop Architecture, HDFS, MapReduce \& YARN}
+\label{ch:hadoop}
+
+\begin{corebox}{Moving Computation to Data Across Commodity Clusters}
+Traditional scale-up RDBMSs hit physical hardware ceilings and exorbitant SAN costs when datasets reach hundreds of terabytes or petabytes across unstructured logs, clickstreams, and IoT feeds. \textbf{Apache Hadoop} (inspired by Google's GFS and MapReduce papers) embraces horizontal \textbf{scale-out across commodity servers} where hardware failures are treated as the norm rather than an exception, splitting huge files across distributed disks (\textbf{HDFS}) and shipping code directly to the nodes holding the data (\textbf{Data Locality}).
+\end{corebox}
+
+% ==============================================================================
+\section{HDFS Architecture, Rack Awareness \& Read/Write Pipelines}
+\label{sec:hdfs}
+% ==============================================================================
+
+The \textbf{Hadoop Distributed File System (HDFS)} is a write-once, read-many distributed filesystem optimized for high-throughput streaming of huge files (using large \textbf{128\,MB} or \textbf{256\,MB} blocks to minimize seek overhead and NameNode RAM usage).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkamber, minimum width=4.2cm] (nn) {\textbf{NameNode (Master)}\\In-Memory Namespace + Block Map\\(\texttt{FsImage} + \texttt{EditLog})};
+    \node[blkpurple, right=1.4cm of nn, minimum width=3.4cm] (qjm) {\textbf{Standby NameNode / QJM}\\High-Availability Quorum\\Journal Nodes (Automatic Failover)};
+
+    \node[blkblue, below=1.1cm of nn, xshift=-2.8cm, minimum width=2.4cm] (cli) {HDFS Client};
+    \node[blkgreen, below=1.1cm of nn, xshift=0.6cm, minimum width=2.5cm] (dn1) {\textbf{DataNode 1} (Rack 1)\\Block $B_1$, $B_3$};
+    \node[blkgreen, right=0.5cm of dn1, minimum width=2.5cm] (dn2) {\textbf{DataNode 2} (Rack 2)\\Block $B_1$, $B_2$};
+    \node[blkgreen, right=0.5cm of dn2, minimum width=2.5cm] (dn3) {\textbf{DataNode 3} (Rack 2)\\Block $B_1$, $B_2$};
+
+    \draw[biarr] (nn)--(qjm) node[midway, above, font=\scriptsize] {Edit Sync};
+    \draw[arr] (cli) -- node[above, sloped, font=\scriptsize] {1. Metadata/Block Locs} (nn);
+    \draw[arr, color=dbGreen] (cli.east) -- node[below, font=\scriptsize] {2. Direct Stream} (dn1.west);
+    \draw[arr, color=dbGreen] (dn1) -- node[above, font=\scriptsize] {Pipeline} (dn2);
+    \draw[arr, color=dbGreen] (dn2) -- node[above, font=\scriptsize] {Rep=3} (dn3);
+    \draw[darr] (dn1.north) -- (nn.south);
+    \draw[darr] (dn2.north) -- node[right, font=\scriptsize] {Heartbeats + BlockReports} (nn.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HDFS Master--Worker Architecture, High Availability, and Rack-Aware 3-Replica Write Pipeline.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkblue, minimum width=2.3cm] (c) {HDFS Client};
+    \node[blkamber, right=0.8cm of c, minimum width=3.2cm] (nn) {\textbf{NameNode}\\Returns sorted DataNode locs\\(nearest rack first)};
+    \node[blkgreen, right=1.0cm of nn, yshift=0.6cm, minimum width=2.8cm] (dn1) {\textbf{Nearest DataNode ($B_1$)}\\Streams block directly};
+    \node[blkgreen, right=1.0cm of nn, yshift=-0.6cm, minimum width=2.8cm] (dn2) {\textbf{DataNode ($B_2$)}\\Streams next block};
+
+    \draw[arr] (c)--(nn) node[midway, above, font=\scriptsize] {1. \texttt{open(file)}};
+    \draw[arr, color=dbGreen] (c.south) -- ++(0,-0.6) -| (dn1.south west) node[pos=0.35, below, font=\scriptsize] {2. Direct Read};
+    \draw[arr, color=dbGreen] (dn2.west) -- (c.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HDFS Parallel Client Read Flow (Data Bytes Bypass the NameNode Completely).}
+\end{figure}
+
+\subsection{Key HDFS Mechanisms}
+\begin{itemize}
+    \item \textbf{NameNode Metadata (\texttt{FsImage} + \texttt{EditLog}):} NameNode holds the entire directory tree and block-to-DataNode map in RAM for microsecond lookups. Every filesystem mutation is appended to \texttt{EditLog}; periodically, the Standby/Secondary NameNode merges \texttt{FsImage} + \texttt{EditLog} into a fresh checkpoint so restart time remains bounded.
+    \item \textbf{Rack-Aware Replica Placement (Default $RF = 3$):}
+    \begin{enumerate}
+        \item \textbf{Replica 1:} Placed on the local client node (if inside cluster) or a random node on Rack 1.
+        \item \textbf{Replica 2:} Placed on a node in a \emph{different} rack (Rack 2) to survive top-of-rack switch or power-strip failure.
+        \item \textbf{Replica 3:} Placed on a \emph{different} node in that \emph{same} remote rack (Rack 2) to minimize cross-rack core-switch traffic while tolerating single-node failure!
+    \end{enumerate}
+    \item \textbf{HDFS Write vs. Read Anatomy:} Clients \emph{never} push data bytes through the NameNode! For writes, the client splits blocks into 64\,KB packets pushed directly to DataNode 1, which forwards down the pipeline to DataNode 2 $\to$ DataNode 3, returning ACKs upstream. For reads, the NameNode returns DataNode locations sorted by network proximity, and the client reads directly in parallel.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+HDFS Component & Role \& State Location & Failure Handling \\
+\midrule
+Active NameNode & Stores namespace tree, permissions, and file-to-block map in RAM (\texttt{FsImage} + \texttt{EditLog}). & Failover to Standby NameNode via Quorum Journal Manager (QJM) in seconds. \\
+DataNodes & Store actual 128\,MB block files + CRC32 checksums on local Linux ext4/XFS disks. & Missed heartbeats ($10\text{ min}$) mark node dead; NameNode triggers block re-replication to restore $RF=3$. \\
+\bottomrule
+\end{tabularx}
+\caption{HDFS Master and Worker Fault-Tolerance Mechanisms.}
+\end{table}
+
+% ==============================================================================
+\section{MapReduce Execution Framework \& Shuffle/Sort Internals}
+\label{sec:mapreduce}
+% ==============================================================================
+
+\textbf{MapReduce} structures parallel computation as two user-defined functional primitives over key--value pairs:
+\[
+    \mathrm{Map}: (k_1, v_1) \;\longrightarrow\; \mathrm{list}(k_2, v_2), \qquad
+    \mathrm{Reduce}: (k_2, \mathrm{list}(v_2)) \;\longrightarrow\; \mathrm{list}(k_3, v_3).
+\]
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.7cm]
+    \node[blk, minimum width=2.0cm] (spl) {HDFS Splits\\(128\,MB each)};
+    \node[blkblue, right=0.6cm of spl, minimum width=2.1cm] (map) {\textbf{Map Tasks}\\Local to Data};
+    \node[blkamber, right=0.6cm of map, minimum width=2.4cm] (comb) {\textbf{Combiner}\\(Local Pre-Agg)\\+ Partitioner};
+    \node[blkpurple, right=0.6cm of comb, minimum width=2.5cm] (shuf) {\textbf{Shuffle \& Sort}\\Group/Merge by $k_2$\\across Network};
+    \node[blkgreen, right=0.6cm of shuf, minimum width=2.3cm] (red) {\textbf{Reduce Tasks}\\Aggregate $\mathrm{list}(v_2)$\\Write to HDFS};
+
+    \draw[arr] (spl)--(map); \draw[arr] (map)--(comb);
+    \draw[arr] (comb)--(shuf); \draw[arr] (shuf)--(red);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End MapReduce Dataflow Including Local Combiner and Shuffle--Sort Barrier.}
+\end{figure}
+
+\subsection{Inside Map-Side Buffering \& Shuffle--Sort}
+Each Mapper writes output pairs into a circular RAM buffer (default 100\,MB). When the buffer reaches $80\%$ capacity, a background thread partitions records by $\mathrm{hash}(k_2) \bmod R$, sorts them in-memory by \texttt{(partition, k\_2)}, optionally runs the \textbf{Combiner} (a mini-reducer reducing network shuffle bytes for associative/commutative operations like \texttt{SUM} or \texttt{COUNT}---never \texttt{AVG} directly without \texttt{(sum, count)} pairs!), and spills to local disk. Finally, all spills merge-sort before Reducers fetch their respective partitions over HTTP.
+
+\begin{examplebox}{Relational Equi-Join ($R \njoin_{R.k = S.k} S$) in MapReduce (Reduce-Side Join)}
+Suppose big tables \texttt{Orders(oid, cid, amt)} and \texttt{Customers(cid, cname)} reside in HDFS:
+\begin{itemize}
+    \item \textbf{Map Phase:} Emit join key \texttt{cid} as $k_2$, and tag each value with its source table:
+    \texttt{("O", oid, amt)} for \texttt{Orders}, and \texttt{("C", cname)} for \texttt{Customers}.
+    \item \textbf{Shuffle Phase:} All records sharing the same \texttt{cid} arrive at the same Reducer.
+    \item \textbf{Reduce Phase:} For each \texttt{cid}, buffer the small customer tag \texttt{("C", cname)} and emit \texttt{(oid, cid, cname, amt)} for every \texttt{("O", oid, amt)} in the group! (If \texttt{Customers} fits in RAM, a \textbf{Map-Side Broadcast Join} loads it into DistributedCache and joins with zero Shuffle/Reduce phase!)
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Worked Combiner Shuffle Savings on Log Aggregation}
+Suppose $100$ Mappers each process $10{,}000$ web-server log lines containing $20$ distinct HTTP status/endpoint keys ($1{,}000{,}000$ total events, $20\text{ B}$ per \texttt{(key, 1)} pair):
+\begin{itemize}
+    \item \textbf{Without Combiner:} Mappers shuffle $1{,}000{,}000 \times 20\text{ B} = \mathbf{20\text{ MB}}$ across the network to Reducers.
+    \item \textbf{With Local Combiner:} Each Mapper pre-aggregates its $10{,}000$ lines down to $20$ partial \texttt{(key, local\_sum)} pairs, shuffling only $100 \times 20 \times 20\text{ B} = \mathbf{40\text{ KB}}$---a \textbf{$500\times$ reduction} in network shuffle traffic!
+\end{itemize}
+\end{examplebox}
+
+\subsection{SQL-on-Hadoop: Apache Hive \& Apache Parquet}
+Rather than hand-coding Java MapReduce jobs for every analytical query, \textbf{Apache Hive} translates declarative HiveQL (\texttt{SELECT ... JOIN ... GROUP BY}) into DAGs executed on Tez or Spark SQL, reading compressed columnar \textbf{Apache Parquet} or \textbf{ORC} files stored on HDFS via a central \textbf{Hive Metastore} tracking table schemas and partition directories.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.4cm} X}
+\toprule
+Ecosystem Tool & Category & Architectural Role \\
+\midrule
+HDFS & Distributed Storage & Fault-tolerant 128\,MB block storage across commodity DataNodes. \\
+YARN & Cluster Manager & Schedules CPU/RAM Containers via RM, NM, and per-job AM. \\
+MapReduce & Batch Compute & Parallel map/shuffle/reduce framework with local Combiners. \\
+Apache Spark & In-Memory DAG & Caches RDDs/DataFrames in RAM for iterative SQL, ML, and streaming. \\
+Hive / Impala / Presto & SQL-on-Hadoop & Compiles SQL over Parquet/ORC datasets on HDFS/S3. \\
+HBase & Wide-Column NoSQL & Random read/write LSM-Tree database layered directly atop HDFS. \\
+Sqoop / Flume / Kafka & Ingestion & Bulk RDBMS import (Sqoop) and real-time event streaming (Kafka). \\
+ZooKeeper & Coordination & Paxos/ZAB consensus for NameNode HA failover, locks, and HBase master election. \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Hadoop Big Data Ecosystem Stack.}
+\end{table}
+
+\subsection{Secondary Sort Pattern in MapReduce}
+When a Reducer needs values for each key to arrive pre-sorted (e.g., sorting sensor readings chronologically per \texttt{device\_id}), MapReduce uses a \textbf{Composite Key} \texttt{(device\_id, timestamp)}: the \textbf{Partitioner} hashes only \texttt{device\_id} (routing all readings of a device to one Reducer), the \textbf{Sort Comparator} orders by \texttt{(device\_id ASC, timestamp DESC)}, and the \textbf{Grouping Comparator} groups records by \texttt{device\_id} alone!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.65cm]
+    \node[blkblue, minimum width=2.2cm] (map) {\texttt{map()} Output\\$(k_2, v_2)$};
+    \node[blkamber, right=0.6cm of map, minimum width=2.6cm] (buf) {Circular RAM Buffer\\(100\,MB, 80\% Spill)};
+    \node[blkpurple, right=0.6cm of buf, minimum width=2.6cm] (sp) {Partition + In-RAM Sort\\+ Optional Combiner};
+    \node[blk, right=0.6cm of sp, minimum width=2.4cm] (mrg) {Merge Spills into\\Single Partitioned File};
+    \node[blkgreen, right=0.6cm of mrg, minimum width=2.2cm] (red) {Reducer HTTP Fetch\\$\to$ Merge $\to$ \texttt{reduce()}};
+    \draw[arr] (map)--(buf); \draw[arr] (buf)--(sp); \draw[arr] (sp)--(mrg); \draw[arr] (mrg)--(red);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Detailed MapReduce Spill Buffer, Partitioning, Combiner, and Shuffle Pipeline.}
+\end{figure}
+
+\begin{examplebox}{Complete MapReduce WordCount Dataflow Trace}
+Input across 2 HDFS splits: Split 1 = \texttt{"cat dog cat"}, Split 2 = \texttt{"dog bird"}:
+\begin{enumerate}
+    \item \textbf{Map Tasks:} Mapper 1 emits \texttt{(cat,1), (dog,1), (cat,1)}; Mapper 2 emits \texttt{(dog,1), (bird,1)}.
+    \item \textbf{Local Combiners:} Mapper 1 condenses to \texttt{(cat,2), (dog,1)}; Mapper 2 emits \texttt{(dog,1), (bird,1)}.
+    \item \textbf{Shuffle \& Sort (2 Reducers via hash mod 2):} Reducer 0 receives \texttt{bird:[1], cat:[2]}; Reducer 1 receives \texttt{dog:[1,1]}.
+    \item \textbf{Reduce Tasks:} Outputs \texttt{(bird,1), (cat,2), (dog,2)} to separate \texttt{part-r-00000} and \texttt{part-r-00001} HDFS files!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{YARN Resource Management \& Evolution to Apache Spark}
+\label{sec:yarn_spark}
+% ==============================================================================
+
+Hadoop 2.x decoupled cluster resource scheduling from MapReduce via \textbf{YARN (Yet Another Resource Negotiator)}, allowing MapReduce, Spark, Tez, and Flink to share one HDFS cluster:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkblue, minimum width=2.2cm] (cli) {Client};
+    \node[blkamber, right=1.2cm of cli, minimum width=3.1cm] (rm) {\textbf{ResourceManager (RM)}\\Global Scheduler + ASM};
+    \node[blkgreen, right=1.4cm of rm, yshift=0.9cm, minimum width=3.2cm] (nm1) {\textbf{NodeManager 1}\\Runs \textbf{ApplicationMaster (AM)}};
+    \node[blkpurple, right=1.4cm of rm, yshift=-0.9cm, minimum width=3.2cm] (nm2) {\textbf{NodeManager 2}\\Runs Task \textbf{Containers}};
+
+    \draw[arr] (cli) -- node[above, font=\scriptsize] {1. Submit Job} (rm);
+    \draw[arr] (rm.east) |- node[pos=0.7, above, font=\scriptsize] {2. Launch AM} (nm1.west);
+    \draw[darr] (nm1.south) -- node[left, font=\scriptsize] {3. Request Containers} (rm.south east);
+    \draw[arr] (rm.east) |- node[pos=0.7, below, font=\scriptsize] {4. Allocate Containers} (nm2.west);
+    \draw[arr, color=dbGreen] (nm1.south east) -- node[right, font=\scriptsize] {5. Launch Tasks} (nm2.north east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{YARN Resource Allocation and Job Execution Sequence.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Dimension & Hadoop MapReduce & Apache Spark (RDD / DataFrame) \\
+\midrule
+Execution Model & Rigid 2-stage Map $\to$ Shuffle $\to$ Reduce; spills intermediate results to HDFS between jobs. & General Directed Acyclic Graph (DAG) with multi-stage pipelining and narrow/wide dependencies. \\
+Storage Between Stages & Disk/HDFS I/O between every chained job ($10\times$--$100\times$ slower for iterative ML/SQL). & Keeps working datasets cached in cluster RAM across iterations; spills only if RAM overflows. \\
+Query Engine & Hive-on-MR (high latency batch). & Catalyst Cost-Based Optimizer + Tungsten vectorized engine (Spark SQL). \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Evolution from MapReduce to Apache Spark.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    % Narrow
+    \node[blkblue, minimum width=2.4cm] (n1) {\texttt{RDD} Partitions};
+    \node[blkgreen, right=0.8cm of n1, minimum width=2.8cm] (n2) {\textbf{Narrow (\texttt{map}, \texttt{filter})}\\1-to-1 Parent $\to$ Child\\(Pipelined in RAM!)};
+    \draw[arr] (n1)--(n2);
+
+    % Wide
+    \node[blkamber, right=1.8cm of n2, minimum width=2.4cm] (w1) {\texttt{RDD} Partitions};
+    \node[blkred, right=0.8cm of w1, minimum width=3.1cm] (w2) {\textbf{Wide (\texttt{groupByKey}, \texttt{join})}\\Shuffle Stage Boundary\\(Network I/O + Spill)};
+    \draw[arr] (w1)--(w2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Apache Spark Narrow vs. Wide Dependencies Determining Stage Boundaries.}
+\end{figure}
+
+\section*{Chapter 9 Practice Exercises}
+\begin{enumerate}
+    \item Why does HDFS use 128\,MB blocks instead of 4\,KB OS blocks, and why can HDFS \emph{not} efficiently store 100 million 1\,KB files?
+    \item Trace Hadoop's 3-replica placement policy across two racks and explain both fault tolerance and network bandwidth trade-offs.
+    \item Explain why a Combiner can safely compute \texttt{MAX} or \texttt{SUM} locally on a Mapper, yet fails if naively given an \texttt{AVG} function.
+    \item Contrast the responsibilities of YARN's \textbf{ResourceManager}, \textbf{NodeManager}, and per-job \textbf{ApplicationMaster}.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 9 Key Takeaways}
+\begin{itemize}
+    \item HDFS stores immutable 128\,MB blocks across rack-aware DataNodes managed in-memory by the NameNode (\texttt{FsImage} + \texttt{EditLog}).
+    \item MapReduce parallelizes compute locally on splits, minimizes network traffic via Combiners, and groups keys via Shuffle--Sort.
+    \item YARN decouples cluster scheduling from execution, enabling Spark, Hive, and MapReduce to share one storage pool.
+\end{itemize}
+\end{summarybox}

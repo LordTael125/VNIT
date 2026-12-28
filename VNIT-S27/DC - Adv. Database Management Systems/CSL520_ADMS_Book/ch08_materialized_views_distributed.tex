@@ -1,0 +1,261 @@
+% ==============================================================================
+% CHAPTER 8: MATERIALIZED VIEWS, QUERY REWRITING & DISTRIBUTED DATABASES
+% ==============================================================================
+\chapter{Materialized Views, Query Rewriting \& Distributed Databases}
+\label{ch:mv_distributed}
+
+\begin{corebox}{Precomputation for OLAP Speed \& Scaling Across Networked Nodes}
+Analytical queries scanning billions of fact rows to compute sums and joins take minutes on raw tables. \textbf{Materialized Views (MVs)} physically cache precomputed aggregates and joins, while \textbf{Automatic Query Rewriting} transparently redirects incoming SQL queries to those views. When data grows beyond one server, \textbf{Distributed Database Systems} (Ceri; \"Ozsu \& Valduriez) partition, replicate, optimize (via Semijoins), and atomically commit across networked nodes (via 2PC/3PC).
+\end{corebox}
+
+% ==============================================================================
+\section{Materialized Views: Refresh Modes \& Incremental Maintenance}
+\label{sec:materialized_views}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Dimension & Virtual View & Materialized View (MV) \\
+\midrule
+Storage & Stores only SQL query definition in catalog (0 data bytes). & Physically persists result rows on disk (can even be indexed \& partitioned!). \\
+Query Latency & Re-executes base joins/aggregations on every query. & Reads precomputed rows directly ($100\times$--$1000\times$ faster for OLAP). \\
+Staleness & Always 100\% fresh (live base tables). & May lag behind base tables unless refreshed (\texttt{ON COMMIT} or \texttt{ON DEMAND}). \\
+\bottomrule
+\end{tabularx}
+\caption{Virtual Views vs. Materialized Views.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{2.8cm} X p{4.0cm}}
+\toprule
+MV Option & Variants & Operational Behavior & Cost / Staleness Trade-Off \\
+\midrule
+Refresh Mode & \texttt{ON COMMIT} vs. \texttt{ON DEMAND} & \texttt{ON COMMIT} updates MV synchronously inside base DML transaction; \texttt{ON DEMAND} refreshes on schedule. & \texttt{ON COMMIT} guarantees zero staleness but slows OLTP writes; \texttt{ON DEMAND} suits nightly OLAP batches. \\
+Refresh Method & \texttt{COMPLETE}, \texttt{FAST}, \texttt{FORCE} & \texttt{COMPLETE} truncates and re-runs MV SQL; \texttt{FAST} reads MV Logs for incremental deltas; \texttt{FORCE} tries \texttt{FAST} then falls back. & \texttt{FAST} requires MV logs on base tables with rowids/PKs and scales with $\Delta$ rather than table size. \\
+\bottomrule
+\end{tabularx}
+\caption{Materialized View Refresh Modes and Methods.}
+\end{table}
+
+\subsection{Incremental (\texttt{FAST}) View Maintenance Algorithms}
+Rebuilding an entire terabyte MV from scratch (\texttt{COMPLETE} refresh) is prohibitively expensive. \textbf{Incremental View Maintenance} computes only the delta $\Delta V$ using changes ($\Delta^+ R$ inserts, $\Delta^- R$ deletes) recorded in \textbf{Materialized View Logs}:
+\begin{itemize}
+    \item \textbf{Selection / Projection:} $\Delta(\sel_P(R)) = \sel_P(\Delta R)$. For projection without duplicate elimination, add/remove projected delta rows; with \texttt{DISTINCT}, maintain a \textbf{Counting Algorithm} storing multiplicity \texttt{cnt} per tuple so a row is deleted only when \texttt{cnt} drops to $0$!
+    \item \textbf{Equi-Join ($V = R \njoin S$):} Given simultaneous inserts $\Delta^+ R$ and $\Delta^+ S$, algebraic expansion yields:
+    \[
+        (R \cup \Delta^+ R) \njoin (S \cup \Delta^+ S) = (R \njoin S) \;\cup\; (\Delta^+ R \njoin S) \;\cup\; (R \njoin \Delta^+ S) \;\cup\; (\Delta^+ R \njoin \Delta^+ S).
+    \]
+    \item \textbf{Aggregates:} \texttt{SUM} and \texttt{COUNT} update incrementally in $O(1)$ ($S_{\text{new}} = S_{\text{old}} + \Delta x$); \texttt{AVG} is maintained as $\texttt{SUM}/\texttt{COUNT}$; whereas \texttt{MIN}/\texttt{MAX} require recomputing the group on deletion of the extremal element!
+\end{itemize}
+
+% ==============================================================================
+\section{Automatic Query Rewriting with Materialized Views}
+\label{sec:query_rewriting}
+% ==============================================================================
+
+When \texttt{QUERY\_REWRITE\_ENABLED = TRUE}, the optimizer transforms a user's SQL query against raw base tables into an equivalent query over a smaller MV without changing application code!
+
+\begin{algobox}{Cost-Based MV Query Rewriting Algorithm}
+\begin{enumerate}
+    \item \textbf{Selection / Range Subsumption:} Verify the query's \texttt{WHERE} predicate $P_Q$ is logically implied by the MV's predicate $P_V$ ($P_Q \implies P_V$), with any residual filter $P_Q \setminus P_V$ re-applied atop the MV.
+    \item \textbf{Join Graph Equivalence:} Check that MV joins match a subgraph of query joins; if the query joins an extra dimension table $D$ on a foreign key from the MV, perform a \textit{join-back} ($MV \njoin D$) only if cheaper.
+    \item \textbf{Grouping Rollup Compatibility:} Verify that the query's \texttt{GROUP BY} granularity is equal to or \emph{coarser} than the MV's grouping (e.g., an MV grouped by \texttt{(prod\_id, day)} can satisfy a query grouped by \texttt{(category, month)} via functional dependency rollup!).
+    \item \textbf{Cost Comparison:} Run cost-based optimizer on both the original plan and the rewritten MV plan, picking the cheaper one.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked MV Query Rewriting (Rollup from Day to Month)}
+Suppose an enterprise maintains a daily sales materialized view:
+\begin{lstlisting}[language=SQL]
+CREATE MATERIALIZED VIEW mv_daily_sales ENABLE QUERY REWRITE AS
+SELECT store_id, TRUNC(sale_date, 'MM') AS sale_month, sale_date,
+       SUM(amount) AS day_rev, COUNT(amount) AS day_cnt
+FROM FactSales GROUP BY store_id, TRUNC(sale_date, 'MM'), sale_date;
+\end{lstlisting}
+Now an analyst submits a monthly query on \texttt{FactSales}:
+\begin{lstlisting}[language=SQL]
+SELECT store_id, TRUNC(sale_date, 'MM'), SUM(amount)
+FROM FactSales WHERE sale_date >= DATE '2026-01-01'
+GROUP BY store_id, TRUNC(sale_date, 'MM');
+\end{lstlisting}
+The optimizer automatically rewrites this to read the tiny MV instead of scanning billions of \texttt{FactSales} rows:
+\begin{lstlisting}[language=SQL]
+SELECT store_id, sale_month, SUM(day_rev)
+FROM mv_daily_sales WHERE sale_date >= DATE '2026-01-01'
+GROUP BY store_id, sale_month;
+\end{lstlisting}
+\end{examplebox}
+
+% ==============================================================================
+\section{Distributed Database Design, Semijoins \& Atomic Commit (2PC/3PC)}
+\label{sec:distributed_db}
+% ==============================================================================
+
+Per Course Objective 4 and reference texts (Ceri; \"Ozsu \& Valduriez), a \textbf{Distributed DBMS (DDBMS)} manages logically integrated data physically fragmented and replicated across multiple network sites.
+
+\subsection{Data Fragmentation Correctness Rules}
+A global relation $R$ can be decomposed via \textbf{Horizontal Fragmentation} ($R_i = \sel_{P_i}(R)$), \textbf{Vertical Fragmentation} ($R_i = \proj_{L_i}(R)$ preserving the primary key), or \textbf{Hybrid Fragmentation}. Every fragmentation $\{R_1, \dots, R_n\}$ must satisfy three rules:
+\begin{enumerate}
+    \item \textbf{Completeness:} Every tuple/attribute of $R$ appears in at least one fragment $R_i$.
+    \item \textbf{Reconstruction:} $R$ can be rebuilt exactly: $R = \bigcup_i R_i$ (horizontal) or $R = \bowtie_i R_i$ (vertical).
+    \item \textbf{Disjointness:} Horizontal fragments contain disjoint tuples ($R_i \cap R_j = \emptyset$); vertical fragments share only the primary key.
+\end{enumerate}
+
+\begin{examplebox}{Worked Primary Horizontal Fragmentation (Ceri / \"Ozsu--Valduriez Minterms)}
+Suppose global relation \texttt{Projects(pno, pname, budget, loc)} is queried by two applications: $q_1$: \texttt{loc = 'Nagpur'} vs. \texttt{loc = 'Pune'}, and $q_2$: \texttt{budget <= 500000} vs. \texttt{budget > 500000}. Forming the 4 minterm predicates $m_i = p_1^* \land p_2^*$:
+\begin{align*}
+    F_1 &= \sel_{\text{loc='Nagpur'} \land \text{budget} \le 500k}(\text{Projects}), &
+    F_2 &= \sel_{\text{loc='Nagpur'} \land \text{budget} > 500k}(\text{Projects}), \\
+    F_3 &= \sel_{\text{loc='Pune'} \land \text{budget} \le 500k}(\text{Projects}), &
+    F_4 &= \sel_{\text{loc='Pune'} \land \text{budget} > 500k}(\text{Projects}).
+\end{align*}
+Notice $F_1 \dots F_4$ satisfy Completeness (assuming \texttt{loc} $\in \{\text{Nagpur, Pune}\}$), Reconstruction ($\bigcup_{i=1}^4 F_i = \text{Projects}$), and Disjointness ($F_i \cap F_j = \emptyset$ for $i \neq j$)!
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkpurple, minimum width=3.4cm] (glob) {\textbf{Global Conceptual Schema}\\(\texttt{Projects}, \texttt{Bookings})};
+    \node[blkamber, below=0.6cm of glob, minimum width=4.6cm] (frag) {\textbf{Fragmentation Schema} (Horizontal / Vertical / Hybrid)};
+    \node[blkblue, below left=0.7cm and 0.8cm of frag, minimum width=2.4cm] (s1) {\textbf{Site 1 (Nagpur)}\\Fragments $F_1, F_2$};
+    \node[blkgreen, below=0.7cm of frag, minimum width=2.4cm] (s2) {\textbf{Site 2 (Mumbai)}\\Fragments $F_3$ + Rep};
+    \node[blkred, below right=0.7cm and 0.8cm of frag, minimum width=2.4cm] (s3) {\textbf{Site 3 (Delhi)}\\Fragments $F_4$ + Rep};
+    \draw[arr] (glob)--(frag);
+    \draw[arr] (frag)--(s1); \draw[arr] (frag)--(s2); \draw[arr] (frag)--(s3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Distributed DBMS Reference Architecture: Global Schema $\to$ Fragmentation $\to$ Multi-Site Allocation.}
+\end{figure}
+
+\subsection{Distributed Query Optimization: Semijoin Reduction}
+Sending an entire 100\,MB relation $R$ at Site 1 to Site 2 just to join with a tiny 1\,MB relation $S$ wastes massive WAN bandwidth! \textbf{Semijoin Reduction} computes $R \njoin S \equiv (R \semijoin S) \njoin S$:
+\begin{enumerate}
+    \item Site 2 projects only the join key $\proj_K(S)$ and sends that small key list to Site 1.
+    \item Site 1 computes $R' = R \semijoin \proj_K(S)$ (filtering out non-matching $R$ tuples) and ships only $R'$ back to Site 2!
+\end{enumerate}
+
+\begin{examplebox}{Worked Semijoin Bandwidth Savings Calculation}
+Let $R$ at Site 1 have $10{,}000$ tuples $\times 100\text{ B} = 1{,}000{,}000\text{ B}$, and $S$ at Site 2 have $1{,}000$ tuples $\times 100\text{ B} = 100{,}000\text{ B}$, with join key size $4\text{ B}$. Suppose only $200$ tuples of $R$ match $S$:
+\begin{itemize}
+    \item \textbf{Naive Ship $R \to$ Site 2:} Transfers $\mathbf{1{,}000{,}000\text{ bytes}}$.
+    \item \textbf{Semijoin Reduction:} Ship $\proj_K(S)$ ($1000 \times 4 = 4{,}000\text{ B}$) from Site 2 to Site 1, then ship matching $R'$ ($200 \times 100 = 20{,}000\text{ B}$) back to Site 2. Total transfer $= \mathbf{24{,}000\text{ bytes}}$ --- a \textbf{$97.6\%$ bandwidth reduction}!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Distributed Atomic Commit: Two-Phase Commit (2PC) \& 3PC}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkblue, minimum width=2.8cm] (coord) at (0,0) {\textbf{Coordinator}};
+    \node[blkamber, minimum width=2.8cm] (p1) at (4.5,0) {\textbf{Participant 1}};
+    \node[blkamber, minimum width=2.8cm] (p2) at (9.0,0) {\textbf{Participant 2}};
+
+    \draw[dashed, thick, gray!60] (coord.south) -- (0,-4.6);
+    \draw[dashed, thick, gray!60] (p1.south) -- (4.5,-4.6);
+    \draw[dashed, thick, gray!60] (p2.south) -- (9.0,-4.6);
+
+    \draw[arr] (0,-0.8) -- node[above, font=\scriptsize] {\textbf{Phase 1:} \texttt{PREPARE}} (4.5,-0.8);
+    \draw[arr] (0,-1.2) -- (9.0,-1.2);
+
+    \draw[arr, color=dbGreen] (4.5,-2.0) -- node[above, font=\scriptsize] {\texttt{VOTE\_COMMIT} (WAL flushed)} (0,-2.0);
+    \draw[arr, color=dbGreen] (9.0,-2.4) -- (0,-2.4);
+
+    \draw[arr, color=dbPurple] (0,-3.3) -- node[above, font=\scriptsize] {\textbf{Phase 2:} \texttt{GLOBAL\_COMMIT}} (4.5,-3.3);
+    \draw[arr, color=dbPurple] (0,-3.7) -- (9.0,-3.7);
+
+    \draw[darr] (4.5,-4.3) -- node[above, font=\scriptsize] {\texttt{ACK} (Release locks)} (0,-4.3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Phase Commit (2PC) Distributed Atomic Transaction Protocol.}
+\end{figure}
+
+\begin{pitfallbox}{The 2PC Blocking Problem \& Three-Phase Commit (3PC)}
+In 2PC, if a Participant logs \texttt{PREPARED} (\texttt{VOTE\_COMMIT}) and the Coordinator crashes \emph{before} broadcasting \texttt{GLOBAL\_COMMIT} or \texttt{ABORT}, the Participant is \textbf{blocked} (must hold all $X$-locks indefinitely because it cannot know if another site voted abort or committed!).\\
+\textbf{Three-Phase Commit (3PC)} splits Phase 2 into \texttt{PRE\_COMMIT} and \texttt{DO\_COMMIT} so non-blocking termination is possible under fail-stop crashes (assuming bounded network delay), though in real asynchronous networks consensus protocols like \textbf{Paxos / Raft} (replicated coordinator log) are preferred!
+\end{pitfallbox}
+
+\subsection{Distributed Deadlock Detection \& False Deadlocks}
+In a distributed DBMS where $T_1$ waits at Site A and $T_2$ waits at Site B, local Wait-For Graphs look acyclic, yet the union \textbf{Global Wait-For Graph (GWFG)} contains a cycle $T_1 \to T_2 \to T_1$! Distributed deadlock detectors gather local edges at a central coordinator or use edge-chasing probes (\textbf{Chandy--Misra--Haas}). Because network messages arrive out-of-order, a coordinator reading stale snapshot edges from Site A and Site B may detect a \textbf{False (Phantom) Deadlock} even after a transaction already released its lock---which is why many distributed engines rely on timestamp prevention (Wait-Die/Wound-Wait) or lock timeouts!
+
+\subsection{2PC Optimizations: Presumed Abort \& Presumed Commit}
+Standard 2PC requires forcing log records to disk at both Coordinator and Participants before replying. \textbf{Presumed Abort} reduces disk flushes for read-only or aborted transactions: if the Coordinator has no log record for a transaction ID upon recovery inquiry, it immediately replies \texttt{ABORT} without writing a Coordinator abort record! Conversely, \textbf{Presumed Commit} optimizes commit-heavy workloads by flushing a pre-collecting log record before sending \texttt{PREPARE}.
+
+\subsection{Distributed Query Processing Pipeline \& 2PC State Machines}
+According to \"Ozsu \& Valduriez, distributed query optimization decomposes any global SQL query across four layers:
+(1) \textbf{Query Decomposition} (normalize, analyze, simplify, and rewrite onto global algebra),
+(2) \textbf{Data Localization} (replace global relation $R$ with its fragmentation reconstruction program $\bigcup_i R_i$ and prune empty fragments!),
+(3) \textbf{Global Optimization} (choose join order, semijoin reductions, and shipping sites minimizing communication + local I/O), and
+(4) \textbf{Local Optimization} (each site runs its local System R optimizer on local fragments).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    % Coordinator FSM
+    \node[blk, minimum width=2.0cm] (ci) {\texttt{INIT}};
+    \node[blkamber, right=0.8cm of ci, minimum width=2.1cm] (cw) {\texttt{WAIT}\\(Sent \texttt{PREPARE})};
+    \node[blkgreen, right=0.9cm of cw, yshift=0.6cm, minimum width=2.2cm] (cc) {\texttt{COMMIT}};
+    \node[blkred, right=0.9cm of cw, yshift=-0.6cm, minimum width=2.2cm] (ca) {\texttt{ABORT}};
+
+    \draw[arr] (ci)--(cw) node[midway, above, font=\scriptsize] {\texttt{PREPARE}};
+    \draw[arr] (cw)--(cc) node[midway, above, sloped, font=\scriptsize] {All \texttt{YES}};
+    \draw[arr] (cw)--(ca) node[midway, below, sloped, font=\scriptsize] {Any \texttt{NO}/Timeout};
+    \node[above=0.45cm of cw, font=\footnotesize\sffamily\bfseries\color{dbPrimary}] {Coordinator 2PC FSM};
+
+    % Participant FSM
+    \node[blk, right=3.2cm of cw, yshift=0.0cm, minimum width=1.8cm] (pi) {\texttt{INIT}};
+    \node[blkamber, right=0.8cm of pi, minimum width=2.2cm] (pr) {\texttt{READY}\\(\textbf{Blocked} if Coord dies)};
+    \node[blkgreen, right=0.9cm of pr, yshift=0.6cm, minimum width=2.0cm] (pc) {\texttt{COMMIT}};
+    \node[blkred, right=0.9cm of pr, yshift=-0.6cm, minimum width=2.0cm] (pa) {\texttt{ABORT}};
+
+    \draw[arr] (pi)--(pr) node[midway, above, font=\scriptsize] {\texttt{VOTE\_COMMIT}};
+    \draw[arr] (pr)--(pc); \draw[arr] (pr)--(pa);
+    \node[above=0.45cm of pr, font=\footnotesize\sffamily\bfseries\color{dbPrimary}] {Participant 2PC FSM};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Phase Commit (2PC) Coordinator and Participant Finite State Machines Showing the Blocking \texttt{READY} State.}
+\end{figure}
+
+\subsection{Distributed Consistency Models Spectrum}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Consistency Model & Guarantee Provided & Representative Implementation \\
+\midrule
+Linearizability (Strict) & Every read reflects the latest global committed write in real-time order. & Google Spanner (TrueTime), ZooKeeper, Raft/Paxos leaders. \\
+Sequential Consistency & All nodes observe writes in the same global order (need not match wall clock). & Single-leader replicated logs without real-time clock bounds. \\
+Causal Consistency & Causally related writes (\texttt{W1 -> W2}) appear in order everywhere; concurrent writes may differ. & Dynamo Vector Clocks, MongoDB Causal Sessions. \\
+Read-Your-Writes & A client always sees its own prior updates immediately on subsequent reads. & Sticky primary routing or session LSN/timestamp tokens. \\
+Eventual Consistency & If writes stop, all replicas converge to identical state asynchronously. & Cassandra ($W=1, R=1$), DNS, Dynamo AP mode. \\
+\bottomrule
+\end{tabularx}
+\caption{Spectrum of Consistency Models in Distributed Database Systems.}
+\end{table}
+
+\section*{Chapter 8 Practice Exercises}
+\begin{enumerate}
+    \item Why can an MV with \texttt{SUM} and \texttt{COUNT} be fast-refreshed incrementally on deletions, whereas an MV with \texttt{MAX} cannot?
+    \item List the 3 conditions checked during Cost-Based MV Query Rewriting and rewrite a query summing weekly sales using an hourly MV.
+    \item Prove why Horizontal Fragmentation requires Completeness, Reconstruction, and Disjointness.
+    \item Explain the exact failure scenario in which Two-Phase Commit (2PC) blocks participants holding locks.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 8 Key Takeaways}
+\begin{itemize}
+    \item Materialized views trade storage/refresh overhead for orders-of-magnitude OLAP speedups via MV-log incremental refresh and transparent Query Rewriting.
+    \item Distributed DBMSs enforce fragmentation correctness, minimize WAN transfers via Semijoins, and guarantee distributed atomicity via 2PC (or Raft-backed 2PC).
+\end{itemize}
+\end{summarybox}

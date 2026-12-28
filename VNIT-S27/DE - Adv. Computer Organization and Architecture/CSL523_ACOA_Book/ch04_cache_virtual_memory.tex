@@ -1,0 +1,260 @@
+% ==============================================================================
+% CHAPTER 4: MEMORY HIERARCHY, CACHE OPTIMIZATIONS, PROTECTION & VIRTUAL MEMORY
+% ==============================================================================
+\chapter{Memory Hierarchy, Cache Optimization \& Virtual Memory}
+\label{ch:cache_vm}
+
+Because DRAM access latency takes $150\text{--}300$ CPU clock cycles, closing the Memory Wall requires deeply layered SRAM caches coupled seamlessly with hardware-assisted Virtual Memory address translation. This chapter develops Unit~2's memory subsystem topics (CO2, CO3): cache organization, AMAT equations, 3C+1 misses, Hennessy--Patterson's 10 advanced cache optimizations, TLBs, VIPT/PIPT indexing, protection, and 2D nested virtualization page walks.
+
+% ==============================================================================
+\section{Memory Hierarchy Pyramid \& Inclusion Policies}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.4cm} p{2.4cm} p{2.6cm} X}
+\toprule
+Level & Typical Size & Access Latency & Technology & Management Agent \\
+\midrule
+Registers & $1\text{--}4\text{ KB}$ & $0.25\text{ ns}$ (1 cyc) & Multi-port SRAM & Compiler / Hardware Renamer \\
+L1 Cache (I / D) & $32\text{--}64\text{ KB}$ & $1\text{ ns}$ ($3\text{--}4$ cyc) & Fast 6T SRAM & Hardware Controller \\
+L2 Cache (Private) & $256\text{ KB--}2\text{ MB}$ & $3\text{--}5\text{ ns}$ ($12\text{ cyc}$) & Dense SRAM & Hardware Controller \\
+L3 Cache (Shared) & $8\text{--}256\text{ MB}$ & $12\text{--}25\text{ ns}$ ($40\text{ cyc}$) & SRAM / eDRAM & Shared Ring / Mesh NoC \\
+Main Memory & $16\text{ GB--}2\text{ TB}$ & $60\text{--}100\text{ ns}$ & DDR4/DDR5/HBM & OS Kernel + Memory Controller \\
+NVMe SSD / HDD & $1\text{ TB--}20\text{ TB}$ & $20\,\mu\text{s} / 5\text{ ms}$ & NAND Flash / Disk & OS File System / DMA \\
+\bottomrule
+\end{tabularx}
+\caption{Modern Multi-Level Memory Hierarchy Characteristics Across Latency, Capacity, and Technology.}
+\end{table}
+
+\subsection{Multi-Level Cache Inclusion Policies}
+\begin{itemize}
+    \item \textbf{Inclusive Cache (Intel Server Style):} Every line in L1/L2 is guaranteed present in shared L3. Evicting an L3 block sends \textit{back-invalidations} to L1/L2, wasting aggregate L1+L2 capacity yet turning L3 into an automatic \textbf{snoop filter} shielding private cores from external coherence probes!
+    \item \textbf{Exclusive Cache (AMD Classic Style):} A block resides strictly in \textit{either} L1/L2 \textit{or} L3, never both (\texttt{victim cache} fills L3 only on L2 eviction), maximizing effective total on-die SRAM capacity.
+    \item \textbf{NINE (Non-Inclusive Non-Exclusive):} Neither enforces strict inclusion nor triggers redundant back-invalidations (\texttt{AMD Zen / ARM Neoverse} hybrid balance).
+\end{itemize}
+
+% ==============================================================================
+\section{Cache Organizations, Address Breakdown \& Write Policies}
+% ==============================================================================
+
+Given a $P$-bit physical (or virtual) byte address, a cache of total data capacity $C$, block/line size $B = 2^b$ bytes, and associativity $A$ sets $S = \dfrac{C}{B \cdot A} = 2^s$:
+\[
+    \text{Block Offset bits} = b = \log_2(B), \qquad \text{Set Index bits} = s = \log_2(S), \qquad \text{Tag bits} = P - s - b.
+\]
+\begin{itemize}
+    \item \textbf{Direct-Mapped ($A = 1$):} Every memory block maps to exactly 1 cache frame ($s = \log_2(C/B)$). Fastest tag compare; suffers severe thrashing if two hot arrays share congruent indices!
+    \item \textbf{Set-Associative ($A = 4, 8, 16$):} Each set holds $A$ ways compared simultaneously via $A$ parallel tag comparators.
+    \item \textbf{Fully Associative ($S = 1, A = C/B$):} Zero index bits ($s=0$); block may occupy any slot. Zero conflict misses; requires associative CAM hardware (\texttt{ideal for 64-entry TLBs!}).
+\end{itemize}
+
+\begin{examplebox}{Exact Cache Bit-Breakdown \& Total SRAM Transistor Overhead}
+Calculate physical bit fields and \textbf{total SRAM bit storage} (Data + Tag + Valid + Dirty) for a \textbf{64\,KB, 8-way set-associative, write-back cache} with \textbf{64\,B lines} on a \textbf{48-bit physical address} machine:
+\begin{enumerate}
+    \item $B = 64 = 2^6 \implies \textbf{Offset} = 6\text{ bits}$.
+    \item Number of sets $S = \dfrac{65{,}536}{64 \times 8} = 128 = 2^7 \implies \textbf{Index} = 7\text{ bits}$.
+    \item $\textbf{Tag} = 48 - 7 - 6 = \mathbf{35\text{ bits}}$ per way.
+    \item Metadata per way $= 35\ (\text{Tag}) + 1\ (\text{Valid}) + 1\ (\text{Dirty}) + 3\ (\text{LRU approx}) = 40\text{ bits}$. Total bits per way $= 64 \times 8 + 40 = 552\text{ bits}$.
+    \item Total SRAM capacity $= 128 \times 8 \times 552 = 565{,}248\text{ bits} \approx \mathbf{69.0\text{ KB}}$ ($\approx 7.8\%$ metadata overhead).
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Write Hit \& Write Miss Policies}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Policy Axis & Option A & Option B \\
+\midrule
+Write Hit Handling & \textbf{Write-Through:} Every store writes simultaneously to L1 and L2/Write Buffer (simple, always coherent, high lower-bus traffic) & \textbf{Write-Back:} Updates L1 only and sets \textbf{Dirty Bit}; writes back only when evicted (absorbs burst loops cleanly!) \\
+Write Miss Handling & \textbf{Write-Allocate (Fetch-on-Write):} Loads missing 64\,B line into cache first, then writes word (pairs naturally with Write-Back) & \textbf{No-Write-Allocate (Write-Around):} Sends write straight to next level without polluting cache (pairs naturally with Write-Through) \\
+\bottomrule
+\end{tabularx}
+\caption{Cache Write-Hit and Write-Miss Policy Combinations.}
+\end{table}
+
+% ==============================================================================
+\section{Cache Performance (AMAT), 3C+1 Misses \& 10 Optimizations}
+\label{sec:amat_opt}
+% ==============================================================================
+
+\begin{lawbox}{AMAT \& Multi-Level Cache Performance Equations}
+For a 2-level hierarchy (private L1, shared L2):
+\[
+    \text{AMAT} = \text{HT}_{L1} + \text{MR}_{L1} \times \Bigl( \text{HT}_{L2} + \text{MR}_{L2,\text{local}} \times \text{MP}_{L2} \Bigr).
+\]
+\emph{Critical Distinction:} $\text{MR}_{\text{local}} = \text{Misses}_{L2} / \text{Accesses}_{L2}$, whereas $\text{MR}_{\text{global}} = \text{Misses}_{L2} / \text{CPU Memory Refs} = \text{MR}_{L1} \times \text{MR}_{L2,\text{local}}$!
+\end{lawbox}
+
+\subsection{The 3C+1 Cache Miss Classification (Hill \& Smith)}
+\begin{enumerate}
+    \item \textbf{Compulsory (Cold-Start) Misses:} First-ever access to a cache block; unavoidable without prefetching or larger block sizes.
+    \item \textbf{Capacity Misses:} Working set exceeds total cache capacity $C$ (would miss even in an identically sized Fully Associative cache).
+    \item \textbf{Conflict (Collision) Misses:} Multiple active blocks map to the same set and evict each other even though free ways exist in other sets (zero in Fully Associative!).
+    \item \textbf{Coherence Misses (4th C):} Invalidation traffic from remote multiprocessor cores writing shared cache lines (\texttt{True Sharing} or \texttt{False Sharing}).
+\end{enumerate}
+
+\subsection{Ten Advanced Cache Optimizations (Hennessy \& Patterson Ch.~2)}
+\begin{longtable}{>{\bfseries}p{3.2cm} p{2.5cm} p{5.7cm} p{3.6cm}}
+\toprule
+Optimization & Target AMAT Term & Hardware / Compiler Mechanism & Trade-Off \\
+\midrule
+\endhead
+1. Small \& Simple L1 & Reduces $\text{HT}_{L1}$ & Keep L1 small ($32\text{--}64\text{ KB}$) and lower associativity & Tag compare fits in 1--3 cycles; slight conflict risk \\
+2. Way Prediction & Reduces $\text{HT}_{L1}$ & Predict which set way hits to avoid energizing all $A$ way arrays & Saves energy \& time ($\sim 85\%$ accuracy); extra cycle on mispredict \\
+3. Pipelined Cache Access & Increases Clock Freq & Split L1 tag read and data multiplex across 2--4 stages & Boosts GHz; increases branch/load-use latency \\
+4. Nonblocking (Hit-Under-Miss) & Cuts Effective $\text{MP}$ & \textbf{MSHRs (Miss Status Holding Registers)} serve hits while misses fly & Allows $8\text{--}32$ misses in flight; adds MSHR CAM complexity \\
+5. Multi-Banked Caches & Boosts Cache Bandwidth & Interleave L1/L2 banks by sequential line index & Parallel multi-port reads; bank-conflict stalls possible \\
+6. Critical Word First & Reduces $\text{MP}$ & Stream requested CPU word first out of DRAM burst (\texttt{Early Restart}) & Speeds critical dependency wakeup; negligible hardware cost \\
+7. Merging Write Buffer & Reduces Store Stalls & Coalesce sequential stores to identical 64\,B block in Write Buffer & Shrinks bus occupancy; complicates store-forwarding compares \\
+8. Compiler Blocking (Tiling) & Cuts Capacity Misses & Rewrite matrix multiply loops into $B \times B$ tiles fitting L1/L2 & Cuts $O(N^3)$ DRAM traffic by $B\times$; compiler complexity \\
+9. Hardware Prefetching & Cuts Compulsory/Cap. & Stream stride detectors prefetch upcoming lines into L1/L2 buffers & Masks DRAM latency; risks cache pollution if inaccurate \\
+10. Victim Cache & Cuts Conflict Misses & Tiny 4--8 entry fully-associative buffer catches recently evicted lines & Direct-mapped looks 4-way; adds eviction swap mux \\
+\bottomrule
+\caption{Hennessy \& Patterson's Ten Classic Cache Performance Optimizations Mapped to AMAT.}
+\end{longtable}
+
+\begin{examplebox}{Compiler Loop Interchange \& Blocking Matrix Speedup}
+Consider naive $C[i][j] += A[i][k] \times B[k][j]$ (\texttt{N=1024}, $8\text{ B}$ doubles, row-major C layout). Scanning column \texttt{B[k][j]} walks stride $1024 \times 8 = 8192\text{ B}$ per iteration---missing L1 cache on \textbf{every single element}! Reordering loops to \texttt{i -> k -> j} streams all three arrays sequentially ($8\times$ fewer compulsory misses per 64\,B line), and \textbf{Blocking} into $32 \times 32$ submatrices ($3 \times 32^2 \times 8 = 24\text{ KB} < 32\text{ KB}$ L1) reuses each loaded block 32 times across L1!
+\end{examplebox}
+
+% ==============================================================================
+\section{Virtual Memory, Protection, TLBs \& Virtualization}
+\label{sec:virtual_memory}
+% ==============================================================================
+
+\textbf{Virtual Memory (VM)} separates logical process address spaces from physical RAM, enabling transparent relocation, inter-process memory isolation, and seamless disk backing.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, text width=2.8cm] (va) {\textbf{Virtual Address}\\VPN (36b) $\mid$ Offset (12b)};
+    \node[blkamber, right=0.8cm of va, text width=2.9cm] (tlb) {\textbf{L1 Data TLB}\\64-entry Fully Assoc.\\ASID + RWX perms};
+    \node[blk, right=0.8cm of tlb, text width=2.8cm] (l1) {\textbf{VIPT L1 Cache}\\Index + Offset $\le 12\text{b}$!\\(No Aliasing!)};
+    \node[blkred, below=0.8cm of tlb, text width=4.6cm] (ptw) {\textbf{Hardware Page Table Walker}\\4-Level Radix Tree (\texttt{CR3} $\to$ PML4 $\to$ PDPT $\to$ PD $\to$ PT)};
+    \node[blkgreen, right=0.9cm of ptw, text width=2.8cm] (mem) {\textbf{Physical RAM}\\PPN $\mid$ Page Offset};
+
+    \draw[arr] (va) -- node[above, font=\scriptsize]{VPN} (tlb);
+    \draw[arr, caGreen] (tlb) -- node[above, font=\scriptsize]{Hit (PPN)} (l1);
+    \draw[arr, caAccent] (tlb) -- node[right, font=\scriptsize]{TLB Miss} (ptw);
+    \draw[arr] (va.south) |- node[below left, font=\scriptsize]{Page Offset (12b)} (l1.south west);
+    \draw[arr] (ptw) -- (mem);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hardware VIPT L1 Cache Lookup Overlapped in Parallel with Fast TLB Address Translation.}
+\end{figure}
+
+\subsection{VIPT Cache Aliasing Proof (The Page-Offset Golden Rule)}
+Wait: Accessing the TLB \textit{sequentially before} L1 adds 1--2 cycles to every load! Fast processors instead access \textbf{TLB} and \textbf{L1 SRAM} \textbf{simultaneously} using \textbf{VIPT (Virtually Indexed, Physically Tagged)} caches:
+\begin{itemize}
+    \item Because the \textbf{12-bit Page Offset ($4\text{ KB}$ page)} stays \textbf{identical} between Virtual Address (VA) and Physical Address (PA), if all L1 \textbf{Set Index bits + Block Offset bits fit inside $\le 12$ bits}, i.e.:
+    \[
+        \mathbf{\frac{\text{L1 Cache Size}}{\text{Associativity}} \le \text{Page Size}},
+    \]
+    then every virtual synonym maps to the \textbf{exact same physical cache set} (\texttt{zero aliasing conflicts}!), achieving PIPT coherence safety at zero translation latency!
+    \item \emph{Example:} $32\text{ KB}$ L1 cache with $4\text{ KB}$ pages $\implies$ requires at least $32\text{ KB}/4\text{ KB} = \mathbf{8\text{-way}}$ associativity (\texttt{Index + Offset = 6 + 6 = 12 bits})!
+\end{itemize}
+
+\subsection{Protection, ASIDs \& Hardware Virtualization (EPT / NPT 2D Walks)}
+\begin{itemize}
+    \item \textbf{Memory Protection:} Page Table Entries (PTEs) enforce \textbf{Read/Write/Execute (RWX)} permissions, User vs.\ Supervisor rings, and ASID (Address Space ID) tags preventing full TLB flushes on OS context switches!
+    \item \textbf{Virtualization Cost (Guest VA $\to$ Guest PA $\to$ Host PA):} Inside a VM, hypervisors maintain two nested translation layers (\texttt{Nested / Extended Page Tables EPT}). On a TLB miss across a 4-level guest page table and 4-level host EPT: resolving \textit{each} of the 4 guest page-table levels requires a 4-level host walk plus the final guest-to-host step $\implies (4+1) \times (4+1) - 1 = \mathbf{24}$ \textbf{memory accesses} per single TLB miss! Huge pages (\texttt{2 MB} / \texttt{1 GB} superpages) and VPID-tagged TLBs slash this walk overhead drastically.
+\end{itemize}
+
+% ==============================================================================
+\section{Circuit-Level Set-Associative Cache, PLRU \& Hardware Sv39 Translation}
+\label{sec:cache_circuit_plru}
+% ==============================================================================
+
+\subsection{4-Way Set-Associative Hardware Lookup Datapath}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, text width=4.6cm] (addr) at (0, 2.8) {\textbf{Address Breakdown}\\ \texttt{Tag (35b)} $\mid$ \texttt{Index (7b)} $\mid$ \texttt{Offset (6b)}};
+    \node[blk, text width=2.2cm] (w0) at (-3.6, 0.8) {\textbf{Way 0}\\Tag $\mid$ Data};
+    \node[blk, text width=2.2cm] (w1) at (-1.2, 0.8) {\textbf{Way 1}\\Tag $\mid$ Data};
+    \node[blk, text width=2.2cm] (w2) at (1.2, 0.8) {\textbf{Way 2}\\Tag $\mid$ Data};
+    \node[blk, text width=2.2cm] (w3) at (3.6, 0.8) {\textbf{Way 3}\\Tag $\mid$ Data};
+    \node[blkamber, text width=3.8cm] (cmp) at (0, -0.7) {\textbf{4 Parallel Comparators + 4:1 Way Mux}\\Outputs Hit Flag + Selected Word};
+
+    \draw[arr] (addr.south) -- (w0.north); \draw[arr] (addr.south) -- (w1.north);
+    \draw[arr] (addr.south) -- (w2.north); \draw[arr] (addr.south) -- (w3.north);
+    \draw[arr] (w0.south) -- (cmp.north west); \draw[arr] (w1.south) -- (cmp.north);
+    \draw[arr] (w2.south) -- (cmp.north); \draw[arr] (w3.south) -- (cmp.north east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hardware Architecture of a 4-Way Set-Associative Cache Showing Parallel Tag Comparators and Late Way Multiplexing.}
+\end{figure}
+
+\subsection{True LRU vs.\ 3-Bit Tree Pseudo-LRU (PLRU) Replacement}
+Tracking exact LRU ordering among $A = 8$ ways requires $8! = 40{,}320$ permutations ($\sim 16\text{--}24$ bits per set + complex priority encoders!). Real Intel/AMD L1/L2 caches replace True LRU with an $A - 1$ bit binary \textbf{Tree Pseudo-LRU (PLRU)} tree (\texttt{only 3 bits for 4 ways, 7 bits for 8 ways!}):
+\begin{examplebox}{Step-by-Step 4-Way Tree PLRU Trace (\texttt{Ways W0..W3}, \texttt{3-bit Tree [b0, b1, b2]})}
+Internal bit \texttt{b0} splits \texttt{{W0, W1}} (0) vs.\ \texttt{{W2, W3}} (1); \texttt{b1} splits \texttt{W0/W1}; \texttt{b2} splits \texttt{W2/W3}. Each bit points \textbf{toward the sub-branch containing the LRU victim}, so whenever a way hits, we flip every ancestor pointer \textbf{away} from the accessed way!
+\begin{itemize}
+    \item Initially \texttt{[b0, b1, b2] = [0, 0, 0]} (victim path \texttt{0 -> 0} selects \textbf{\texttt{W0}}).
+    \item Access \textbf{\texttt{W2}} (\texttt{right, left}): flip \texttt{b0 -> 0} (point left away from right), flip \texttt{b2 -> 1} (point away from \texttt{W2} toward \texttt{W3}): tree becomes \texttt{[0, 0, 1]}.
+    \item Access \textbf{\texttt{W0}} (\texttt{left, left}): flip \texttt{b0 -> 1} (point right!), flip \texttt{b1 -> 1} (point away from \texttt{W0} toward \texttt{W1}): tree becomes \texttt{[1, 1, 1]}.
+    \item On Cache Miss now, walk pointer chain \texttt{b0=1 (Right) -> b2=1 (Right)} $\implies$ evicts \textbf{\texttt{W3}} instantaneously in $O(1)$ combinational gate logic!
+\end{itemize}
+\end{examplebox}
+
+\subsection{RISC-V Sv39 / x86-64 Page Table Entry (PTE) \& Hex Address Walk Trace}
+Every 64-bit Page Table Entry inside a radix page table stores hardware enforcement flags alongside the Physical Page Number (\texttt{PPN}):
+\begin{center}
+\small
+\begin{tabular}{|c|c|c|c|c|c|c|c|c|c|}
+\hline
+\texttt{63..54} & \texttt{53..10} & \texttt{9..8} & \texttt{7} & \texttt{6} & \texttt{5} & \texttt{4} & \texttt{3} & \texttt{2} & \texttt{1..0} \\
+\hline
+Resv & \texttt{PPN (44 bits)} & RSW & D & A & G & U & X & W & R \quad V \\
+\hline
+\end{tabular}
+\end{center}
+where \texttt{V} (Valid), \texttt{R/W/X} (Permissions), \texttt{U} (User-mode allowed), \texttt{A} (Accessed/Referenced for Clock OS replacement), and \texttt{D} (Dirty requiring swap writeback). Given 39-bit Virtual Address \texttt{0x0000\_0040\_0020\_1ABC} (\texttt{VPN[2] = 0x100}, \texttt{VPN[1] = 0x001}, \texttt{VPN[0] = 0x001}, \texttt{Offset = 0xABC}), hardware walks \texttt{Root(SATP) -> L2[0x100] -> L1[0x001] -> L0[0x001]} extracting final 44-bit \texttt{PPN} and appending \texttt{0xABC} cleanly!
+
+\subsection{Direct-Mapped vs.\ 2-Way Set-Associative + Victim Cache Trace}
+Compare Hit/Miss behavior on a tiny 4-block cache (\texttt{blocks 0..3}) given repeating conflict stream \textbf{\texttt{0, 4, 0, 4, 1, 5, 0, 4}}:
+\begin{itemize}
+    \item \textbf{Direct-Mapped ($S=4, A=1$):} Since $0 \bmod 4 = 4 \bmod 4 = 0$, blocks \texttt{0} and \texttt{4} collide in Set~0 every single access! (\texttt{0M, 4M, 0M, 4M, 1M, 5M, 0M, 4M} $\implies$ \textbf{0 Hits, 8 Misses} --- $100\%$ Conflict Thrashing!).
+    \item \textbf{2-Way Set-Associative LRU ($S=2, A=2$):} Set~0 holds \texttt{\{0, 4\}} simultaneously! Only \texttt{1} and \texttt{5} miss initially, then \texttt{0, 4} \textbf{HIT} cleanly (\texttt{0M, 4M, 0H, 4H, 1M, 5M, 0H, 4H} $\implies$ \textbf{4 Hits, 4 Misses}!).
+    \item \textbf{Direct-Mapped + 2-Entry Victim Cache:} Catches evicted \texttt{0} and \texttt{4} cleanly on conflict swap $\implies$ \textbf{matches 2-Way Hit Rate (\texttt{4 Hits})} at tiny cost!
+\end{itemize}
+
+\subsection{Cache Replacement Traces: Belady's Anomaly vs.\ Stack Inclusion \& SRRIP}
+Compare fully associative 3-block vs.\ 4-block caches on trace \textbf{\texttt{1, 2, 3, 4, 1, 2, 5, 1, 2, 3, 4, 5}}:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c p{4.2cm} X}
+\toprule
+Policy & 3-Frame Misses & 4-Frame Misses & Satisfies Stack Property? & Engineering Summary \\
+\midrule
+FIFO & \textbf{9 Misses} & \textbf{10 Misses!} & \textbf{No (Belady Anomaly!)} & Giving MORE SRAM paradoxically worsens miss rate! \\
+LRU & 10 Misses & 8 Misses & \textbf{Yes} ($\text{Set}_3 \subseteq \text{Set}_4$) & Scan-vulnerable on streaming loops $> C$ \\
+Belady OPT (MIN) & 7 Misses & 6 Misses & \textbf{Yes (Theoretical Bound)} & Oracle benchmark evicting farthest future reuse \\
+SRRIP (2-bit RRPV) & 8 Misses & 7 Misses & No (Scan-resistant heuristic) & Inserts new lines at distant RRPV=2 (\texttt{blocks thrashing!}) \\
+\bottomrule
+\end{tabularx}
+\caption{Replacement Policy Trace Proving Belady's Anomaly Under FIFO vs.\ Stack Inclusion Under LRU/OPT.}
+\end{table}
+
+\subsection{Hardware Multi-Level Page Walk Caches (\texttt{PWC}) \& Non-Blocking \texttt{MSHRs}}
+Although a 2D nested VM page walk (\texttt{4-level Guest} $\times$ \texttt{4-level Host EPT}) implies $24$ worst-case DRAM accesses, Intel/AMD MMUs deploy upper-level \textbf{Page-Walk Caches (\texttt{PWC})} caching \texttt{PML4}, \texttt{PDPT}, and \texttt{PD} intermediate pointers on-chip---cutting typical cold TLB refills down to $1\text{--}4$ DRAM accesses! Simultaneously, modern caches are \textbf{Lockup-Free (Kroft 1981)}: \textbf{Miss Status Holding Registers (\texttt{MSHRs})} track $8\text{--}32$ concurrent outstanding cache misses cleanly via secondary-miss coalescing (\texttt{combining 4 cores missing the same 64\,B block into 1 off-chip DRAM request!}).
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compute Tag, Set Index, and Offset bits on a 64-bit physical address CPU for a $128\text{ KB}$, 8-way set-associative cache with $64\text{ B}$ blocks. Can this cache run cleanly as \textbf{VIPT} with $4\text{ KB}$ pages without page-coloring?
+    \item Calculate AMAT for a processor where L1 hit time is $1\text{ ns}$ (miss rate $5\%$), L2 hit time is $6\text{ ns}$ (local miss rate $20\%$), and DRAM penalty is $80\text{ ns}$. Compare against adding an L3 victim cache cutting L2 local miss rate to $5\%$ with $12\text{ ns}$ L3 hit time.
+    \item Explain the difference between \textbf{Capacity} and \textbf{Conflict} misses. If you double associativity while halving the number of sets, which miss type drops and why?
+    \item Show mathematically why a 4-level guest VM running under a 4-level host EPT requires $24$ memory references to resolve a single cold TLB miss.
+\end{enumerate}

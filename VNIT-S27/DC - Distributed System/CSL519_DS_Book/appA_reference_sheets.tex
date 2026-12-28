@@ -1,0 +1,115 @@
+% ==============================================================================
+% APPENDIX A: MASTER FORMULAS, COMPLEXITY MATRIX & POSIX SYSTEM API CHEAT SHEET
+% ==============================================================================
+\chapter{Master Reference Sheets, Complexity Matrices \& API Guide}
+\label{app:ref_sheets}
+
+% ==============================================================================
+\section{Master Quantitative Formulas Across CSL519}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} p{5.2cm} X}
+\toprule
+Topic / Algorithm & Governing Equation / Rule & Variable Definitions \\
+\midrule
+Max Clock Drift Interval & $\Delta t_{\max} = \dfrac{\delta}{2\rho}$ & $\delta$: max allowed skew; $\rho$: max quartz drift rate ($\approx 10^{-6}$) \\
+Cristian's Algorithm & $T_{\text{set}} = T_s + \dfrac{T_1 - T_0}{2} \pm \left(\dfrac{T_{\text{RTT}}}{2} - T_{\min}\right)$ & $T_0, T_1$: client send/recv; $T_s$: server UTC; $T_{\min}$: min 1-way delay \\
+NTP Delay \& Offset & $\delta = (T_{i-2}-T_{i-3}) + (T_i - T_{i-1})$,\quad $\theta = \dfrac{(T_{i-2}-T_{i-3}) + (T_{i-1}-T_i)}{2}$ & $T_{i-3}..T_i$: 4 exchange timestamps; true offset $o \in [\theta-\delta/2, \theta+\delta/2]$ \\
+Lamport Logical Clock & $a \to b \implies C(a) < C(b)$ (converse false!) & Tie-break total order: $(C_i(a), i) < (C_j(b), j)$ \\
+Vector Clock Isomorphism & $a \to b \iff V(a) < V(b)$ & Concurrent: $a \parallel b \iff \neg(V(a)\le V(b)) \land \neg(V(b)\le V(a))$ \\
+Chord DHT Lookup & $O(\log_2 N)$ hops; finger $i$: $\text{succ}((n + 2^{i-1}) \bmod 2^m)$ & $N$: live nodes; $m$: identifier bit-width \\
+Maekawa Quorum Bound & $N = K(K-1) + 1 \implies K \approx \sqrt{N}$ & $K$: quorum size $|R_i|$; intersection $R_i \cap R_j \ne \emptyset$ \\
+DME System Throughput & $\text{Throughput} = \dfrac{1}{SD + E}$ & $SD$: Synchronization Delay; $E$: mean Critical Section execution time \\
+Gifford Weighted Quorums & $V_R + V_W > V$ \quad \text{AND} \quad $V_W > \dfrac{V}{2}$ & $V = \sum v_i$: total votes; $V_R, V_W$: Read/Write quorums \\
+LSP Oral Agreement & $N \ge 3m + 1$ ($m+1$ rounds, $\Theta(N^{m+1})$ msgs) & $m$: max arbitrary Byzantine traitors \\
+LSP Signed Agreement & $N \ge m + 2$ ($m+1$ rounds) & Unforgeable signatures eliminate equivocation forgery \\
+\bottomrule
+\end{tabularx}
+\caption{Master Mathematical Formulas and Exact Bounds for CSL519 Examinations.}
+\end{table}
+
+% ==============================================================================
+\section{Comprehensive Algorithm Taxonomy \& Delivery Conditions}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{3.1cm} p{2.8cm} p{2.4cm} p{6.8cm}}
+\toprule
+\textbf{Protocol / Problem} \& \textbf{Paradigm / Topology} \& \textbf{Msg Complexity} \& \textbf{Critical Invariant / Delivery Rule} \\
+\midrule
+\endhead
+Chandy--Lamport & FIFO Channel Graph & $O(|E|)$ Markers & Save local state on 1st \texttt{MARKER}; record incoming channel logs until per-channel \texttt{MARKER} arrives. \\
+BSS Broadcast & Complete Mesh / Broadcast & $O(N)$ vector & Deliver $(m, V_m)$ at $P_j$ iff $V_m[i] = V_j[i]+1$ and $\forall k \ne i,\ V_m[k] \le V_j[k]$. \\
+SES Unicast & Point-to-Point Mesh & Selective $SENT_P$ & Deliver $(m, V_m, M_s)$ at $P_d$ iff $\forall (P_d, t) \in M_s,\ t \le V_d$ elementwise. \\
+Ring Termination & Directed Ring & $O(N)$ rounds & Sending message turns sender \textbf{Black}; Black node turns Token Black; $P_0$ certifies iff White $P_0$ gets White Token. \\
+Dijkstra--Scholten & Spanning Tree & 1 \texttt{SIGNAL} / msg & Track $C_i$ (in) and $D_i$ (out); disengage to parent iff passive, $D_i = 0$, $C_i = 1$. \\
+Chang--Roberts & Unidirectional Ring & Best $2N$, Worst $O(N^2)$ & Forward \texttt{ELECTION} only if incoming ID $> \text{self}$ (or mark participant and send \texttt{self} once). \\
+Franklin's Election & Bidirectional Ring & $O(N \log N)$ worst & Survive round $r$ iff $\text{id}_i > \max(\text{left}, \text{right})$; halves candidates every round! \\
+Bully Election & Complete Mesh & Best $O(N)$, Worst $O(N^2)$ & Query higher IDs $> k$; become Coordinator if zero \texttt{OK} within timeout. \\
+Lamport Mutex & Permission Mesh & $3(N-1)$ & Enter iff \texttt{(ts, i)} is head of $RQ_i$ AND larger-ts msg arrived from all $N-1$ peers. \\
+Ricart--Agarwala & Permission Mesh & $2(N-1)$ & Defer \texttt{REPLY} (\texttt{RD[j]=1}) iff \texttt{HELD} or (\texttt{WANTED} and \texttt{my\_ts < req\_ts}). \\
+Maekawa Mutex & Quorum ($\sqrt{N}$) & $3\sqrt{N}$ to $5\sqrt{N}$ & Request only $R_i$; resolve deadlocks via \texttt{FAILED} + \texttt{INQUIRE} + \texttt{RELINQUISH}. \\
+Suzuki--Kasami & Token Broadcast & $0$ or $N$ & Token \texttt{(Q, LN[])}; grant/queue peer $j$ iff $RN_i[j] = LN[j] + 1$. \\
+Raymond's Tree & Token Spanning Tree & $O(\log N)$ avg & Root holds token; send single \texttt{REQ} along \texttt{HOLDER}; flip \texttt{HOLDER} toward new recipient. \\
+CMH Edge-Chasing & Distributed WFG & $O(|E|)$ probes & Forward \texttt{probe(i,j,k)} only if $P_k$ idle \& \texttt{!dep\_k[i]}; if $k=i \implies$ Deadlock! \\
+Obermarck Path-Push & Site String Sharing & $O(N^2)$ paths & Push \texttt{Ex->...->T\_k->Ex} only when $T_k > T_{\text{first}}$ (prevents duplicate cycle detection). \\
+2PC (Presumed Abort) & Coordinator + Cohorts & $3(N-1)$ to $4N$ & Force-log \texttt{READY} and \texttt{GLOBAL\_COMMIT}; \textbf{blocks} if Coordinator dies while cohorts are Uncertain. \\
+3PC (Non-Blocking) & Coordinator + Cohorts & $\approx 5N$ & Insert \texttt{PreCommit}/\texttt{ACK} between Uncertain and Commit; safe recovery under crash faults without splits. \\
+Birman--Joseph ABCAST & Group Total Order & $3(N-1)$ & Phase 1 tentative max $S_j$; Phase 2 \texttt{FINAL(mid, max)}; deliver head iff marked \texttt{DELIVERABLE}. \\
+Koo--Toueg Ckpt & Dependency Subtree & $O(|E_{\text{dep}}|)$ & 2-Phase \texttt{TAKE\_CKPT} $\to$ \texttt{MAKE\_PERMANENT} on recent causal senders; eliminates Domino Effect. \\
+\bottomrule
+\caption{One-Stop Comparison of All Core Distributed Algorithms in CSL519.}
+\end{longtable}
+
+% ==============================================================================
+\section{POSIX C Systems \& Synchronization API Cheat Sheet (Labs 1--6)}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\ttfamily}p{4.8cm} p{2.9cm} X}
+\toprule
+Function Call & Header / Library & Behaviour \& Key Flags \\
+\midrule
+pthread\_create(\&tid, ..., fn) & \texttt{<pthread.h>} (\texttt{-lpthread}) & Spawns OS thread running \texttt{fn(arg)}; link with \texttt{-pthread}. \\
+sem\_init(\&s, pshared, val) & \texttt{<semaphore.h>} & Initializes unnamed semaphore (\texttt{pshared=0} threads, \texttt{1} processes in \texttt{shm}). \\
+sem\_wait(\&s) / sem\_post(\&s) & \texttt{<semaphore.h>} & Atomic P/down (blocks if $s=0$) and V/up (wakes 1 blocked waiter). \\
+socket(AF\_INET, type, 0) & \texttt{<sys/socket.h>} & \texttt{SOCK\_STREAM} = TCP byte stream; \texttt{SOCK\_DGRAM} = UDP datagrams. \\
+bind / listen / accept & \texttt{<sys/socket.h>} & Server binds \texttt{INADDR\_ANY}, \texttt{htonl/htons}; \texttt{accept} returns fresh connected fd. \\
+sendto / recvfrom & \texttt{<sys/socket.h>} & Connectionless UDP datagram I/O capturing peer \texttt{struct sockaddr\_in}. \\
+fork() / pipe() & \texttt{<unistd.h>} & Clones child OS process returning \texttt{0} in child, \texttt{child\_pid} in parent (Lab 5). \\
+\bottomrule
+\end{tabularx}
+\caption{Essential Linux System Calls and Thread Primitives Used in Indicative Labs 1--6.}
+\end{table}
+
+% ==============================================================================
+\section{Exam Pseudocode Quick-Reference Cards}
+% ==============================================================================
+
+\begin{algobox}{Card 1: Chandy--Lamport Global Snapshot \& Ricart--Agarwala Mutex}
+\textbf{Chandy--Lamport Marker Sending/Receiving:}
+\begin{itemize}
+    \item \textit{Initiator:} Record local state $\sigma_i$; send \texttt{MARKER} on every outgoing channel before any post-snapshot send.
+    \item \textit{Receiver on Channel $c$:} On first \texttt{MARKER}: record local state, mark $c = \emptyset$, start logging all other incoming channels, broadcast \texttt{MARKER} on all outgoing links. On subsequent \texttt{MARKER} on $c'$: stop logging $c'$!
+\end{itemize}
+\textbf{Ricart--Agarwala Key Lines:}
+\begin{itemize}
+    \item On \texttt{REQ(t, j)}: defer (\texttt{RD[j]=1}) iff \texttt{HELD} or (\texttt{WANTED} and \texttt{(my\_ts, i) < (t, j)}); else reply \texttt{OK}.
+    \item On CS exit: set \texttt{RELEASED}; flush \texttt{OK} to every $k$ with \texttt{RD[k]==1}.
+\end{itemize}
+\end{algobox}
+
+\begin{algobox}{Card 2: Chandy--Misra--Haas Edge-Chasing \& LSP $\text{OM}(m)$}
+\textbf{CMH Probe Handler for \texttt{probe(i, j, k)} at $P_k$:}
+\begin{itemize}
+    \item If $P_k$ active OR \texttt{dep\_k[i]==true} $\implies$ \textbf{discard}.
+    \item Else set \texttt{dep\_k[i]=true}; if $k==i \implies$ \textbf{DEADLOCK!}; else forward \texttt{probe(i, k, m)} to every remote $P_m$ awaited by $P_k$.
+\end{itemize}
+\textbf{LSP $\text{OM}(m)$ Decision ($N \ge 3m+1$, $m+1$ rounds):} Each lieutenant invokes $\text{OM}(m-1)$ as sub-commander echoing Round-1 value, then outputs \texttt{majority(v\_1, ..., v\_\{N-1\})}.
+\end{algobox}

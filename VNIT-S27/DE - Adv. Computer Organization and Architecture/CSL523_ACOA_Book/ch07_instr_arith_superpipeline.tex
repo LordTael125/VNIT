@@ -1,0 +1,255 @@
+% ==============================================================================
+% CHAPTER 7: INSTRUCTION PIPELINES, ARITHMETIC PIPELINES & SUPERSCALAR DEPTH
+% ==============================================================================
+\chapter{Instruction \& Arithmetic Pipelines, Superscalar \& Superpipelining}
+\label{ch:instr_arith_pipes}
+
+Whereas Chapter~6 established abstract reservation scheduling, real processors instantiate dedicated pipelines for instruction fetch/execution and multi-cycle IEEE-754 floating-point arithmetic. Completing Unit~3 (CO2, CO4), this chapter details the \textbf{Classic 5-Stage RISC Instruction Pipeline} (hazards, forwarding, precise exceptions), \textbf{Arithmetic Pipeline Design} (FP Addition, Carry-Save Adder trees, Wallace multipliers), and \textbf{Superscalar vs.\ Superpipelined Trade-Offs}.
+
+% ==============================================================================
+\section{Instruction Pipeline Design \& Hazard Resolution (5-Stage RISC)}
+% ==============================================================================
+
+A canonical RISC instruction executes across five decoupled hardware stages separated by inter-stage pipeline registers (\texttt{IF/ID}, \texttt{ID/EX}, \texttt{EX/MEM}, \texttt{MEM/WB}):
+\begin{enumerate}
+    \item \textbf{IF (Instruction Fetch):} Index L1 Instruction Cache using \texttt{PC}; increment \texttt{PC + 4}.
+    \item \textbf{ID (Instruction Decode \& Register Read):} Decode opcode/operands; read two source registers \texttt{rs1, rs2} from Register File; sign-extend immediate.
+    \item \textbf{EX (Execute / Effective Address):} ALU computes arithmetic result OR base + offset memory address (\texttt{rs1 + imm}).
+    \item \textbf{MEM (Memory Access):} Read/Write L1 Data Cache for \texttt{LOAD}/\texttt{STORE}; ALU/branch ops bypass seamlessly.
+    \item \textbf{WB (Write Back):} Write ALU result or loaded word back into destination register \texttt{rd}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.65cm]
+    \node[stage] (if) {IF\\I-Cache};
+    \node[stage, right=0.55cm of if] (id) {ID\\Decode/RF};
+    \node[stage, right=0.55cm of id] (ex) {EX\\ALU + Mux};
+    \node[stage, right=0.55cm of ex] (mem) {MEM\\D-Cache};
+    \node[stage, right=0.55cm of mem] (wb) {WB\\Reg Write};
+
+    \draw[arr] (if) -- (id); \draw[arr] (id) -- (ex);
+    \draw[arr] (ex) -- (mem); \draw[arr] (mem) -- (wb);
+
+    % Forwarding feedback paths cleanly below
+    \draw[arr, caAccent] (mem.south) -- ++(0, -0.55cm) -| node[pos=0.25, below, font=\scriptsize]{\textbf{EX/MEM Bypass (\texttt{ALU $\to$ ALU})}} (ex.south west);
+    \draw[arr, caGreen] (wb.south) -- ++(0, -1.05cm) -| node[pos=0.25, below, font=\scriptsize]{\textbf{MEM/WB Bypass (\texttt{Load/ALU $\to$ ALU})}} (ex.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Classic 5-Stage Instruction Pipeline with Hardware Data Forwarding Paths Eliminating ALU RAW Stalls.}
+\end{figure}
+
+\subsection{The Three Pipeline Hazard Classes \& Hardware Mitigations}
+\begin{enumerate}
+    \item \textbf{Structural Hazards:} Hardware resource conflict when two instructions need the same physical block simultaneously (e.g.\ unified memory port for \texttt{IF} and \texttt{MEM}). \textit{Mitigation:} Split Harvard L1 \texttt{I-Cache} / \texttt{D-Cache}; overlap Register File write in first half-clock and read in second half-clock!
+    \item \textbf{Data Hazards (RAW, WAR, WAW):}
+    \begin{itemize}
+        \item In an in-order 5-stage pipeline, only \textbf{RAW (Read-After-Write)} occurs; WAR and WAW appear later in out-of-order/multi-latency engines.
+        \item \textbf{ALU--ALU Forwarding:} Result computed in \texttt{EX} passes directly from \texttt{EX/MEM} or \texttt{MEM/WB} latches back into ALU input multiplexers (\texttt{ForwardA / ForwardB}), reducing RAW stall to \textbf{0 cycles}!
+        \item \textbf{Load--Use Data Hazard (\texttt{1-Cycle Unavoidable Bubble}):} Data loaded by \texttt{LW r1, 0(r2)} is unavailable until the end of \texttt{MEM}, whereas dependent \texttt{ADD r3, r1, r4} enters \texttt{EX} 1 cycle earlier! Hardware \textbf{Hazard Detection Unit} detects \texttt{(ID/EX.MemRead \&\& (ID/EX.rd == IF/ID.rs1 || rs2))}, freezes \texttt{PC} and \texttt{IF/ID}, and injects a 1-cycle \texttt{NOP} bubble into \texttt{ID/EX}!
+    \end{itemize}
+    \item \textbf{Control Hazards (Branches \& Jumps):} Evaluating branch target/outcome in \texttt{EX} wastes 2--3 fetched instructions on every taken branch! \textit{Mitigations:} Move branch comparator + target adder backward into \textbf{ID stage} (cuts penalty to \textbf{1 cycle}); use dynamic Branch Prediction + BTB (Chapter~10); or compiler-scheduled Delayed Branch slots (MIPS classic).
+\end{enumerate}
+
+\subsection{Precise Exceptions in Pipelined Processors}
+If instruction $I_k$ triggers an arithmetic overflow or page fault in \texttt{EX}/\texttt{MEM} while younger instruction $I_{k+1}$ simultaneously triggers an illegal opcode in \texttt{ID}, raising exceptions out of order corrupts software debuggers! Hardware preserves \textbf{Precise Exceptions} by recording an \textbf{\texttt{Exception Cause Vector}} inside each pipeline latch traveling alongside the instruction and triggering the OS trap \textbf{exclusively in strict program order at the \texttt{WB} (Commit) boundary}, while squashing all younger partially executed pipeline stages!
+
+% ==============================================================================
+\section{Arithmetic Pipeline Design (IEEE-754 FP, CSA Trees \& Division)}
+\label{sec:arith_pipes}
+% ==============================================================================
+
+Arithmetic functional units internally pipeline multi-gate-level steps across cycles so a new FP addition or 64-bit multiplication initiates on \textit{every clock cycle}!
+
+\subsection{Four-Stage IEEE-754 Floating-Point Addition Pipeline}
+Adding two normalized IEEE-754 numbers $X = (-1)^{s_1} M_1 \cdot 2^{E_1}$ and $Y = (-1)^{s_2} M_2 \cdot 2^{E_2}$ decomposes cleanly into 4 clocked pipeline stages:
+\begin{enumerate}
+    \item \textbf{Stage 1 --- Exponent Compare \& Swap:} Compute $d = E_1 - E_2$; select larger exponent $E_{\max}$ and route smaller significand to shifter (\texttt{swap if E\_1 < E\_2}).
+    \item \textbf{Stage 2 --- Mantissa Alignment:} Right-shift smaller significand by $|d|$ bit positions (retaining Guard, Round, and Sticky GRS bits!).
+    \item \textbf{Stage 3 --- Significand Add / Subtract:} 2's-complement add/subtract aligned mantissas in Carry-Lookahead Adder (CLA).
+    \item \textbf{Stage 4 --- Normalization \& IEEE Rounding:} Leading-Zero Detector (LZD) + barrel shifter shifts mantissa back into $[1, 2)$, adjusts exponent $E_{\max} \pm \text{shift}$, and executes Round-to-Nearest-Even!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.7cm]
+    \node[blkblue, text width=2.7cm] (f1) {\textbf{Stage 1}\\Exponent Diff $E_1 - E_2$\\Pick $E_{\max}$};
+    \node[blk, right=0.6cm of f1, text width=2.7cm] (f2) {\textbf{Stage 2}\\Barrel Right-Shift\\Mantissa Align (+ GRS)};
+    \node[blkamber, right=0.6cm of f2, text width=2.7cm] (f3) {\textbf{Stage 3}\\CLA Mantissa\\Add / Subtract};
+    \node[blkgreen, right=0.6cm of f3, text width=2.9cm] (f4) {\textbf{Stage 4}\\LZD Shift Normalize\\\& Round-to-Even};
+
+    \draw[arr] (f1) -- (f2); \draw[arr] (f2) -- (f3); \draw[arr] (f3) -- (f4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Four-Stage IEEE-754 Floating-Point Addition Pipeline Delivering Throughput $= 1\text{ FP Add/Cycle}$.}
+\end{figure}
+
+\subsection{High-Speed Multiplication: Carry-Save Adder (CSA) Trees \& Wallace Reduction}
+Multiplying two $64$-bit integers generates $64$ partial products; adding them linearly via slow ripple adders takes $O(N^2)$ gate delays. A \textbf{3:2 Carry-Save Adder (CSA)} compresses 3 operands \texttt{(X, Y, Z)} into 2 redundant outputs \texttt{(Sum vector S, Carry vector C)} in a \textbf{single full-adder gate delay without carry propagation} (\texttt{O(1)} delay!):
+\begin{itemize}
+    \item \textbf{Wallace / Dadda Tree:} Arranges 3:2 CSAs (and 4:2 compressors) in parallel logarithmic levels: reducing $N = 64$ partial products down to 2 final vectors takes only $\approx \lceil \log_{1.5}(N/2) \rceil \approx \mathbf{9\text{ CSA levels}}$ ($O(\log N)$ latency!).
+    \item A single fast final Carry-Lookahead Adder (Kogge--Stone / Brent--Kung) collapses the last \texttt{(S, C)} pair into the exact 128-bit binary product! Pairing Booth Radix-4 recoding cuts partial products from $64 \to 32$ immediately.
+\end{itemize}
+
+\begin{examplebox}{CSA Tree Reduction Depth Calculation (\texttt{N = 16} Partial Products)}
+Starting with $16$ partial-product rows, count 3:2 CSA levels before final CLA:
+Level 1: $5 \times 3 + 1 \to 11$ rows; Level 2: $3 \times 3 + 2 \to 8$ rows; Level 3: $2 \times 3 + 2 \to 6$ rows; Level 4: $2 \times 3 \to 4$ rows; Level 5: $1 \times 3 + 1 \to 3$ rows; Level 6: $1 \times 3 \to \mathbf{2\text{ rows}}$ (\texttt{Sum} + \texttt{Carry} into 1 final CLA!). Only \textbf{6 single-gate delays} sum all 16 integers cleanly!
+\end{examplebox}
+
+% ==============================================================================
+\section{Superscalar vs.\ Superpipelined Architecture Design}
+\label{sec:superpipe_vs_scalar}
+% ==============================================================================
+
+How should architects double peak instruction execution rate beyond baseline $\text{IPC} = 1$ at clock cycle $T_{\text{base}}$?
+\begin{enumerate}
+    \item \textbf{Superpipelining (Degree $n$):} Subdivide each base stage (\texttt{IF, ID, EX, MEM, WB}) into $n$ sub-stages running at $n \times$ clock frequency ($T_{\text{minor}} = T_{\text{base}}/n + d$), issuing $1$ instruction every minor cycle (\texttt{e.g.\textbackslash{} Intel Pentium 4 Prescott 31 stages!}).
+    \item \textbf{Superscalar (Degree $m$):} Duplicate fetch/decode/execution pipelines horizontally to issue \textbf{$m$ instructions simultaneously} at the baseline clock frequency (\texttt{e.g.\textbackslash{} 4-wide Apple M-series / ARM}).
+    \item \textbf{Superpipelined Superscalar $(m, n)$:} Issue $m$ instructions every minor cycle $1/n$ $\implies$ peak rate $m \times n$ ops per major cycle!
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.2cm} X}
+\toprule
+Metric / Trade-Off & Superpipelined (Deep $n$) & Wide Superscalar (Width $m$) \\
+\midrule
+Clock Period Sensitivity & Hits wall quickly due to latch overhead $d$, clock skew & Preserves moderate cycle budget; power grows linearly + $O(m^2)$ bypass \\
+Load-Use \& Branch Penalty & Amplified \textbf{$n\times$}: 20-cycle branch mispredict flushes $20\times$ ops & Moderate cycle penalty ($4\text{--}6$ cycles), yet loses $m$ ops per cycle \\
+Area Cost & Lower ALU duplication; extra inter-stage pipeline latches & High multi-port RF ($2m$ reads, $m$ writes!), replicated ALUs, huge CAMs \\
+Performance Under High ILP & Matches superscalar when code has zero stalls & Strictly wins on real branchy code with cache misses \\
+\bottomrule
+\end{tabularx}
+\caption{Kunkel--Smith \& Hwang Comparison of Deep Superpipelining vs.\ Wide Superscalar Issue.}
+\end{table}
+
+% ==============================================================================
+\section{Arithmetic Division, RISC Forwarding Logic \& Superpipelining Curve}
+\label{sec:div_forwarding_curve}
+% ==============================================================================
+
+\subsection{5-Stage RISC Control Signals \& Forwarding Multiplexer Truth Table}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{3.9cm} p{2.8cm} X}
+\toprule
+Mux Select & Exact Hardware Condition & Source Selected & Hazard Type Resolved \\
+\midrule
+\texttt{ForwardA=10} & \texttt{EX/MEM.RegWrite \&\& (EX/MEM.rd == ID/EX.rs1 != 0)} & \texttt{EX/MEM.ALUOut} & Back-to-back 1-cycle distance ALU RAW hazard \\
+\texttt{ForwardA=01} & \texttt{MEM/WB.RegWrite \&\& (MEM/WB.rd == ID/EX.rs1 != 0)} (not 10!) & \texttt{MEM/WB.WriteData} & 2-cycle distance ALU RAW or post-stall \texttt{LW} RAW hazard \\
+\texttt{ForwardA=00} & Default (no match) & \texttt{ID/EX.ReadData1} & Normal register operand (no bypass) \\
+\bottomrule
+\end{tabularx}
+\caption{ALU Operand Forwarding Multiplexer Control Table (Symmetric Logic Drives \texttt{ForwardB} for \texttt{rs2}).}
+\end{table}
+
+\subsection{Pipelined Integer Division: Non-Restoring vs.\ Radix-4 SRT Algorithm}
+Unlike 1-cycle CSA tree multiplication, division is inherently sequential because quotient bit $q_i$ depends on the sign of partial remainder $R_{i}$:
+\begin{itemize}
+    \item \textbf{Restoring Division:} At step $i$, shift $(R, Q)$ left 1 bit, compute $R' = R - D$. If $R' < 0$, set $q_0 = 0$ and \textbf{restore} $R \leftarrow R' + D$ (\texttt{adds latency}); else set $q_0 = 1$.
+    \item \textbf{Non-Restoring Division:} Eliminates the extra restore addition! If $R_i \ge 0$, next step subtracts $2R_i - D$; if $R_i < 0$, sets $q_0 = 0$ and next step \textbf{adds} $2R_i + D$ (\texttt{1 op per bit, pipelined across N stages!}).
+    \item \textbf{Radix-4 SRT Division (Intel/ARM FP Dividers):} Retires \textbf{2 quotient bits per cycle} using redundant signed-digit set $\{-2, -1, 0, +1, +2\}$ via tiny PD-plot lookup ROMs over just the upper 4--6 bits of \texttt{(R, D)} without full carry propagation!
+\end{itemize}
+
+\subsection{Kunkel--Smith Superpipelining Optimal Depth Curve}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.4cm,
+    xlabel={Superpipeline Depth ($k$ Stages, Combinational Delay $T = 16\text{ ns}$, Latch $d = 0.8\text{ ns}$)},
+    ylabel={Effective Throughput (GIPS)},
+    xmin=2, xmax=32, ymin=0.1, ymax=1.2,
+    grid=major,
+    legend pos=north east,
+    legend style={font=\scriptsize}
+]
+% Throughput = (1 / (T/k + d)) * branch_penalty_degradation -> shows sweet spot around k=12-16 before latch+branch wall!
+\addplot[domain=2:32, samples=40, ultra thick, caSecondary] {(1 / (16/x + 0.8)) * (1 / (1 + 0.025*x))};
+\addlegendentry{Net Throughput with Branch/Latch Degradation}
+\addplot[domain=2:32, samples=40, thick, caAmber, dashed] {1 / (16/x + 0.8)};
+\addlegendentry{Ideal Stall-Free Frequency Bound $1 / (T/k + d)$}
+\end{axis}
+\end{tikzpicture}
+\caption{Why Superpipelining Plateaus Past $12\text{--}16$ Stages: Latch Overhead $d$ and Amplified Branch Flushes Offset Clock Gains.}
+\end{figure}
+
+\section{Cycle-by-Cycle RISC Hazard Space-Time Diagrams \& 4-Bit Division Trace}
+\label{sec:spacetime_div_trace}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \node[blk, text width=2.8cm] at (0, 2.1) {\texttt{LW R1, 0(R2)}};
+    \node[blk, text width=2.8cm] at (0, 1.2) {\texttt{ADD R3, R1, R4}};
+    \node[blk, text width=2.8cm] at (0, 0.3) {\texttt{SUB R5, R3, R6}};
+
+    % LW cycles 1..5
+    \foreach \c/\lbl in {1/IF, 2/ID, 3/EX, 4/MEM, 5/WB} {
+        \node[blkblue, minimum width=0.85cm, minimum height=0.6cm] (lw\c) at (\c*1.1 + 1.8, 2.1) {\tiny \lbl};
+    }
+    % ADD cycles 2..7 with STALL at 4
+    \node[blkgreen, minimum width=0.85cm, minimum height=0.6cm] (a1) at (2*1.1+1.8, 1.2) {\tiny IF};
+    \node[blkgreen, minimum width=0.85cm, minimum height=0.6cm] (a2) at (3*1.1+1.8, 1.2) {\tiny ID};
+    \node[blkred, minimum width=0.85cm, minimum height=0.6cm] (a3) at (4*1.1+1.8, 1.2) {\tiny STALL};
+    \node[blkgreen, minimum width=0.85cm, minimum height=0.6cm] (a4) at (5*1.1+1.8, 1.2) {\tiny EX};
+    \node[blkgreen, minimum width=0.85cm, minimum height=0.6cm] (a5) at (6*1.1+1.8, 1.2) {\tiny MEM};
+    \node[blkgreen, minimum width=0.85cm, minimum height=0.6cm] (a6) at (7*1.1+1.8, 1.2) {\tiny WB};
+
+    % SUB cycles 3..8 with IF-stall at 4
+    \node[blkamber, minimum width=0.85cm, minimum height=0.6cm] (s1) at (3*1.1+1.8, 0.3) {\tiny IF};
+    \node[blkred, minimum width=0.85cm, minimum height=0.6cm] (s2) at (4*1.1+1.8, 0.3) {\tiny STALL};
+    \node[blkamber, minimum width=0.85cm, minimum height=0.6cm] (s3) at (5*1.1+1.8, 0.3) {\tiny ID};
+    \node[blkamber, minimum width=0.85cm, minimum height=0.6cm] (s4) at (6*1.1+1.8, 0.3) {\tiny EX};
+    \node[blkamber, minimum width=0.85cm, minimum height=0.6cm] (s5) at (7*1.1+1.8, 0.3) {\tiny MEM};
+    \node[blkamber, minimum width=0.85cm, minimum height=0.6cm] (s6) at (8*1.1+1.8, 0.3) {\tiny WB};
+
+    \draw[arr, caAccent] (lw4.south) -- (a4.north);
+    \draw[arr, caGreen] (a4.south) -- (s4.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Exact Space-Time Execution Showing 1-Cycle Load--Use Stall (\texttt{LW->ADD}) + Zero-Stall Forwarding (\texttt{ADD->SUB}).}
+\end{figure}
+
+\begin{examplebox}{Step-by-Step 4-Bit Non-Restoring Binary Division Trace (\texttt{11 / 3 = 3 Rem 2})}
+Initialize Remainder $A = 0000_2$, Quotient $Q = 1011_2$ (\texttt{11}), Divisor $M = 0011_2$ (\texttt{3}), $n = 4$ cycles:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{c l l l X}
+\toprule
+Step & Action Taken & $A$ (Remainder) & $Q$ (Quotient) & Decision Rule \\
+\midrule
+0 & Initial state & \texttt{0000} & \texttt{1011} & $A \ge 0 \implies$ subtract on shift \\
+1 & Shift $(A,Q)$ left $\to$ $A-M$ (\texttt{0001 - 0011}) & \texttt{1110} ($-2$) & \texttt{011\_} & $A < 0 \implies$ set $Q_0=0$ (\texttt{Q=0110}), next ADD \\
+2 & Shift $(A,Q)$ left (\texttt{1100}) $\to$ $A+M$ (\texttt{-4 + 3}) & \texttt{1111} ($-1$) & \texttt{110\_} & $A < 0 \implies$ set $Q_0=0$ (\texttt{Q=1100}), next ADD \\
+3 & Shift $(A,Q)$ left (\texttt{1111}) $\to$ $A+M$ (\texttt{-1 + 3}) & \texttt{0010} ($+2$) & \texttt{100\_} & $A \ge 0 \implies$ set $Q_0=1$ (\texttt{Q=1001}), next SUB \\
+4 & Shift $(A,Q)$ left (\texttt{0101}) $\to$ $A-M$ (\texttt{5 - 3}) & \texttt{0010} ($+2$) & \texttt{001\_} & $A \ge 0 \implies$ set $Q_0=1$ (\texttt{Q=0011})! \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Since final $A = \texttt{0010} \ge 0$, zero final restoration needed: Quotient $Q = \mathbf{0011_2 = 3}$, Remainder $A = \mathbf{0010_2 = 2}$!
+\end{examplebox}
+
+\subsection{Precise Exceptions via Synchronized Pipeline Status Vectors}
+In a deeply pipelined processor where multiple instructions concurrently span \texttt{IF..WB}, a younger instruction inside \texttt{IF} (e.g.\ ITLB Miss) can trigger a hardware fault 3 clock cycles \textit{before} an older instruction in \texttt{MEM} hits a Divide-by-Zero or Data Page Fault! Raising faults immediately out of order destroys \textbf{Precise Exceptions}. Hardware solves this cleanly using an \textbf{Exception Status Vector} carried inside every inter-stage pipeline register (\texttt{ID/EX}, \texttt{EX/MEM}, \texttt{MEM/WB}): faults simply flip status bits quietly instead of jumping immediately, and the \texttt{MEM/WB} architectural writeback boundary samples only the \textbf{oldest committing instruction's} highest-priority exception flag while flushing all trailing instructions cleanly!
+
+\subsection{SRT Radix-4 Fast Division \& Quotient Digit Redundancy}
+Developed independently by Sweeney, Robertson, and Tocher, \textbf{SRT Radix-4 Division} computes 2 quotient bits per cycle using a redundant signed-digit set $q_j \in \{-2, -1, 0, +1, +2\}$. Rather than performing a slow full 64-bit trial subtraction before picking $q_j$, hardware feeds only the top $4\text{--}6$ most-significant bits of the shifted carry-save partial remainder ($4P_j$) and divisor $D$ into a tiny \textbf{PD-Plot Combinational Lookup Table} (\texttt{overlapping quotient intervals permit carry-save truncation error!}), finishing 64-bit FP division in $27\text{--}32$ cycles instead of $64$ cycles!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Trace the exact cycle-by-cycle execution diagram for \texttt{LW r1, 0(r2); ADD r3, r1, r4; SUB r5, r3, r6} in a 5-stage RISC pipeline with full forwarding + Load-Use hazard detection. How many total cycles and stalls occur?
+    \item Describe what Guard, Round, and Sticky (GRS) bits accomplish during Stage~2 and Stage~4 of the IEEE-754 floating-point addition pipeline.
+    \item Compare the exact bypass network multiplexer count required by a 2-issue superscalar vs.\ an 8-issue superscalar processor (why does bypass wire capacitance grow as $O(m^2)$?).
+    \item Explain why Intel shifted abruptly from the 31-stage Pentium~4 superpipeline (2004) back to the 14-stage Core~2 wide superscalar microarchitecture (2006).
+\end{enumerate}

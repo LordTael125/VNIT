@@ -1,0 +1,462 @@
+\contentsline {chapter}{Preface \& Complete Syllabus Coverage Map}{ii}{chapter*.1}%
+\contentsline {chapter}{\numberline {1}Computer Classes, Technology Trends, Power, Cost \& Dependability}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Classes of Computers \& Architectural Paradigms}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Trends in Silicon Technology, Dennard Scaling \& The Power Wall}{2}{section.1.2}%
+\contentsline {subsection}{\numberline {1.2.1}Physics of Power: Collapse of Dennard Scaling}{2}{subsection.1.2.1}%
+\contentsline {subsection}{\numberline {1.2.2}Dark Silicon \& Modern Cooling Mitigations}{3}{subsection.1.2.2}%
+\contentsline {section}{\numberline {1.3}Integrated Circuit Cost, Wafer Yield \& Die Economics}{3}{section.1.3}%
+\contentsline {section}{\numberline {1.4}Dependability, Availability, Fault Models \& Redundancy}{4}{section.1.4}%
+\contentsline {section}{\numberline {1.5}Silicon Packaging Economics, WSC TCO \& Storage RAID Reliability}{5}{section.1.5}%
+\contentsline {subsection}{\numberline {1.5.1}From Raw Silicon Die Cost to System Retail Price}{5}{subsection.1.5.1}%
+\contentsline {subsection}{\numberline {1.5.2}Warehouse-Scale Computer (WSC) Power, PUE \& Total Cost of Ownership}{5}{subsection.1.5.2}%
+\contentsline {subsection}{\numberline {1.5.3}Dependable Storage Architecture: RAID Levels 0, 1, 4, 5, 6 \& 10}{6}{subsection.1.5.3}%
+\contentsline {section}{\numberline {1.6}DVFS Thermal Control, Modern Silicon Comparison \& RAID Write Penalty}{6}{section.1.6}%
+\contentsline {subsection}{\numberline {1.6.1}Dynamic Voltage--Frequency Scaling (DVFS) \& Power Breakdown}{6}{subsection.1.6.1}%
+\contentsline {subsection}{\numberline {1.6.2}Cross-Paradigm Commercial Silicon Snapshot}{7}{subsection.1.6.2}%
+\contentsline {subsection}{\numberline {1.6.3}RAID Small-Write IOPS Penalty \& Mean Time to Data Loss (MTTDL)}{7}{subsection.1.6.3}%
+\contentsline {subsection}{\numberline {1.6.4}Wafer Yield Model Comparison \& Negative Binomial Scaling}{8}{subsection.1.6.4}%
+\contentsline {subsection}{\numberline {1.6.5}Series--Parallel Reliability, TMR Voting \& Standby Redundancy}{8}{subsection.1.6.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{9}{equation.1.1}%
+\contentsline {chapter}{\numberline {2}Quantitative Principles of Design \& Computing Models}{10}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Four Fundamental Quantitative Design Principles}{10}{section.2.1}%
+\contentsline {section}{\numberline {2.2}The Iron Law of Processor Performance \& Benchmarks}{10}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Why Raw Clock Rate, MIPS, and MFLOPS Mislead}{11}{subsection.2.2.1}%
+\contentsline {subsection}{\numberline {2.2.2}Benchmarking \& Mean Aggregations (Arithmetic, Harmonic, Geometric)}{11}{subsection.2.2.2}%
+\contentsline {section}{\numberline {2.3}Speedup Performance Laws: Amdahl, Gustafson \& Sun--Ni}{11}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Amdahl's Law (Fixed-Problem-Size Speedup)}{11}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}Gustafson's Law (Fixed-Time Scaled Speedup)}{11}{subsection.2.3.2}%
+\contentsline {subsection}{\numberline {2.3.3}Sun--Ni Generalized Memory-Bounded Speedup Law}{12}{subsection.2.3.3}%
+\contentsline {section}{\numberline {2.4}Introduction to Computing Models}{12}{section.2.4}%
+\contentsline {subsection}{\numberline {2.4.1}1. Control-Flow (Von Neumann vs.\ Harvard) Model}{12}{subsection.2.4.1}%
+\contentsline {subsection}{\numberline {2.4.2}2. Dataflow Computing Model (Static vs.\ Dynamic Tagged-Token)}{13}{subsection.2.4.2}%
+\contentsline {subsection}{\numberline {2.4.3}3. Systolic Array Computing Model (Kung \& Leiserson)}{13}{subsection.2.4.3}%
+\contentsline {section}{\numberline {2.5}Deep Dive: ISA Operand Encodings \& Dynamic Dataflow Execution}{13}{section.2.5}%
+\contentsline {subsection}{\numberline {2.5.1}Tracing Dynamic Tagged-Token Loop Execution vs.\ Systolic Dataflow}{14}{subsection.2.5.1}%
+\contentsline {section}{\numberline {2.6}Detailed Expression Compilation \& Systolic Snapshot Trace}{14}{section.2.6}%
+\contentsline {subsection}{\numberline {2.6.1}2D Systolic Matrix Multiplication Timing ($C = W \cdot X$)}{15}{subsection.2.6.1}%
+\contentsline {subsection}{\numberline {2.6.2}Tagged-Token Dynamic Dataflow Hardware Datapath}{15}{subsection.2.6.2}%
+\contentsline {subsection}{\numberline {2.6.3}Extended 5-ISA Comparison: Compound Expression Traffic Analysis}{15}{subsection.2.6.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{16}{table.2.3}%
+\contentsline {chapter}{\numberline {3}Scalable Performance, Roofline Model, Superscalar/VLIW \& Memory Systems}{17}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Principles of Scalable Performance \& Efficiency Metrics}{17}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}The Roofline Performance Model (Williams, Waterman \& Patterson)}{17}{subsection.3.1.1}%
+\contentsline {section}{\numberline {3.2}Advanced Processor Technology: Superscalar vs.\ VLIW}{18}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}Superscalar Architecture Mechanics}{18}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}VLIW (Very Long Instruction Word) \& EPIC (Itanium)}{19}{subsection.3.2.2}%
+\contentsline {section}{\numberline {3.3}Main Memory Organizations \& Verified Memory Systems}{19}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}DRAM Banking, Interleaving \& Timing Parameters}{19}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}Verified Memory Systems (ECC SECDED, Chipkill \& Formal Memory Safety)}{20}{subsection.3.3.2}%
+\contentsline {section}{\numberline {3.4}Formal Isoefficiency Derivations, EPIC Predication \& ECC Matrix Math}{20}{section.3.4}%
+\contentsline {subsection}{\numberline {3.4.1}Isoefficiency Scalability Derivation (Global Vector Sum on $P$ Cores)}{20}{subsection.3.4.1}%
+\contentsline {subsection}{\numberline {3.4.2}IA-64 EPIC Predicated Execution \& Trace Scheduling}{20}{subsection.3.4.2}%
+\contentsline {subsection}{\numberline {3.4.3}Hardware SECDED $(72, 64)$ Hamming Parity Engineering}{21}{subsection.3.4.3}%
+\contentsline {subsection}{\numberline {3.4.4}DDR4/DDR5 SDRAM Access State Timing Diagram}{21}{subsection.3.4.4}%
+\contentsline {subsection}{\numberline {3.4.5}VLIW Modulo Scheduling: Software Pipelining Reservation Table}{21}{subsection.3.4.5}%
+\contentsline {subsection}{\numberline {3.4.6}EPIC Speculative Control Loads (\texttt {ld.s}, \texttt {chk.s} \& \texttt {NaT} Bit)}{22}{subsection.3.4.6}%
+\contentsline {subsection}{\numberline {3.4.7}Hsiao Odd-Weight $(72, 64)$ SECDED Construction Advantage}{22}{subsection.3.4.7}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{22}{subsection.3.4.7}%
+\contentsline {chapter}{\numberline {4}Memory Hierarchy, Cache Optimization \& Virtual Memory}{23}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Memory Hierarchy Pyramid \& Inclusion Policies}{23}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Multi-Level Cache Inclusion Policies}{23}{subsection.4.1.1}%
+\contentsline {section}{\numberline {4.2}Cache Organizations, Address Breakdown \& Write Policies}{24}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Write Hit \& Write Miss Policies}{24}{subsection.4.2.1}%
+\contentsline {section}{\numberline {4.3}Cache Performance (AMAT), 3C+1 Misses \& 10 Optimizations}{24}{section.4.3}%
+\contentsline {subsection}{\numberline {4.3.1}The 3C+1 Cache Miss Classification (Hill \& Smith)}{25}{subsection.4.3.1}%
+\contentsline {subsection}{\numberline {4.3.2}Ten Advanced Cache Optimizations (Hennessy \& Patterson Ch.~2)}{25}{subsection.4.3.2}%
+\contentsline {section}{\numberline {4.4}Virtual Memory, Protection, TLBs \& Virtualization}{26}{section.4.4}%
+\contentsline {subsection}{\numberline {4.4.1}VIPT Cache Aliasing Proof (The Page-Offset Golden Rule)}{26}{subsection.4.4.1}%
+\contentsline {subsection}{\numberline {4.4.2}Protection, ASIDs \& Hardware Virtualization (EPT / NPT 2D Walks)}{27}{subsection.4.4.2}%
+\contentsline {section}{\numberline {4.5}Circuit-Level Set-Associative Cache, PLRU \& Hardware Sv39 Translation}{27}{section.4.5}%
+\contentsline {subsection}{\numberline {4.5.1}4-Way Set-Associative Hardware Lookup Datapath}{27}{subsection.4.5.1}%
+\contentsline {subsection}{\numberline {4.5.2}True LRU vs.\ 3-Bit Tree Pseudo-LRU (PLRU) Replacement}{27}{subsection.4.5.2}%
+\contentsline {subsection}{\numberline {4.5.3}RISC-V Sv39 / x86-64 Page Table Entry (PTE) \& Hex Address Walk Trace}{28}{subsection.4.5.3}%
+\contentsline {subsection}{\numberline {4.5.4}Direct-Mapped vs.\ 2-Way Set-Associative + Victim Cache Trace}{28}{subsection.4.5.4}%
+\contentsline {subsection}{\numberline {4.5.5}Cache Replacement Traces: Belady's Anomaly vs.\ Stack Inclusion \& SRRIP}{28}{subsection.4.5.5}%
+\contentsline {subsection}{\numberline {4.5.6}Hardware Multi-Level Page Walk Caches (\texttt {PWC}) \& Non-Blocking \texttt {MSHRs}}{28}{subsection.4.5.6}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{28}{subsection.4.5.6}%
+\contentsline {chapter}{\numberline {5}Shared Memory Organizations, Cache Coherence \& Consistency}{30}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Shared Memory Topologies \& Hardware Synchronization Primitives}{30}{section.5.1}%
+\contentsline {subsection}{\numberline {5.1.1}Atomic Primitives \& Spinlock Cache Storm Mitigation}{30}{subsection.5.1.1}%
+\contentsline {section}{\numberline {5.2}Formal Cache Coherence Invariants}{31}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Snooping Cache Coherence Protocols (MSI, MESI, MOESI)}{31}{section.5.3}%
+\contentsline {subsection}{\numberline {5.3.1}Protocol Progression: Why Each State Exists}{31}{subsection.5.3.1}%
+\contentsline {subsection}{\numberline {5.3.2}True Sharing vs.\ False Sharing Coherence Misses}{32}{subsection.5.3.2}%
+\contentsline {section}{\numberline {5.4}Directory-Based Cache Coherence (NUMA Scalability)}{32}{section.5.4}%
+\contentsline {section}{\numberline {5.5}Memory Consistency Models (Strict, SC, TSO \& Release)}{33}{section.5.5}%
+\contentsline {section}{\numberline {5.6}LL/SC Spinlocks, MCS Queue Locks, Full MOESI Table \& Consistency Fences}{33}{section.5.6}%
+\contentsline {subsection}{\numberline {5.6.1}RISC-V Load-Linked / Store-Conditional (\texttt {lr.w} / \texttt {sc.w}) vs.\ MCS Queue Lock}{33}{subsection.5.6.1}%
+\contentsline {subsection}{\numberline {5.6.2}Complete 5-State MOESI Protocol Stimulus--Action Matrix}{34}{subsection.5.6.2}%
+\contentsline {subsection}{\numberline {5.6.3}Hardware Ordering Rules Across Consistency Models}{34}{subsection.5.6.3}%
+\contentsline {section}{\numberline {5.7}Directory Transient Races \& Three Multi-Core Litmus Tests}{34}{section.5.7}%
+\contentsline {subsection}{\numberline {5.7.1}Transient Directory Writeback--Forward Race Condition}{34}{subsection.5.7.1}%
+\contentsline {subsection}{\numberline {5.7.2}Directory Coherence Protocol States \& 3-Hop vs.\ 4-Hop Transactions}{35}{subsection.5.7.2}%
+\contentsline {subsection}{\numberline {5.7.3}Lock-Free Synchronization: \texttt {TTAS}, \texttt {MCS} vs.\ \texttt {CAS} ABA Hazard}{35}{subsection.5.7.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{36}{subsection.5.7.3}%
+\contentsline {chapter}{\numberline {6}Pipeline Theory, Reservation Tables \& Collision-Free Scheduling}{37}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Linear Pipeline Processors \& Optimal Stage Count}{37}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Nonlinear Pipelines \& Reservation Table Fundamentals}{37}{section.6.2}%
+\contentsline {section}{\numberline {6.3}Collision-Free Scheduling Methodology (Hwang's Algorithm)}{38}{section.6.3}%
+\contentsline {section}{\numberline {6.4}Bounds, Greedy Cycles \& Delay-Insertion Optimization}{39}{section.6.4}%
+\contentsline {subsection}{\numberline {6.4.1}Throughput Optimization via Non-Compute Delay Insertion}{40}{subsection.6.4.1}%
+\contentsline {section}{\numberline {6.5}Multifunction Pipelines, Optimal Depth Calculus \& Additional Trace}{40}{section.6.5}%
+\contentsline {subsection}{\numberline {6.5.1}Calculus Derivation of Optimal Stage Count $k_{\text {opt}}$}{40}{subsection.6.5.1}%
+\contentsline {subsection}{\numberline {6.5.2}Multifunction Nonlinear Pipeline Scheduling (Cross-Collision Vectors)}{40}{subsection.6.5.2}%
+\contentsline {subsection}{\numberline {6.5.3}Formal Delay-Insertion Optimization Proof \& Worked Example}{41}{subsection.6.5.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{42}{equation.6.1}%
+\contentsline {chapter}{\numberline {7}Instruction \& Arithmetic Pipelines, Superscalar \& Superpipelining}{43}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Instruction Pipeline Design \& Hazard Resolution (5-Stage RISC)}{43}{section.7.1}%
+\contentsline {subsection}{\numberline {7.1.1}The Three Pipeline Hazard Classes \& Hardware Mitigations}{43}{subsection.7.1.1}%
+\contentsline {subsection}{\numberline {7.1.2}Precise Exceptions in Pipelined Processors}{44}{subsection.7.1.2}%
+\contentsline {section}{\numberline {7.2}Arithmetic Pipeline Design (IEEE-754 FP, CSA Trees \& Division)}{44}{section.7.2}%
+\contentsline {subsection}{\numberline {7.2.1}Four-Stage IEEE-754 Floating-Point Addition Pipeline}{44}{subsection.7.2.1}%
+\contentsline {subsection}{\numberline {7.2.2}High-Speed Multiplication: Carry-Save Adder (CSA) Trees \& Wallace Reduction}{44}{subsection.7.2.2}%
+\contentsline {section}{\numberline {7.3}Superscalar vs.\ Superpipelined Architecture Design}{45}{section.7.3}%
+\contentsline {section}{\numberline {7.4}Arithmetic Division, RISC Forwarding Logic \& Superpipelining Curve}{45}{section.7.4}%
+\contentsline {subsection}{\numberline {7.4.1}5-Stage RISC Control Signals \& Forwarding Multiplexer Truth Table}{45}{subsection.7.4.1}%
+\contentsline {subsection}{\numberline {7.4.2}Pipelined Integer Division: Non-Restoring vs.\ Radix-4 SRT Algorithm}{46}{subsection.7.4.2}%
+\contentsline {subsection}{\numberline {7.4.3}Kunkel--Smith Superpipelining Optimal Depth Curve}{46}{subsection.7.4.3}%
+\contentsline {section}{\numberline {7.5}Cycle-by-Cycle RISC Hazard Space-Time Diagrams \& 4-Bit Division Trace}{47}{section.7.5}%
+\contentsline {subsection}{\numberline {7.5.1}Precise Exceptions via Synchronized Pipeline Status Vectors}{47}{subsection.7.5.1}%
+\contentsline {subsection}{\numberline {7.5.2}SRT Radix-4 Fast Division \& Quotient Digit Redundancy}{48}{subsection.7.5.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{48}{subsection.7.5.2}%
+\contentsline {chapter}{\numberline {8}Multiprocessors, Multicomputers \& Interconnection Topologies}{49}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Multiprocessors vs.\ Multicomputers (Architectural Taxonomy)}{49}{section.8.1}%
+\contentsline {section}{\numberline {8.2}Network Metrics \& Static Interconnection Topologies}{49}{section.8.2}%
+\contentsline {subsection}{\numberline {8.2.1}Comparing Ring, 2D Mesh, Torus, Hypercube \& Tree}{50}{subsection.8.2.1}%
+\contentsline {section}{\numberline {8.3}Dynamic Switching Networks (Crossbar, Omega MIN \& Fat-Tree)}{50}{section.8.3}%
+\contentsline {section}{\numberline {8.4}Routing, Wormhole Flow Control \& Deadlock Avoidance}{51}{section.8.4}%
+\contentsline {subsection}{\numberline {8.4.1}Wormhole Deadlock \& Dimension-Order (\texttt {XY}) Virtual Channels}{51}{subsection.8.4.1}%
+\contentsline {section}{\numberline {8.5}Clos/Benes Networks, Wormhole Router Pipeline \& Glass--Ni Turn Model}{52}{section.8.5}%
+\contentsline {subsection}{\numberline {8.5.1}Clos Strictly Non-Blocking Condition vs.\ Benes Rearrangeable MIN}{52}{subsection.8.5.1}%
+\contentsline {subsection}{\numberline {8.5.2}4-Stage Wormhole Router Microarchitecture Pipeline}{52}{subsection.8.5.2}%
+\contentsline {subsection}{\numberline {8.5.3}Glass--Ni Adaptive Turn Model (Deadlock-Free Without Extra VCs)}{52}{subsection.8.5.3}%
+\contentsline {section}{\numberline {8.6}Wormhole Flit Pipelining Timing \& Glass--Ni Forbidden-Turn Topologies}{53}{section.8.6}%
+\contentsline {subsection}{\numberline {8.6.1}Non-Blocking Clos Theorem ($m \ge 2n - 1$) Formal Proof}{53}{subsection.8.6.1}%
+\contentsline {subsection}{\numberline {8.6.2}Credit-Based Wormhole Flow Control Timing}{53}{subsection.8.6.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{54}{figure.8.4}%
+\contentsline {chapter}{\numberline {9}SIMD, Vector Processors, GPUs \& Multi-Core Architectures}{55}{chapter.9}%
+\contentsline {section}{\numberline {9.1}Vector Processor Architecture (RV64V / VMIPS Model)}{55}{section.9.1}%
+\contentsline {subsection}{\numberline {9.1.1}Key Vector Execution Mechanisms}{55}{subsection.9.1.1}%
+\contentsline {section}{\numberline {9.2}SIMD Array Extensions vs.\ GPU SIMT Streaming Multiprocessors}{56}{section.9.2}%
+\contentsline {subsection}{\numberline {9.2.1}GPU Execution Traps: Warp Divergence \& Memory Coalescing}{56}{subsection.9.2.1}%
+\contentsline {section}{\numberline {9.3}Multi-Core (Chip Multiprocessor) Architectures}{57}{section.9.3}%
+\contentsline {section}{\numberline {9.4}RV64V Strip-Mining Code, GPU SM Hardware \& Shared-Mem Banks}{57}{section.9.4}%
+\contentsline {subsection}{\numberline {9.4.1}Complete RV64V Vector Strip-Mined DAXPY Assembly}{57}{subsection.9.4.1}%
+\contentsline {subsection}{\numberline {9.4.2}GPU Streaming Multiprocessor (SM) Microarchitecture \& Shared Bank Conflicts}{57}{subsection.9.4.2}%
+\contentsline {section}{\numberline {9.5}SIMT Branch Divergence Stack \& 4-Lane Vector Element Distribution}{58}{section.9.5}%
+\contentsline {subsection}{\numberline {9.5.1}GPU Coalesced Global Memory vs.\ 32-Bank Shared Memory Conflicts}{58}{subsection.9.5.1}%
+\contentsline {subsection}{\numberline {9.5.2}Hardware Transactional Memory (\texttt {HTM}) Eager/Lazy Execution}{58}{subsection.9.5.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{59}{subsection.9.5.2}%
+\contentsline {chapter}{\numberline {10}Dependence Theory, Parallelism Extraction \& Branch Prediction}{60}{chapter.10}%
+\contentsline {section}{\numberline {10.1}Elementary Theory of Dependence Analysis}{60}{section.10.1}%
+\contentsline {subsection}{\numberline {10.1.1}Bernstein's Conditions for Concurrent Execution}{60}{subsection.10.1.1}%
+\contentsline {subsection}{\numberline {10.1.2}Taxonomy of Instruction Dependences}{60}{subsection.10.1.2}%
+\contentsline {section}{\numberline {10.2}Loop-Level Parallelism, GCD Test \& Banerjee Inequality}{60}{section.10.2}%
+\contentsline {subsection}{\numberline {10.2.1}Compiler Techniques: Loop Unrolling \& Software Pipelining}{61}{subsection.10.2.1}%
+\contentsline {section}{\numberline {10.3}Hardware Branch Prediction \& Target Speculation}{61}{section.10.3}%
+\contentsline {subsection}{\numberline {10.3.1}Evolution of Dynamic Predictors}{62}{subsection.10.3.1}%
+\contentsline {subsection}{\numberline {10.3.2}Zero-Cycle Target Delivery: BTB \& Return Address Stack (RAS)}{62}{subsection.10.3.2}%
+\contentsline {section}{\numberline {10.4}Banerjee Inequality Proof, Loop Unrolling Schedule \& TAGE Predictors}{62}{section.10.4}%
+\contentsline {subsection}{\numberline {10.4.1}4x Loop Unrolling \& Software Pipelining Schedule}{63}{subsection.10.4.1}%
+\contentsline {subsection}{\numberline {10.4.2}TAGE Tagged Geometric History Branch Prediction}{63}{subsection.10.4.2}%
+\contentsline {subsection}{\numberline {10.4.3}Dependence Direction Vectors \& Loop Interchange Legality}{63}{subsection.10.4.3}%
+\contentsline {subsection}{\numberline {10.4.4}Perceptron Branch Predictor (Jiménez--Lin Hardware Neural Unit)}{64}{subsection.10.4.4}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{64}{equation.10.1}%
+\contentsline {chapter}{\numberline {11}Dynamic Scheduling (Scoreboard \& Tomasulo) \& Speculation}{65}{chapter.11}%
+\contentsline {section}{\numberline {11.1}Dynamic Scheduling Foundations \& Scoreboarding (CDC 6600)}{65}{section.11.1}%
+\contentsline {section}{\numberline {11.2}Tomasulo's Algorithm: Register Renaming \& Distributed Control}{65}{section.11.2}%
+\contentsline {subsection}{\numberline {11.2.1}The Three Stages of Classic Tomasulo}{65}{subsection.11.2.1}%
+\contentsline {section}{\numberline {11.3}Multiple-Issue Hardware Speculation \& Reorder Buffer (ROB)}{66}{section.11.3}%
+\contentsline {subsection}{\numberline {11.3.1}Speculative Tomasulo + FIFO Reorder Buffer (ROB)}{67}{subsection.11.3.1}%
+\contentsline {subsection}{\numberline {11.3.2}Speculative Memory Disambiguation \& Store-to-Load Forwarding}{67}{subsection.11.3.2}%
+\contentsline {section}{\numberline {11.4}Hardware Snapshots: CDC 6600 Scoreboard vs.\ Speculative ROB Flush}{67}{section.11.4}%
+\contentsline {subsection}{\numberline {11.4.1}Speculative ROB Snapshot \& Mispredicted Branch Rollback Sequence}{68}{subsection.11.4.1}%
+\contentsline {section}{\numberline {11.5}Modern Unified Physical Register File (\texttt {PRF}) vs.\ Speculative Store Forwarding}{68}{section.11.5}%
+\contentsline {subsection}{\numberline {11.5.1}Complete Cycle-by-Cycle Tomasulo State Snapshot (Latency: \texttt {LD=2, MUL=6, ADD/SUB=2})}{68}{subsection.11.5.1}%
+\contentsline {subsection}{\numberline {11.5.2}Speculative Memory-Dependence Prediction (\texttt {Store Sets})}{69}{subsection.11.5.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{69}{subsection.11.5.2}%
+\contentsline {chapter}{\numberline {12}Limits on ILP \& Thread-Level Parallelism (TLP / SMT)}{70}{chapter.12}%
+\contentsline {section}{\numberline {12.1}Limits on Instruction-Level Parallelism (Wall's Studies)}{70}{section.12.1}%
+\contentsline {subsection}{\numberline {12.1.1}The Five Hardware Walls Capping Practical Single-Thread ILP}{70}{subsection.12.1.1}%
+\contentsline {section}{\numberline {12.2}Exploiting Thread-Level Parallelism (TLP): Vertical vs.\ Horizontal Waste}{71}{section.12.2}%
+\contentsline {section}{\numberline {12.3}Comparing FGMT, CGMT \& Simultaneous Multithreading (SMT)}{71}{section.12.3}%
+\contentsline {subsection}{\numberline {12.3.1}SMT Microarchitectural Resources: Shared vs.\ Replicated}{71}{subsection.12.3.1}%
+\contentsline {section}{\numberline {12.4}SMT Microarchitecture Diagram \& Hill--Marty Multicore Scaling}{72}{section.12.4}%
+\contentsline {subsection}{\numberline {12.4.1}Hill \& Marty (2008): Multicore Amdahl Law Under Fixed Silicon Area}{72}{subsection.12.4.1}%
+\contentsline {section}{\numberline {12.5}Speculation Security Side-Channels \& Partitioning Fairness in SMT}{73}{section.12.5}%
+\contentsline {subsection}{\numberline {12.5.1}David Wall's ILP Limit Studies: Progressive Reality Constraints}{73}{subsection.12.5.1}%
+\contentsline {subsection}{\numberline {12.5.2}Frontend Bottleneck Relief: Micro-Op Cache (\texttt {DSB}) \& Loop Stream Detector}{73}{subsection.12.5.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{73}{subsection.12.5.2}%
+\contentsline {chapter}{\numberline {13}Control Unit Architecture, Microprogramming \& ISA Design}{75}{chapter.13}%
+\contentsline {section}{\numberline {13.1}Hardwired Control vs.\ Microprogrammed Control Units}{75}{section.13.1}%
+\contentsline {subsection}{\numberline {13.1.1}Horizontal vs.\ Vertical Microinstruction Formats}{76}{subsection.13.1.1}%
+\contentsline {section}{\numberline {13.2}ISA Design Principles, Addressing Modes \& Encoding Trade-Offs}{76}{section.13.2}%
+\contentsline {subsection}{\numberline {13.2.1}Empirical Frequency of Addressing Modes (Hennessy \& Patterson App.~A)}{76}{subsection.13.2.1}%
+\contentsline {subsection}{\numberline {13.2.2}Variable (\texttt {x86-64}) vs.\ Fixed (\texttt {RISC-V}) vs.\ Compressed (\texttt {RVC}) Encodings}{76}{subsection.13.2.2}%
+\contentsline {section}{\numberline {13.3}Compiler Register Allocation via Graph Coloring (Chaitin)}{77}{section.13.3}%
+\contentsline {subsection}{\numberline {13.3.1}Two-Level Nanoprogramming \& Worked Control ROM Sizing}{77}{subsection.13.3.1}%
+\contentsline {subsection}{\numberline {13.3.2}Variable Length Pre-Decode vs.\ Fixed RISC-V Parallel Fetch}{77}{subsection.13.3.2}%
+\contentsline {subsection}{\numberline {13.3.3}Chaitin Register Coalescing \& Spill Cost Heuristic}{77}{subsection.13.3.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{78}{subsection.13.3.3}%
+\contentsline {chapter}{\numberline {14}Advanced Memory Technologies: HBM3, CXL, NAND Flash \& Protection}{79}{chapter.14}%
+\contentsline {section}{\numberline {14.1}3D-Stacked High Bandwidth Memory (\texttt {HBM}) \& \texttt {CXL} Pooling}{79}{section.14.1}%
+\contentsline {section}{\numberline {14.2}NAND Flash SSD Internals, Wear Leveling \& Write Amplification}{79}{section.14.2}%
+\contentsline {section}{\numberline {14.3}Hardware Protection Mechanisms, Enclaves \& TLB Shootdowns}{80}{section.14.3}%
+\contentsline {subsection}{\numberline {14.3.1}Multi-Core TLB Shootdown Protocol}{80}{subsection.14.3.1}%
+\contentsline {subsection}{\numberline {14.3.2}2.5D HBM3 Packaging Stack vs.\ CXL 3.0 Disaggregated Memory Pooling}{81}{subsection.14.3.2}%
+\contentsline {subsection}{\numberline {14.3.3}NAND Cell Charge Levels (\texttt {SLC -> QLC}), Read Disturb \& RISC-V PMP}{81}{subsection.14.3.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{81}{subsection.14.3.3}%
+\contentsline {chapter}{\numberline {15}Parallel Algorithms on Topologies, Collectives \& Synchronization}{83}{chapter.15}%
+\contentsline {section}{\numberline {15.1}Hockney Communication Cost Model \& Collective Primitives}{83}{section.15.1}%
+\contentsline {section}{\numberline {15.2}Mapping Dense Computation onto 2D Meshes \& Hypercubes}{83}{section.15.2}%
+\contentsline {subsection}{\numberline {15.2.1}Cannon's 2D Matrix Multiplication Algorithm ($C = A \cdot B$ on $\sqrt {P} \times \sqrt {P}$ Torus)}{84}{subsection.15.2.1}%
+\contentsline {subsection}{\numberline {15.2.2}Bitonic Sorting on a Binary Hypercube ($Q_n$)}{84}{subsection.15.2.2}%
+\contentsline {section}{\numberline {15.3}Hardware Combining Trees \& Barrier Networks}{84}{section.15.3}%
+\contentsline {subsection}{\numberline {15.3.1}Rabenseifner Butterfly AllReduce vs.\ Ring AllReduce Crossover}{85}{subsection.15.3.1}%
+\contentsline {subsection}{\numberline {15.3.2}Herlihy Consensus Hierarchy \& Sense-Reversing Synchronization Barrier}{85}{subsection.15.3.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{85}{Item.159}%
+\contentsline {chapter}{\numberline {16}Domain-Specific Architectures (TPUs), Chiplets \& Hardware Co-Design}{86}{chapter.16}%
+\contentsline {section}{\numberline {16.1}Why Domain-Specific Architectures (\texttt {DSAs}) Outperform CPUs/GPUs}{86}{section.16.1}%
+\contentsline {subsection}{\numberline {16.1.1}Google Tensor Processing Unit (\texttt {TPU v1 / v4}) Hardware Architecture}{86}{subsection.16.1.1}%
+\contentsline {section}{\numberline {16.2}Chiplet Disaggregation Economics (\texttt {2.5D Interposer} \& \texttt {UCIe})}{86}{section.16.2}%
+\contentsline {section}{\numberline {16.3}Sparsity \& Mixed-Precision Quantization Hardware Co-Design}{87}{section.16.3}%
+\contentsline {subsection}{\numberline {16.3.1}Systolic Dataflow Taxonomy: Weight-, Output- \& Row-Stationary}{87}{subsection.16.3.1}%
+\contentsline {subsection}{\numberline {16.3.2}Die-to-Die Chiplet Interconnect Standards (\texttt {UCIe} vs.\ Package Substrate)}{88}{subsection.16.3.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{88}{subsection.16.3.2}%
+\contentsline {chapter}{\numberline {17}I/O Architectures, DMA, PCIe Fabrics \& Storage Queueing Theory}{89}{chapter.17}%
+\contentsline {section}{\numberline {17.1}CPU--I/O Transfer Protocols: Polling, Interrupts \& DMA}{89}{section.17.1}%
+\contentsline {subsection}{\numberline {17.1.1}Cache Coherence Hazards with DMA (\texttt {Cacheable vs.\textbackslash {} Uncacheable I/O})}{89}{subsection.17.1.1}%
+\contentsline {section}{\numberline {17.2}PCIe Packetized Interconnects \& NVMe Multi-Queue Rings}{89}{section.17.2}%
+\contentsline {section}{\numberline {17.3}Storage \& Bus Queueing Theory ($M/M/1$ \& Little's Law)}{91}{section.17.3}%
+\contentsline {subsection}{\numberline {17.3.1}NVMe Doorbell Protocol Sequence \& IOMMU Address Isolation}{91}{subsection.17.3.1}%
+\contentsline {subsection}{\numberline {17.3.2}General Service Queueing (\texttt {M/G/1} Pollaczek--Khinchin Formula)}{91}{subsection.17.3.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{92}{equation.17.1}%
+\contentsline {chapter}{\numberline {18}Computer Arithmetic Hardware: Prefix Adders, Booth \& IEEE-754}{93}{chapter.18}%
+\contentsline {section}{\numberline {18.1}Fast Addition: Carry-Lookahead (\texttt {CLA}) \& Kogge--Stone Trees}{93}{section.18.1}%
+\contentsline {subsection}{\numberline {18.1.1}Kogge--Stone Parallel Prefix Adder (\texttt {O(log2 N)} Delay)}{93}{subsection.18.1.1}%
+\contentsline {section}{\numberline {18.2}Signed Multiplication: Radix-2 \& Radix-4 Booth Recoding}{93}{section.18.2}%
+\contentsline {section}{\numberline {18.3}IEEE-754 Standard Formats, Denormals \& Rounding Ties}{94}{section.18.3}%
+\contentsline {subsection}{\numberline {18.3.1}Prefix Adder Topologies, Goldschmidt Division \& IEEE-754 FMA}{95}{subsection.18.3.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{95}{table.18.2}%
+\contentsline {chapter}{\numberline {19}Warehouse-Scale Computing, Facility TCO \& Tail Latency}{96}{chapter.19}%
+\contentsline {section}{\numberline {19.1}WSC Physical Architecture, Hierarchies \& Oversubscription}{96}{section.19.1}%
+\contentsline {section}{\numberline {19.2}WSC Power Infrastructure, Cooling \& Total Cost of Ownership (\texttt {TCO})}{96}{section.19.2}%
+\contentsline {section}{\numberline {19.3}Component Failures \& "The Tail at Scale" (\texttt {Dean \& Barroso})}{97}{section.19.3}%
+\contentsline {subsection}{\numberline {19.3.1}Non-Blocking Fat-Tree Clos Topology ($k$-ary Port Scaling)}{97}{subsection.19.3.1}%
+\contentsline {subsection}{\numberline {19.3.2}Kernel-Bypass Networking (\texttt {RDMA RoCEv2}) vs.\ OS TCP/IP Stack}{97}{subsection.19.3.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{98}{subsection.19.3.2}%
+\contentsline {chapter}{\numberline {20}Performance Counters, Top-Down Analysis \& Hardware Verification}{99}{chapter.20}%
+\contentsline {section}{\numberline {20.1}Top-Down Microarchitecture Analysis Methodology (\texttt {TMAM})}{99}{section.20.1}%
+\contentsline {subsection}{\numberline {20.1.1}Level-1 TMAM PMU Equations \& Optimization Mapping}{99}{subsection.20.1.1}%
+\contentsline {section}{\numberline {20.2}Hardware Verification \& Formal Model Checking of Coherence}{99}{section.20.2}%
+\contentsline {subsection}{\numberline {20.2.1}TMAM Level-2 / Level-3 Drill-Down Tree \& Cache Staircase Roofline}{100}{subsection.20.2.1}%
+\contentsline {subsection}{\numberline {20.2.2}SystemVerilog Assertions (\texttt {SVA}) for Formal Coherence Verification}{100}{subsection.20.2.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{101}{lstnumber.20.1.6}%
+\contentsline {chapter}{\numberline {21}Future Trends: Processing-in-Memory, Neuromorphic \& Quantum Computing}{102}{chapter.21}%
+\contentsline {section}{\numberline {21.1}Processing-in-Memory (\texttt {PIM} / Near-Memory Compute)}{102}{section.21.1}%
+\contentsline {subsection}{\numberline {21.1.1}In-Bank Bulk Bitwise Execution (\texttt {Ambit} Triple-Row Activation)}{102}{subsection.21.1.1}%
+\contentsline {section}{\numberline {21.2}Silicon Photonics \& Optical On-Chip / Rack Interconnects}{103}{section.21.2}%
+\contentsline {section}{\numberline {21.3}Event-Driven Neuromorphic Architectures (\texttt {Loihi} / \texttt {TrueNorth})}{103}{section.21.3}%
+\contentsline {section}{\numberline {21.4}Quantum Computer Microarchitecture Stack}{104}{section.21.4}%
+\contentsline {subsection}{\numberline {21.4.1}Neuromorphic Local Synaptic Plasticity (\texttt {STDP}) vs.\ Backprop}{105}{subsection.21.4.1}%
+\contentsline {subsection}{\numberline {21.4.2}2D Surface Code Stabilizer Lattice (\texttt {X}-Vertex \& \texttt {Z}-Plaquette Checks)}{105}{subsection.21.4.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{105}{subsection.21.4.2}%
+\contentsline {chapter}{\numberline {22}Memory Controller Scheduling, Hardware Prefetchers \& Cache Compression}{106}{chapter.22}%
+\contentsline {section}{\numberline {22.1}DRAM Memory Controller Scheduling (\texttt {FR-FCFS} \& \texttt {PAR-BS})}{106}{section.22.1}%
+\contentsline {section}{\numberline {22.2}Hardware Cache Prefetching \& Runahead Execution}{106}{section.22.2}%
+\contentsline {subsection}{\numberline {22.2.1}Runahead Execution (Mutlu et al.)}{107}{subsection.22.2.1}%
+\contentsline {section}{\numberline {22.3}Hardware Cache Compression (\texttt {BDI} \& \texttt {FPC})}{107}{section.22.3}%
+\contentsline {subsection}{\numberline {22.3.1}DDR5 Physical Constraints: Bank Groups (\texttt {tRRD\_S/L}) \& Four-Activate Window (\texttt {tFAW})}{108}{subsection.22.3.1}%
+\contentsline {subsection}{\numberline {22.3.2}Best-Offset (\texttt {BO}) Prefetcher \& Segmented Compressed Tag Array}{108}{subsection.22.3.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{108}{subsection.22.3.2}%
+\contentsline {chapter}{\numberline {23}Hardware Security, Side Channels \& Confidential Computing}{110}{chapter.23}%
+\contentsline {section}{\numberline {23.1}Microarchitectural Cache Timing Channels (\texttt {Flush+Reload})}{110}{section.23.1}%
+\contentsline {section}{\numberline {23.2}Transient Execution Attacks: Meltdown \& Spectre}{110}{section.23.2}%
+\contentsline {section}{\numberline {23.3}Physical DRAM Fault Attacks: Rowhammer \& Mitigations}{110}{section.23.3}%
+\contentsline {section}{\numberline {23.4}Confidential Computing, Memory Encryption \& Crypto ISA}{112}{section.23.4}%
+\contentsline {subsection}{\numberline {23.4.1}Prime+Probe Eviction Sets \& Microarchitectural Data Sampling (\texttt {MDS})}{112}{subsection.23.4.1}%
+\contentsline {subsection}{\numberline {23.4.2}Merkle Hash Integrity Tree Overhead Derivation (\texttt {SGX MEE})}{112}{subsection.23.4.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{113}{equation.23.1}%
+\contentsline {chapter}{\numberline {24}Power, Thermal Management \& DVFS Microarchitecture}{114}{chapter.24}%
+\contentsline {section}{\numberline {24.1}Total Power Equation, Leakage Temperature Feedback \& Dark Silicon}{114}{section.24.1}%
+\contentsline {subsection}{\numberline {24.1.1}Thermal RC Network Analogy \& Thermal Design Power (\texttt {TDP})}{114}{subsection.24.1.1}%
+\contentsline {section}{\numberline {24.2}ACPI Power States: P-States (\texttt {DVFS}) vs.\ C-States (\texttt {Power Gating})}{114}{section.24.2}%
+\contentsline {subsection}{\numberline {24.2.1}Sleep State Break-Even Energy Derivation}{115}{subsection.24.2.1}%
+\contentsline {section}{\numberline {24.3}Energy-Delay Product (\texttt {EDP}) \& Turbo Boost Trade-Offs}{115}{section.24.3}%
+\contentsline {subsection}{\numberline {24.3.1}Esmaeilzadeh Dark Silicon Scaling Trend \& Fast On-Die \texttt {FIVR}}{116}{subsection.24.3.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{116}{figure.24.2}%
+\contentsline {chapter}{\numberline {25}Embedded Systems, Heterogeneous SoCs \& Real-Time Architectures}{117}{chapter.25}%
+\contentsline {section}{\numberline {25.1}Asymmetric Heterogeneous Multi-Core (\texttt {ARM big.LITTLE / DynamIQ})}{117}{section.25.1}%
+\contentsline {section}{\numberline {25.2}Hard Real-Time Predictability: Scratchpad Memory \& Cache Locking}{117}{section.25.2}%
+\contentsline {section}{\numberline {25.3}DSP Extensions, Zero-Overhead Hardware Loops \& SoC Fabrics}{118}{section.25.3}%
+\contentsline {subsection}{\numberline {25.3.1}Static WCET Verification via Implicit Path Enumeration (\texttt {IPET})}{118}{subsection.25.3.1}%
+\contentsline {subsection}{\numberline {25.3.2}Dual-Core Lockstep (\texttt {DCLS}) \& Ping-Pong DMA Buffering}{119}{subsection.25.3.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{119}{subsection.25.3.2}%
+\contentsline {chapter}{\numberline {26}AI Superclusters, NVLink Fabrics \& LLM KV-Cache Architecture}{120}{chapter.26}%
+\contentsline {section}{\numberline {26.1}Model Parallelism Taxonomy: Data, Tensor \& Pipeline Splits}{120}{section.26.1}%
+\contentsline {subsection}{\numberline {26.1.1}Pipeline Bubble Overhead (\texttt {GPipe} vs.\ \texttt {1F1B} Schedule)}{120}{subsection.26.1.1}%
+\contentsline {section}{\numberline {26.2}Scale-Up (\texttt {NVLink / NVSwitch}) vs.\ Scale-Out Fabrics}{121}{section.26.2}%
+\contentsline {section}{\numberline {26.3}LLM Inference Phases: Compute-Bound Prefill vs.\ Memory-Bound Decode}{121}{section.26.3}%
+\contentsline {subsection}{\numberline {26.3.1}Exact KV-Cache Capacity Equation, \texttt {GQA} \& \texttt {FlashAttention}}{121}{subsection.26.3.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{122}{Item.238}%
+\contentsline {chapter}{\numberline {27}Hardware Virtualization, Hypervisors, Nested Paging \& SR-IOV}{123}{chapter.27}%
+\contentsline {section}{\numberline {27.1}Popek--Goldberg Theorem \& Classic Trap-and-Emulate}{123}{section.27.1}%
+\contentsline {section}{\numberline {27.2}Hardware CPU Virtualization (\texttt {Intel VT-x / AMD-V})}{123}{section.27.2}%
+\contentsline {section}{\numberline {27.3}Shadow Page Tables vs.\ 2D Nested Paging (\texttt {EPT / NPT})}{123}{section.27.3}%
+\contentsline {section}{\numberline {27.4}I/O Virtualization: \texttt {virtio} Paravirtual vs.\ Hardware \texttt {SR-IOV}}{124}{section.27.4}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{124}{Item.245}%
+\contentsline {chapter}{\numberline {28}Open-Source Processor Microarchitecture: RISC-V, BOOM \& TileLink}{126}{chapter.28}%
+\contentsline {section}{\numberline {28.1}RISC-V Modular Extensions \& Privileged Trap Architecture}{126}{section.28.1}%
+\contentsline {section}{\numberline {28.2}Rocket Scalar vs.\ SonicBOOM 4-Wide Superscalar Microarchitecture}{126}{section.28.2}%
+\contentsline {section}{\numberline {28.3}TileLink Coherent Fabric (\texttt {TL-UL}, \texttt {TL-UH} \& \texttt {TL-C} Channels)}{126}{section.28.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{127}{Item.253}%
+\contentsline {chapter}{\numberline {29}Binary Translation (\texttt {Rosetta 2}), JIT Code Caches \& Co-Design}{128}{chapter.29}%
+\contentsline {section}{\numberline {29.1}Static AOT Translation vs.\ Dynamic JIT Trace Caching}{128}{section.29.1}%
+\contentsline {section}{\numberline {29.2}Four Architectural Friction Points Across ISA Emulation}{128}{section.29.2}%
+\contentsline {section}{\numberline {29.3}Hardware Code Morphing (\texttt {Transmeta / Shadow Commit})}{128}{section.29.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{129}{section.29.3}%
+\contentsline {chapter}{\numberline {30}Wafer-Scale Silicon (\texttt {WSE}), Cryo-CMOS \& Reversible Computing}{130}{chapter.30}%
+\contentsline {section}{\numberline {30.1}Wafer-Scale Computing (\texttt {Cerebras WSE}) Architecture}{130}{section.30.1}%
+\contentsline {subsection}{\numberline {30.1.1}Wafer Yield Redundancy \& Vertical Power/Thermal Engineering}{130}{subsection.30.1.1}%
+\contentsline {section}{\numberline {30.2}Cryogenic CMOS Physics ($77\text { K}$ Liquid Nitrogen -- $4\text { K}$ LHe)}{130}{section.30.2}%
+\contentsline {section}{\numberline {30.3}Landauer's Physical Limit \& Adiabatic Reversible Logic}{131}{section.30.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{131}{equation.30.1}%
+\contentsline {chapter}{\numberline {31}GPU Microarchitecture Deep Dive: Tensor Cores, RT Cores \& Banking}{132}{chapter.31}%
+\contentsline {section}{\numberline {31.1}Streaming Multiprocessor (\texttt {SM}) Sub-Core Architecture}{132}{section.31.1}%
+\contentsline {section}{\numberline {31.2}Matrix Tensor Cores (\texttt {HMMA}) vs.\ Scalar SIMT ALUs}{132}{section.31.2}%
+\contentsline {section}{\numberline {31.3}Hardware Ray Tracing (\texttt {RT Core}) \& \texttt {BVH} Acceleration}{133}{section.31.3}%
+\contentsline {section}{\numberline {31.4}Shared Memory Banking Conflicts \& SM Occupancy Calculation}{133}{section.31.4}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{133}{section.31.4}%
+\contentsline {chapter}{\numberline {32}Storage Systems: RAID-6 Galois Codes, ZNS NVMe \& Persistent Memory}{135}{chapter.32}%
+\contentsline {section}{\numberline {32.1}Dual-Parity RAID-6 Mathematics: Reed--Solomon $\mathbb {GF}(2^8)$}{135}{section.32.1}%
+\contentsline {section}{\numberline {32.2}Zoned Namespaces (\texttt {ZNS}) vs.\ Legacy Flash FTL SSDs}{135}{section.32.2}%
+\contentsline {section}{\numberline {32.3}Byte-Addressable Persistent Memory (\texttt {PMEM}) \& Crash Ordering}{135}{section.32.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{136}{figure.32.1}%
+\contentsline {chapter}{\numberline {33}Network-on-Chip (\texttt {NoC}) Router Microarchitecture \& Flow Control}{137}{chapter.33}%
+\contentsline {section}{\numberline {33.1}Inside a 5-Port Pipelined Wormhole NoC Router}{137}{section.33.1}%
+\contentsline {section}{\numberline {33.2}High-Speed Iterative Arbiters (\texttt {iSLIP}) vs.\ Speculative Single-Cycle}{137}{section.33.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{138}{section.33.2}%
+\contentsline {chapter}{\numberline {34}Compiler--Architecture Co-Design: SSA, Polyhedral Tiling \& PGO}{139}{chapter.34}%
+\contentsline {section}{\numberline {34.1}Static Single Assignment (\texttt {SSA}) \& Register Renaming Equivalence}{139}{section.34.1}%
+\contentsline {section}{\numberline {34.2}Polyhedral Loop Nest Optimization \& Cache Blocking}{139}{section.34.2}%
+\contentsline {section}{\numberline {34.3}Profile-Guided Optimization (\texttt {PGO}) \& \texttt {BOLT} Binary Layout}{140}{section.34.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{140}{Item.288}%
+\contentsline {chapter}{\numberline {35}Reconfigurable Computing: FPGA Fabrics, CGRAs \& High-Level Synthesis}{141}{chapter.35}%
+\contentsline {section}{\numberline {35.1}SRAM-Based FPGA Physical Silicon Fabric}{141}{section.35.1}%
+\contentsline {section}{\numberline {35.2}Why ASICs Beat FPGAs $20\times $ in Area \& High-Level Synthesis (\texttt {HLS})}{141}{section.35.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{142}{section.35.2}%
+\contentsline {chapter}{\numberline {36}Hardware Dependability: Chipkill ECC, RAS \& Silicon Aging}{143}{chapter.36}%
+\contentsline {section}{\numberline {36.1}Beyond SECDED: Symbol-Based \texttt {Chipkill} / \texttt {SDDC} ECC}{143}{section.36.1}%
+\contentsline {section}{\numberline {36.2}Hardware RAS, Machine Check Architecture (\texttt {MCA}) \& Poisoning}{143}{section.36.2}%
+\contentsline {section}{\numberline {36.3}Nanoscale Silicon Aging Physics \& \texttt {Razor} Timing Speculation}{144}{section.36.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{144}{section.36.3}%
+\contentsline {chapter}{\numberline {37}Vector ISAs: AVX-512 Predication, ARM SVE2 \& SIMD Power Droop}{145}{chapter.37}%
+\contentsline {section}{\numberline {37.1}Packed Fixed-Width (\texttt {AVX-512}) vs.\ Vector-Length Agnostic (\texttt {SVE2})}{145}{section.37.1}%
+\contentsline {subsection}{\numberline {37.1.1}Eliminating Scalar Tail Loops via Hardware Predication (\texttt {K-Masks / WHILELT})}{145}{subsection.37.1.1}%
+\contentsline {section}{\numberline {37.2}High-Current SIMD Frequency Throttling (\texttt {AVX-512 License States})}{145}{section.37.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{146}{section.37.2}%
+\contentsline {chapter}{\numberline {38}CXL Disaggregated Memory Fabrics, Tiering \& Shared Coherence}{147}{chapter.38}%
+\contentsline {section}{\numberline {38.1}Three Multiplexed Protocols \& Device Taxonomy (\texttt {Types 1, 2, 3})}{147}{section.38.1}%
+\contentsline {section}{\numberline {38.2}OS NUMA Memory Tiering (\texttt {AutoNUMA}) \& CXL 3.0 Back-Invalidation}{147}{section.38.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{148}{section.38.2}%
+\contentsline {chapter}{\numberline {39}Physical Digital Design: Timing Closure, CDC \& Async FIFOs}{149}{chapter.39}%
+\contentsline {section}{\numberline {39.1}Static Timing Analysis (\texttt {STA}): Setup \& Hold Equations}{149}{section.39.1}%
+\contentsline {section}{\numberline {39.2}Metastability Physics \& Dual-Clock Gray-Coded Async FIFOs}{149}{section.39.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{150}{figure.39.1}%
+\contentsline {chapter}{\numberline {40}Mainframe \& Extreme Fault-Tolerant Processor Architecture}{151}{chapter.40}%
+\contentsline {section}{\numberline {40.1}Hardware Instruction Retry \& Fault-Tolerant Lockstep Pipelines}{151}{section.40.1}%
+\contentsline {section}{\numberline {40.2}Dedicated I/O Channel Subsystems \& On-Chip Crypto/AI Acceleration}{151}{section.40.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{152}{section.40.2}%
+\contentsline {chapter}{\numberline {41}Ultra-Low-Power Edge AI: Sub-Threshold CMOS \& SRAM-CIM}{153}{chapter.41}%
+\contentsline {section}{\numberline {41.1}Sub-Threshold Minimum-Energy Voltage ($V_{\min ,E}$)}{153}{section.41.1}%
+\contentsline {section}{\numberline {41.2}Analog \& Digital SRAM Compute-in-Memory (\texttt {SRAM-CIM})}{153}{section.41.2}%
+\contentsline {section}{\numberline {41.3}Algorithm--Hardware Co-Design: Depthwise Separable Convolutions}{154}{section.41.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{154}{section.41.3}%
+\contentsline {chapter}{\numberline {42}Hardware Observability: JTAG, Instruction Trace \& Silicon Post-Mortem}{155}{chapter.42}%
+\contentsline {section}{\numberline {42.1}IEEE 1149.1 JTAG Boundary Scan \& Internal Scan Chains}{155}{section.42.1}%
+\contentsline {section}{\numberline {42.2}Instruction Trace Compression (\texttt {Intel PT / ARM CoreSight ETM})}{155}{section.42.2}%
+\contentsline {section}{\numberline {42.3}PMU Interrupt Skid Mitigation (\texttt {PEBS / IBS})}{155}{section.42.3}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{156}{section.42.3}%
+\contentsline {chapter}{\numberline {43}Optical On-Chip Interconnects \& Distributed Quantum Fabrics}{157}{chapter.43}%
+\contentsline {section}{\numberline {43.1}Optical Nanophotonic NoCs (\texttt {Corona / ATAC}): Broadcast Without Hops}{157}{section.43.1}%
+\contentsline {subsection}{\numberline {43.1.1}The Microring Thermal Tuning Penalty}{157}{subsection.43.1.1}%
+\contentsline {section}{\numberline {43.2}Distributed Modular Quantum Computing Over Entangled Optical Links}{157}{section.43.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{158}{figure.43.1}%
+\contentsline {chapter}{\numberline {A}Master Formulas, Taxonomy Matrices \& Microarchitecture Reference Cards}{159}{appendix.A}%
+\contentsline {section}{\numberline {A.1}Master Quantitative Governing Equations (Units 1--5)}{159}{section.A.1}%
+\contentsline {section}{\numberline {A.2}Microarchitectural Paradigm \& Protocol Taxonomy Matrix}{160}{section.A.2}%
+\contentsline {section}{\numberline {A.3}Hardware Verification \& State-Machine Pocket Cards}{160}{section.A.3}%
+\contentsline {section}{\numberline {A.4}Master Quantitative Formulas: Chapters 13--30 Extension Bank}{161}{section.A.4}%
+\contentsline {section}{\numberline {A.5}Commercial Microarchitecture Comparison Matrix (Silicon Reference)}{162}{section.A.5}%
+\contentsline {chapter}{\numberline {B}Comprehensive Quantitative Worked Problem Bank (90 Solved Problems)}{163}{appendix.B}%
+\contentsline {section}{\numberline {B.1}Unit 1: Power, Die Yield, Availability, Iron Law \& Speedup Laws (Problems 1--8)}{163}{section.B.1}%
+\contentsline {section}{\numberline {B.2}Unit 2: Scalability, Roofline, Caches, Virtual Memory \& Coherence (Problems 9--17)}{164}{section.B.2}%
+\contentsline {section}{\numberline {B.3}Unit 3: Linear Pipelines, Reservation Tables, MAL \& Arithmetic Pipelines (Problems 18--23)}{166}{section.B.3}%
+\contentsline {section}{\numberline {B.4}Unit 4: Networks, Routing, Vector Chaining \& GPUs (Problems 24--28)}{167}{section.B.4}%
+\contentsline {section}{\numberline {B.5}Unit 5: Dependences, Branch Prediction, Tomasulo, ROB \& SMT (Problems 29--35)}{167}{section.B.5}%
+\contentsline {section}{\numberline {B.6}Comprehensive Synthesis \& Proof Problems (Problems 36--45)}{169}{section.B.6}%
+\contentsline {section}{\numberline {B.7}Extension Problems: Microcode, HBM3, Collectives \& Chiplets (Problems 56--70)}{172}{section.B.7}%
+\contentsline {section}{\numberline {B.8}Extended Frontier Quantitative Bank: Chapters 13--30 (Problems 101--130)}{174}{section.B.8}%
+\contentsline {chapter}{\numberline {C}Exercise Solutions Key, Technical Quiz \& Mock Exams}{179}{appendix.C}%
+\contentsline {section}{\numberline {C.1}Complete Answer Key to All End-of-Chapter Exercises (Chapters 1--12)}{179}{section.C.1}%
+\contentsline {section}{\numberline {C.2}Comprehensive Viva Voce \& Architectural Design Defence Bank (20 Questions)}{182}{section.C.2}%
+\contentsline {section}{\numberline {C.3}25-Question Quick Revision Technical Quiz}{184}{section.C.3}%
+\contentsline {section}{\numberline {C.4}Mock Mid-Sem \& End-Sem Examinations (With Full Model Solutions)}{185}{section.C.4}%
+\contentsline {subsection}{\numberline {C.4.1}Mock Mid-Semester Examination (Units 1--3 --- 30 Marks, 90 Mins)}{185}{subsection.C.4.1}%
+\contentsline {subsection}{\numberline {C.4.2}Mock End-Semester Examination (Units 1--5 --- 60 Marks, 3 Hours)}{185}{subsection.C.4.2}%
+\contentsline {subsection}{\numberline {C.4.3}Mock Mid-Semester Examination --- Set B (Full Derivations)}{186}{subsection.C.4.3}%
+\contentsline {subsection}{\numberline {C.4.4}Mock End-Semester Examination --- Set B (Full Derivations)}{186}{subsection.C.4.4}%
+\contentsline {section}{\numberline {C.5}Chapter 26--30 Exercise Solutions Key}{187}{section.C.5}%
+\contentsline {section}{\numberline {C.6}Honors Systems Examination --- Set C (Chapters 13--30 --- 100 Marks)}{187}{section.C.6}%
+\contentsline {section}{\numberline {C.7}Advanced Technical Revision Quiz (Questions 26--50, Chapters 13--30)}{188}{section.C.7}%
+\contentsline {section}{\numberline {C.8}Chapter 31--36 Exercise Solutions \& Gateway Honors Exam (Set D)}{190}{section.C.8}%
+\contentsline {subsection}{\numberline {C.8.1}Gateway Comprehensive Capstone Examination --- Set D (Chapters 1--36 --- 100 Marks)}{190}{subsection.C.8.1}%
+\contentsline {section}{\numberline {C.9}Chapter 37--40 Exercise Solutions Key}{191}{section.C.9}%
+\contentsline {section}{\numberline {C.10}Chapter 41--43 Exercise Solutions Key}{191}{section.C.10}%
+\contentsline {chapter}{\numberline {D}End-to-End Architectural Case Studies, Cross-Reference \& Glossary}{193}{appendix.D}%
+\contentsline {section}{\numberline {D.1}Case Study 1: Modern 6-Wide Out-of-Order + 2-Way SMT Server Core}{193}{section.D.1}%
+\contentsline {section}{\numberline {D.2}Case Study 2: 64-Socket ccNUMA Supercomputer \& Directory Mesh}{193}{section.D.2}%
+\contentsline {section}{\numberline {D.3}Case Study 3: Vector vs.\ GPU Accelerator Selection via Roofline}{193}{section.D.3}%
+\contentsline {section}{\numberline {D.4}Case Study 4: Dark Silicon Asymmetric SoC Optimization}{193}{section.D.4}%
+\contentsline {section}{\numberline {D.5}End-to-End Microarchitectural Design Selection Flowchart}{194}{section.D.5}%
+\contentsline {section}{\numberline {D.6}Syllabus-to-Textbooks Cross-Reference Matrix}{194}{section.D.6}%
+\contentsline {section}{\numberline {D.7}Comprehensive Technical Glossary (A--Z)}{195}{section.D.7}%
+\contentsline {section}{\numberline {D.8}Case Study 5: Open-Source RISC-V Chip Synthesis (Rocket vs.\ SonicBOOM)}{197}{section.D.8}%
+\contentsline {section}{\numberline {D.9}Extended Flagship Case Studies (Case Studies 6--8)}{197}{section.D.9}%
+\contentsline {section}{\numberline {D.10}Extended Frontier Technical Glossary (Terms 36--75)}{197}{section.D.10}%
+\contentsline {chapter}{\numberline {E}End-to-End Microarchitectural Execution Walkthroughs}{200}{appendix.E}%
+\contentsline {section}{\numberline {E.1}Benchmarked Assembly Kernel Across Four Processor Generations}{200}{section.E.1}%
+\contentsline {section}{\numberline {E.2}Trace A: Single-Issue Forwarded 5-Stage RISC vs.\ 2-Wide In-Order Superscalar}{200}{section.E.2}%
+\contentsline {section}{\numberline {E.3}Trace B: 4-Wide Out-of-Order Speculative Tomasulo + ROB (\texttt {2 Iterations Overlapped!})}{201}{section.E.3}%
+\contentsline {section}{\numberline {E.4}Trace C: Full 8-Operation Multi-Core Cache Coherence Matrix (\texttt {MOESI})}{201}{section.E.4}%
+\contentsline {section}{\numberline {E.5}Gem5 Microarchitectural Parameter Sensitivity Trends}{202}{section.E.5}%
+\contentsline {section}{\numberline {E.6}Trace D: Speculative ROB Misprediction Rollback \& Store-Queue Bypass}{202}{section.E.6}%
+\contentsline {section}{\numberline {E.7}Trace E: Signed 8-Bit Booth Radix-4 vs.\ Non-Restoring Division}{203}{section.E.7}%
+\contentsline {subsection}{\numberline {E.7.1}Booth Radix-4 Bit-Pair Recoding Worked Trace ($-13 \times +11 = -143$)}{203}{subsection.E.7.1}%
+\contentsline {section}{\numberline {E.8}Trace F: Synthesizable SystemVerilog 4-Entry Reorder Buffer (\texttt {ROB})}{204}{section.E.8}%
+\contentsline {section}{\numberline {E.9}Trace G: Directory 3-Hop Protocol \& Transient Writeback--Forward Race}{205}{section.E.9}%
+\contentsline {section}{\numberline {E.10}Trace H: Vector Chaining (\texttt {VLD -> VMUL -> VADD -> VST}) Convoy Trace}{205}{section.E.10}%
+\contentsline {section}{\numberline {E.11}Trace I: Runahead Poison (\texttt {INV}) Linked-List Prefetch Walkthrough}{206}{section.E.11}%
+\contentsline {chapter}{\numberline {F}Architecture Simulation Blueprints, Verilog RTL \& Synthesis Bank}{207}{appendix.F}%
+\contentsline {section}{\numberline {F.1}SystemVerilog RTL: 5-Stage Forwarding \& Load-Use Hazard Units}{207}{section.F.1}%
+\contentsline {section}{\numberline {F.2}gem5 Cycle-Accurate O3CPU Simulation \& Linux \texttt {perf} Commands}{208}{section.F.2}%
+\contentsline {section}{\numberline {F.3}Final Quantitative Mastery Problems (Problems 71--85)}{208}{section.F.3}%
+\contentsline {section}{\numberline {F.4}C Simulator: Comparing 2-Bit Bimodal vs.\ GShare Predictor}{210}{section.F.4}%
+\contentsline {section}{\numberline {F.5}Century Milestone Problems (Problems 86--100)}{211}{section.F.5}%
+\contentsline {section}{\numberline {F.6}Synthesizable Hardware RTL: MESI Coherence FSM \& 2-Bit BHT}{213}{section.F.6}%
+\contentsline {section}{\numberline {F.7}Final Grand Mastery Problems (Problems 136--150)}{214}{section.F.7}%
+\contentsline {section}{\numberline {F.8}Additional Synthesizable RTL: 2-Bit BHT Predictor \& Async CDC FIFO}{217}{section.F.8}%
+\contentsline {section}{\numberline {F.9}Final Quantitative Capstone Problems (Problems 181--195)}{218}{section.F.9}%
+\contentsline {chapter}{\numberline {G}Microarchitectural Design Projects \& Synthesis Bank (Problems 151--180)}{219}{appendix.G}%
+\contentsline {section}{\numberline {G.1}Semester Architecture Lab Projects (Projects 1--5)}{219}{section.G.1}%
+\contentsline {section}{\numberline {G.2}Final Quantitative Synthesis Bank (Problems 151--180)}{220}{section.G.2}%
+\contentsline {section}{\numberline {G.3}Final Quantitative Milestone Bank (Problems 186--200)}{225}{section.G.3}%
+\contentsline {chapter}{\numberline {H}Formal Mathematical Proofs, Design Patterns \& Qualifying Bank (196--220)}{228}{appendix.H}%
+\contentsline {section}{\numberline {H.1}Formal Proof Compendium of Governing Architectural Laws}{228}{section.H.1}%
+\contentsline {subsection}{\numberline {H.1.1}Proof 1: Virtual Index Physical Tag (\texttt {VIPT}) Zero-Aliasing Invariant}{228}{subsection.H.1.1}%
+\contentsline {subsection}{\numberline {H.1.2}Proof 2: Minimal Center Switch Count in Strictly Non-Blocking Clos ($m \ge 2n - 1$)}{228}{subsection.H.1.2}%
+\contentsline {subsection}{\numberline {H.1.3}Proof 3: RAID-5 Two-State Markov MTTDL Approximation}{228}{subsection.H.1.3}%
+\contentsline {subsection}{\numberline {H.1.4}Proof 4: Amdahl vs.\ Gustafson Fixed-Time Duality}{229}{subsection.H.1.4}%
+\contentsline {subsection}{\numberline {H.1.5}Proof 5: Optimal Non-Uniform Pipeline Depth $k_{\text {opt}}$}{229}{subsection.H.1.5}%
+\contentsline {section}{\numberline {H.2}Master Architectural Design Pattern Selection Guide}{229}{section.H.2}%
+\contentsline {section}{\numberline {H.3}Qualifying Exam Quantitative Synthesis Bank (Problems 196--220)}{230}{section.H.3}%

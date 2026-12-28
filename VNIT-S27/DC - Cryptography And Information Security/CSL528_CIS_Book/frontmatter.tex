@@ -1,0 +1,138 @@
+% ==============================================================================
+% FRONTMATTER: COVER PAGE, COURSE METADATA, SYLLABUS MAP & NOTATION
+% ==============================================================================
+
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tcolorbox}[
+    enhanced, colback=cisPrimary, colframe=cisPrimary,
+    arc=6pt, left=18pt, right=18pt, top=28pt, bottom=28pt
+]
+\centering
+{\large\sffamily\bfseries\color{cisAmber!45!white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[6pt]
+{\normalsize\sffamily\color{white!85!black} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[24pt]
+\rule{0.9\textwidth}{1pt}\\[18pt]
+{\Huge\sffamily\bfseries\color{white} CRYPTOGRAPHY AND}\\[6pt]
+{\Huge\sffamily\bfseries\color{white} INFORMATION SECURITY}\\[12pt]
+{\Large\sffamily\color{cisAmber!45!white} CSL528 --- Complete Comprehensive Textbook \& Study Guide}\\[18pt]
+\rule{0.9\textwidth}{1pt}\\[16pt]
+{\normalsize\sffamily\color{white!90!black} Core Theory $\bullet$ Mathematical Proofs $\bullet$ Step-by-Step Algorithms $\bullet$ Worked Numerical Examples\\Block Diagrams $\bullet$ Cryptanalysis $\bullet$ Protocol Sequences $\bullet$ Reference Tables $\bullet$ Solved Problem Bank}
+\end{tcolorbox}
+
+\vfill
+
+\begin{tcolorbox}[
+    enhanced, colback=cisLightGray, colframe=cisSecondary,
+    arc=4pt, boxrule=1pt, left=14pt, right=14pt, top=12pt, bottom=12pt
+]
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.6cm} X}
+Course Code \& Title & CSL528: Cryptography and Information Security \\
+Course Type \& Credits & DC (Department Core) $\mid$ L--T--P: 3--0--0 $\mid$ 3 Credits \\
+Programme & B.Tech. / M.Tech. in Computer Science \& Engineering (Annexure-IV) \\
+Pre-requisites & None \\
+Evaluation Breakdown & Mid-Sem: 20\% $\mid$ Quiz: 10\% $\mid$ Assignment: 10\% $\mid$ End-Sem: 60\% \\
+Primary Textbooks & (1) William Stallings, \textit{Cryptography and Network Security}, PHI \\
+ & (2) Behrouz A. Forouzan, \textit{Cryptography and Network Security}, McGraw-Hill \\
+\end{tabularx}
+\end{tcolorbox}
+
+\vspace{12pt}
+\centering
+{\small\sffamily\color{cisDarkText} Compiled for the S27 Academic Session --- Comprehensive Coverage Leaving Zero Syllabus Topics Out.}
+\end{titlepage}
+
+% ------------------------------------------------------------------------------
+\chapter*{Preface \& Complete Syllabus Coverage Map}
+\addcontentsline{toc}{chapter}{Preface \& Complete Syllabus Coverage Map}
+% ------------------------------------------------------------------------------
+
+This textbook provides a self-contained, mathematically rigorous, and deeply practical treatment of \textbf{CSL528: Cryptography and Information Security} as prescribed in Annexure-IV of the Department of Computer Science \& Engineering, VNIT Nagpur. Every module in the official syllabus is expanded into:
+\begin{itemize}
+    \item \textbf{Core Idea \& Intuition:} Why the mechanism exists, what threat model it addresses, and how it fits into modern secure systems.
+    \item \textbf{Formal Methodology \& Algorithms:} Exact pseudocode, mathematical definitions, round equations, and step-by-step proofs.
+    \item \textbf{Block Diagrams \& Flowcharts:} Visual architecture diagrams for ciphers, modes, hash compression loops, key-exchange sequences, and network perimeters.
+    \item \textbf{Worked Numerical Examples:} Hand-traceable calculations (matrix inversions in Hill cipher, DES S-box lookups, $\GF(2^8)$ polynomial multiplications, AES byte transformations, Miller-Rabin primality tests, CRT reductions, RSA/ElGamal/Schnorr/DSA signing \& verification, and Diffie-Hellman exchanges).
+    \item \textbf{Cryptanalysis \& Attack Models:} How each primitive fails under weak parameters, nonce reuse, side channels, or insufficient padding.
+\end{itemize}
+
+\section*{Course Objectives \& Course Outcomes (CO--PO Alignment)}
+
+\textbf{Course Objectives:}
+\begin{enumerate}
+    \item Study symmetric key cryptography and related mathematical background.
+    \item Study public key cryptography and related mathematical background.
+    \item Know the applications of information security.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Gain knowledge of mathematical background of symmetric key cryptography. & 3 & 1 & 2 & 1 \\
+CO2 & Gain knowledge of mathematical background of public key cryptography. & 3 & 1 & 2 & 1 \\
+CO3* & Gain knowledge about digital signatures. & 1 & -- & 2 & 1 \\
+CO4 & Gain knowledge about applications of information security. & 2 & 1 & 2 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and PO Mapping Matrix (High = 3, Medium = 2, Low = 1; *Row 3 prints CO4 in official Annexure-IV).}
+\end{table}
+
+\section*{Chapter-by-Chapter Syllabus Roadmap}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c p{4.2cm} X c c}
+\toprule
+\textbf{Ch.} & \textbf{Syllabus Topic} & \textbf{Book Coverage Highlights} & \textbf{CO} & \textbf{Wks} \\
+\midrule
+1 & Introduction \& Classical Ciphers & X.800 architecture, CIA triad, Substitution (Caesar, Playfair, Hill, Vigen\`ere, Vernam), Transposition, Steganography & CO1 & 1 \\
+2 & Block Ciphers and DES & Feistel theory, full 16-round DES, $IP$, $E$, $S$-boxes, $P$-box, Key Schedule, Avalanche, Differential/Linear cryptanalysis & CO1 & 2 \\
+3 & Algebraic Structures & Euclidean \& Extended Euclidean algorithms, Groups, Rings, Integral Domains, Fields, $\GF(p)$, $\GF(2^n)$ \& $\GF(2^8)$ arithmetic & CO1 & 2 \\
+4 & AES, 2DES and 3DES & 2DES Meet-in-the-Middle attack, 2-key/3-key 3DES, full AES-128/192/256 transformations \& Key Expansion & CO1 & 1 \\
+5 & Block Modes of Operation & PKCS\#7 padding, ECB, CBC (error propagation, padding oracle), CFB, OFB, CTR, Authenticated Encryption & CO1 & 1 \\
+6 & Basic Number Theory & Primes, Congruences, Fermat \& Euler theorems, $\phi(n)$, Miller-Rabin primality, CRT, Square-and-Multiply, Primitive Roots & CO2 & 2 \\
+7 & Asymmetric Cryptosystems & Trapdoor functions, RSA (proofs, CRT speedup, attacks, OAEP) \& ElGamal (probabilistic encryption, IND-CPA) & CO2 & 1 \\
+8 & Hash and MAC: SHA-512 & Security properties, Birthday bound, Merkle-Damg\aa rd, full SHA-512 (padding, 80 rounds, schedule), CBC-MAC, HMAC & CO3 & 1 \\
+9 & Digital Signatures & Generic signing, RSA-PSS, ElGamal signature (and $k$-reuse attack), Schnorr, DSS/DSA, comparative analysis & CO3 & 2 \\
+10 & Key Management & Key distribution problem, Diffie-Hellman (MitM, DHE), Kerberos v4/v5 tickets \& flows, X.509 PKI, CRL/OCSP & CO4 & 1 \\
+11 & Email, Malware \& Firewalls & PGP (5 services, key rings, Web of Trust), Viruses/Worms/Trojans/Ransomware, Packet/Stateful/Proxy Firewalls \& DMZ & CO4 & 1 \\
+App. A--B & Reference \& Worked Bank & Complete formula/constant cheat sheets (DES $S_1$--$S_8$, AES S-Boxes, SHA-512 $K_0$--$K_{79}$), 20+ solved problems \& exercise key & All & -- \\
+App. C & Assessment \& TLS Capstone & 20-question Quiz bank, Mock Mid-Sem \& End-Sem papers with full solutions, and TLS 1.3 CO1--CO4 integration & All & -- \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Mapping Between Official CSL528 Syllabus Units and Textbook Chapters.}
+\end{table}
+
+\section*{Mathematical Notation \& Conventions}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X}
+\toprule
+Symbol & Meaning in This Textbook \\
+\midrule
+$P, C, K$ & Plaintext message/block, Ciphertext message/block, Secret/Public/Private Key \\
+$E_K(\cdot),\ D_K(\cdot)$ & Symmetric encryption and decryption under key $K$ \\
+$\oplus,\ \parallel$ & Bitwise Exclusive-OR (XOR) and bit-string concatenation \\
+$\ll s,\ \ggg s$ & Circular left shift (rotate) and circular right shift by $s$ bits \\
+$a \bmod n$ & Remainder of $a$ divided by $n$ in $\{0, 1, \dots, n-1\}$ \\
+$a \equiv b \pmod n$ & Congruence modulo $n$, i.e., $n \mid (a - b)$ \\
+$\gcd(a, b)$ & Greatest Common Divisor of integers $a$ and $b$ \\
+$\phi(n)$ & Euler's Totient Function: count of integers in $[1, n]$ coprime to $n$ \\
+$\Z_n,\ \Zn$ & Ring of integers modulo $n$ and its multiplicative group of units \\
+$\GF(p^n)$ & Galois (finite) field of $p^n$ elements; $\GF(2^8)$ is used in AES \\
+$H(M)$ & Cryptographic hash digest of message $M$ (e.g., 512-bit SHA-512 digest) \\
+$K_{\text{pub}}, K_{\text{priv}}$ & Asymmetric public key and private key pair \\
+\bottomrule
+\end{tabularx}
+\caption{Standard Cryptographic and Mathematical Notation Used Throughout.}
+\end{table}

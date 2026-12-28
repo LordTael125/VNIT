@@ -1,0 +1,231 @@
+% ==============================================================================
+% CHAPTER 3: DISTRIBUTED FILE SYSTEMS & DISTRIBUTED RESOURCE MANAGEMENT
+% ==============================================================================
+\chapter{Distributed File Systems \& Resource Management}
+\label{ch:dfs}
+
+A \textbf{Distributed File System (DFS)} provides location-transparent storage across networked machines while preserving hierarchical namespace lookup, concurrency control, and fault tolerance. This chapter covers Module 3 (CO1, CO2): general DFS architecture, three canonical case studies (\textbf{NFS}, \textbf{AFS}, \textbf{HDFS}), and \textbf{Distributed Resource Management (DRM)}.
+
+% ==============================================================================
+\section{DFS Architectural Components \& Design Trade-Offs}
+% ==============================================================================
+
+Every DFS separates its file implementation into three abstract services (Coulouris et al.):
+\begin{enumerate}
+    \item \textbf{Flat File Service:} Operations on uninterpreted byte files (\texttt{Read}, \texttt{Write}, \texttt{Create}, \texttt{Delete}, \texttt{GetAttributes}) identified by an internal \textbf{Unique File Identifier (UFID)}.
+    \item \textbf{Directory Service:} Translates human-readable pathnames (\texttt{/home/alice/notes.txt}) into UFIDs; supports \texttt{Lookup}, \texttt{AddName}, \texttt{UnName}.
+    \item \textbf{Client Module:} Integrates inside the client OS VFS layer, exposes standard POSIX syscalls (\texttt{open}, \texttt{read}, \texttt{write}, \texttt{close}), manages local buffer caches, and executes RPCs to remote servers.
+\end{enumerate}
+
+\subsection{Stateless vs.\ Stateful Servers \& Cache Consistency}
+\begin{itemize}
+    \item \textbf{Stateless File Server (e.g.\ NFSv3):} Maintains zero per-client open-file tables or locks in RAM. Every RPC carries full \texttt{(UFID, byte\_offset, count)}. \textit{Advantage:} Instant crash recovery (clients simply retry idempotent RPCs). \textit{Drawback:} Requests are larger and server-initiated cache invalidation is impossible.
+    \item \textbf{Stateful File Server (e.g.\ AFS, NFSv4):} Tracks active \texttt{open()} handles, locks, and cache \textit{callbacks} / \textit{leases}. \textit{Advantage:} Faster reads, byte-range locking, and minimal validation traffic. \textit{Drawback:} Server crash loses volatile lock/callback state unless persisted or recovered via lease grace periods.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X p{4.2cm}}
+\toprule
+Consistency Semantics & Exact Guarantee Observed by Multiple Clients & Representative System \\
+\midrule
+UNIX (One-Copy) & Every \texttt{write()} is immediately visible to every subsequent \texttt{read()} anywhere & Local OS kernel / Sprite DFS \\
+Session Semantics & Writes apply locally; updated file is visible to new opens only after \texttt{close()} & \textbf{AFS (Andrew File System)} \\
+Immutable Files & Files cannot be modified in place; modifications create a new version & Cedar, HDFS append/replace \\
+Atomic Transactions & File edits wrap in ACID transactions with all-or-nothing isolation & GFS/HDFS metadata, DB storage \\
+\bottomrule
+\end{tabularx}
+\caption{DFS Update Consistency Semantics Across Concurrent Clients.}
+\end{table}
+
+% ==============================================================================
+\section{Case Study 1: Sun Network File System (NFSv3 \& NFSv4)}
+% ==============================================================================
+
+Developed by Sun Microsystems, NFS attaches remote directories seamlessly into a UNIX client's local file tree via the \textbf{Virtual File System (VFS)} layer.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    % Client
+    \node[blkblue, text width=3.5cm] (app) {\textbf{User Process}\\(\texttt{open/read/write})};
+    \node[blk, below=0.35cm of app, text width=3.5cm] (vfs) {\textbf{Client VFS Layer}\\Routes local vs.\ remote vnodes};
+    \node[blkamber, below=0.35cm of vfs, text width=3.5cm] (ncli) {\textbf{NFS Client + Cache}\\Timed attr check ($T - T_c < t$)};
+
+    % Server
+    \node[blkgreen, right=2.6cm of vfs, text width=3.6cm] (svfs) {\textbf{Server VFS / RPC Daemon}\\(\texttt{nfsd} stateless handlers)};
+    \node[blk, below=0.35cm of svfs, text width=3.6cm] (fs) {\textbf{Local Disk FS (ext4/ZFS)}\\Inode $\leftrightarrow$ File Handle map};
+
+    \draw[arr] (app) -- (vfs);
+    \draw[arr] (vfs) -- (ncli);
+    \draw[biarr, dsAccent] (ncli.east) -- node[above, font=\scriptsize, sloped]{Stateless RPC (UDP/TCP)} (svfs.west);
+    \draw[biarr] (svfs) -- (fs);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NFS Client--Server Architecture Integrated via the OS Virtual File System (VFS) Layer.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{File Handles:} An opaque structure \texttt{(FilesystemID, InodeNumber, GenerationNum)} uniquely identifies a server file even if renamed or deleted/recreated (GenerationNum prevents stale reuse).
+    \item \textbf{Client Caching \& Weak Timed Validation:} NFSv3 caches both file attributes and data blocks on the client. To limit staleness, every cached block records time $T_c$ (last validated) and $T_{m}^{\text{client}}$ (last server modification time). Upon read, if $T_{\text{now}} - T_c < t$ (typically $3\text{--}60\text{ s}$), the block is assumed fresh; otherwise an \texttt{GETATTR} RPC checks $T_m^{\text{server}}$. Modified dirty blocks flush on \texttt{close()} (\textit{close-to-open} consistency).
+    \item \textbf{NFSv4 Evolution:} Shifts to \textbf{stateful TCP-only} operations, introducing \textbf{Compound RPCs} (batching \texttt{LOOKUP+OPEN+READ} into 1 round trip to slash WAN latency), integrated mandatory security (RPCSEC\_GSS/Kerberos), and \textbf{Delegation Leases} granting exclusive read/write caches until recalled by the server.
+\end{itemize}
+
+% ==============================================================================
+\section{Case Study 2: Andrew File System (AFS)}
+% ==============================================================================
+
+Designed at CMU for $10{,}000+$ campus workstations, \textbf{AFS} achieves vastly higher server scalability than NFSv3 by eliminating repetitive polling (\texttt{GETATTR}) and block-level RPC chatter.
+
+\begin{corebox}{AFS Design Pillars: Vice/Venus, Whole-File Caching \& Callbacks}
+\begin{enumerate}
+    \item \textbf{Process Architecture:} User-space client daemon \textbf{Venus} intercepts file opens via VFS; server nodes run \textbf{Vice} storing files indexed by 96-bit FIDs \texttt{(VolumeID, VnodeID, Uniquifier)}.
+    \item \textbf{Whole-File Serving \& Disk Caching:} On \texttt{open()}, Venus fetches the \textit{entire} file (or large chunks in modern AFS) onto local disk. All subsequent \texttt{read()}/\texttt{write()} syscalls hit the local disk at zero network cost!
+    \item \textbf{Callbacks \& Callback Promises:} When Vice delivers a file to Venus, it attaches a stateful \textit{Callback Promise}. As long as Venus holds a valid callback, it needs \textbf{zero \texttt{GETATTR} checks}. If another client closes a modified copy of that file, Vice actively breaks all other clients' callbacks before accepting the commit.
+    \item \textbf{Session Semantics:} Writes remain local until \texttt{close()}, at which point the modified file is pushed back atomically to Vice. If two writers close concurrently, the last closer wins.
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{Case Study 3: Hadoop Distributed File System (HDFS)}
+% ==============================================================================
+
+Modeled after Google's GFS for petabyte batch MapReduce/Spark analytics, \textbf{HDFS} abandons POSIX random writes and small-file low latency in favor of massive sequential streaming throughput.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkpurple, text width=3.6cm] (nn) {\textbf{NameNode (Master)}\\Metadata in RAM (\texttt{FsImage} + \texttt{EditLog})};
+    \node[blkblue, below left=0.8cm and 0.6cm of nn, text width=2.8cm] (cli) {\textbf{HDFS Client}\\Requests 128\,MB blocks};
+    \node[blkgreen, below right=0.8cm and 0.2cm of nn, text width=2.6cm] (dn1) {\textbf{DataNode 1}\\Rack 1 (Replica 1)};
+    \node[blkgreen, right=0.75cm of dn1, text width=2.6cm] (dn2) {\textbf{DataNode 2}\\Rack 2 (Replica 2)};
+    \node[blkgreen, below=0.55cm of dn2, text width=2.6cm] (dn3) {\textbf{DataNode 3}\\Rack 2 (Replica 3)};
+
+    \draw[arr] (cli) -- node[above left, font=\scriptsize]{1. Metadata / Block IDs} (nn);
+    \draw[arr, dsAccent] (cli) -- node[below, font=\scriptsize]{2. 64\,KB Packet Stream} (dn1);
+    \draw[arr] (dn1) -- node[above, font=\scriptsize]{Pipeline} (dn2);
+    \draw[arr] (dn2) -- node[right, font=\scriptsize]{Local Rack} (dn3);
+    \draw[darr] (dn1.north) -- (nn.south) node[midway, right, font=\scriptsize]{Heartbeats};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HDFS Single-NameNode Metadata Separation and Rack-Aware 3-Replica Write Pipeline.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Giant Blocks ($128\text{ MB}$):} Reduces NameNode RAM overhead ($\sim 150\text{ B}$ metadata per file/block) and amortizes disk seek cost across multi-second sequential reads.
+    \item \textbf{Rack-Aware Write Pipeline:} With replication factor $r=3$, HDFS places Replica 1 on the writer's node/rack, Replica 2 on a \textbf{different rack}, and Replica 3 on a \textbf{different node in that same second rack}---surviving both single-node and whole-rack switch outages while crossing core network spines only once!
+    \item \textbf{Write-Once, Read-Many:} Files cannot be arbitrarily overwritten at byte offsets (only appended); eliminates complex distributed write-locking entirely.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.3cm} p{3.1cm} p{3.1cm} X}
+\toprule
+Dimension & NFS (v3 / v4) & AFS (Andrew) & HDFS \\
+\midrule
+Server State & Stateless (v3) / Leases (v4) & Stateful (Callback Promises) & Stateful NameNode + Stateless Block I/O \\
+Cache Unit & Fixed 4\,KB--64\,KB blocks in RAM & Whole file on local disk & No client cache (WORM streaming) \\
+Update Policy & Timed validation + close-to-open & Callbacks + Session semantics & Write-once / Append-only \\
+Target Workload & General POSIX home dirs / LAN & Wide-area campus workstations & Petabyte sequential batch analytics \\
+\bottomrule
+\end{tabularx}
+\caption{Comprehensive Comparison of NFS, AFS, and HDFS.}
+\end{table}
+
+% ==============================================================================
+\section{Distributed Resource Management (Scheduling, Load Balancing \& DSM)}
+\label{sec:drm}
+% ==============================================================================
+
+Beyond storage, a distributed OS manages global CPU cycles and shared memory abstractions across nodes:
+
+\subsection{Distributed Scheduling \& Dynamic Load Balancing}
+Global task scheduling minimizes mean response time across heterogeneous idle and overloaded nodes via four structural policies:
+\begin{enumerate}
+    \item \textbf{Transfer Policy:} Threshold rule deciding \textit{when} a node becomes a \textbf{Sender} ($L > T_{\text{high}}$) or \textbf{Receiver} ($L < T_{\text{low}}$), where $L$ is runnable CPU queue length.
+    \item \textbf{Selection Policy:} Selects which task to migrate (prioritizing newly arrived unstarted tasks over running processes carrying large memory footprints).
+    \item \textbf{Location Policy:} Finds a peer partner:
+    \begin{itemize}
+        \item \textit{Sender-Initiated:} Overloaded node polls peers randomly until finding an underloaded receiver (performs well at light/moderate load; suffers probe thrashing at heavy load!).
+        \item \textit{Receiver-Initiated:} Idle node polls peers to steal queued work (stable at heavy cluster load because underloaded nodes are rare and easy to detect without starving heavy senders).
+        \item \textit{Symmetric Initiated:} Combines both triggers dynamically.
+    \end{itemize}
+    \item \textbf{Process Migration Execution:} Freeze process $\to$ transfer PCB/registers/address pages (pre-copy or on-demand) $\to$ update forwarding pointers for open sockets $\to$ resume target execution.
+\end{enumerate}
+
+\subsection{Distributed Shared Memory (DSM)}
+\textbf{DSM} gives processes across disjoint physical memories the illusion of a single unified virtual address space using page-fault traps on local MMUs:
+\begin{itemize}
+    \item \textbf{Write-Invalidate Protocol (Ivy):} Allows multiple simultaneous \textbf{Read-Only} page copies across nodes; on write, invalidates all remote copies first before granting exclusive \textbf{Read-Write} ownership. Suffers \textit{false sharing} (thrashing when two nodes write disjoint variables residing on the same $4\text{ KB}$ OS page).
+    \item \textbf{Consistency Models:} \textit{Strict Consistency} (theoretical global time), \textit{Sequential Consistency} (Lamport: all processors see the same total order of memory writes, each processor's order preserved), and \textit{Release Consistency} (propagates writes only at explicit \texttt{acquire}/\texttt{release} synchronization barriers to curb network traffic).
+\end{itemize}
+
+\begin{examplebox}{False Sharing Overhead in Page-Based DSM}
+Suppose Node $A$ updates \texttt{struct.counterA} (offset $16\text{ B}$) and Node $B$ updates \texttt{struct.counterB} (offset $32\text{ B}$) inside the same $4\text{ KB}$ virtual DSM page $P$, executing $500$ updates each inside a tight loop. Under single-writer Write-Invalidate DSM, page $P$ bounces across the network up to $1{,}000$ times despite zero shared logical variables! Padding structures to page boundaries or using Release Consistency eliminates the thrashing.
+\end{examplebox}
+
+% ==============================================================================
+\section{Deep Dive: HDFS Crash Recovery, AFS Callbacks \& DSM Consistency}
+\label{sec:dfs_dsm_deep}
+% ==============================================================================
+
+\subsection{HDFS NameNode Startup, Checkpointing \& High Availability}
+Because NameNode metadata resides entirely in RAM for fast namespace lookups, durability splits across two disk artifacts: \textbf{\texttt{FsImage}} (point-in-time persistent namespace checkpoint) and \textbf{\texttt{EditLog}} (append-only WAL of every \texttt{create}, \texttt{rename}, or block allocation). On NameNode boot, applying \texttt{FsImage} + \texttt{EditLog} can stall for minutes if \texttt{EditLog} grows huge; therefore, a \textbf{Standby / Secondary NameNode} periodically merges \texttt{FsImage} + \texttt{EditLog} into a compact new \texttt{FsImage}. During startup, the NameNode enters \textbf{SafeMode} (read-only) while DataNodes report block inventories until $\ge 99.9\%$ of expected blocks satisfy minimum replication factor!
+
+\subsection{Sequential vs.\ Release Consistency in Distributed Shared Memory}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (5.5, 2.5) {Release Consistency DSM Synchronization Flow};
+    \draw[thick, dsPrimary] (0.5, 1.5) -- (10.5, 1.5);
+    \draw[thick, dsSecondary] (0.5, 0.3) -- (10.5, 0.3);
+    \node[left, font=\small\bfseries] at (0.5, 1.5) {$P_1$};
+    \node[left, font=\small\bfseries] at (0.5, 0.3) {$P_2$};
+
+    \node[blkblue, text width=1.6cm] (acq) at (1.8, 1.5) {\tiny\texttt{Acq(L)}};
+    \node[blk, text width=2.2cm] (w) at (4.3, 1.5) {\tiny\texttt{W(x)=1; W(y)=2}\\\tiny(Buffered locally!)};
+    \node[blkgreen, text width=1.6cm] (rel) at (6.7, 1.5) {\tiny\texttt{Rel(L)}};
+    \node[blkamber, text width=1.7cm] (acq2) at (9.0, 0.3) {\tiny\texttt{Acq(L)}\\Reads \texttt{x=1, y=2}};
+
+    \draw[arr, dsAccent] (rel.south) -- node[above right, font=\scriptsize]{Flush Dirty Diffs at Release} (acq2.north west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Lazy / Release Consistency Buffers Shared Memory Writes Locally Until \texttt{Release(Lock)} Synchronizes Them.}
+\end{figure}
+
+Unlike \textbf{Sequential Consistency} (which forces every single \texttt{W(x)} to broadcast/invalidate immediately across all readers), \textbf{Release Consistency} pipelines all shared mutations silently inside local caches and flushes only compact diff lists upon synchronization boundaries (\texttt{Acquire}/\texttt{Release} barriers)---cutting DSM network traffic dramatically!
+
+\begin{algobox}{Ivy Write-Invalidate Page Fault Protocol (Centralized Manager)}
+To emulate coherent shared RAM over commodity Ethernet clusters using OS VM hardware faults:
+\begin{enumerate}
+    \item \textbf{Global Page Directory:} Manager maps each virtual $4\text{ KB}$ page $P$ to \texttt{(OwnerNode, CopySet)}. Initially one node holds Read-Write \texttt{Owner(P)}.
+    \item \textbf{Read Miss at Node $R$:} Hardware traps page-not-present $\to R$ asks Manager for $P$ $\to$ Manager forwards request to \texttt{Owner(P)} and adds $R$ to \texttt{CopySet(P)}. \texttt{Owner(P)} degrades its own MMU PTE to \textbf{Read-Only} and mails a copy of $P$ to $R$.
+    \item \textbf{Write Miss / Read-Only Trap at Node $W$:} $W$ traps write fault $\to$ Manager sends \textbf{\texttt{INVALIDATE(P)}} to every node in \texttt{CopySet(P)} (awaiting \texttt{ACK}s so zero stale readers remain!), resets \texttt{CopySet(P) = \{\}}, transfers ownership \texttt{Owner(P) = W}, and $W$ resumes writing locally!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{HDFS NameNode Memory Footprint Math: The Small-Files Problem}
+Suppose a Hadoop cluster stores $1\text{ PB}$ ($10^{15}\text{ B}$) of sensor logs with replication factor $r = 3$, and each file object or block replica consumes $150\text{ B}$ of NameNode JVM heap metadata:
+\begin{itemize}
+    \item \textbf{Case A ($128\text{ MB}$ HDFS Blocks):} Number of logical blocks $\approx 10^{15} / 1.34 \times 10^8 \approx 7.46 \times 10^6$. Total metadata items (1 file + 1 block + 3 block locations) $\approx 7.46 \times 10^6 \times (150 + 150 + 3 \times 150) \approx \mathbf{5.6\text{ GB}}$ heap---easily fits in standard NameNode RAM!
+    \item \textbf{Case B (Anti-Pattern: $10^9$ tiny $1\text{ MB}$ files):} $10^9 \times 750\text{ B} = \mathbf{750\text{ GB}}$ JVM metadata---exhausts RAM and triggers endless JVM GC pauses! Solution: compact tiny files into SequenceFiles / Parquet archives.
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can an NFSv3 server recover instantly after a reboot without reconstructing client lock tables, whereas an AFS Vice server must track or expire callback promises?
+    \item Trace the exact sequence of events when Client $C_1$ opens file $F$, edits it locally, closes it, and Client $C_2$ reads $F$ under (a) NFSv3 ($t=30\text{ s}$) vs.\ (b) AFS.
+    \item Suppose an HDFS cluster has 4 racks of 10 DataNodes each and replication factor $r=3$. Justify HDFS's default rack placement against putting all 3 replicas on distinct racks vs.\ all on the same rack.
+    \item Compare Sender-Initiated vs.\ Receiver-Initiated load balancing under $90\%$ cluster CPU utilization. Why does Sender-Initiated thrash?
+\end{enumerate}

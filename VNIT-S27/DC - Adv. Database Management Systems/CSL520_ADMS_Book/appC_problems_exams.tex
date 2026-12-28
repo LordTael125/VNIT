@@ -1,0 +1,339 @@
+% ==============================================================================
+% APPENDIX C: WORKED PROBLEM BANK, EXERCISE KEY & MOCK EXAMS
+% ==============================================================================
+\chapter{Worked Problem Bank, Exercise Solutions \& Mock Exams}
+\label{app:exams}
+
+This appendix provides 18 comprehensive solved numerical/design problems across Units 1--5, complete answers to all end-of-chapter exercises (Chapters 1--11), a 20-question rapid-fire quiz, and full-length Mock Mid-Semester and End-Semester examinations aligned with the CSL520 evaluation scheme.
+
+% ==============================================================================
+\section{Comprehensive Worked Problem Bank (CO1--CO5)}
+\label{app:prob_bank}
+% ==============================================================================
+
+\begin{examplebox}{Problem 1 (Unit 1): Clock-Sweep Buffer Eviction Trace}
+A 4-frame buffer pool starts with unpinned frames: F0:$(P_5, u=2, d=1)$, F1:$(P_8, u=0, d=0)$, F2:$(P_3, u=1, d=1)$, F3:$(P_9, u=3, d=0)$, and hand at F0. Trace eviction when $P_{42}$ is requested.\\
+\textbf{Solution:} F0 decrements $u: 2 \to 1$, hand advances to F1. F1 has $u = 0$ and $d = 0$ (clean!), so F1 is evicted immediately with \textbf{zero disk write}, $P_{42}$ loads into F1 ($u=1, d=0$), and hand advances to F2.
+\end{examplebox}
+
+\begin{examplebox}{Problem 2 (Unit 2): Precedence Graph \& Conflict vs. View Serializability}
+Test schedule $S$: $R_1(X),\ W_2(X),\ W_1(X),\ W_3(X)$ for conflict and view serializability.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item $R_1(X)$ before $W_2(X) \implies T_1 \to T_2$; $W_2(X)$ before $W_1(X) \implies T_2 \to T_1$! Cycle $T_1 \leftrightarrow T_2$ means \textbf{NOT conflict serializable}.
+    \item However, $W_2(X)$ and $W_1(X)$ are overwritten by blind write $W_3(X)$, and $T_1$ reads the initial value of $X$ just as in serial schedule $(T_1, T_2, T_3)$! Because initial-reads, reads-from, and final-write ($W_3$) match $(T_1, T_2, T_3)$, $S$ \textbf{IS view serializable}!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 3 (Unit 2): ARIES Recovery With Nested Crash During Undo}
+Suppose ARIES crashes after writing \texttt{CLR(LSN=60, Tx=$T\_2$, UndoNextLSN=20, Page=$P\_1$)}. On the second restart, Analysis finds $T_2$ still active with $\texttt{lastLSN}=60$. Trace Phase 2 \& Phase 3!\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{Redo:} Repeats LSN 60 (restoring $P_1 = 200$ if not yet flushed).
+    \item \textbf{Undo:} Pops LSN 60 from \texttt{ToUndo}. Because LSN 60 is a \texttt{CLR}, ARIES does \emph{not} undo it; instead it jumps directly to $\texttt{UndoNextLSN} = 20$, undoing LSN 20 and writing \texttt{END}---guaranteeing idempotent crash recovery!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 4 (Unit 2): B+ Tree Capacity \& Leaf Split Trace}
+Calculate the minimum height $h$ of a B+ Tree indexing $N = 100{,}000{,}000$ ($10^8$) 8-byte keys using $8\text{ KB}$ pages ($8192\text{ B}$), 8-byte child pointers, and $69\%$ average fill.\\
+\textbf{Solution:} $f_{\text{fan}} = \lfloor (8192 + 8) / (8 + 8) \rfloor = 512$. Effective fan-out $= 0.69 \times 512 \approx 353$.
+$353^3 = 43{,}986{,}977 < 10^8 < 353^4 \approx 1.55 \times 10^{10}$. Thus height $h = \mathbf{4}$ levels!
+\end{examplebox}
+
+\begin{examplebox}{Problem 5 (Unit 3): External Merge Sort \& Grace Hash Join I/O Cost}
+Given $b_r = 2000,\ b_s = 400,\ M = 52$: compute I/O cost for BNLJ (both orders) and Grace Hash Join.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{BNLJ ($S$ outer, chunk $M-2 = 50$):} $400 + \lceil 400/50 \rceil \times 2000 = 400 + 8(2000) = \mathbf{16{,}400}$ I/Os.
+    \item \textbf{BNLJ ($R$ outer):} $2000 + \lceil 2000/50 \rceil \times 400 = 2000 + 40(400) = \mathbf{18{,}000}$ I/Os.
+    \item \textbf{Grace Hash Join:} Since $M = 52 > \sqrt{2000} \approx 44.7$, partitions fit in 1 pass: $3(2000 + 400) = \mathbf{7{,}200}$ I/Os.
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 6 (Unit 3): DAC Cascading Revocation Graph}
+Using Figure 7.1: Alice granted $P$ to Bob ($t=1$) and Dave ($t=3$); Bob granted $P$ to Carol ($t=2$) and Eve ($t=5$); Dave granted $P$ to Carol ($t=4$). Alice executes \texttt{REVOKE P FROM Bob CASCADE}. Trace final privilege holders.\\
+\textbf{Solution:} Bob loses $P$. Eve's sole incoming edge was from Bob, so Eve loses $P$. Carol still has a valid path $\text{Alice} \xrightarrow{t=3} \text{Dave} \xrightarrow{t=4} \text{Carol}$, so Carol \textbf{retains} $P$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 7 (Unit 4): Columnar RLE + Dictionary Savings}
+A 10M-row table has a sorted \texttt{status} string column (16\,B/row) with only 4 distinct values (\texttt{NEW}, \texttt{PAID}, \texttt{SHIPPED}, \texttt{CANCELLED}). Compare row-store vs. Dictionary+RLE storage.\\
+\textbf{Solution:} Raw column $= 10^7 \times 16 = \mathbf{160\text{ MB}}$. Dictionary (4 strings $= 64\text{ B}$) + 4 RLE \texttt{(code[1B], run\_len[4B])} entries $= \mathbf{84\text{ bytes}}$ ($> 1.9 \times 10^6\times$ compression)!
+\end{examplebox}
+
+\begin{examplebox}{Problem 8 (Unit 5): Bloom Filter Memory Sizing ($n=50\text{M}, p=0.5\%$)}
+Size a Bloom filter for $n = 50{,}000{,}000$ SSTable keys with $p = 0.005$ ($0.5\%$ false positive rate).\\
+\textbf{Solution:}
+\[
+    m = -\frac{50\times 10^6 \ln(0.005)}{(\ln 2)^2} \approx \frac{50\times 10^6 \times 5.2983}{0.48045} \approx 5.514 \times 10^8\text{ bits} \approx \mathbf{65.73\text{ MB}} \ (11.03\text{ bits/key}),
+\]
+with optimal hash count $k = \lceil 11.03 \times 0.693 \rceil \approx \mathbf{8}$ hashes.
+\end{examplebox}
+
+\begin{examplebox}{Problem 9 (Unit 2): Wait-Die vs. Wound-Wait Deadlock Prevention}
+Transactions $T_1 (TS = 15)$, $T_2 (TS = 25)$, and $T_3 (TS = 40)$ request conflicting $X$-locks: (a) $T_3$ requests lock held by $T_1$; (b) $T_1$ requests lock held by $T_2$. Determine actions under Wait-Die and Wound-Wait.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{(a) $T_3 (40)$ wants $T_1 (15)$'s lock (younger wants older):} Wait-Die $\implies T_3$ \textbf{dies} (aborts); Wound-Wait $\implies T_3$ \textbf{waits}.
+    \item \textbf{(b) $T_1 (15)$ wants $T_2 (25)$'s lock (older wants younger):} Wait-Die $\implies T_1$ \textbf{waits}; Wound-Wait $\implies T_1$ \textbf{wounds} (aborts) $T_2$!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 10 (Unit 2): MVCC Snapshot Visibility Trace}
+Transaction $T_{10}$ begins with snapshot $(\texttt{snap.xmin}=8,\ \texttt{snap.xmax}=12,\ \texttt{active}=\{9\})$. Determine whether $T_{10}$ sees: (a) Tuple $v_1$ with $(\texttt{xmin}=7, \texttt{xmax}=0)$; (b) Tuple $v_2$ with $(\texttt{xmin}=9, \texttt{xmax}=0)$; (c) Tuple $v_3$ with $(\texttt{xmin}=8, \texttt{xmax}=11)$ where $T_{11}$ committed before $T_{10}$ started.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item $v_1$: $\texttt{xmin}=7 < 12$ and committed, $\texttt{xmax}=0 \implies$ \textbf{VISIBLE}.
+    \item $v_2$: $\texttt{xmin}=9 \in \texttt{active\_list}$ (uncommitted at snapshot time) $\implies$ \textbf{NOT VISIBLE}.
+    \item $v_3$: $\texttt{xmax}=11 < 12$, $11 \notin \texttt{active\_list}$, and $T_{11}$ committed before snapshot $\implies$ deleted before $T_{10}$ began, so \textbf{NOT VISIBLE}!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 11 (Unit 3): Bell--LaPadula MAC \& Polyinstantiation}
+User Alice has clearance \textbf{Secret}, Bob has \textbf{Confidential}. Relation \texttt{Targets} has row \texttt{(T1, 'BaseX', Secret)} and \texttt{(T2, 'PortY', Confidential)}. Which reads/writes are permitted?\\
+\textbf{Solution:}
+\begin{itemize}
+    \item Alice (\textit{Secret}) reading \texttt{T2} (\textit{Confidential}): Allowed ($\text{Secret} \ge \text{Confidential}$).
+    \item Bob (\textit{Confidential}) reading \texttt{T1} (\textit{Secret}): \textbf{Denied} (No Read-Up).
+    \item Alice (\textit{Secret}) writing/updating \texttt{T2} (\textit{Confidential}): \textbf{Denied} (No Write-Down, preventing Trojan leak!).
+    \item Bob inserting a new row with PK \texttt{T1} at level \textit{Confidential}: Allowed via \textbf{Polyinstantiation} (\texttt{(T1, Confidential)} coexists with \texttt{(T1, Secret)} to avoid leaking \texttt{T1}'s secret existence!).
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 12 (Unit 4): MapReduce Broadcast Join vs. Repartition Join}
+Fact table \texttt{Clicks} ($100\text{ GB}$ across 800 HDFS blocks) joins Dimension table \texttt{Users} ($50\text{ MB}$). Which MapReduce join strategy minimizes cluster I/O?\\
+\textbf{Solution:} A \textbf{Map-Side Broadcast Join} replicates the small $50\text{ MB}$ \texttt{Users} table into RAM via Hadoop DistributedCache on every Mapper node, scanning \texttt{Clicks} once in parallel with \textbf{zero Shuffle, zero Sort, and zero Reduce phase}---avoiding $100\text{ GB}$ of network shuffle!
+\end{examplebox}
+
+\begin{examplebox}{Problem 13 (Unit 1): Relational Division for Universal Quantification}
+Write an SQL query using \texttt{NOT EXISTS} to list all students (\texttt{Student(sid, sname)}) who have completed \emph{every} project listed in \texttt{MandatoryProj(pid)}, given \texttt{Submissions(sid, pid)}.\\
+\textbf{Solution:}
+\begin{lstlisting}[language=SQL]
+SELECT s.sid, s.sname FROM Student s
+WHERE NOT EXISTS (
+    SELECT m.pid FROM MandatoryProj m
+    WHERE NOT EXISTS (
+        SELECT 1 FROM Submissions sub
+        WHERE sub.sid = s.sid AND sub.pid = m.pid
+    )
+);
+\end{lstlisting}
+\end{examplebox}
+
+\begin{examplebox}{Problem 14 (Unit 2): Extendible Hashing Insertion \& Directory Doubling}
+An Extendible Hash Index has Global Depth $d = 2$ and Bucket capacity $= 2$. Bucket \texttt{01} has Local Depth $d_1 = 2$ and already holds keys ending in \texttt{01} (\texttt{0101}, \texttt{1101}). Trace inserting key \texttt{1001}.\\
+\textbf{Solution:} Bucket \texttt{01} overflows. Since its Local Depth $d_1 = 2$ equals Global Depth $d = 2$, we must: (1) \textbf{double the directory} to $d = 3$ ($8$ pointers), (2) split Bucket \texttt{01} into Bucket \texttt{001} and Bucket \texttt{101} (both with $d_i = 3$), and (3) rehash \texttt{0101} $\to$ \texttt{101}, \texttt{1101} $\to$ \texttt{101}, \texttt{1001} $\to$ \texttt{001}! Note that other non-overflowing buckets remain shared with Local Depth $2$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 15 (Unit 4): Incremental Materialized View Join Maintenance}
+Materialized View $V = R \njoin S$ currently has 1000 tuples. Suppose a batch inserts $10$ new tuples $\Delta^+ R$ into $R$ and $5$ new tuples $\Delta^+ S$ into $S$. Write the exact delta expression $\Delta^+ V$ computed during \texttt{FAST} refresh.\\
+\textbf{Solution:}
+\[
+    \Delta^+ V = (\Delta^+ R \njoin S_{\text{old}}) \;\cup\; (R_{\text{old}} \njoin \Delta^+ S) \;\cup\; (\Delta^+ R \njoin \Delta^+ S).
+\]
+Instead of re-joining all of $R \njoin S$, the engine probes indexes on $S$ and $R$ only for the 15 delta rows!
+\end{examplebox}
+
+\begin{examplebox}{Problem 16 (Unit 2): Choosing Optimal Buffer Pool Replacement}
+An OLTP database has a $4\text{ GB}$ Buffer Pool containing hot customer B+ Tree index pages, and an analyst launches a sequential scan over a $40\text{ GB}$ archive table. Explain what happens under Naive LRU vs. PostgreSQL's Clock-Sweep + Ring Buffer.\\
+\textbf{Solution:} Under Naive LRU, the $40\text{ GB}$ scan evicts $100\%$ of hot index pages (\textbf{Sequential Flooding}). PostgreSQL constrains large sequential scans to a private $256\text{ KB}$ Ring Buffer so scan pages evict only each other, leaving the shared Buffer Pool untouched!
+\end{examplebox}
+
+\begin{examplebox}{Problem 17 (Unit 3): System R Left-Deep Join Plan Selection}
+Given $R(A,B)$ ($b_r=200$), $S(B,C)$ ($b_s=3000$), $T(C,D)$ ($b_t=100$) with $M=250$ buffer frames: which left-deep join order avoids unnecessary I/O when joining $R \njoin S \njoin T$?\\
+\textbf{Solution:} Because $R$ and $T$ share no join attribute, avoid $R \times T$. Compare $(R \njoin S) \njoin T$ vs. $(T \njoin S) \njoin R$: starting with $T$ ($100$ pages) $\njoin S$ ($3000$ pages) using $T$ as outer in Memory-resident Hash Join ($100 < M=250$!) builds $T$'s hash table completely in RAM ($100 + 3000 = 3100$ I/Os!) and streams directly into the join with $R$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 18 (Unit 4): Columnar Late Materialization Bitvector Trace}
+A columnar table has 6 rows: \texttt{dept = [CS, EE, CS, CS, ME, EE]} and \texttt{grad = [26, 25, 26, 25, 26, 26]}. Trace Late Materialization for \texttt{SELECT AVG(gpa) FROM Students WHERE dept='CS' AND grad=26}.\\
+\textbf{Solution:} Scan \texttt{dept} $\to$ bitvector $B_1 = \texttt{101100}_2$; scan \texttt{grad} $\to$ bitvector $B_2 = \texttt{101011}_2$. Intersect via bitwise AND: $B_1 \land B_2 = \mathbf{\texttt{101000}_2}$ (only indices 0 and 2!). Fetch \texttt{gpa} column \emph{only} at positions 0 and 2 instead of reading all 6 tuples!
+\end{examplebox}
+
+\begin{examplebox}{Problem 19 (Unit 4): Distributed 2PC Crash Recovery Decision}
+In Two-Phase Commit, Participant $P_2$ logs \texttt{PREPARE} (\texttt{VOTE\_COMMIT}) and crashes. Upon reboot, $P_2$ inspects its local log and sees \texttt{PREPARE} with no \texttt{COMMIT} or \texttt{ABORT}. What must $P_2$ do?\\
+\textbf{Solution:} $P_2$ enters the \textbf{In-Doubt / Blocked} state: it cannot unilaterally commit or abort! It keeps all $X$-locks held and sends an inquiry to the Coordinator (or asks sibling participants if cooperative termination is enabled) until it learns the Coordinator's final WAL decision (\texttt{GLOBAL\_COMMIT} or \texttt{GLOBAL\_ABORT}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 20 (Unit 5): Consistent Hashing Key Movement Analysis}
+A 10-node Cassandra cluster stores $100\text{M}$ partitions on a Consistent Hashing ring with $256$ virtual nodes per server. If 1 new server joins (making 11 nodes), approximately how many partitions migrate?\\
+\textbf{Solution:} Under Consistent Hashing, adding an 11th node only takes over $1/11$th of the hash space evenly across its $256$ virtual tokens: $\approx 100\text{M} / 11 \approx \mathbf{9.09\text{M}}$ partitions move, instead of $\sim 91\%$ under naive modulo hashing!
+\end{examplebox}
+
+% ==============================================================================
+\section{Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}
+\label{app:ex_key}
+% ==============================================================================
+
+\subsection*{Chapter 1}
+\begin{enumerate}
+    \item Logical DI: adding a new column or splitting a table without breaking existing views. Physical DI: adding a B+ Tree index or partitioning a table without modifying SQL queries.
+    \item \texttt{SELECT * FROM Emp e WHERE NOT EXISTS (SELECT 1 FROM Dept d WHERE d.did = e.did)}. \texttt{NOT IN} compares \texttt{e.did <> NULL} which yields \texttt{UNKNOWN}, making the \texttt{AND} never \texttt{TRUE}.
+    \item \texttt{ROLLUP(a,b,c,d)}: $4 + 1 = \mathbf{5}$ grouping sets. \texttt{CUBE(a,b,c,d)}: $2^4 = \mathbf{16}$ grouping sets.
+    \item \texttt{ROWS} counts exact physical row offsets; \texttt{RANGE} includes all peer rows tied on the \texttt{ORDER BY} expression within the numeric/interval distance.
+\end{enumerate}
+
+\subsection*{Chapter 2}
+\begin{enumerate}
+    \item Process-per-worker isolates faults per OS process but uses more RAM per connection; Thread-per-worker shares one address space with lower switch overhead.
+    \item Hard parse builds/optimizes a new plan on Library Cache miss; soft parse reuses a cached plan. Bind variables keep SQL text identical across requests.
+    \item Large sequential scans push hot index pages out of naive LRU caches. Clock-Sweep (\texttt{usage\_count}) and Ring Buffers isolate scan pages.
+    \item Synchronous sequential WAL writes (\texttt{LGWR}) are orders of magnitude faster than random datafile writes (\texttt{DBWR}) while guaranteeing zero committed data loss.
+\end{enumerate}
+
+\subsection*{Chapter 3}
+\begin{enumerate}
+    \item Cycle $T_1 \leftrightarrow T_2$ ($R_1(X) \prec W_2(X)$ and $R_2(X) \prec W_1(X)$) $\implies$ NOT conflict serializable; also $T_1$ and $T_2$ both read initial $X$ then write $X$, so neither $(T_1, T_2)$ nor $(T_2, T_1)$ preserves reads-from $\implies$ NOT view serializable!
+    \item Strictness forbids reading OR writing uncommitted data, which automatically forbids reading uncommitted data (Cascadeless). Recoverable non-ACA example: $W_1(X), R_2(X), \mathrm{Commit}_1, \mathrm{Commit}_2$.
+    \item Repeating history restores exact \texttt{pageLSN} states of all pages before crash so subsequent backward Undo using \texttt{prevLSN} and \texttt{BeforeImage} operates on consistent page images.
+    \item Redo replays LSN 60, and Undo reads the \texttt{CLR} at LSN 60 and jumps to \texttt{UndoNextLSN = 20}, avoiding duplicate undo.
+\end{enumerate}
+
+\subsection*{Chapter 4}
+\begin{enumerate}
+    \item \texttt{IX} only indicates *some* rows will be $X$-locked while \texttt{IS} reads disjoint rows (\texttt{IS}/\texttt{IX} compatible; row-level conflicts resolve at row locks). Table-level \texttt{S} locks the *entire* table for reading, conflicting with any descendant $X$-write.
+    \item $T_1 (TS=5)$ older, $T_2 (TS=12)$ younger: Wait-Die ($T_2$ requests $T_1$'s lock $\to T_2$ dies; $T_1$ requests $T_2$'s lock $\to T_1$ waits). Wound-Wait ($T_2$ requests $T_1$'s lock $\to T_2$ waits; $T_1$ requests $T_2$'s lock $\to T_1$ wounds/aborts $T_2$).
+    \item Read Committed: $T_1$ reads $x=100$, $T_2$ reads $x=100$, $T_1$ writes $110$ and commits, $T_2$ writes $120$ and commits (losing $+10$). \texttt{SELECT ... FOR UPDATE} acquires $X$-lock on read, serializing $T_2$ after $T_1$.
+    \item SI allows disjoint writes from a shared snapshot; SSI detects dangerous \texttt{rw}-antidependency pairs (\texttt{SIREAD} locks) and aborts one transaction.
+\end{enumerate}
+
+\subsection*{Chapter 5}
+\begin{enumerate}
+    \item Moving variable-length tuples during in-page compaction only updates the local Slot Array offset, keeping external B+ Tree \texttt{RID}s (\texttt{PageID, SlotNum}) unchanged.
+    \item IOT gives 1-hop PK range scans (no heap fetch), extra PK lookup on secondary indexes, and potential page-split overhead on random PK inserts.
+    \item $f_{\text{fan}} = \lfloor (16384 + 12) / (12 + 8) \rfloor = \lfloor 16396 / 20 \rfloor = \mathbf{819}$.
+    \item Range (date intervals), List (discrete categories), Hash (even key spread). Partition Pruning skips irrelevant partitions entirely at compile/run time.
+\end{enumerate}
+
+\subsection*{Chapter 6}
+\begin{enumerate}
+    \item $\proj_{\text{pname}}\big(\proj_{\text{pid, pname}}(\sel_{\text{city='Pune'}}(\text{Project})) \njoin \proj_{\text{pid}}(\sel_{\text{hours}>20}(\text{Works}))\big)$.
+    \item $N_0 = \lceil 32000/65 \rceil = 493$ runs; merge degree $64 \implies \lceil \log_{64}(493) \rceil = 2$ merge passes ($1 + 2 = 3$ total passes) $\implies 2 \times 32000 \times 3 = \mathbf{192{,}000}$ I/Os.
+    \item BNLJ ($S$ outer): $\mathbf{16{,}400}$ I/Os; BNLJ ($R$ outer): $\mathbf{18{,}000}$ I/Os; Grace Hash Join: $\mathbf{7{,}200}$ I/Os.
+    \item Interesting orders eliminate downstream \texttt{Sort} operators for joins/\texttt{GROUP BY}/\texttt{ORDER BY}; Equi-Depth buckets capture dense skewed ranges accurately.
+\end{enumerate}
+
+\subsection*{Chapter 7}
+\begin{enumerate}
+    \item Bob and Eve lose access; Carol keeps access via Dave ($t=3, t=4$).
+    \item $\star$-property (\texttt{No Write-Down}) stops a high-clearance process from copying secret rows into a low-clearance table; Polyinstantiation allows identical PKs at distinct security labels to prevent covert existence leaks.
+    \item TDE protects physical files/backups transparently (DBA still sees plaintext via SQL, indexes work); column-level app encryption hides plaintext even from DBAs (limits range indexes).
+    \item Trigger auditing captures DML value changes (\texttt{:OLD}/\texttt{:NEW}), whereas FGA logs selective sensitive \texttt{SELECT} queries matching policy predicates.
+\end{enumerate}
+
+\subsection*{Chapter 8}
+\begin{enumerate}
+    \item \texttt{SUM}/\texttt{COUNT} adjust in $O(1)$ on row delete; deleting the current \texttt{MAX} value requires scanning the group to find the new maximum.
+    \item Predicate subsumption, join equivalence, grouping rollup compatibility; sum \texttt{hourly\_rev} over truncated week in MV.
+    \item Completeness ensures no data lost; Reconstruction ensures original table recoverable; Disjointness prevents duplicate tuples/anomalies.
+    \item Participant logged \texttt{PREPARED} (\texttt{VOTE\_COMMIT}) and Coordinator crashes before sending \texttt{GLOBAL\_COMMIT} or \texttt{ABORT}, leaving participant holding locks until Coordinator recovers.
+\end{enumerate}
+
+\subsection*{Chapter 9}
+\begin{enumerate}
+    \item 128\,MB blocks minimize disk seeks and NameNode RAM footprint; 100M 1\,KB files exhaust NameNode RAM ($\sim 150\text{ B}$ metadata per file/block $\implies$ tens of GB for tiny data).
+    \item Rack 1 local + Rack 2 remote + Rack 2 second node: survives both single-node and single-rack failures while limiting cross-rack traffic to 1 hop.
+    \item $\mathrm{AVG}(S_1 \cup S_2) \neq (\mathrm{AVG}(S_1) + \mathrm{AVG}(S_2))/2$ when partition counts differ; Combiner must emit \texttt{(sum, count)} pairs instead.
+    \item RM: global cluster arbiter; NM: per-node container daemon; AM: per-job coordinator negotiating containers with RM and managing tasks on NMs.
+\end{enumerate}
+
+\subsection*{Chapter 10}
+\begin{enumerate}
+    \item Embed \texttt{Order -> Items} ($1:\text{few}$, read/updated atomically); Reference \texttt{Product -> Reviews} ($1:\text{many}$ unbounded growth $> 16\text{ MB}$).
+    \item Columnar stores pack identical types together (enabling RLE/Dict/Delta) and load only referenced columns into CPU cache lines.
+    \item Late Materialization filters compressed columns to bitvectors before assembling tuples; Tuple Mover flushes WOS rows into sorted compressed ROS containers.
+    \item Locking, latching, buffer-pool hashing, and WAL overhead dominate CPU cycles even when disk I/O is removed.
+\end{enumerate}
+
+\subsection*{Chapter 11}
+\begin{enumerate}
+    \item Cassandra: \texttt{PA/EL}; Google Spanner: \texttt{PC/EC}; PostgreSQL Async Streaming: \texttt{PA/EL} (or Sync \texttt{PC/EC}).
+    \item Write-heavy ($N=5$): $W=2, R=4$ ($2+4 > 5$); Read-heavy: $W=4, R=2$ ($4+2 > 5$).
+    \item $m \approx \mathbf{65.73\text{ MB}}$ ($11.03\text{ bits/key}$), $k = \mathbf{8}$ hashes.
+    \item ESR orders index keys Equality $\to$ Sort $\to$ Range so index scan returns results pre-sorted without a blocking in-memory sort.
+    \item \texttt{UNION} performs an expensive external sort/hash aggregation to eliminate duplicates; \texttt{UNION ALL} streams both sets directly.
+\end{enumerate}
+
+% ==============================================================================
+\section{20-Question Rapid-Fire Quiz Bank (CO1--CO5)}
+\label{app:quiz}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Which ANSI-SPARC independence allows adding a B+ Tree index without editing application SQL?} \textit{Ans:} Physical Data Independence.
+    \item \textbf{Why does \texttt{NOT IN (SELECT ...)} return 0 rows if any subquery value is \texttt{NULL}?} \textit{Ans:} Three-valued logic evaluates \texttt{x <> NULL} as \texttt{UNKNOWN}, so the conjunction never becomes \texttt{TRUE}.
+    \item \textbf{How many grouping sets does \texttt{CUBE(a, b, c)} produce?} \textit{Ans:} $2^3 = \mathbf{8}$.
+    \item \textbf{Which background process flushes Redo/WAL buffers synchronously on \texttt{COMMIT}?} \textit{Ans:} \texttt{LGWR} / \texttt{walwriter}.
+    \item \textbf{Why do enterprise DBMSs use \texttt{O\_DIRECT}?} \textit{Ans:} To avoid double buffering in OS page cache and enforce strict WAL write ordering.
+    \item \textbf{What buffer policy combination does ARIES support?} \textit{Ans:} \textbf{Steal / No-Force}.
+    \item \textbf{What does a \texttt{CLR} record's \texttt{UndoNextLSN} prevent?} \textit{Ans:} Undoing an already-undone log record twice if a crash occurs mid-recovery.
+    \item \textbf{Which concurrency anomaly can still occur under Snapshot Isolation?} \textit{Ans:} \textbf{Write Skew} (eliminated by SSI).
+    \item \textbf{What happens during a Slotted Page row migration?} \textit{Ans:} The enlarged tuple moves to a new page while leaving a forwarding pointer at its original slot to preserve \texttt{RID}s.
+    \item \textbf{When is an Index-Organized Table (IOT) slower than a Heap Table?} \textit{Ans:} Random primary-key inserts causing frequent leaf splits, and secondary-index lookups (must traverse PK tree).
+    \item \textbf{When do Sort-Merge Join and Grace Hash Join both cost $3(b_r + b_s)$ I/Os?} \textit{Ans:} When $M > \sqrt{\max(b_r, b_s)}$ so inputs partition/sort in 2 passes.
+    \item \textbf{Why does System R track ``Interesting Orders''?} \textit{Ans:} A pre-sorted intermediate result can eliminate an expensive downstream \texttt{Sort} for joins or \texttt{ORDER BY}.
+    \item \textbf{State Bell--LaPadula's two MAC rules.} \textit{Ans:} Simple Security (\textit{No Read-Up}) and $\star$-Property (\textit{No Write-Down}).
+    \item \textbf{How do parameterized queries stop SQL injection?} \textit{Ans:} SQL is parsed/compiled first; bound parameters are treated strictly as literal values, never syntax tokens.
+    \item \textbf{Which aggregate cannot be incrementally refreshed on row deletion without scanning the group?} \textit{Ans:} \texttt{MIN} / \texttt{MAX} (when the current extremum is deleted).
+    \item \textbf{Why can Two-Phase Commit (2PC) block participants?} \textit{Ans:} A \texttt{PREPARED} participant cannot commit or abort unilaterally if the Coordinator crashes before Phase 2.
+    \item \textbf{How does HDFS place 3 replicas across racks?} \textit{Ans:} 1 on local rack + 1 on a remote rack + 1 on another node in that same remote rack.
+    \item \textbf{What is Late Materialization in columnar databases?} \textit{Ans:} Filtering compressed columns to position bitvectors first and stitching surviving tuples only at the end.
+    \item \textbf{What inequality guarantees strict read/write quorum overlap in Dynamo ($N$ replicas)?} \textit{Ans:} $R + W > N$.
+    \item \textbf{What is the MongoDB ESR index key order rule?} \textit{Ans:} \textbf{E}quality fields $\to$ \textbf{S}ort fields $\to$ \textbf{R}ange fields.
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Mid-Semester \& End-Semester Examinations (With Solutions)}
+\label{app:mock_exams}
+% ==============================================================================
+
+\begin{corebox}{Mock Mid-Semester Examination (Units 1--2 $\mid$ 90 Min $\mid$ 30 Marks)}
+\begin{enumerate}
+    \item \textbf{[6 Marks]} Draw and label the DBMS Process, Shared Memory (SGA), and Disk subsystem, explaining \texttt{DBWR}, \texttt{LGWR}, and \texttt{CKPT}.
+    \item \textbf{[6 Marks]} Write an analytical SQL query using \texttt{DENSE\_RANK()} and \texttt{LAG()} to find the top 2 highest-paid employees per department and the salary difference from the rank above them.
+    \item \textbf{[6 Marks]} Explain the Steal/No-Force buffer policy and trace ARIES Analysis, Redo, and Undo for WAL: LSN 10 ($T_1$ update $P_1$), LSN 20 ($T_1$ commit + end), LSN 30 ($T_2$ update $P_2$), crash (disk $\mathrm{pageLSN}(P_1)=10,\ P_2=0$).
+    \item \textbf{[6 Marks]} Construct a schedule demonstrating the \textbf{Write Skew} anomaly under Snapshot Isolation and explain how SSI detects it.
+    \item \textbf{[6 Marks]} Contrast Heap tables, Index-Organized Tables (IOT), and Indexed Clusters regarding I/O on joins and secondary index lookups.
+\end{enumerate}
+\end{corebox}
+
+\textbf{Mid-Sem Key Points:} (1) Figure 2.1 + Section 2.2; (2) Partition by \texttt{dept\_id}, order by \texttt{salary DESC}, wrap in subquery \texttt{WHERE drnk <= 2}; (3) $T_1$ is winner (LSN 10 skipped since \texttt{pageLSN >= 10}), $T_2$ is loser (Redo LSN 30 $\to$ Undo LSN 30 writing CLR + END, restoring $P_2$); (4) On-call doctors schedule (Section 4.3) + SSI \texttt{rw}-antidependency \texttt{SIREAD} tracking; (5) Table 5.1.
+
+\begin{corebox}{Mock End-Semester Examination (Units 1--5 $\mid$ 3 Hours $\mid$ 60 Marks)}
+\begin{enumerate}
+    \item \textbf{[12 Marks --- CO3]} Relation \texttt{Emp} has $n_r = 200{,}000$ tuples, $V(\text{dept}, r) = 10$, \texttt{salary} uniformly distributed in $[20000, 120000]$. Estimate output cardinality of \texttt{SELECT * FROM Emp WHERE dept='CS' AND salary > 80000}. Then compare BNLJ vs. Grace Hash Join for $b_r = 1000, b_s = 500, M = 102$.
+    \item \textbf{[12 Marks --- CO3]} Explain Bell--LaPadula MAC properties, Polyinstantiation, SQL Injection defense with bind variables, and Fine-Grained Auditing (FGA).
+    \item \textbf{[12 Marks --- CO4]} Explain MV incremental refresh (\texttt{FAST} via MV log) and Automatic Query Rewriting. Compute the WAN byte savings of Semijoin Reduction when $R$ ($10{,}000 \times 100\text{ B}$ at Site 1) joins $S$ ($1{,}000 \times 100\text{ B}$ at Site 2) with 4\,B key and $200$ matching $R$ rows.
+    \item \textbf{[12 Marks --- CO4]} Draw the HDFS 3-replica rack-aware write pipeline, explain the MapReduce Combiner vs. Shuffle-Sort barrier, and contrast Columnar Late Materialization + WOS/ROS with Main-Memory ART/Bw-Tree indexes.
+    \item \textbf{[12 Marks --- CO5]} Explain Consistent Hashing with Virtual Nodes, Dynamo Quorums ($R+W>N$), and LSM-Tree Leveled vs. Size-Tiered Compaction. Write an optimized MongoDB aggregation pipeline and ESR index for top-10 paid orders in 2026 by category.
+\end{enumerate}
+\end{corebox}
+
+\textbf{End-Sem Key Solutions:}
+\begin{enumerate}
+    \item $\mathrm{sel}(\text{dept='CS'}) = 1/10 = 0.1$; $\mathrm{sel}(\text{salary}>80000) = \frac{120000-80000}{120000-20000} = 0.4$. Combined $= 0.1 \times 0.4 = \mathbf{0.04} \implies \text{Est. rows} = 200{,}000 \times 0.04 = \mathbf{8{,}000}$. BNLJ ($S$ outer) $= \mathbf{5{,}500}$ I/Os vs. Grace Hash Join $= \mathbf{4{,}500}$ I/Os.
+    \item Section 7.1–7.3 (No Read-Up, No Write-Down, Polyinstantiation, Parameterized Queries, FGA predicate-triggered logging).
+    \item Section 8.1–8.3: Naive $= 1{,}000{,}000\text{ B}$; Semijoin $= 4{,}000 + 20{,}000 = \mathbf{24{,}000\text{ B}}$ ($97.6\%$ reduction).
+    \item Figure 9.1 (HDFS pipeline), Section 9.2 (Combiner/Shuffle), Section 10.2–10.3 (Late Mat., WOS/ROS Tuple Mover, ART/Bw-Tree).
+    \item Section 11.1--11.3: Consistent Hashing ring + $R+W>N$ + STCS vs. LCS + MongoDB ESR index \texttt{\{ status: 1, orderDate: -1 \}} and \texttt{\$match -> \$unwind -> \$group -> \$sort -> \$limit}.
+\end{enumerate}
+
+% ==============================================================================
+\section{Graded Assignment Set (20--30\% Weightage --- Design \& Analysis)}
+\label{app:assignment}
+% ==============================================================================
+
+\begin{corebox}{CSL520 Comprehensive Assignment Problems (With Model Solutions)}
+\begin{enumerate}
+    \item \textbf{Storage \& Index Design:} Design physical storage for a $50\text{M}$-row \texttt{Telemetry(sensor\_id, ts, temp, region)} table supporting (a) latest 24-hour range scans per sensor, and (b) dropping data older than 1 year instantaneously.
+    \item \textbf{Cost-Based Join Plan:} Relations $A$ ($b_A = 800, n_A = 40{,}000$), $B$ ($b_B = 4000, n_B = 200{,}000$), and $C$ ($b_C = 200, n_C = 10{,}000$) join as $A \njoin B \njoin C$ with $M = 102$ buffer frames. Recommend the optimal left-deep join order and physical join algorithms.
+    \item \textbf{Distributed Fragmentation:} Derive horizontal fragments for \texttt{Orders(oid, region, total)} accessed by regional apps (\texttt{North}, \texttt{South}, \texttt{West}) and high-value fraud audits (\texttt{total > 50000}), verifying all 3 fragmentation rules.
+    \item \textbf{NoSQL Modeling \& Compaction:} Compare Cassandra STCS vs. Leveled Compaction for an append-heavy IoT audit log vs. a read-heavy user profile lookup store, including Bloom filter memory sizing for $n = 20\text{M}$ keys at $p = 1\%$.
+\end{enumerate}
+\end{corebox}
+
+\subsection*{Model Assignment Solutions}
+\begin{enumerate}
+    \item \textbf{Telemetry Storage:} Range-partition \texttt{Telemetry} monthly by \texttt{ts} (enabling \texttt{DROP PARTITION} in $O(1)$ metadata time for $>1$-year retention), and cluster/index each partition as an IOT or composite B+ Tree on \texttt{(sensor\_id, ts DESC)} with \texttt{INCLUDE (temp)} for Index-Only Scans!
+    \item \textbf{Join Order:} Start with smallest relation $C$ ($200$ pages) joined with $A$ or $B$ (whichever shares a join predicate); assuming $C \njoin B$ then $\njoin A$: $C$ ($200$) $\njoin$ $B$ ($4000$) via Grace Hash Join costs $3(200+4000) = 12{,}600$ I/Os (even faster if intermediate fits in $M=102$, pipelining into the second Hash Join with $A$!).
+    \item \textbf{Fragmentation:} Six disjoint minterm fragments crossing \texttt{region IN \{'North','South','West'\}} with \texttt{total <= 50000} vs. \texttt{total > 50000}; their union reconstructs \texttt{Orders} completely with zero overlap.
+    \item \textbf{NoSQL Compaction:} Use \textbf{STCS} for the append-heavy IoT audit log (minimizing write amplification) and \textbf{Leveled Compaction} for the read-heavy user profile store (bounding reads to $\le 1$ SSTable per level). For $n = 20\text{M}, p = 0.01$, Bloom filter RAM $= 9.59 \times 20\text{M bits} \approx \mathbf{22.86\text{ MB}}$ with $k = 7$ hashes.
+\end{enumerate}

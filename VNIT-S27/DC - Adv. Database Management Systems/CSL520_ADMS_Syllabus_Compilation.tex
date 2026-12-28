@@ -1,0 +1,591 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, shapes.multipart, calc, fit, backgrounds, decorations.pathreplacing}
+\usepackage[
+    colorlinks=true,
+    linkcolor=dbPrimary,
+    urlcolor=dbSecondary,
+    citecolor=dbPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{dbPrimary}{RGB}{20, 48, 88}
+\definecolor{dbSecondary}{RGB}{32, 108, 158}
+\definecolor{dbAccent}{RGB}{175, 45, 50}
+\definecolor{dbGreen}{RGB}{28, 122, 74}
+\definecolor{dbAmber}{RGB}{185, 110, 15}
+\definecolor{dbPurple}{RGB}{100, 50, 130}
+\definecolor{dbLightGray}{RGB}{245, 247, 251}
+\definecolor{dbDarkText}{RGB}{35, 40, 48}
+
+\color{dbDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{dbPrimary}\textbf{CSL520: Advanced Database Management Systems}}
+\fancyhead[R]{\footnotesize\sffamily\color{dbDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{dbDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{dbPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{dbSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\sffamily\color{dbDarkText}}
+  {\thesubsubsection}{0.5em}{}
+
+% --- Custom tcolorbox Environments ---
+\newtcolorbox{conceptbox}[1]{
+    enhanced, breakable,
+    colback=dbLightGray, colframe=dbPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CONCEPT OVERVIEW: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{insightbox}[1]{
+    enhanced, breakable,
+    colback=dbGreen!5!white, colframe=dbGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={ARCHITECTURAL INSIGHT: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{notebox}[1]{
+    enhanced, breakable,
+    colback=dbAmber!7!white, colframe=dbAmber!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={SYLLABUS NOTE: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=dbPrimary, fill=dbLightGray, rounded corners=3pt, thick, minimum height=0.8cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=dbSecondary, fill=dbSecondary!12, rounded corners=3pt, thick, minimum height=0.8cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=dbGreen, fill=dbGreen!12, rounded corners=3pt, thick, minimum height=0.8cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=dbAmber, fill=dbAmber!12, rounded corners=3pt, thick, minimum height=0.8cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=dbPurple, fill=dbPurple!10, rounded corners=3pt, thick, minimum height=0.8cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=dbAccent, fill=dbAccent!10, rounded corners=3pt, thick, minimum height=0.8cm, align=center, font=\footnotesize\sffamily},
+    decision/.style={diamond, draw=dbAmber, fill=dbAmber!12, thick, aspect=2.2, align=center, font=\scriptsize\sffamily},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=dbPrimary},
+    biarr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, color=dbSecondary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=dbDarkText}
+}
+
+\hypersetup{
+    pdftitle={CSL520: Advanced Database Management Systems - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=dbPrimary, colframe=dbPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{dbAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSL520: Advanced Database Management Systems}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Syllabus Content Compilation with Architectural Diagrams, Flowcharts \& Reference Tables}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Objectives \& Outcomes}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.6cm} X >{\bfseries}p{3.2cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSL520: Advanced Database Management Systems} & Credits & \textbf{4} (L--T--P: 3--0--2) \\
+\midrule
+Programme & M.Tech. in Computer Science \& Engineering & Course Type & DE (Listed under DC dir.) \\
+Prerequisites & None & Course Equivalence & None \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSL520 (Annexure-IV, S27 Session).}
+\end{table}
+
+\begin{notebox}{Syllabus Document Discrepancies Observed}
+In the official Annexure-IV PDF for CSL520, the Course Type field reads \texttt{DE} while the S27 directory groups it under \texttt{DC}. Additionally, Section 2 lists four Course Outcomes (\textbf{CO1--CO4}), whereas Section 3 (Detailed Description) references \textbf{CO5} for the NoSQL storage architecture and performance optimization module. Both are preserved transparently in this compilation.
+\end{notebox}
+
+\subsection{Course Objectives}
+Upon successful completion of this course, each student should be able to:
+\begin{enumerate}
+    \item Understand how to optimize database management systems.
+    \item Understand how to handle large concurrent operations.
+    \item Understand how to ensure durability of data.
+    \item Understand how to handle distributed databases.
+    \item Understand new concepts like Big Data and columnar databases.
+\end{enumerate}
+
+\subsection{Course Outcomes (COs) \& PO Mapping}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & To obtain sound knowledge of the theory and design principles of database management systems. & 3 & 2 & 2 & 1 \\
+CO2 & Design and develop data models given specifications within various cost constraints. & 1 & 3 & 1 & 1 \\
+CO3 & Acquire and understand architecture of big data systems. & 1 & 2 & 3 & 3 \\
+CO4 & Understand different techniques of performance optimization of various types of database management systems. & 1 & 3 & 2 & 3 \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and Departmental PO Mapping Matrix (3 = High, 2 = Medium, 1 = Low).}
+\end{table}
+
+\subsection{Evaluation Scheme, Textbooks \& Indicative Module Plan}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{p{3.2cm} p{2.2cm} X}
+\toprule
+\textbf{Assessment Type} & \textbf{Weightage} & \textbf{Syllabus Coverage \& Notes} \\
+\midrule
+Mid-Semester Exam & 20--30\% & DBMS Anatomy, SQL Overview, ACID, Concurrency, Storage Internals \\
+Assignments / Lab & 20--30\% & SQL Analytics, Validation/Security, NoSQL Analytics, Storage \& Tuning \\
+End-Semester Exam & 40--60\% & Full Syllabus (Including Query Optimization, Big Data, Columnar \& NoSQL) \\
+\bottomrule
+\end{tabularx}
+\caption{Evaluation Breakdown as per Academic Ordinances.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c X c c}
+\toprule
+\textbf{Module} & \textbf{Syllabus Topics} & \textbf{CO(s)} & \textbf{Weeks} \\
+\midrule
+Unit 1 & Introduction: DBMS; SQL: Overview; Anatomy of DBMS: process, memory, and disk structure & CO1 & 4 \\
+Unit 2 & ACID properties: Implementation; Concurrency control and Isolation levels; Logical and Physical storage & CO2 & 4 \\
+Unit 3 & Query optimization; Security and auditing & CO3 & 4 \\
+Unit 4 & Materialized Views and Query rewriting; Hadoop Architecture, document databases, columnar databases, Main-memory databases & CO4 & 4 \\
+Unit 5 & Storage architecture in NoSQL databases, performance optimization techniques & CO5 & 4 \\
+\bottomrule
+\end{tabularx}
+\caption{Unit-wise Syllabus Topics, CO Mapping, and Duration.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 1: DBMS Foundations, SQL Overview \& System Anatomy}
+\label{sec:unit1}
+% ==============================================================================
+
+Unit 1 establishes the architectural foundation of modern Relational Database Management Systems (RDBMS). Beyond declarative querying in SQL, the focus lies on how an enterprise DBMS (such as Oracle or PostgreSQL) organizes OS processes, shared memory regions, and persistent disk files to guarantee speed and reliability.
+
+\subsection{DBMS Process, Memory, and Disk Architecture}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    % Clients
+    \node[blkblue, minimum width=2.4cm] (client) {Client Application\\(SQL / JDBC / ODBC)};
+    \node[blk, right=1.8cm of client, minimum width=2.8cm] (server) {Server Process\\(Parser, Optimizer,\\Executor)};
+
+    % Memory Box
+    \node[blkamber, right=1.3cm of server, minimum width=3.1cm, yshift=1.1cm] (shared) {Shared Pool / Cache\\(Library \& Dictionary Cache)};
+    \node[blkgreen, below=0.35cm of shared, minimum width=3.1cm] (bufpool) {Database Buffer Pool\\(Dirty \& Clean Pages)};
+    \node[blkpurple, below=0.35cm of bufpool, minimum width=3.1cm] (logbuf) {Redo / WAL Log Buffer\\(Sequential In-Memory)};
+    \begin{scope}[on background layer]
+        \node[draw=dbSecondary, dashed, thick, rounded corners=4pt, fill=dbSecondary!4, fit=(shared)(bufpool)(logbuf), inner sep=8pt, label=above:{\footnotesize\sffamily\bfseries\color{dbSecondary}DBMS Shared Memory (SGA / Shared Buffers)}] (membox) {};
+    \end{scope}
+
+    % Background Writers
+    \node[blk, right=1.2cm of bufpool, minimum width=2.6cm] (dbwr) {DB Writer (DBWR)\\\& Checkpointer};
+    \node[blk, right=1.2cm of logbuf, minimum width=2.6cm] (lgwr) {Log Writer (LGWR)\\(WAL Flush on Commit)};
+
+    % Disk Storage
+    \node[blkred, below=1.4cm of membox, xshift=-1.4cm, minimum width=2.9cm] (datafiles) {Datafiles \& Tablespaces\\(B+ Trees, Heap Pages)};
+    \node[blkred, right=0.5cm of datafiles, minimum width=2.9cm] (redologs) {Redo / WAL Log Files\\(Sequential Crash Recovery)};
+    \node[blkred, right=0.5cm of redologs, minimum width=2.6cm] (ctrl) {Control Files \&\\Archive Logs};
+    \begin{scope}[on background layer]
+        \node[draw=dbAccent, dashed, thick, rounded corners=4pt, fill=dbAccent!4, fit=(datafiles)(redologs)(ctrl), inner sep=8pt, label=below:{\footnotesize\sffamily\bfseries\color{dbAccent}Persistent Disk Storage Subsystem}] (diskbox) {};
+    \end{scope}
+
+    % Arrows
+    \draw[biarr] (client) -- (server) node[midway, above=2pt, font=\scriptsize] {Query / Result};
+    \draw[arr] (server.east) |- (shared.west);
+    \draw[biarr] (server.east) -- (bufpool.west);
+    \draw[arr] (server.east) |- (logbuf.west);
+    \draw[arr] (bufpool) -- (dbwr);
+    \draw[arr] (logbuf) -- (lgwr);
+    \draw[arr] (dbwr.east) -- ++(0.35,0) |- (ctrl.east);
+    \draw[arr] (lgwr.south) -- ++(0,-0.45) -| (redologs.north);
+    \draw[arr] (bufpool.south) ++(-1.1,0) |- ($(datafiles.north)+(0,0.45)$) -- (datafiles.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Anatomy of a DBMS: Process, Shared Memory, Background Writers, and Disk Subsystem.}
+\label{fig:dbms_anatomy}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{3.6cm} X}
+\toprule
+Layer & Key Component & Primary Responsibility \\
+\midrule
+Process Layer & Listener / User Process & Accepts client connections, manages sessions, and transmits SQL packets. \\
+ & Background Daemons & DBWR (flushes dirty buffers), LGWR (writes WAL synchronously at commit), CKPT (updates headers), SMON/PMON (recovery \& cleanup). \\
+\midrule
+Memory Layer & Library \& Dictionary Cache & Stores parsed SQL execution plans (soft-parse reuse) and schema metadata. \\
+ & Buffer Pool & Caches fixed-size disk blocks (e.g., 8\,KB pages) using LRU/Clock eviction policies. \\
+ & Log Buffer & Circular buffer holding redo/undo records prior to sequential disk flush. \\
+\midrule
+Disk Layer & Datafiles / Tablespaces & Physical storage of tables, indexes, and LOBs organized into extents and blocks. \\
+ & Redo / WAL Logs & Append-only transaction logs enforcing the \textit{Write-Ahead Logging} (WAL) rule. \\
+\bottomrule
+\end{tabularx}
+\caption{Functional Breakdown of DBMS Internals.}
+\end{table}
+
+\subsection{SQL Overview: Core \& Analytical Capabilities}
+The syllabus covers foundational relational querying alongside analytical SQL required in Lab Experiments 1 and 2:
+\begin{itemize}
+    \item \textbf{Core Clauses \& Predicates:} Inner/Outer Joins, correlated and uncorrelated subqueries (\texttt{IN}, \texttt{EXISTS}), \texttt{GROUP BY}, \texttt{HAVING}, \texttt{ORDER BY}, and set operators (\texttt{UNION}, \texttt{INTERSECT}, \texttt{EXCEPT}).
+    \item \textbf{Analytical \& Statistical Functions:} Window functions (\texttt{OVER (PARTITION BY ... ORDER BY ...)}), ranking (\texttt{RANK}, \texttt{DENSE\_RANK}, \texttt{ROW\_NUMBER}), moving aggregates, \texttt{ROLLUP}/\texttt{CUBE}, and SQL \texttt{MODEL} clauses for multi-dimensional spreadsheet-style calculations.
+\end{itemize}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 2: ACID Implementation, Concurrency Control \& Storage}
+\label{sec:unit2}
+% ==============================================================================
+
+\subsection{ACID Properties \& Transaction Lifecycle}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.1cm and 1.3cm]
+    \node[blkblue, minimum width=2.4cm] (active) {\textbf{Active}\\(Executing R/W)};
+    \node[blkamber, right=1.5cm of active, minimum width=2.7cm] (part) {\textbf{Partially Committed}\\(Final statement done)};
+    \node[blkgreen, right=1.5cm of part, minimum width=2.4cm] (comm) {\textbf{Committed}\\(WAL flushed to disk)};
+    \node[blkred, below=1.2cm of active, xshift=1.4cm, minimum width=2.4cm] (fail) {\textbf{Failed}\\(Error / Crash / Abort)};
+    \node[blkpurple, right=1.8cm of fail, minimum width=2.6cm] (abort) {\textbf{Aborted}\\(Undo rollback done)};
+
+    \draw[arr] (active) -- (part) node[midway, above, font=\scriptsize] {End Tx};
+    \draw[arr] (part) -- (comm) node[midway, above, font=\scriptsize] {Flush Log};
+    \draw[arr] (active) -- (fail) node[midway, left, font=\scriptsize] {Abort/Fault};
+    \draw[arr] (part) -- (fail) node[midway, right, font=\scriptsize] {Constraint/Crash};
+    \draw[arr] (fail) -- (abort) node[midway, above, font=\scriptsize] {Rollback};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Transaction State Transition Diagram Supporting Atomicity and Durability.}
+\end{figure}
+
+\begin{conceptbox}{How DBMS Implements ACID}
+\begin{itemize}
+    \item \textbf{Atomicity (All-or-Nothing):} Implemented via \textit{Undo Logs} (ARIES Undo phase) or Shadow Paging to revert partial updates on abort/crash.
+    \item \textbf{Consistency (Integrity Preservation):} Enforced by declarative constraints (PK, FK, \texttt{CHECK}, triggers) and serializable transaction scheduling.
+    \item \textbf{Isolation (Concurrency Control):} Enforced by Pessimistic Locking (Strict 2PL), Optimistic Timestamp Ordering, or Multi-Version Concurrency Control (MVCC).
+    \item \textbf{Durability (Surviving Crashes):} Enforced via \textit{Write-Ahead Logging (WAL)} --- Redo log records must reach non-volatile storage before commit acknowledgment, paired with periodic fuzzy checkpoints.
+\end{itemize}
+\end{conceptbox}
+
+\subsection{Isolation Levels \& Concurrency Anomalies}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} c c c X}
+\toprule
+ANSI Isolation Level & Dirty Read & Non-Repeatable Read & Phantom Read & Typical Implementation Mechanism \\
+\midrule
+Read Uncommitted & Possible & Possible & Possible & No read locks; reads uncommitted dirty buffers. \\
+Read Committed & Prevented & Possible & Possible & Short-duration read locks or per-statement MVCC snapshots. \\
+Repeatable Read & Prevented & Prevented & Possible & Read locks held until commit (2PL) or transaction-level snapshot (MVCC). \\
+Serializable & Prevented & Prevented & Prevented & Predicate/range locks (Strict 2PL) or Serializable Snapshot Isolation (SSI). \\
+\bottomrule
+\end{tabularx}
+\caption{SQL Standard Isolation Levels vs. Concurrency Anomalies.}
+\end{table}
+
+\subsection{Logical vs. Physical Storage Structures}
+Database storage bridges the logical schema and raw OS blocks:
+\begin{itemize}
+    \item \textbf{Logical Hierarchy:} Database $\rightarrow$ Tablespace $\rightarrow$ Segment (Table/Index) $\rightarrow$ Extent (contiguous blocks) $\rightarrow$ Data Block / Page.
+    \item \textbf{Physical Structures:} Heap-organized tables, Index-Organized Tables (IOT / Clustered B+ Trees), Hash clusters, and Horizontal/Range/Hash Partitioning (Lab Experiment 5).
+\end{itemize}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 3: Query Optimization, Security \& Auditing}
+\label{sec:unit3}
+% ==============================================================================
+
+\subsection{Query Processing \& Cost-Based Optimization Pipeline}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.8cm]
+    \node[blkblue, minimum width=2.3cm] (sql) {SQL Query};
+    \node[blk, right=0.8cm of sql, minimum width=2.6cm] (parse) {Parser \& Translator\\(Parse Tree $\to$ RA)};
+    \node[blkamber, right=0.8cm of parse, minimum width=2.9cm] (rewrite) {Query Rewriter\\(Heuristic Rules +\\Materialized Views)};
+    \node[blkgreen, right=0.8cm of rewrite, minimum width=2.9cm] (opt) {Cost-Based Optimizer\\(Plan Space +\\Catalog Stats)};
+    \node[blkpurple, right=0.8cm of opt, minimum width=2.5cm] (exec) {Execution Engine\\(Physical Operators)};
+
+    \node[blkred, below=0.9cm of opt, minimum width=3.2cm] (stats) {System Catalog\\(Histograms, Cardinality, Indexes)};
+
+    \draw[arr] (sql) -- (parse);
+    \draw[arr] (parse) -- (rewrite);
+    \draw[arr] (rewrite) -- (opt);
+    \draw[arr] (opt) -- (exec);
+    \draw[arr] (stats) -- (opt) node[midway, right, font=\scriptsize] {Cost Model};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End SQL Query Compilation, Rewriting, and Cost-Based Optimization Pipeline.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Heuristic Equivalence Rules:} Push selections ($\sigma$) and projections ($\pi$) down the operator tree before joins ($\bowtie$) to minimize intermediate tuple sizes; combine $\sigma$ with Cartesian products into $\theta$-joins.
+    \item \textbf{Cost Estimation \& Join Ordering:} Dynamic programming (System R left-deep trees) evaluates physical access paths (Sequential Scan vs. B+ Tree Index Scan) and join algorithms (Nested Loop, Block Nested Loop, Sort-Merge Join, Hash Join) using catalog statistics ($n_r$, $b_r$, $V(A, r)$).
+\end{itemize}
+
+\subsection{Database Security \& Auditing}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} X}
+\toprule
+Security Mechanism & Technical Scope \& Controls \\
+\midrule
+Discretionary Access Control (DAC) & \texttt{GRANT} / \texttt{REVOKE} privileges on tables, views, and procedures; privilege propagation (\texttt{WITH GRANT OPTION}). \\
+Mandatory Access Control (MAC) & Bell-LaPadula multi-level security labels (Top Secret, Secret, Confidential, Unclassified); No Read-Up, No Write-Down. \\
+Role-Based Access Control (RBAC) & Separation of duties via hierarchical roles assigned to users rather than individual permissions. \\
+Fine-Grained Security & Row-level security (Virtual Private Database), data masking, Transparent Data Encryption (TDE), and SQL injection prevention via prepared statements. \\
+Auditing & Standard statement/privilege auditing, trigger-based value auditing, and Fine-Grained Auditing (FGA) trails stored in immutable audit tables. \\
+\bottomrule
+\end{tabularx}
+\caption{Database Security Models and Auditing Framework.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 4: Materialized Views, Hadoop \& Modern Database Paradigms}
+\label{sec:unit4}
+% ==============================================================================
+
+\subsection{Materialized Views \& Query Rewriting}
+Unlike virtual views that re-execute at query time, \textbf{Materialized Views (MVs)} physically persist precomputed join/aggregate results.
+\begin{itemize}
+    \item \textbf{Maintenance Strategies:} Immediate vs. Deferred refresh; Complete rebuild vs. Incremental (\texttt{FAST}) refresh using MV logs.
+    \item \textbf{Query Rewriting:} The optimizer automatically matches subexpressions of incoming OLAP queries against available MVs (checking containment, join equivalence, and grouping compatibility) to serve results in orders of magnitude less time.
+\end{itemize}
+
+\subsection{Hadoop Architecture \& Big Data Systems}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    % YARN / MapReduce
+    \node[blkblue, minimum width=3.2cm] (rm) {YARN ResourceManager\\(Global Scheduler)};
+    \node[blk, below left=0.8cm and -0.4cm of rm, minimum width=2.5cm] (nm1) {NodeManager 1\\(Map / Reduce Tasks)};
+    \node[blk, below right=0.8cm and -0.4cm of rm, minimum width=2.5cm] (nm2) {NodeManager 2\\(Map / Reduce Tasks)};
+
+    % HDFS
+    \node[blkamber, right=2.6cm of rm, minimum width=3.2cm] (nn) {HDFS NameNode\\(Namespace \& Block Map)};
+    \node[blkgreen, below left=0.8cm and -0.4cm of nn, minimum width=2.5cm] (dn1) {DataNode 1\\(128MB Blocks, Rep=3)};
+    \node[blkgreen, below right=0.8cm and -0.4cm of nn, minimum width=2.5cm] (dn2) {DataNode 2\\(128MB Blocks, Rep=3)};
+
+    \draw[arr] (rm) -- (nm1);
+    \draw[arr] (rm) -- (nm2);
+    \draw[arr] (nn) -- (dn1);
+    \draw[arr] (nn) -- (dn2);
+    \draw[darr] (nm1.south) |- ++(0,-0.4) -| (dn1.south) node[pos=0.25, below, font=\scriptsize] {Data Locality};
+    \draw[biarr] (rm) -- (nn) node[midway, above, font=\scriptsize] {Metadata};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hadoop Ecosystem Architecture: YARN Compute Layer and HDFS Distributed Storage.}
+\end{figure}
+
+\subsection{Document, Columnar, and Main-Memory Databases}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.2cm} p{3.4cm} X}
+\toprule
+Paradigm & Storage Layout & Primary Workload & Key Characteristics \& Examples \\
+\midrule
+Row-Oriented RDBMS & Tuple-by-tuple on 8KB pages & OLTP (high point writes/reads) & Fast single-row updates; poor I/O efficiency for wide-table scans (PostgreSQL, Oracle). \\
+Columnar Databases & Column-by-column contiguous blocks & OLAP / Data Warehousing & High compression (RLE, dictionary), late materialization, SIMD scans (Vertica, ClickHouse, Parquet). \\
+Document Databases & Self-describing JSON / BSON trees & Semi-structured web/microservices & Schema flexibility, embedded nesting, horizontal sharding (MongoDB, CouchDB). \\
+Main-Memory DBs (IMDB) & Lock-free structures / T-trees / ART in RAM & Ultra-low-latency transactions & Eliminates disk buffer-pool overhead; uses NVRAM/WAL snapshots for durability (SAP HANA, VoltDB, Redis). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Modern Database Architectures Covered in Unit 4.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Unit 5: NoSQL Storage Architecture \& Performance Optimization}
+\label{sec:unit5}
+% ==============================================================================
+
+\subsection{NoSQL Storage Engines: LSM-Tree vs. B+ Tree}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    \node[blkblue, minimum width=2.2cm] (write) {Write Request\\(Put $K,V$)};
+    \node[blkred, below=0.7cm of write, minimum width=2.4cm] (wal) {Append-Only WAL\\(Disk Durability)};
+    \node[blkamber, right=1.0cm of write, minimum width=2.8cm] (mem) {MemTable (RAM)\\(SkipList / Red-Black)};
+    \node[blkgreen, right=1.1cm of mem, minimum width=3.0cm] (l0) {SSTable Level 0\\(Immutable Sorted Runs)};
+    \node[blkpurple, right=1.1cm of l0, minimum width=3.2cm] (l1) {SSTable Levels $L_1 \dots L_k$\\(Background Compaction)};
+    \node[blk, below=0.7cm of l0, minimum width=3.0cm] (bloom) {Bloom Filters \&\\Sparse Fence Pointers};
+
+    \draw[arr] (write) -- (wal);
+    \draw[arr] (write) -- (mem);
+    \draw[arr] (mem) -- (l0) node[midway, above, font=\scriptsize] {Flush};
+    \draw[arr] (l0) -- (l1) node[midway, above, font=\scriptsize] {Merge-Sort};
+    \draw[darr] (bloom) -- (l0);
+    \draw[darr] (bloom) -- (l1);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Log-Structured Merge-Tree (LSM) Write \& Compaction Pipeline in Modern NoSQL Stores.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Dimension & B+ Tree (Traditional RDBMS) & LSM-Tree (Cassandra, RocksDB, HBase) \\
+\midrule
+Write Pattern & In-place random page updates (Write Amplification on small writes) & Sequential append to WAL + MemTable; high write throughput \\
+Read Pattern & Bounded $O(\log_B N)$ tree traversal & May check MemTable + multiple SSTables (mitigated by Bloom Filters) \\
+Space & Internal fragmentation (50--70\% page fill) & High density via background compaction \\
+\bottomrule
+\end{tabularx}
+\caption{Storage Engine Trade-offs: B+ Trees vs. LSM-Trees.}
+\end{table}
+
+\subsection{Performance Optimization Techniques (RDBMS \& NoSQL)}
+\begin{itemize}
+    \item \textbf{Indexing \& Access Paths:} Composite B+ Tree key ordering, covering indexes, bitmap indexes for low-cardinality OLAP attributes, and Bloom filters for negative lookups.
+    \item \textbf{Partitioning \& Sharding:} Range/Hash/Consistent-Hashing partitioning to localize scans, enable parallel execution, and eliminate hot-spot shards.
+    \item \textbf{Execution \& Caching:} Vectorized batch execution, materialized view pre-aggregation, connection pooling, denormalization in NoSQL to avoid distributed joins, and read-replica scaling.
+\end{itemize}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Laboratory Plan, Textbooks \& Reference Material}
+\label{sec:labs_refs}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c p{3.6cm} X}
+\toprule
+\textbf{Exp.} & \textbf{Core Focus} & \textbf{Indicative Laboratory Specification} \\
+\midrule
+1 & Advanced SQL & Queries based on joins, \texttt{IN}, \texttt{EXISTS}, SQL functions, \texttt{GROUP BY}, and \texttt{ORDER BY} clauses. \\
+2 & Analytical SQL & Queries based on analytical functions, statistical functions, and \texttt{MODEL} concepts. \\
+3 & Database Programming & Writing database programs for validation, security enforcement, and replication. \\
+4 & NoSQL Analytics & Writing database programs for providing analytics in NoSQL databases. \\
+5 & Storage Management & Scripts managing tables, Index-Organized Tables (IOT), clusters, and partitioning in RDBMS/NoSQL. \\
+6 & Query Optimization & Optimization of joins, \texttt{GROUP BY}, \texttt{ORDER BY}, and set operations in RDBMS/NoSQL databases. \\
+\bottomrule
+\end{tabularx}
+\caption{List of Indicative Laboratory Experiments for CSL520.}
+\end{table}
+
+\begin{insightbox}{Textbooks \& Authoritative References}
+\textbf{Textbooks:}
+\begin{enumerate}
+    \item Silberschatz, Korth, \& Sudarshan, \textit{Database System Concepts}, 6th Ed., McGraw-Hill (ISBN: 0-07-352332-1).
+    \item Elmasri \& Navathe, \textit{Fundamentals of Database Systems}, 5th Ed., Addison-Wesley (ISBN: 978-0321369574).
+\end{enumerate}
+\textbf{Reference Books \& Manuals:}
+\begin{itemize}
+    \item Stefano Ceri, \textit{Distributed Databases}, McGraw-Hill (1988).
+    \item M. Tamer \"Ozsu \& Patrick Valduriez, \textit{Principles of Distributed Database Systems}, 3rd Ed., Springer.
+    \item Michael Stonebraker \& Joseph Hellerstein, \textit{Readings in Database Systems}, 3rd Ed., Morgan Kaufmann.
+    \item Oracle Manuals: \textit{Oracle Concepts Guide}, \textit{Oracle Administration Guide}, and \textit{Oracle Performance and Tuning}.
+\end{itemize}
+\end{insightbox}
+
+\end{document}

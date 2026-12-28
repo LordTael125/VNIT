@@ -1,0 +1,279 @@
+% ==============================================================================
+% CHAPTER 7: ASYMMETRIC KEY CRYPTOSYSTEMS: RSA AND ELGAMAL
+% ==============================================================================
+\chapter{Asymmetric Key Cryptosystems: RSA \& ElGamal}
+\label{ch:asymmetric}
+
+\begin{corebox}{The Public-Key Revolution (Diffie \& Hellman, 1976)}
+Symmetric cryptography requires two parties to share a secret key beforehand---impossible at Internet scale with strangers. \textbf{Asymmetric (Public-Key) Cryptography} splits the key into a mathematically linked pair: a public key $K_{\text{pub}}$ (distributed openly) and a private key $K_{\text{priv}}$ (kept strictly secret), built upon \textbf{Trapdoor One-Way Functions}: easy to compute forward, infeasible to invert unless one possesses the secret trapdoor.
+\end{corebox}
+
+% ==============================================================================
+\section{Public-Key Principles: Confidentiality vs. Authentication}
+\label{sec:pk_principles}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    % Secrecy
+    \node[blk, minimum width=1.8cm] (p1) {Plaintext $M$};
+    \node[blkblue, right=0.8cm of p1, minimum width=2.8cm] (e1) {Encrypt with Bob's\\$K_{\text{pub}, B}$};
+    \node[blkgreen, right=0.8cm of e1, minimum width=2.8cm] (d1) {Decrypt with Bob's\\$K_{\text{priv}, B}$};
+    \node[blk, right=0.8cm of d1, minimum width=1.8cm] (o1) {Plaintext $M$};
+    \draw[arr] (p1)--(e1); \draw[arr] (e1)--(d1) node[midway, above, font=\scriptsize] {$C$}; \draw[arr] (d1)--(o1);
+    \node[above=0.38cm of {$(e1)!0.5!(d1)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Mode A: Confidentiality (Anyone can send to Bob; only Bob reads)};
+
+    % Auth
+    \node[blk, below=1.65cm of p1, minimum width=1.8cm] (p2) {Message $M$};
+    \node[blkamber, right=0.8cm of p2, minimum width=2.8cm] (e2) {Sign with Alice's\\$K_{\text{priv}, A}$};
+    \node[blkpurple, right=0.8cm of e2, minimum width=2.8cm] (d2) {Verify with Alice's\\$K_{\text{pub}, A}$};
+    \node[blk, right=0.8cm of d2, minimum width=1.8cm] (o2) {Verified $M$};
+    \draw[arr] (p2)--(e2); \draw[arr] (e2)--(d2) node[midway, above, font=\scriptsize] {$\sigma$}; \draw[arr] (d2)--(o2);
+    \node[above=0.38cm of {$(e2)!0.5!(d2)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Mode B: Authentication / Signature (Only Alice can sign; anyone verifies)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two Complementary Modes of Public-Key Cryptography.}
+\end{figure}
+
+% ==============================================================================
+\section{The RSA Cryptosystem (Rivest--Shamir--Adleman, 1977)}
+\label{sec:rsa}
+% ==============================================================================
+
+RSA derives its security from the computational hardness of \textbf{Integer Factorization}: multiplying two 1024-bit primes $p \times q = n$ takes microseconds, whereas factoring $n$ back into $(p, q)$ is infeasible.
+
+\begin{algobox}{RSA Key Generation, Encryption \& Decryption}
+\textbf{Key Generation:}
+\begin{algorithmic}[1]
+\State Select two large distinct primes $p$ and $q$ (e.g., 1024 bits each via Miller-Rabin).
+\State Compute modulus $n \leftarrow p \cdot q$ and Euler's totient $\phi(n) \leftarrow (p - 1)(q - 1)$.
+\State Choose public exponent $e$ such that $1 < e < \phi(n)$ and $\gcd(e, \phi(n)) = 1$ (commonly $e = 65537$).
+\State Compute private exponent $d \leftarrow e^{-1} \bmod \phi(n)$ using Extended Euclid, so $ed \equiv 1 \pmod{\phi(n)}$.
+\State \textbf{Public Key:} $K_{\text{pub}} = (e, n)$; \quad \textbf{Private Key:} $K_{\text{priv}} = (d, n)$ (keep $p, q, \phi(n)$ secret!).
+\end{algorithmic}
+\textbf{Encryption (for $0 \le M < n$):} \quad $C = M^e \bmod n$.\\
+\textbf{Decryption:} \quad $M = C^d \bmod n$.
+\end{algobox}
+
+\begin{mathbox}{Complete Proof of RSA Correctness (For ALL $M \in \Z_n$!)}
+We must prove $(M^e)^d = M^{ed} \equiv M \pmod n$ even when $\gcd(M, n) \neq 1$!
+Since $ed \equiv 1 \pmod{\phi(n)}$, there exists an integer $k \ge 1$ such that $ed = 1 + k(p-1)(q-1)$.
+\begin{itemize}
+    \item \textbf{Modulo $p$:}
+    \begin{itemize}
+        \item If $p \mid M$, then $M \equiv 0 \pmod p \implies M^{ed} \equiv 0 \equiv M \pmod p$.
+        \item If $p \nmid M$, by Fermat's Little Theorem $M^{p-1} \equiv 1 \pmod p$, so:
+        \[
+            M^{ed} = M^{1 + k(p-1)(q-1)} = M \cdot \big(M^{p-1}\big)^{k(q-1)} \equiv M \cdot 1^{k(q-1)} = M \pmod p.
+        \]
+    \end{itemize}
+    \item \textbf{Modulo $q$:} Identically, $M^{ed} \equiv M \pmod q$ in both cases.
+\end{itemize}
+Since $p$ and $q$ are distinct primes, $p \mid (M^{ed} - M)$ and $q \mid (M^{ed} - M) \implies pq = n \mid (M^{ed} - M)$. Hence $M^{ed} \equiv M \pmod n$ for \emph{every} $0 \le M < n$.
+\end{mathbox}
+
+\begin{examplebox}{Full RSA Numerical Example + $4\times$ CRT Decryption Speedup}
+\textbf{1. Key Generation:} Select $p = 61,\ q = 53$.
+\[
+    n = 61 \times 53 = 3233, \qquad \phi(n) = 60 \times 52 = 3120.
+\]
+Choose $e = 17$ ($\gcd(17, 3120) = 1$). Extended Euclid yields $d = 2753$ (check: $17 \times 2753 = 46801 = 15 \times 3120 + 1$).\\
+\textbf{2. Encryption of $M = 65$:}
+\[
+    C = 65^{17} \bmod 3233 = \mathbf{2790} \quad (\text{via Square-and-Multiply}).
+\]
+\textbf{3. Fast CRT Decryption (Used in OpenSSL / Hardware):}
+Instead of computing $2790^{2753} \bmod 3233$ directly, the private-key holder uses $p, q$:
+\begin{itemize}
+    \item $d_p = d \bmod (p-1) = 2753 \bmod 60 = 53$; \quad $d_q = d \bmod (q-1) = 2753 \bmod 52 = 49$.
+    \item $q_{\text{inv}} = q^{-1} \bmod p = 53^{-1} \bmod 61 = 38$ ($53 \times 38 = 2014 = 33 \times 61 + 1$).
+    \item $m_1 = C^{d_p} \bmod p = 2790^{53} \bmod 61 = 45^{53} \bmod 61 = 4$.
+    \item $m_2 = C^{d_q} \bmod q = 2790^{49} \bmod 53 = 34^{49} \bmod 53 = 12$.
+    \item Garner's CRT recombination: $h = q_{\text{inv}}(m_1 - m_2) \bmod p = 38(4 - 12) \bmod 61 = 38(53) \bmod 61 = 1$.
+    \item $M = m_2 + h \cdot q = 12 + 1 \times 53 = \mathbf{65}$!
+\end{itemize}
+Because $d_p, d_q$ have half the bit-length of $d$ and moduli $p, q$ are half the size of $n$, CRT reduces modular exponentiation cost by roughly $4\times$!
+\end{examplebox}
+
+\subsection{RSA Attacks, Timing Side-Channels \& RSA-OAEP Padding}
+\begin{securitybox}{Six Classic Attacks on Unpadded or Weakly Parameterized RSA}
+\begin{enumerate}
+    \item \textbf{Deterministic Ciphertext \& Small Message:} Without random padding, encrypting the same message twice yields identical ciphertexts; if $M^e < n$ (e.g., $e=3$, small $M$), taking an ordinary integer $e$-th root $\sqrt[e]{C}$ recovers $M$ directly!
+    \item \textbf{Multiplicative Malleability:} $E(M_1) \cdot E(M_2) \equiv M_1^e M_2^e = (M_1 M_2)^e = E(M_1 M_2) \pmod n$ enables chosen-ciphertext decryption attacks.
+    \item \textbf{Common Modulus Attack:} Never share one $n$ among users with different $(e_1, e_2)$; if $\gcd(e_1, e_2) = 1$, knowing $C_1 = M^{e_1}$ and $C_2 = M^{e_2}$ lets an attacker recover $M = C_1^u C_2^v \bmod n$ via B\'ezout $u e_1 + v e_2 = 1$!
+    \item \textbf{Hastad's Broadcast Attack:} Sending the same $M$ encrypted under $e=3$ to three recipients $(n_1, n_2, n_3)$ lets an attacker combine $(C_1, C_2, C_3)$ via CRT to obtain $M^3 \bmod (n_1 n_2 n_3)$, then take $\sqrt[3]{\cdot}$ over $\Z$.
+    \item \textbf{Wiener's Low Private-Exponent Attack:} Choosing a small private $d < \frac{1}{3}n^{1/4}$ (for faster decryption) allows $d$ to be recovered in polynomial time via continued fractions of $e/n$.
+    \item \textbf{Timing Side-Channel Attack (Kocher, 1996):} Measuring execution time variations in Square-and-Multiply reveals secret bits of $d$. \textbf{Defense (RSA Blinding):} Pick random $r \in \Zn$, compute $C' = C \cdot r^e \bmod n$, decrypt $M' = (C')^d \bmod n$, and unblind $M = M' \cdot r^{-1} \bmod n$.
+\end{enumerate}
+\textbf{Fix:} Always use \textbf{RSA-OAEP} (Optimal Asymmetric Encryption Padding), which injects randomness before modular exponentiation to achieve IND-CCA2 security.
+\end{securitybox}
+
+\subsection{Factorization Attacks on Poorly Chosen RSA Primes}
+Even when $n$ is large, poor prime generation allows polynomial-time factorization:
+\begin{enumerate}
+    \item \textbf{Fermat's Factorization Method (Close Primes $|p - q|$ Small):} Any odd composite $n = pq$ can be written as a difference of squares:
+    \[
+        n = a^2 - b^2 = (a - b)(a + b), \qquad \text{where } a = \frac{p+q}{2},\ b = \frac{q-p}{2}.
+    \]
+    Starting from $a = \lceil \sqrt{n} \rceil$, increment $a$ until $a^2 - n$ is a perfect square $b^2$. Thus $p$ and $q$ must be generated independently with $|p - q| > 2 n^{1/4}$.
+    \item \textbf{Pollard's $p - 1$ Algorithm (Smooth $p - 1$):} If $p - 1$ divides $B!$ (meaning $p - 1$ has only small prime factors $\le B$), then by Fermat's Little Theorem $2^{B!} \equiv 1 \pmod p$, so $p \mid \gcd(2^{B!} - 1,\ n)$! Hence modern RSA mandates $(p - 1)/2$ have a large prime factor (safe/strong primes).
+\end{enumerate}
+
+\begin{examplebox}{Worked Attacks: Fermat Factorization, Pollard $p-1$ \& Hastad Broadcast}
+\textbf{1. Fermat Factorization on $n = 8051$:} $\lceil \sqrt{8051} \rceil = 90$. Compute $a^2 - n = 90^2 - 8051 = 8100 - 8051 = 49 = 7^2$ in \textbf{one step}! Therefore:
+\[
+    n = (90 - 7)(90 + 7) = \mathbf{83 \times 97}.
+\]
+\textbf{2. Pollard's $p - 1$ on $n = 1457$ with bound $B = 5$:} Initialize $a_1 = 2$.
+\begin{itemize}
+    \item $j=2$: $a_2 = 2^2 \bmod 1457 = 4$, $\gcd(3, 1457) = 1$.
+    \item $j=3$: $a_3 = 4^3 \bmod 1457 = 64$, $\gcd(63, 1457) = 1$.
+    \item $j=4$: $a_4 = 64^4 \bmod 1457 = 1318$, $\gcd(1317, 1457) = 1$.
+    \item $j=5$: $a_5 = 1318^5 \bmod 1457 = 32$, $\gcd(32 - 1, 1457) = \gcd(31, 1457) = \mathbf{31}$! Thus $1457 = 31 \times 47$.
+\end{itemize}
+\textbf{3. Hastad's Broadcast Attack ($e = 3$):} Alice sends the same secret $M$ encrypted under $e = 3$ to three recipients with $n_1 = 55$, $n_2 = 391$, $n_3 = 1189$, yielding $C_1 = 39$, $C_2 = 212$, $C_3 = 914$. Using CRT over $N = 55 \times 391 \times 1189 = 25{,}569{,}445$:
+\begin{itemize}
+    \item $N_1 = 464{,}899,\ y_1 = N_1^{-1} \bmod 55 = 24$; \quad $N_2 = 65{,}395,\ y_2 = 4$; \quad $N_3 = 21{,}505,\ y_3 = 658$.
+    \item $X = (39 \cdot 464899 \cdot 24 + 212 \cdot 65395 \cdot 4 + 914 \cdot 21505 \cdot 658) \bmod N = 6859$.
+    \item Because $M < \min(n_i) \implies M^3 < N$, taking the ordinary integer cube root recovers $M = \sqrt[3]{6859} = \mathbf{19}$!
+\end{itemize}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blk, minimum width=2.4cm] (msg) {$M \parallel \text{ZeroPad}$\\($n-k_0-k_1$ bits)};
+    \node[blkamber, right=1.0cm of msg, minimum width=2.0cm] (rnd) {Random Seed $r$\\($k_0$ bits)};
+    \node[op, below=0.6cm of msg] (x1) {$\oplus$};
+    \node[blkblue, below=0.55cm of rnd, minimum width=1.8cm] (g) {$G(r)$};
+    \node[op, below=0.6cm of rnd, yshift=-0.9cm] (x2) {$\oplus$};
+    \node[blkpurple, left=0.8cm of x2, minimum width=1.8cm] (h) {$H(X)$};
+    \node[blkgreen, below=0.7cm of $(x1)!0.5!(x2)$, minimum width=4.4cm] (rsa) {Output $X \parallel Y \xrightarrow{\text{RSA}} (X\parallel Y)^e \bmod n$};
+
+    \draw[arr] (msg)--(x1); \draw[arr] (rnd)--(g); \draw[arr] (g)--(x1);
+    \draw[arr] (x1) -- node[left, font=\scriptsize] {$X$} (h);
+    \draw[arr] (h)--(x2); \draw[arr] (rnd.east) -- ++(0.35,0) |- (x2.east);
+    \draw[arr] (x1.south) |- (rsa.north west);
+    \draw[arr] (x2.south) -- node[right, font=\scriptsize] {$Y$} (rsa.north east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{RSA-OAEP (Optimal Asymmetric Encryption Padding) Feistel Transform.}
+\end{figure}
+
+% ==============================================================================
+\section{The ElGamal Cryptosystem (1985)}
+\label{sec:elgamal_enc}
+% ==============================================================================
+
+Unlike deterministic textbook RSA, the \textbf{ElGamal Cryptosystem} (Taher ElGamal, 1985) is inherently \textbf{probabilistic} (randomized) and bases its security on the \textbf{Discrete Logarithm Problem (DLP)} / Computational Diffie-Hellman (CDH) assumption in $\Zp$.
+
+\begin{algobox}{ElGamal Key Generation, Encryption \& Decryption}
+\textbf{Key Generation:}
+\begin{algorithmic}[1]
+\State Choose a large prime $p$ and a primitive root (generator) $g \in \Zp$.
+\State Choose random private key $x \in \{2, \dots, p - 2\}$.
+\State Compute public component $y \leftarrow g^x \bmod p$.
+\State \textbf{Public Key:} $(p, g, y)$; \quad \textbf{Private Key:} $x$.
+\end{algorithmic}
+\textbf{Encryption (for $M \in \Zp$):}
+\begin{algorithmic}[1]
+\State Pick a \textbf{fresh random ephemeral nonce} $k \in \{2, \dots, p - 2\}$ for EVERY encryption!
+\State Compute shared mask $K \leftarrow y^k \bmod p$.
+\State Output ciphertext pair $(C_1, C_2)$ where $C_1 = g^k \bmod p$ and $C_2 = (M \cdot K) \bmod p$.
+\end{algorithmic}
+\textbf{Decryption (given $(C_1, C_2)$ and private $x$):}
+\begin{algorithmic}[1]
+\State Recover mask $K \leftarrow C_1^x \bmod p$ (since $(g^k)^x = (g^x)^k = y^k$).
+\State Compute $K^{-1} \bmod p$ (via Extended Euclid or $C_1^{p-1-x} \bmod p$) and recover $M \leftarrow (C_2 \cdot K^{-1}) \bmod p$.
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{ElGamal Encryption \& Decryption Trace}
+Let $p = 19$, primitive root $g = 10$, private key $x = 5$.
+\begin{itemize}
+    \item \textbf{Public Key:} $y = 10^5 \bmod 19 = 3$ (since $10^2 \equiv 5,\ 10^4 \equiv 6,\ 10^5 \equiv 60 \equiv 3$). Public key is $(19, 10, 3)$.
+    \item \textbf{Encrypt $M = 17$ with random $k = 6$:}
+    \begin{align*}
+        C_1 &= 10^6 \bmod 19 = 3 \times 10 \bmod 19 = \mathbf{11}, \\
+        K &= y^k \bmod 19 = 3^6 \bmod 19 = 729 \bmod 19 = \mathbf{7}, \\
+        C_2 &= (17 \times 7) \bmod 19 = 119 \bmod 19 = \mathbf{5}.
+    \end{align*}
+    Ciphertext pair is $(11, 5)$.
+    \item \textbf{Decrypt $(11, 5)$ using $x = 5$:}
+    \begin{align*}
+        K &= C_1^x \bmod 19 = 11^5 \bmod 19 = 7, \\
+        K^{-1} &= 7^{-1} \bmod 19 = 11 \quad (7 \times 11 = 77 \equiv 1 \pmod{19}), \\
+        M &= (5 \times 11) \bmod 19 = 55 \bmod 19 = \mathbf{17}.
+    \end{align*}
+\end{itemize}
+\end{examplebox}
+
+\begin{securitybox}{ElGamal Nonce Reuse Catastrophe, Homomorphic Malleability \& KEM/DEM}
+\begin{itemize}
+    \item \textbf{2:1 Ciphertext Expansion:} ElGamal outputs two elements $(C_1, C_2)$ per plaintext block $M$, doubling bandwidth compared to RSA.
+    \item \textbf{Never Reuse $k$:} If the sender encrypts two messages $M_1, M_2$ using the \emph{same} ephemeral $k$, both share $C_1 = g^k$ and $K = y^k$, so an eavesdropper sees $\frac{C_2}{C'_2} \equiv \frac{M_1}{M_2} \pmod p$; knowing $M_1$ immediately exposes $M_2$!
+    \item \textbf{Multiplicative Homomorphism:} Given $(C_1, C_2) = (g^k, M \cdot y^k)$ and $(C'_1, C'_2) = (g^{k'}, M' \cdot y^{k'})$, multiplying component-wise yields $(C_1 C'_1,\ C_2 C'_2) \bmod p$, which decrypts to $M \cdot M' \bmod p$---meaning textbook ElGamal is malleable under chosen-ciphertext attacks unless paired with an authenticated DEM (Hybrid Encryption: KEM encrypts a random AES-GCM key $K_s$, DEM encrypts the actual data).
+\end{itemize}
+\end{securitybox}
+
+\subsection{Hardness Hierarchy \& Bridge to Elliptic Curve Cryptography (ECC)}
+For ElGamal encryption, three hardness assumptions in cyclic group $G = \langle g \rangle$ satisfy:
+\[
+    \text{DDH (Decisional DH)} \;\le_{\text{hard}}\; \text{CDH (Computational DH)} \;\le_{\text{hard}}\; \text{DLP (Discrete Log)},
+\]
+meaning solving DLP breaks CDH, and solving CDH breaks DDH (IND-CPA security of ElGamal relies precisely on DDH!). Because the Number Field Sieve solves DLP in $\Zp$ in sub-exponential time, moduli must reach 3072 bits for 128-bit security. Replacing $\Zp$ with the point group $E(\mathbb{F}_p)$ of an \textbf{Elliptic Curve} (where no sub-exponential attack is known, leaving only $O(\sqrt{q})$ Pollard-rho) shrinks key sizes by $12\times$ (256-bit ECC $\approx$ 3072-bit RSA/DH).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Property & RSA Cryptosystem & ElGamal Cryptosystem \\
+\midrule
+Hard Problem & Integer Factorization ($n = pq$) & Discrete Logarithm / DDH in $\Zp$ \\
+Ciphertext Type & Deterministic (needs OAEP padding) & Probabilistic (fresh random $k$ each time) \\
+Ciphertext Size & $1 \times |n|$ (same as plaintext block) & $2 \times |p|$ (two group elements $(C_1, C_2)$) \\
+Encryption Cost & Fast (small $e = 65537$) & 2 modular exponentiations ($g^k, y^k$) \\
+Decryption Cost & 1 mod-exp (sped up $4\times$ via CRT) & 1 mod-exp + 1 modular inverse \\
+\bottomrule
+\end{tabularx}
+\caption{Head-to-Head Comparison of RSA vs. ElGamal Asymmetric Encryption.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{cccc}
+\toprule
+\textbf{Security Strength (Bits)} & \textbf{Symmetric (AES / SHA)} & \textbf{RSA / DH / ElGamal} & \textbf{ECC / DSA $q$} \\
+\midrule
+80 (Legacy / Deprecated) & Skipjack / 2TDEA & 1024 bits & 160 bits \\
+112 & 3-Key 3DES & 2048 bits & 224 bits \\
+\textbf{128 (Current Standard)} & \textbf{AES-128 / SHA-256} & \textbf{3072 bits} & \textbf{256 bits} \\
+192 & AES-192 / SHA-384 & 7680 bits & 384 bits \\
+256 & AES-256 / SHA-512 & 15360 bits & 512 bits \\
+\bottomrule
+\end{tabular}
+\caption{NIST SP 800-57 Equivalent Cryptographic Key Sizes.}
+\end{table}
+
+\section*{Chapter 7 Practice Exercises}
+\begin{enumerate}
+    \item Given RSA primes $p = 43,\ q = 59$ and public exponent $e = 13$, compute private exponent $d$, encrypt $M = 12$, and decrypt using CRT.
+    \item Explain why textbook RSA must never be used without OAEP padding and trace how RSA blinding stops Kocher's timing attack.
+    \item Factor $n = 11413$ using Fermat's factorization method (hint: start at $\lceil \sqrt{11413} \rceil = 107$).
+    \item Using ElGamal parameters $(p=23, g=5, x=6)$, compute public key $y$, encrypt $M = 9$ with ephemeral $k = 4$, and verify decryption.
+    \item Prove that if Alice reuses $k$ across two ElGamal ciphertexts $(C_1, C_2)$ and $(C_1, C'_2)$, knowing $M_1$ immediately leaks $M_2$.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 7 Key Takeaways}
+\begin{itemize}
+    \item RSA relies on $ed \equiv 1 \pmod{\phi(n)}$, proves correctness for all $M \in \Z_n$, accelerates decryption $4\times$ via CRT, and requires OAEP padding against algebraic attacks.
+    \item ElGamal uses Diffie-Hellman masking $C_2 = M \cdot y^k \bmod p$ with fresh random $k$, giving semantic security at $2\times$ ciphertext expansion.
+\end{itemize}
+\end{summarybox}

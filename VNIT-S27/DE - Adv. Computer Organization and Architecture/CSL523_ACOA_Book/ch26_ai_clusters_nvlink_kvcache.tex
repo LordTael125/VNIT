@@ -1,0 +1,105 @@
+% ==============================================================================
+% CHAPTER 26: AI SUPERCLUSTERS, NVLINK/NVSWITCH & KV-CACHE ARCHITECTURE
+% ==============================================================================
+\chapter{AI Superclusters, NVLink Fabrics \& LLM KV-Cache Architecture}
+\label{ch:ai_clusters_kvcache}
+
+Training and serving trillion-parameter Large Language Models (\texttt{LLMs}) outgrew single-chip memory walls, driving hierarchical multi-tier architectures combining ultra-high-bandwidth \textbf{Scale-Up NVLink/NVSwitch Domains} inside server racks with multi-terabit \textbf{Scale-Out Fat-Tree InfiniBand/RoCEv2 Clusters}. This chapter unites Chapter~8 (Topologies), Chapter~15 (Collectives), and Chapter~16 (Systolic DSAs) to dissect modern AI systems engineering.
+
+% ==============================================================================
+\section{Model Parallelism Taxonomy: Data, Tensor \& Pipeline Splits}
+% ==============================================================================
+
+Because a 70B-parameter FP16 model consumes $140\text{ GB}$ just for weights (exceeding a single 80\,GB GPU's HBM3 capacity!), workloads shard parameters across $P$ accelerators along three orthogonal axes:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.8cm} p{3.1cm} X}
+\toprule
+Parallelism Axis & State Partitioned & Network Collective Required & Dominant Communication Constraint \\
+\midrule
+Data Parallel (\texttt{DDP/ZeRO}) & Mini-batch samples across GPUs; ZeRO shards weights/optimizer states & Periodic \texttt{AllReduce} / \texttt{ReduceScatter} & Tolerates slower $400\text{ Gb/s}$ Ethernet/IB scale-out links \\
+Tensor Parallel (\texttt{TP}) & Splits single GEMM weight rows/columns across GPUs (\texttt{Megatron-LM}) & \textbf{2 \texttt{AllReduce} ops per Transformer layer!} & Critical-path latency! Demands $900\text{ GB/s}$ intra-node \texttt{NVLink} \\
+Pipeline Parallel (\texttt{PP}) & Groups whole sequential Transformer layers across $p$ stages & Point-to-point Activation send between adjacent stages & Pipeline warm-up/drain bubble overhead: $\frac{p - 1}{m + p - 1}$ \\
+\bottomrule
+\end{tabularx}
+\caption{Communication vs.\ Memory Footprint Trade-Offs Across Distributed Deep Learning Parallelism Axes.}
+\end{table}
+
+\subsection{Pipeline Bubble Overhead (\texttt{GPipe} vs.\ \texttt{1F1B} Schedule)}
+Partitioning a network sequentially across $p$ pipeline stages while splitting each mini-batch into $m$ micro-batches yields an idle bubble overhead ratio identical to Chapter~6's linear pipeline fill-and-drain penalty:
+\begin{equation}
+    \text{Bubble Fraction} = \frac{p - 1}{m + p - 1}, \qquad \text{Efficiency} = \frac{m}{m + p - 1}.
+\end{equation}
+Keeping pipeline bubble overhead $\le 10\%$ across $p = 8$ nodes strictly requires $m \ge 9(p - 1) = \mathbf{63\text{ micro-batches}}$ per step, while \textbf{One-Forward-One-Backward (\texttt{1F1B})} scheduling interleaves backward steps immediately to bound peak activation DRAM capacity to $O(p)$ rather than $O(m)$!
+
+% ==============================================================================
+\section{Scale-Up (\texttt{NVLink / NVSwitch}) vs.\ Scale-Out Fabrics}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkpurple, text width=11.6cm] (sw) at (4.5, 2.3) {\textbf{Non-Blocking All-to-All NVSwitch Bar ($7.2\text{ TB/s}$ Bisection, Coherent Memory Semantic)}};
+    \node[blkgreen, text width=2.5cm] (g0) at (0, 0.2) {\textbf{GPU 0}\\HBM3 141\,GB};
+    \node[blkgreen, text width=2.5cm] (g1) at (3.0, 0.2) {\textbf{GPU 1}\\HBM3 141\,GB};
+    \node[blkgreen, text width=2.5cm] (g2) at (6.0, 0.2) {\textbf{GPU 2}\\HBM3 141\,GB};
+    \node[blkgreen, text width=2.5cm] (g7) at (9.0, 0.2) {\textbf{GPU 7}\\HBM3 141\,GB};
+    \node[blkblue, text width=11.6cm] (ib) at (4.5, -1.7) {\textbf{Scale-Out Leaf-Spine InfiniBand / RoCEv2 ($8 \times 400\text{ Gb/s}$ RDMA NICs) Across Racks}};
+
+    \draw[biarr, thick] (g0.north) -- node[left,font=\scriptsize]{$900\text{ GB/s}$} (g0.north |- sw.south);
+    \draw[biarr, thick] (g1.north) -- (g1.north |- sw.south);
+    \draw[biarr, thick] (g2.north) -- (g2.north |- sw.south);
+    \draw[biarr, thick] (g7.north) -- (g7.north |- sw.south);
+    \draw[biarr] (g0.south) -- (g0.south |- ib.north);
+    \draw[biarr] (g7.south) -- (g7.south |- ib.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dual-Tier AI Server Node Architecture Combining Load/Store Coherent NVSwitch Domains and Multi-Rack RDMA Fabrics.}
+\end{figure}
+
+Unlike Ethernet/InfiniBand requiring NIC packet buffers and PCIe DMA rings, \textbf{NVLink} connects GPU Streaming Multiprocessors over load/store coherent hardware address translation---allowing GPU~0 threads to execute direct pointer reads across GPU~7's HBM3 over Switch crossbars at $18\times$ the bandwidth of PCIe Gen~5 $\times 16$! Rack-scale extensions (\texttt{GB200 NVL72}) unify 72 GPUs into one $130\text{ TB/s}$ coherent NVLink fabric before dropping onto copper/optical scale-out pods.
+
+% ==============================================================================
+\section{LLM Inference Phases: Compute-Bound Prefill vs.\ Memory-Bound Decode}
+% ==============================================================================
+
+Autoregressive LLM serving exposes the textbook Roofline dichotomy between high-OI prompt digestion and ultra-low-OI token generation:
+\begin{enumerate}
+    \item \textbf{Prefill Phase (Compute-Bound):} Processes $S$ input tokens simultaneously in parallel via dense matrix-matrix multiplies ($S \times d_{\text{model}}$). High batch tokens lift Operational Intensity far right of the GPU Roofline Ridge Point ($\sim 300\text{ FLOP/B}$), saturating Tensor Cores cleanly!
+    \item \textbf{Decode Phase (Memory-Bandwidth-Bound):} Generates 1 token per forward pass, forced to stream \textbf{100\% of model weights + full cached past Key/Value tensors (\texttt{KV-Cache})} out of HBM3 just to multiply by a single token vector! At Batch $= 1$, $\text{OI} \approx \mathbf{1\text{ FLOP/B}}$, starving $99\%$ of Tensor Core ALUs!
+\end{enumerate}
+
+\subsection{Exact KV-Cache Capacity Equation, \texttt{GQA} \& \texttt{FlashAttention}}
+For a Transformer of $L$ layers, $n_{\text{kv}}$ Key/Value heads of dimension $d_{\text{head}}$, sequence length $S$, batch size $B$, and precision $b$ bytes (FP16: $b=2$):
+\begin{equation}
+    M_{\text{KV}} = 2 \;\times\; L \;\times\; n_{\text{kv}} \;\times\; d_{\text{head}} \;\times\; B \;\times\; S \;\times\; b \text{ bytes},
+\end{equation}
+where the leading factor $2$ accounts for storing both $K$ and $V$ vectors per token! Modern architectures cut KV-Cache memory bandwidth bottlenecks via three co-designed mechanisms:
+\begin{itemize}
+    \item \textbf{Grouped-Query Attention (\texttt{GQA}):} Shares each Key/Value head across 8 Query heads ($n_{\text{kv}} = n_q / 8$), compressing $M_{\text{KV}}$ by $\mathbf{8\times}$!
+    \item \textbf{FlashAttention (SRAM Kernel Fusion):} Computes tiled Softmax blocks strictly inside 20\,MB GPU on-chip SM SRAM without materializing massive $O(S^2)$ attention matrices in off-chip HBM!
+    \item \textbf{PagedAttention (\texttt{vLLM}):} Virtualizes KV-Cache blocks using OS-style 4-token/16-token non-contiguous memory pages (\texttt{eliminating 60\%+ internal fragmentation waste!}).
+\end{itemize}
+
+\begin{examplebox}{Worked Problem: Sizing LLaMA-Style 70B Inference KV-Cache \& Decode Latency}
+An 80-layer model ($L = 80$) deploys \texttt{GQA} with $n_{\text{kv}} = 8$ KV heads, $d_{\text{head}} = 128$, FP16 ($b = 2\text{ B}$), Batch $B = 32$, and context length $S = 8{,}192$ tokens across an 8-GPU H100 node ($3.35\text{ TB/s}$ HBM3 each). Compute KV-Cache size and single-token weight+KV memory latency:
+\begin{enumerate}
+    \item \textbf{Bytes per Token:} $2 \times 80 \times 8 \times 128 \times 2 = \mathbf{327{,}680\text{ B}} \approx 312.5\text{ KB/token}$.
+    \item \textbf{Total Batch KV-Cache ($B=32, S=8{,}192$):} $327{,}680 \times 32 \times 8{,}192 \approx \mathbf{85.9\text{ GB}}$ (+ $140\text{ GB}$ weights $= 225.9\text{ GB}$, fitting cleanly across 4--8 GPUs!).
+    \item \textbf{Memory-Bound Decode Time:} Streaming $225.9\text{ GB}$ across 8 GPUs ($8 \times 3.35 = 26.8\text{ TB/s}$ aggregate HBM BW) takes $\frac{225.9\text{ GB}}{26.8\text{ TB/s}} \approx \mathbf{8.43\text{ ms}}$ ($\sim 118\text{ steps/s} \times 32 = \mathbf{3{,}796\text{ tokens/s}}$!).
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why \textbf{Tensor Parallelism} demands high-bandwidth intra-node \texttt{NVLink} fabrics whereas \textbf{Data Parallelism} operates effectively across slower inter-rack Ethernet/InfiniBand networks.
+    \item Using $\frac{p-1}{m+p-1}$, determine the minimum micro-batch count $m$ needed to restrict pipeline bubble inefficiency under $5\%$ for a $16$-stage pipeline-parallel training job.
+    \item Contrast Roofline Operational Intensity between \textbf{LLM Prefill} and \textbf{Autoregressive Decode}. How does increasing Continuous Batching size $B$ shift Decode closer to Compute-Bound?
+    \item Compute exact FP16 KV-Cache memory consumed by a 32-layer Standard Multi-Head Attention model ($n_{\text{kv}} = 32, d_{\text{head}} = 128$) vs.\ \texttt{GQA-4} ($n_{\text{kv}} = 8$) at $B = 16, S = 4{,}096$.
+\end{enumerate}

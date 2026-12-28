@@ -1,0 +1,274 @@
+% ==============================================================================
+% CHAPTER 2: INTER-PROCESS COMMUNICATION (SOCKETS, RPC & RMI)
+% ==============================================================================
+\chapter{Inter-Process Communication: Sockets, RPC \& RMI}
+\label{ch:ipc}
+
+Because distributed processes share no physical memory, all coordination reduces to kernel-level socket I/O and higher-level middleware abstractions such as Remote Procedure Calls (RPC) and Remote Method Invocation (RMI). This chapter develops Module 2 (CO2) alongside the protocol foundations required for Indicative Labs 3 and 4.
+
+% ==============================================================================
+\section{Communication Taxonomy \& External Data Representation}
+% ==============================================================================
+
+Coulouris et al.\ classify inter-process message exchange along two orthogonal axes:
+\begin{itemize}
+    \item \textbf{Persistence:} In \textit{transient communication}, messages exist only while both sender and receiver are executing (TCP/UDP sockets); \textit{persistent communication} buffers messages in middleware queues across disconnects (Kafka, RabbitMQ).
+    \item \textbf{Synchrony:} Sends, receives, and replies may be \textit{blocking} (thread suspends until buffer copy/packet arrival) or \textit{non-blocking} (\texttt{O\_NONBLOCK} + \texttt{epoll} / completion callbacks).
+\end{itemize}
+
+\begin{corebox}{External Data Representation (Marshalling) \& Endianness}
+Machines differ in byte ordering (\textit{Big-Endian} network order vs.\ x86 \textit{Little-Endian}), integer sizes, and struct padding. \textbf{Marshalling} serializes structured application objects into a flat canonical byte stream; \textbf{unmarshalling} reconstructs them at the receiver. Standard formats include Sun XDR (implicit typing), CORBA CDR, self-describing JSON/XML, and schema-compiled Google Protocol Buffers (compact tag-length-value wire encoding).
+\end{corebox}
+
+% ==============================================================================
+\section{Socket Programming: Connection-Oriented vs.\ Connectionless}
+\label{sec:sockets}
+% ==============================================================================
+
+A \textbf{socket} is an OS communication endpoint bound to an \texttt{(IP Address, Transport Protocol, 16-bit Port)} tuple. UNIX treats sockets as file descriptors unified under \texttt{read()}, \texttt{write()}, and \texttt{close()}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    % Left: TCP Flow
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (2.8, 4.9) {(a) Connection-Oriented TCP (\texttt{SOCK\_STREAM})};
+    \node[blkblue, text width=2.4cm] (ts) at (1.0, 4.1) {\textbf{Server}\\1. \texttt{socket()}\\2. \texttt{bind()}\\3. \texttt{listen()}\\4. \texttt{accept()}};
+    \node[blkgreen, text width=2.4cm] (tc) at (4.8, 4.1) {\textbf{Client}\\1. \texttt{socket()}\\2. \texttt{connect()}};
+    \draw[arr] (tc.south west) -- node[above, font=\scriptsize, sloped]{SYN $\to$ Handshake} (ts.south east);
+    \node[blk, text width=2.2cm] (tr1) at (1.0, 1.9) {5. \texttt{recv() / send()}\\(New conn fd)};
+    \node[blk, text width=2.2cm] (tc1) at (4.8, 1.9) {3. \texttt{send() / recv()}};
+    \draw[biarr, dsSecondary] (tr1) -- node[above, font=\scriptsize]{Reliable Byte Stream} (tc1);
+    \node[blkred, text width=2.2cm] (tr2) at (1.0, 0.5) {6. \texttt{close()}};
+    \node[blkred, text width=2.2cm] (tc2) at (4.8, 0.5) {4. \texttt{close()}};
+    \draw[darr] (tc2) -- node[above, font=\scriptsize]{FIN / ACK} (tr2);
+
+    % Right: UDP Flow
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (10.8, 4.9) {(b) Connectionless UDP (\texttt{SOCK\_DGRAM})};
+    \node[blkblue, text width=2.4cm] (us) at (9.0, 4.1) {\textbf{Server}\\1. \texttt{socket()}\\2. \texttt{bind()}};
+    \node[blkgreen, text width=2.4cm] (uc) at (12.8, 4.1) {\textbf{Client}\\1. \texttt{socket()}\\(ephemeral port)};
+    \node[blkamber, text width=2.2cm] (ur1) at (9.0, 1.9) {3. \texttt{recvfrom()}\\(Blocks for dgram)};
+    \node[blkamber, text width=2.2cm] (uc1) at (12.8, 1.9) {2. \texttt{sendto()}\\(Dest IP + Port)};
+    \draw[arr, dsAccent] (uc1) -- node[above, font=\scriptsize]{Self-Contained Datagram} (ur1);
+    \draw[arr, dsGreen] (ur1.south east) -- node[below, font=\scriptsize]{\texttt{sendto()} Reply} (uc1.south west);
+    \node[blk, text width=2.2cm] (uc2) at (12.8, 0.5) {3. \texttt{close()}};
+    \node[blk, text width=2.2cm] (ur2) at (9.0, 0.5) {Wait next request};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{POSIX Socket Lifecycle Comparison: Connection-Oriented TCP Stream vs.\ Connectionless UDP Datagrams.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} X X}
+\toprule
+Feature & Connection-Oriented TCP (\texttt{SOCK\_STREAM}) & Connectionless UDP (\texttt{SOCK\_DGRAM}) \\
+\midrule
+Message Boundaries & Unstructured byte stream (requires app framing e.g.\ 4B header or \texttt{\textbackslash{}textbackslash n}) & Preserves exact datagram boundaries up to MTU ($\le 65{,}507\text{ B}$ payload) \\
+Reliability \& Ordering & Guaranteed in-order, lossless delivery via ACKs, sequence numbers, retransmits & Best-effort only: datagrams may be lost, duplicated, or reordered \\
+Setup \& State & Stateful 3-way handshake; kernel buffers + dedicated \texttt{accept()} fd per client & Zero handshake; single socket serves thousands of clients statelessly \\
+Congestion Control & Built-in AIMD / CUBIC throttling + flow control windows & No congestion control; ideal for small RPCs, DNS, telemetry, Lab 4 block loops \\
+\bottomrule
+\end{tabularx}
+\caption{TCP vs.\ UDP Socket Semantics and Distributed Application Trade-Offs.}
+\end{table}
+
+\subsection{Server Concurrency Models (Connecting Lab 3 \& Lab 4)}
+\begin{itemize}
+    \item \textbf{Iterative Server:} Handles one client request before calling \texttt{accept()}/\texttt{recvfrom()} again (viable only for tiny fast UDP requests).
+    \item \textbf{Thread-per-Client (\texttt{pthread\_create}):} Master listener threads accept connections and spawn a dedicated worker thread per client (\texttt{Lab 3} explicitly requires creating a thread on first client connection and destroying it upon a \texttt{CLOSE} message).
+    \item \textbf{Bounded Thread Pool + Work Queue:} Fixed $W$ workers pull client file descriptors from a mutex/semaphore-guarded producer-consumer ring buffer, bounding OS context switching and memory.
+    \item \textbf{Event-Driven Non-Blocking (\texttt{epoll} / \texttt{kqueue}):} Single-threaded event loop multiplexes $10{,}000+$ idle connections with minimal RAM.
+\end{itemize}
+
+\begin{examplebox}{TCP Stream Framing Calculation (Preventing Partial \texttt{recv()} Reads)}
+Suppose a Lab 3 client sends \texttt{(filename="data.bin", offset=2048, count=4096)}. Because TCP is a raw byte stream, a single \texttt{send()} of $24\text{ bytes}$ may arrive across two separate \texttt{recv()} calls ($10\text{ bytes}$ + $14\text{ bytes}$). Production servers therefore wrap TCP I/O in a fixed-size C struct header (using \texttt{htonl()}) and execute a loop \texttt{recv\_all(fd, buf, len)} until \texttt{total\_bytes == len} or \texttt{recv() == 0} (EOF).
+\end{examplebox}
+
+% ==============================================================================
+\section{Remote Procedure Calls (RPC)}
+\label{sec:rpc}
+% ==============================================================================
+
+Introduced formally by Birrell and Nelson (1984), \textbf{Remote Procedure Call (RPC)} allows a caller on machine $A$ to invoke a procedure on machine $B$ using ordinary local procedure call syntax, shielding programmers from socket descriptors, byte ordering, and retransmission timers.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 1.0cm]
+    \node[blkblue, text width=3.2cm] (c) {\textbf{Client Program}\\Calls \texttt{sum = add(3, 5)}};
+    \node[blk, below=0.5cm of c, text width=3.2cm] (cs) {\textbf{Client Stub}\\Packs args + opID into msg};
+    \node[blkamber, below=0.5cm of cs, text width=3.2cm] (cr) {\textbf{RPC Runtime}\\Binds port, sets timeout, sends};
+
+    \node[blkpurple, text width=2.8cm] (dir) at (5.4, 0.2) {\textbf{Binder / Registry}\\Maps \texttt{(prog, ver)} $\to$ IP:Port};
+
+    \node[blkgreen, right=4.4cm of c, text width=3.2cm] (s) {\textbf{Server Procedure}\\Executes \texttt{add(3, 5) -> 8}};
+    \node[blk, below=0.5cm of s, text width=3.2cm] (ss) {\textbf{Server Stub (Skeleton)}\\Unpacks args, packs result};
+    \node[blkamber, below=0.5cm of ss, text width=3.2cm] (sr) {\textbf{RPC Runtime}\\Matches seqID, replies};
+
+    \draw[arr] (c) -- node[right, font=\scriptsize]{1} (cs);
+    \draw[arr] (cs) -- node[right, font=\scriptsize]{2} (cr);
+    \draw[arr] (cr.east) -- node[above, font=\scriptsize]{3. Network UDP/TCP} (sr.west);
+    \draw[arr] (sr) -- node[right, font=\scriptsize]{4} (ss);
+    \draw[arr] (ss) -- node[right, font=\scriptsize]{5} (s);
+    \draw[darr] (cs.north) -- ++(0, 0.5cm) -| (dir.south);
+    \draw[darr] (s.south) -- (ss.north) node[midway, left, font=\scriptsize]{6};
+    \draw[darr] (cr.north) -- (cs.south) node[midway, left, font=\scriptsize]{9};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End 10-Step RPC Call-and-Return Execution Architecture with Dynamic Port Binder.}
+\end{figure}
+
+\subsection{Parameter Passing Challenges}
+\begin{itemize}
+    \item \textbf{Call-by-Value:} Straightforward---copy primitive values and arrays into the request packet.
+    \item \textbf{Call-by-Reference (Pointers):} \textbf{Impossible directly} because a client RAM pointer (e.g., \texttt{0x7ffe1234}) is meaningless inside the server's address space! Stubs simulate inout parameters via \textbf{Copy-In / Copy-Out (Copy-Restore)}: copy referenced structs into the message, mutate at server, copy back into client RAM (fails for aliasing or cyclic graphs!).
+\end{itemize}
+
+\subsection{RPC Invocation Semantics Under Failures}
+When an RPC request or reply is lost in transit, or the server crashes mid-execution, the client cannot tell whether the procedure executed zero times, once, or partially. Table~\ref{tab:rpc_semantics} compares the three classic RPC fault semantics.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.5cm} p{2.7cm} X}
+\toprule
+Call Semantics & Fault Tolerance Strategy & Executions Count & Required Condition / Use Case \\
+\midrule
+Maybe & No retransmit, no ack filter & $0$ or $1$ & Useful only when missed calls are harmless (e.g.\ live metrics) \\
+At-Least-Once & Retransmit on timeout until reply arrives; no server history & $\ge 1$ & Safe ONLY if operation is \textbf{Idempotent} ($f(f(x)) = f(x)$, e.g.\ \texttt{write(blk=5, data)}) \\
+At-Most-Once & Retransmit + server RRA (Request-Reply-Ack) history table caches \texttt{(client\_id, seq\_id)} & $0$ or $1$ & Mandatory for non-idempotent ops (e.g.\ \texttt{debit(acct, \$100)}) \\
+\bottomrule
+\end{tabularx}
+\caption{RPC Call Semantics Under Message Loss and Server Crash Failures.}
+\label{tab:rpc_semantics}
+\end{table}
+
+\begin{algobox}{Implementing At-Most-Once via Duplicate Filtering}
+Every client tags each RPC with \texttt{(clientID, monotonicSeqNum)}. The server maintains a \texttt{ReplyCache} indexed by \texttt{(clientID, seqNum)}:
+\begin{enumerate}
+    \item If \texttt{(cid, seq)} hits a \textit{completed} entry, return the cached reply \textbf{without re-executing} the procedure.
+    \item If \texttt{(cid, seq)} hits an \textit{in-progress} entry, ignore the duplicate retry until computation completes.
+    \item Once the client sends an explicit \texttt{ACK} (or a higher \texttt{seqNum} or RPC piggyback ACK), the server frees the stale cached reply.
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Remote Method Invocation (RMI)}
+\label{sec:rmi}
+% ==============================================================================
+
+While RPC invokes stateless procedures in C/IDL modules, \textbf{Remote Method Invocation (RMI)} extends object-oriented programming (e.g.\ Java RMI) across address spaces: a caller holds a \textbf{Remote Object Reference} and invokes methods on live remote objects that preserve state across calls.
+
+\subsection{RMI Architecture \& Distributed Garbage Collection}
+\begin{itemize}
+    \item \textbf{Remote Interface \& Proxy (Stub):} Clients code against a pure interface; the local Proxy implements that interface and serializes \texttt{(RemoteObjectID, MethodHash, Arguments)} onto the wire.
+    \item \textbf{Remote Reference Module \& Dispatcher:} Translates local proxy pointers into globally unique \texttt{(IP, Port, Time, ObjectNum, Interface)} references; the Server Dispatcher maps \texttt{MethodHash} onto the skeleton method.
+    \item \textbf{Passing Parameters by Value vs.\ Remote Reference:} Local serializable objects (\texttt{Serializable}) pass \textbf{by value} (cloned copy sent across network); objects implementing \texttt{Remote} pass \textbf{by remote reference} (stub reference serialized instead of object state!).
+    \item \textbf{Distributed Garbage Collection (DGC):} Prevents memory leaks when clients crash without dropping references. Servers grant finite-time \textbf{Leases} with distributed reference counts; clients renew leases periodically, and unreachable objects are collected after lease expiration.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.3cm} p{3.3cm} X}
+\toprule
+Criterion & Raw Sockets (TCP/UDP) & RPC (Sun RPC / gRPC) & RMI (Java RMI / CORBA) \\
+\midrule
+Abstraction Level & Raw OS byte/datagram I/O & Procedural function calls & Stateful object-oriented methods \\
+State Model & Manual connection state & Stateless server procedures (typical) & Explicit remote object instances \\
+Parameter Types & Flat byte arrays only & Primitives/structs (by value / copy-restore) & Serializable values AND Remote object references \\
+Memory Management & Manual & Manual / request-scoped & Automated Distributed GC via Leases \\
+\bottomrule
+\end{tabularx}
+\caption{Side-by-Side Comparison of Sockets, RPC, and RMI Middleware Abstractions.}
+\end{table}
+
+% ==============================================================================
+\section{Wire Encoding Internals, Varints \& Reactor Concurrency}
+\label{sec:wire_encoding}
+% ==============================================================================
+
+\subsection{Comparing Data Marshalling Formats (XDR, CDR, Protobuf, JSON)}
+High-throughput RPC engines minimize serialization CPU cost and wire bytes:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.8cm} c X}
+\toprule
+Format & Schema Requirement & Alignment / Compactness & Key Engineering Property \\
+\midrule
+Sun XDR & Separate IDL (.x) & Fixed 4-byte words & Implicit field ordering (no field names on wire); standard in NFSv3 \\
+CORBA CDR & CORBA IDL & 1/2/4/8-byte aligned & Marks sender endianness via 1 flag bit (\textit{receiver makes it right}) \\
+Protocol Buffers & \texttt{.proto} schema & Variable-length Varint & Field tags + base-128 Varints; forward/backward version compatible \\
+JSON / XML & Optional JSON Schema & Verbose ASCII text & Human-readable web debuggability at $3\text{--}10\times$ higher CPU/byte cost \\
+\bottomrule
+\end{tabularx}
+\caption{External Data Representation Wire Formats Used in Distributed Middleware.}
+\end{table}
+
+\begin{examplebox}{Protocol Buffers Base-128 Varint Byte Calculation}
+Suppose an RPC passes integer \texttt{count = 300} (\texttt{0x012C} $= 100101100_2$):
+\begin{enumerate}
+    \item Split binary digits into 7-bit groups from LSB to MSB: \texttt{0000010} (MSB group $= 2$) and \texttt{0101100} (LSB group $= 44$).
+    \item Reverse to Little-Endian 7-bit stream and set MSB continuation bit \texttt{1} on every byte except the last: Byte 0 = \texttt{10101100} (\texttt{0xAC}), Byte 1 = \texttt{00000010} (\texttt{0x02}).
+    \item Total wire size = \textbf{2 bytes} (\texttt{AC 02}) instead of 4 fixed XDR bytes!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Practical Server Engineering: TCP vs.\ UDP Thread Architectures}
+\begin{itemize}
+    \item \textbf{Multi-Threaded Server (Lab 3):} A listener socket binds port $P$ and runs \texttt{accept()} inside a master loop. Each arriving TCP socket creates a fresh worker thread via \texttt{pthread\_create()} (detached via \texttt{pthread\_detach()} so terminated workers never leak kernel thread descriptors). Workers loop on \texttt{recv()} handling \texttt{(filename, offset, count)} seeks (\texttt{fseek}/\texttt{fread}) until receiving \texttt{CLOSE} or EOF (\texttt{recv == 0}).
+    \item \textbf{Block-Oriented UDP Protocol (Lab 4):} Because UDP preserves datagram boundaries without connection setup, large files cannot travel in one UDP packet cleanly (IP fragmentation above $1500\text{ B}$ drops whole datagrams if 1 fragment fails). Dividing transfers into exact \textbf{1024\,B (1\,KB)} blocks plus initial file-size negotiation ensures clean packetization; production WAN deployments add sequence ACKs and retransmission timers (\texttt{SO\_RCVTIMEO}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.95cm]
+    \node[blkpurple, text width=3.1cm] (reg) at (5.4, 2.3) {\textbf{RMI Registry (\texttt{:1099})}\\Maps \texttt{"BankSvc"} $\to$ RemoteRef};
+    \node[blkblue, text width=2.8cm] (cp) at (0, 0.5) {\textbf{Client App + Proxy}\\Calls \texttt{bank.deposit(500)}};
+    \node[blk, text width=2.7cm] (crm) at (3.7, 0.5) {\textbf{Remote Ref Layer}\\Tracks ObjectID, IP:Port};
+    \node[blkamber, text width=2.7cm] (srm) at (7.3, 0.5) {\textbf{Server Dispatcher}\\Decodes MethodHash};
+    \node[blkgreen, text width=2.8cm] (ss) at (11.0, 0.5) {\textbf{Skeleton + Servant}\\Executes \texttt{deposit()}};
+
+    \draw[darr] (ss.north) -- ++(0, 1.3cm) -| node[pos=0.25, above, font=\scriptsize]{1. \texttt{rebind("BankSvc")}} (reg.east);
+    \draw[darr] (cp.north) -- ++(0, 1.3cm) -| node[pos=0.25, above, font=\scriptsize]{2. \texttt{Naming.lookup()}} (reg.west);
+    \draw[biarr] (cp) -- (crm);
+    \draw[biarr, dsAccent] (crm) -- node[above, font=\scriptsize]{JRMP} (srm);
+    \draw[biarr] (srm) -- (ss);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Java RMI Internal Stack: Registry Naming Discovery, Proxy Marshalling, JRMP Transport, and Server Dispatcher.}
+\end{figure}
+
+\subsection{Non-Blocking I/O (\texttt{select}/\texttt{epoll}) \& At-Most-Once RRA Duplicate Table}
+While Lab 3 uses one POSIX thread per client, high-concurrency proxies avoid OS thread-stack bloat ($8\text{ MB}$/thread) by multiplexing thousands of non-blocking sockets (\texttt{fcntl(..., O\textbackslash{}\_NONBLOCK)}) inside a single \textbf{\texttt{epoll\_wait()}} reactor loop. For UDP RPC servers providing \textbf{At-Most-Once} guarantees, each incoming packet invokes the \textbf{Request--Reply--Acknowledge (RRA)} protocol:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c l l l X}
+\toprule
+Seq & \texttt{(ClientIP, SeqID)} & State in ReplyCache & Action on Arrival & Cache Eviction Rule \\
+\midrule
+1 & \texttt{(10.0.1.5, 41)} & Missing (New) & Execute \texttt{debit()}, store reply & Retained until \texttt{ACK(41)} or \texttt{SeqID=42} \\
+2 & \texttt{(10.0.1.5, 41)} & Completed (Hit) & Skip execution; re-send cached reply & Prevents double debit on retry! \\
+3 & \texttt{(10.0.1.5, 42)} & Newer Seq arrived & Implicitly acks \texttt{41}; evict \texttt{41}, run \texttt{42} & Bounded $O(\text{active clients})$ RAM \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can a client pass a pointer directly to a C function on a single machine, whereas RPC stubs forbid true call-by-reference? What fails under Copy-Restore?
+    \item Give one example each of an \textit{idempotent} operation safe under At-Least-Once RPC and a \textit{non-idempotent} operation requiring At-Most-Once RPC.
+    \item Design the exact binary packet layout for a Lab 4 UDP 1\,KB File Transfer protocol supporting reliability against single packet drops.
+    \item How does Java RMI decide whether an argument passed to a remote method is deep-copied across the network vs.\ passed as a lightweight stub reference?
+\end{enumerate}

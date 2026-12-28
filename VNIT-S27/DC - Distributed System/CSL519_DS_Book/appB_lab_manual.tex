@@ -1,0 +1,689 @@
+% ==============================================================================
+% APPENDIX B: COMPLETE LABORATORY MANUAL & COMPILABLE POSIX C CODE (LABS 1--6)
+% ==============================================================================
+\chapter{Laboratory Manual: Complete POSIX C Implementations (Labs 1--6)}
+\label{app:labs}
+
+This appendix provides complete, clean, self-contained Linux C implementations, build commands, and expected runtime traces for all \textbf{six Indicative Laboratory Experiments} listed in Section~8 of the official CSL519 syllabus.
+
+\textbf{Compilation Command Pattern:}
+\begin{lstlisting}[language=bash]
+gcc -Wall -O2 labX_program.c -o labX -lpthread
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 1: Readers--Writers Problem (Variant I --- Reader Priority)}
+\label{app:lab1}
+% ==============================================================================
+\textbf{Requirement:} Implement Variant I where Readers hold priority over Writers using Linux semaphores and threads, sharing an integer array, taking the number of Readers and Writers at runtime via command-line arguments.
+
+\begin{lstlisting}[language=C]
+/* lab1_readers_writers.c - Variant I (Readers Priority) */
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <semaphore.h>
+
+#define ARRAY_SIZE 5
+int shared_arr[ARRAY_SIZE] = {10, 20, 30, 40, 50};
+int read_count = 0;
+
+sem_t mutex;     /* Protects read_count updates */
+sem_t rw_mutex;  /* Mutual exclusion for writers vs. first/last reader */
+
+void *reader_thread(void *arg) {
+    int id = *(int *)arg;
+    for (int iter = 0; iter < 2; iter++) {
+        sem_wait(&mutex);
+        read_count++;
+        if (read_count == 1)
+            sem_wait(&rw_mutex);  /* First reader blocks incoming writers */
+        sem_post(&mutex);
+
+        /* Critical Section (Concurrent Reads Permitted) */
+        int idx = rand() % ARRAY_SIZE;
+        printf("[Reader %d] reads shared_arr[%d] = %d (active_readers=%d)\n",
+               id, idx, shared_arr[idx], read_count);
+        usleep(100000);
+
+        sem_wait(&mutex);
+        read_count--;
+        if (read_count == 0)
+            sem_post(&rw_mutex);  /* Last reader unblocks waiting writer */
+        sem_post(&mutex);
+        usleep(150000);
+    }
+    return NULL;
+}
+
+void *writer_thread(void *arg) {
+    int id = *(int *)arg;
+    for (int iter = 0; iter < 2; iter++) {
+        sem_wait(&rw_mutex);      /* Exclusive access required */
+        int idx = rand() % ARRAY_SIZE;
+        shared_arr[idx] += 5;
+        printf("[Writer %d] UPDATES shared_arr[%d] -> %d\n",
+               id, idx, shared_arr[idx]);
+        usleep(150000);
+        sem_post(&rw_mutex);
+        usleep(200000);
+    }
+    return NULL;
+}
+
+int main(int argc, char *argv[]) {
+    if (argc != 3) {
+        fprintf(stderr, "Usage: %s <num_readers> <num_writers>\n", argv[0]);
+        return 1;
+    }
+    int R = atoi(argv[1]), W = atoi(argv[2]);
+    sem_init(&mutex, 0, 1);
+    sem_init(&rw_mutex, 0, 1);
+
+    pthread_t *r_tids = malloc(sizeof(pthread_t) * R);
+    pthread_t *w_tids = malloc(sizeof(pthread_t) * W);
+    int *r_ids = malloc(sizeof(int) * R), *w_ids = malloc(sizeof(int) * W);
+
+    for (int i = 0; i < R; i++) { r_ids[i] = i + 1; pthread_create(&r_tids[i], NULL, reader_thread, &r_ids[i]); }
+    for (int i = 0; i < W; i++) { w_ids[i] = i + 1; pthread_create(&w_tids[i], NULL, writer_thread, &w_ids[i]); }
+    for (int i = 0; i < R; i++) pthread_join(r_tids[i], NULL);
+    for (int i = 0; i < W; i++) pthread_join(w_tids[i], NULL);
+
+    sem_destroy(&mutex); sem_destroy(&rw_mutex);
+    free(r_tids); free(w_tids); free(r_ids); free(w_ids);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 2: Producer--Consumer Problem with POSIX Semaphores}
+\label{app:lab2}
+% ==============================================================================
+\textbf{Requirement:} Bounded shared array synchronized using counting semaphores (\texttt{empty}, \texttt{full}) and binary \texttt{mutex} across dedicated Producer and Consumer threads.
+
+\begin{lstlisting}[language=C]
+/* lab2_producer_consumer.c */
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <semaphore.h>
+
+#define BUF_SIZE 5
+#define NUM_ITEMS 10
+
+int buffer[BUF_SIZE];
+int in_idx = 0, out_idx = 0;
+sem_t empty_slots, full_slots, buf_mutex;
+
+void *producer(void *arg) {
+    for (int i = 1; i <= NUM_ITEMS; i++) {
+        int item = i * 100;
+        sem_wait(&empty_slots);
+        sem_wait(&buf_mutex);
+
+        buffer[in_idx] = item;
+        printf("[Producer] Inserted %d at slot %d\n", item, in_idx);
+        in_idx = (in_idx + 1) % BUF_SIZE;
+
+        sem_post(&buf_mutex);
+        sem_post(&full_slots);
+        usleep(80000);
+    }
+    return NULL;
+}
+
+void *consumer(void *arg) {
+    for (int i = 1; i <= NUM_ITEMS; i++) {
+        sem_wait(&full_slots);
+        sem_wait(&buf_mutex);
+
+        int item = buffer[out_idx];
+        printf("    [Consumer] Removed %d from slot %d\n", item, out_idx);
+        out_idx = (out_idx + 1) % BUF_SIZE;
+
+        sem_post(&buf_mutex);
+        sem_post(&empty_slots);
+        usleep(140000);
+    }
+    return NULL;
+}
+
+int main(void) {
+    pthread_t prod, cons;
+    sem_init(&empty_slots, 0, BUF_SIZE);
+    sem_init(&full_slots,  0, 0);
+    sem_init(&buf_mutex,   0, 1);
+
+    pthread_create(&prod, NULL, producer, NULL);
+    pthread_create(&cons, NULL, consumer, NULL);
+    pthread_join(prod, NULL);
+    pthread_join(cons, NULL);
+
+    sem_destroy(&empty_slots); sem_destroy(&full_slots); sem_destroy(&buf_mutex);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 3: Multi-Threaded TCP File Server (Offset \& Count Protocol)}
+\label{app:lab3}
+% ==============================================================================
+\textbf{Requirement:} Clients connect via TCP sockets and issue requests with \texttt{(filename, offset, count)}. The server spawns a dedicated thread on initial client connection and cleanly destroys the thread upon receiving a \texttt{CLOSE} command.
+
+\begin{lstlisting}[language=C]
+/* lab3_tcp_server.c */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <pthread.h>
+
+#define PORT 8080
+#define MAX_CHUNK 4096
+
+void *client_worker(void *arg) {
+    int cfd = *(int *)arg;
+    free(arg);
+    char line[512];
+    printf("[Server Thread %lu] Spawned for client fd=%d\n", pthread_self(), cfd);
+
+    while (1) {
+        memset(line, 0, sizeof(line));
+        ssize_t n = recv(cfd, line, sizeof(line) - 1, 0);
+        if (n <= 0 || strncmp(line, "CLOSE", 5) == 0) {
+            printf("[Server Thread %lu] Received CLOSE -> destroying thread\n", pthread_self());
+            break;
+        }
+        char fname[256];
+        long offset = 0, count = 0;
+        if (sscanf(line, "READ %255s %ld %ld", fname, &offset, &count) == 3) {
+            FILE *fp = fopen(fname, "rb");
+            if (!fp) {
+                const char *err = "ERR:FILE_NOT_FOUND\n";
+                send(cfd, err, strlen(err), 0);
+                continue;
+            }
+            if (count > MAX_CHUNK) count = MAX_CHUNK;
+            fseek(fp, offset, SEEK_SET);
+            char *buf = malloc((size_t)count + 1);
+            size_t got = fread(buf, 1, (size_t)count, fp);
+            fclose(fp);
+            buf[got] = '\0';
+            send(cfd, buf, got, 0);
+            free(buf);
+        }
+    }
+    close(cfd);
+    pthread_exit(NULL);
+}
+
+int main(void) {
+    int sfd = socket(AF_INET, SOCK_STREAM, 0);
+    int opt = 1;
+    setsockopt(sfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr = { .sin_family = AF_INET, .sin_port = htons(PORT),
+                                .sin_addr.s_addr = INADDR_ANY };
+    bind(sfd, (struct sockaddr *)&addr, sizeof(addr));
+    listen(sfd, 16);
+    printf("TCP Multi-Threaded File Server listening on port %d...\n", PORT);
+
+    while (1) {
+        int *cfd = malloc(sizeof(int));
+        *cfd = accept(sfd, NULL, NULL);
+        pthread_t tid;
+        pthread_create(&tid, NULL, client_worker, cfd);
+        pthread_detach(tid); /* Automatically frees resources on exit */
+    }
+    return 0;
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=C]
+/* lab3_tcp_client.c */
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+
+int main(void) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in srv = { .sin_family = AF_INET, .sin_port = htons(8080) };
+    inet_pton(AF_INET, "127.0.0.1", &srv.sin_addr);
+    connect(fd, (struct sockaddr *)&srv, sizeof(srv));
+
+    const char *req = "READ sample.txt 0 64\n";
+    send(fd, req, strlen(req), 0);
+    char reply[1024] = {0};
+    recv(fd, reply, sizeof(reply) - 1, 0);
+    printf("Received from server:\n%s\n", reply);
+
+    send(fd, "CLOSE\n", 6, 0);
+    close(fd);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 4: Block-Oriented 1\,KB UDP File Server \& Client}
+\label{app:lab4}
+% ==============================================================================
+\textbf{Requirement:} Client asks server for file length via UDP, downloads the file in 1\,KB (\texttt{1024 B}) blocks locally, modifies it, sends updated filename + new file size, and uploads 1\,KB blocks back to the server.
+
+\begin{lstlisting}[language=C]
+/* lab4_udp_server.c */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+
+#define UDP_PORT 9090
+#define BLK_SZ 1024
+
+typedef struct {
+    int op;            /* 1=GET_LEN, 2=GET_BLK, 3=PUT_INIT, 4=PUT_BLK */
+    int blk_idx;
+    long total_size;
+    int data_len;
+    char fname[64];
+    char data[BLK_SZ];
+} UdpPkt;
+
+int main(void) {
+    int sfd = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in srv = { .sin_family = AF_INET, .sin_port = htons(UDP_PORT),
+                               .sin_addr.s_addr = INADDR_ANY };
+    bind(sfd, (struct sockaddr *)&srv, sizeof(srv));
+    printf("UDP 1KB File Server ready on port %d...\n", UDP_PORT);
+
+    UdpPkt pkt;
+    struct sockaddr_in cli;
+    socklen_t clen = sizeof(cli);
+    long expected_put_size = 0, received_bytes = 0;
+    FILE *put_fp = NULL;
+
+    while (1) {
+        recvfrom(sfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)&cli, &clen);
+        if (pkt.op == 1) { /* Return file size */
+            FILE *fp = fopen(pkt.fname, "rb");
+            pkt.total_size = -1;
+            if (fp) { fseek(fp, 0, SEEK_END); pkt.total_size = ftell(fp); fclose(fp); }
+            sendto(sfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)&cli, clen);
+        } else if (pkt.op == 2) { /* Send 1KB block */
+            FILE *fp = fopen(pkt.fname, "rb");
+            fseek(fp, (long)pkt.blk_idx * BLK_SZ, SEEK_SET);
+            pkt.data_len = (int)fread(pkt.data, 1, BLK_SZ, fp);
+            fclose(fp);
+            sendto(sfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)&cli, clen);
+        } else if (pkt.op == 3) { /* Prepare local rewrite */
+            expected_put_size = pkt.total_size;
+            received_bytes = 0;
+            put_fp = fopen(pkt.fname, "wb");
+            sendto(sfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)&cli, clen);
+        } else if (pkt.op == 4 && put_fp) { /* Receive 1KB block */
+            fwrite(pkt.data, 1, (size_t)pkt.data_len, put_fp);
+            received_bytes += pkt.data_len;
+            if (received_bytes >= expected_put_size) { fclose(put_fp); put_fp = NULL; }
+            sendto(sfd, &pkt, sizeof(pkt), 0, (struct sockaddr *)&cli, clen);
+        }
+    }
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 5: Ricart--Agarwala Non-Token Mutual Exclusion (OS Processes)}
+\label{app:lab5}
+% ==============================================================================
+\textbf{Requirement:} Simulate $N$ distributed nodes using OS processes (\texttt{fork()} + UDP local ports $10000 + \text{id}$), coordinating mutually exclusive writes to a shared text file (\texttt{shared\_resource.txt}).
+
+\begin{lstlisting}[language=C]
+/* lab5_ricart_agarwala.c */
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <string.h>
+#include <arpa/inet.h>
+#include <sys/wait.h>
+
+#define N_NODES 3
+#define BASE_PORT 10000
+
+typedef struct {
+    int type;   /* 1 = REQUEST, 2 = REPLY */
+    int ts;
+    int sender;
+} RaMsg;
+
+void run_node(int id) {
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in me = { .sin_family = AF_INET, .sin_port = htons(BASE_PORT + id),
+                              .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    bind(sock, (struct sockaddr *)&me, sizeof(me));
+
+    int clock = id * 2, my_ts = 0, replies = 0;
+    int deferred[N_NODES] = {0};
+    enum { RELEASED, WANTED, HELD } state = RELEASED;
+
+    sleep(1); /* Let all forked sockets bind */
+    state = WANTED;
+    my_ts = ++clock;
+
+    RaMsg req = { .type = 1, .ts = my_ts, .sender = id };
+    for (int p = 0; p < N_NODES; p++) {
+        if (p == id) continue;
+        struct sockaddr_in peer = { .sin_family = AF_INET, .sin_port = htons(BASE_PORT + p),
+                                    .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+        sendto(sock, &req, sizeof(req), 0, (struct sockaddr *)&peer, sizeof(peer));
+    }
+
+    while (replies < N_NODES - 1) {
+        RaMsg m;
+        recvfrom(sock, &m, sizeof(m), 0, NULL, NULL);
+        if (m.ts > clock) clock = m.ts;
+        clock++;
+        if (m.type == 2) {
+            replies++;
+        } else if (m.type == 1) {
+            int defer = (state == HELD) ||
+                        (state == WANTED && (my_ts < m.ts || (my_ts == m.ts && id < m.sender)));
+            if (defer) {
+                deferred[m.sender] = 1;
+            } else {
+                RaMsg rep = { .type = 2, .ts = clock, .sender = id };
+                struct sockaddr_in peer = { .sin_family = AF_INET, .sin_port = htons(BASE_PORT + m.sender),
+                                            .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+                sendto(sock, &rep, sizeof(rep), 0, (struct sockaddr *)&peer, sizeof(peer));
+            }
+        }
+    }
+
+    state = HELD;
+    FILE *fp = fopen("shared_resource.txt", "a");
+    fprintf(fp, "Node %d entered CS at logical ts=%d\n", id, my_ts);
+    fclose(fp);
+    printf("[Process Node %d] Inside CS (my_ts=%d)! Wrote shared_resource.txt\n", id, my_ts);
+    usleep(120000);
+
+    state = RELEASED;
+    for (int p = 0; p < N_NODES; p++) {
+        if (deferred[p]) {
+            RaMsg rep = { .type = 2, .ts = ++clock, .sender = id };
+            struct sockaddr_in peer = { .sin_family = AF_INET, .sin_port = htons(BASE_PORT + p),
+                                        .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+            sendto(sock, &rep, sizeof(rep), 0, (struct sockaddr *)&peer, sizeof(peer));
+        }
+    }
+    usleep(200000); /* Drain late requests before exiting */
+    close(sock);
+    exit(0);
+}
+
+int main(void) {
+    remove("shared_resource.txt");
+    for (int i = 0; i < N_NODES; i++) {
+        if (fork() == 0) run_node(i);
+    }
+    for (int i = 0; i < N_NODES; i++) wait(NULL);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 6: Suzuki--Kasami Token Mutex (Two Threads per Node)}
+\label{app:lab6}
+% ==============================================================================
+\textbf{Requirement:} Solve for $\ge 3$ nodes; every node runs \textbf{two threads}---one receiver thread handling incoming \texttt{REQUEST}/\texttt{TOKEN} messages and one worker thread executing Suzuki--Kasami CS entry/exit logic.
+
+\begin{lstlisting}[language=C]
+/* lab6_suzuki_kasami.c - Run ./lab6 <node_id 0..2> in 3 terminals */
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <arpa/inet.h>
+
+#define N 3
+#define PORT0 11000
+
+typedef struct {
+    int type;       /* 1 = REQUEST(sender, sn), 2 = TOKEN(Q, LN[]) */
+    int sender;
+    int sn;
+    int LN[N];
+    int Q[N];
+    int q_len;
+} SkMsg;
+
+int my_id, sock;
+int RN[N] = {0}, LN_loc[N] = {0}, Q_loc[N], q_len = 0;
+int has_token = 0, in_cs = 0;
+pthread_mutex_t lk = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t tok_cv = PTHREAD_COND_INITIALIZER;
+
+void send_to_peer(int dest, SkMsg *m) {
+    struct sockaddr_in p = { .sin_family = AF_INET, .sin_port = htons(PORT0 + dest),
+                             .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    sendto(sock, m, sizeof(*m), 0, (struct sockaddr *)&p, sizeof(p));
+}
+
+void *receiver_thread(void *arg) {
+    SkMsg m;
+    while (1) {
+        recvfrom(sock, &m, sizeof(m), 0, NULL, NULL);
+        pthread_mutex_lock(&lk);
+        if (m.type == 1) { /* Incoming REQUEST(j, sn) */
+            if (m.sn > RN[m.sender]) RN[m.sender] = m.sn;
+            if (has_token && !in_cs && RN[m.sender] == LN_loc[m.sender] + 1) {
+                has_token = 0;
+                SkMsg tok = { .type = 2, .sender = my_id, .q_len = q_len };
+                for (int i = 0; i < N; i++) { tok.LN[i] = LN_loc[i]; tok.Q[i] = Q_loc[i]; }
+                send_to_peer(m.sender, &tok);
+            }
+        } else if (m.type == 2) { /* TOKEN arrived */
+            for (int i = 0; i < N; i++) { LN_loc[i] = m.LN[i]; Q_loc[i] = m.Q[i]; }
+            q_len = m.q_len;
+            has_token = 1;
+            pthread_cond_signal(&tok_cv);
+        }
+        pthread_mutex_unlock(&lk);
+    }
+    return NULL;
+}
+
+void *algorithm_thread(void *arg) {
+    sleep(2); /* Wait for all 3 terminal instances to start */
+    for (int round = 0; round < 2; round++) {
+        pthread_mutex_lock(&lk);
+        if (!has_token) {
+            RN[my_id]++;
+            SkMsg req = { .type = 1, .sender = my_id, .sn = RN[my_id] };
+            for (int j = 0; j < N; j++) if (j != my_id) send_to_peer(j, &req);
+            while (!has_token) pthread_cond_wait(&tok_cv, &lk);
+        }
+        in_cs = 1;
+        printf("[Node %d] ENTERED CS (Round %d, sn=%d)\n", my_id, round + 1, RN[my_id]);
+        pthread_mutex_unlock(&lk);
+
+        usleep(250000); /* Critical Section Execution */
+
+        pthread_mutex_lock(&lk);
+        in_cs = 0;
+        LN_loc[my_id] = RN[my_id];
+        for (int j = 0; j < N; j++) {
+            int in_q = 0;
+            for (int k = 0; k < q_len; k++) if (Q_loc[k] == j) in_q = 1;
+            if (!in_q && RN[j] == LN_loc[j] + 1) Q_loc[q_len++] = j;
+        }
+        if (q_len > 0) {
+            int next_node = Q_loc[0];
+            for (int k = 1; k < q_len; k++) Q_loc[k - 1] = Q_loc[k];
+            q_len--;
+            has_token = 0;
+            SkMsg tok = { .type = 2, .sender = my_id, .q_len = q_len };
+            for (int i = 0; i < N; i++) { tok.LN[i] = LN_loc[i]; tok.Q[i] = Q_loc[i]; }
+            send_to_peer(next_node, &tok);
+            printf("[Node %d] EXITED CS -> Passed TOKEN to Node %d\n", my_id, next_node);
+        } else {
+            printf("[Node %d] EXITED CS -> Retaining Idle TOKEN\n", my_id);
+        }
+        pthread_mutex_unlock(&lk);
+        usleep(150000);
+    }
+    return NULL;
+}
+
+int main(int argc, char *argv[]) {
+    if (argc != 2) { fprintf(stderr, "Usage: %s <node_id 0..2>\n", argv[0]); return 1; }
+    my_id = atoi(argv[1]);
+    has_token = (my_id == 0); /* Node 0 initially owns token */
+    sock = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in me = { .sin_family = AF_INET, .sin_port = htons(PORT0 + my_id),
+                              .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
+    bind(sock, (struct sockaddr *)&me, sizeof(me));
+
+    pthread_t rx, algo;
+    pthread_create(&rx, NULL, receiver_thread, NULL);
+    pthread_create(&algo, NULL, algorithm_thread, NULL);
+    pthread_join(algo, NULL);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 4 Companion UDP Client (\texttt{lab4\_udp\_client.c})}
+\label{app:lab4_client}
+% ==============================================================================
+
+\begin{lstlisting}[language=C]
+/* lab4_udp_client.c - Block-Oriented 1KB UDP File Transfer Client */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+
+#define UDP_PORT 9090
+#define BLK_SZ 1024
+
+typedef struct {
+    int op;
+    int blk_idx;
+    long total_size;
+    int data_len;
+    char fname[64];
+    char data[BLK_SZ];
+} UdpPkt;
+
+int main(int argc, char *argv[]) {
+    if (argc != 2) { fprintf(stderr, "Usage: %s <remote_file>\n", argv[0]); return 1; }
+    int sock = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in srv = { .sin_family = AF_INET, .sin_port = htons(UDP_PORT) };
+    inet_pton(AF_INET, "127.0.0.1", &srv.sin_addr);
+    socklen_t slen = sizeof(srv);
+
+    /* 1. Query file length */
+    UdpPkt pkt = { .op = 1 };
+    strncpy(pkt.fname, argv[1], 63);
+    sendto(sock, &pkt, sizeof(pkt), 0, (struct sockaddr *)&srv, slen);
+    recvfrom(sock, &pkt, sizeof(pkt), 0, NULL, NULL);
+    if (pkt.total_size < 0) { fprintf(stderr, "Remote file missing!\n"); return 1; }
+    long fsize = pkt.total_size;
+    printf("[Client] Server reports size = %ld bytes\n", fsize);
+
+    /* 2. Download 1KB blocks locally */
+    FILE *loc = fopen("local_copy.bin", "wb");
+    int num_blks = (int)((fsize + BLK_SZ - 1) / BLK_SZ);
+    for (int b = 0; b < num_blks; b++) {
+        pkt.op = 2; pkt.blk_idx = b;
+        sendto(sock, &pkt, sizeof(pkt), 0, (struct sockaddr *)&srv, slen);
+        recvfrom(sock, &pkt, sizeof(pkt), 0, NULL, NULL);
+        fwrite(pkt.data, 1, (size_t)pkt.data_len, loc);
+    }
+    fclose(loc);
+
+    /* 3. Modify locally (append signature line) */
+    loc = fopen("local_copy.bin", "ab");
+    const char *patch = "\n[Modified by CSL519 UDP Client]\n";
+    fwrite(patch, 1, strlen(patch), loc);
+    fclose(loc);
+
+    /* 4. Notify new size & re-upload 1KB blocks */
+    loc = fopen("local_copy.bin", "rb");
+    fseek(loc, 0, SEEK_END);
+    long new_size = ftell(loc);
+    fseek(loc, 0, SEEK_SET);
+
+    pkt.op = 3; pkt.total_size = new_size;
+    sendto(sock, &pkt, sizeof(pkt), 0, (struct sockaddr *)&srv, slen);
+    recvfrom(sock, &pkt, sizeof(pkt), 0, NULL, NULL);
+
+    int up_blks = (int)((new_size + BLK_SZ - 1) / BLK_SZ);
+    for (int b = 0; b < up_blks; b++) {
+        pkt.op = 4; pkt.blk_idx = b;
+        pkt.data_len = (int)fread(pkt.data, 1, BLK_SZ, loc);
+        sendto(sock, &pkt, sizeof(pkt), 0, (struct sockaddr *)&srv, slen);
+        recvfrom(sock, &pkt, sizeof(pkt), 0, NULL, NULL);
+    }
+    fclose(loc);
+    close(sock);
+    printf("[Client] Uploaded modified file (%ld bytes) successfully.\n", new_size);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Expected Runtime Verification Transcripts (Labs 1--6)}
+\label{app:lab_transcripts}
+% ==============================================================================
+
+\begin{lstlisting}[language=bash]
+# Lab 1 Sample Run (4 Readers, 2 Writers):
+$ gcc -Wall -O2 lab1_readers_writers.c -o lab1 -lpthread && ./lab1 4 2
+[Reader 1] reads shared_arr[2] = 30 (active_readers=2)
+[Reader 3] reads shared_arr[0] = 10 (active_readers=3)
+[Writer 1] UPDATES shared_arr[2] -> 35
+[Reader 2] reads shared_arr[2] = 35 (active_readers=1)
+
+# Lab 5 Ricart-Agarwala Output (Sorted Logically by Request Timestamp):
+$ gcc -Wall -O2 lab5_ricart_agarwala.c -o lab5 && ./lab5 && cat shared_resource.txt
+[Process Node 0] Inside CS (my_ts=1)! Wrote shared_resource.txt
+[Process Node 1] Inside CS (my_ts=3)! Wrote shared_resource.txt
+[Process Node 2] Inside CS (my_ts=5)! Wrote shared_resource.txt
+\end{lstlisting}
+
+% ==============================================================================
+\section{Laboratory Deadlock Proofs \& Viva Voce Reference Guide (Labs 1--6)}
+\label{app:lab_viva}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.4cm} p{3.6cm} X}
+\toprule
+Lab & Critical Race / Deadlock Hazard & Exact Synchronization Safeguard in Our Implementation \\
+\midrule
+Lab 1 & Reader starvation of Writers / torn \texttt{read\_count} & Binary \texttt{mutex} guards \texttt{read\_count}; first reader acquires \texttt{rw\_mutex}, last reader releases it. \\
+Lab 2 & Deadlock if Producer calls \texttt{sem\_wait(\&buf\_mutex)} BEFORE \texttt{sem\_wait(\&empty\_slots)} & Always acquire counting semaphore (\texttt{empty\_slots}/\texttt{full\_slots}) \textit{before} binary \texttt{buf\_mutex}! \\
+Lab 3 & Kernel zombie thread leaks on client disconnects & Every spawned worker calls \texttt{pthread\_detach(tid)} and explicitly frees \texttt{cfd} + closes descriptor on \texttt{CLOSE}. \\
+Lab 4 & Truncated file re-upload or corrupt block offsets & Client computes new file size via \texttt{fseek(END)}, notifies server (\texttt{op=3}) before pushing exact $1\text{ KB}$ chunks. \\
+Lab 5 & Simultaneous timestamp ties in \texttt{fork()} processes & Tie-breaker condition \texttt{(my\_ts == m.ts \&\& id < m.sender)} enforces strict global total order without deadlocks. \\
+Lab 6 & Stale token requests or race between Rx \& Algo threads & Both Receiver and Algorithm threads serialize updates to \texttt{RN[]}, \texttt{LN[]}, \texttt{Q[]} under \texttt{pthread\_mutex\_t lk}. \\
+\bottomrule
+\end{tabularx}
+\caption{Correctness Invariants and Concurrency Safety Analysis for Indicative Labs 1--6.}
+\end{table}
+
+\subsection*{Essential Lab Viva Voce Questions \& Model Answers}
+\begin{enumerate}
+    \item \textbf{Lab 1:} What change converts Variant I (Reader Priority) into Variant II (Writer Priority)? \textit{Ans:} Add a \texttt{read\_try} mutex acquired by waiting writers so new arriving readers queue behind any waiting writer instead of cutting ahead!
+    \item \textbf{Lab 2:} Prove what happens if a Producer swaps \texttt{sem\_wait(\&buf\_mutex)} and \texttt{sem\_wait(\&empty\_slots)} when the buffer is full. \textit{Ans:} Producer locks \texttt{buf\_mutex} and sleeps on full \texttt{empty\_slots = 0}; Consumer arrives to free a slot and immediately blocks on \texttt{buf\_mutex} $\implies$ permanent circular \textbf{deadlock}!
+    \item \textbf{Lab 3:} Why is passing \texttt{int cfd} address \texttt{\&cfd} directly from the main \texttt{accept()} loop into \texttt{pthread\_create()} a classic C bug? \textit{Ans:} The main loop overwrites stack variable \texttt{cfd} on the next connection before the spawned worker reads it (\textit{data race}); heap-allocating \texttt{malloc(sizeof(int))} per connection eliminates the race completely!
+    \item \textbf{Lab 6:} Why must Receiver and Algorithm threads share a condition variable (\texttt{pthread\_cond\_wait}) instead of busy-waiting? \textit{Ans:} Busy-waiting spikes $100\%$ CPU starving the OS scheduler and burns spinlocks; kernel-assisted sleep/wakeup via \texttt{pthread\_cond\_signal(\&tok\_cv)} yields cleanly until token arrival!
+\end{enumerate}

@@ -1,0 +1,57 @@
+% ==============================================================================
+% CHAPTER 40: MAINFRAME & EXTREME FAULT-TOLERANT PROCESSOR ARCHITECTURE
+% ==============================================================================
+\chapter{Mainframe \& Extreme Fault-Tolerant Processor Architecture}
+\label{ch:mainframe_fault_tolerant}
+
+Closing the full arc from Chapter~1's Enterprise/Server classes to extreme $99.99999\%$ (\texttt{Five-Nines+}) banking and telecom infrastructure, specialized architectures (\texttt{IBM z16 Telum, HPE NonStop}) integrate unique microarchitectural safeguards unseen on ordinary desktop or cloud x86 dies: \textbf{Hardware Instruction Retry}, \textbf{Dedicated I/O Channel Subsystems}, and \textbf{On-Die Inference Offload}.
+
+% ==============================================================================
+\section{Hardware Instruction Retry \& Fault-Tolerant Lockstep Pipelines}
+% ==============================================================================
+
+When a cosmic neutron strikes an internal ALU adder or pipeline register inside an x86 commodity processor, a parity check fires a fatal \textbf{Machine Check Exception} forcing an OS crash and reboot! Financial clearinghouses reject even rare minutes of downtime, relying instead on \textbf{Zero-Crash Silicon Recovery}:
+\begin{itemize}
+    \item \textbf{Dual Lockstep ALUs / Parity-Checked Datapaths:} Every fixed-point ALU and floating-point multiplier executes redundantly across paired mirrored circuits (\texttt{checking exact cycle-by-cycle bit equivalence before architectural commit!}).
+    \item \textbf{ECC-Protected Checkpoint Buffer (\texttt{R-Unit Recovery}):} Maintains a hardware rolling snapshot of clean committed ISA registers! Upon detecting an internal ALU transient bit upset mid-flight, hardware cleanly freezes commits, rolls registers backward 1 checkpoint in microcode/hardware (\texttt{~10 cycles!}), and \textbf{transparently retries the instruction cleanly}---zero OS crashes, zero failed transactions!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkblue, text width=2.9cm] (p1) at (0,1.2) {\textbf{Pipeline A}\\Primary ALU Exec};
+    \node[blkblue, text width=2.9cm] (p2) at (0,-1.2) {\textbf{Pipeline B}\\Mirrored Check ALU};
+    \node[blkamber, text width=3.2cm] (cmp) at (4.4,0) {\textbf{Lockstep Comparator}\\Checks Parity + Equality\\Before Architectural Write!};
+    \node[blkgreen, text width=3.2cm] (r) at (9.0,0) {\textbf{Checkpoint R-Unit}\\Commits Clean State OR\\Triggers 10-Cyc Retry!};
+    \draw[arr] (p1.east) -- (cmp.north west); \draw[arr] (p2.east) -- (cmp.south west);
+    \draw[arr] (cmp) -- node[above,font=\scriptsize]{Mismatch $\to$ Retry} (r);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Mainframe Hardware Instruction Retry Architecture Eliminating Soft-Error OS Crashes via Dual-ALU Comparison and Checkpoint Rollback.}
+\end{figure}
+
+% ==============================================================================
+\section{Dedicated I/O Channel Subsystems \& On-Chip Crypto/AI Acceleration}
+% ==============================================================================
+
+Instead of interrupting worker CPU cores millions of times per second for storage/network management, mainframes decouple compute from I/O using \textbf{System Assist Processors (\texttt{SAPs / I/O Channel Controllers})}: independent micro-cores execute specialized \texttt{CCW} channel programs streaming hundreds of gigabytes/sec directly into shared L3/L4 caches (\texttt{zero compute-core IRQ jitter!}). Similarly, IBM \texttt{Telum} integrates a shared on-chip \textbf{Systolic Deep-Learning Accelerator} wired directly inside the coherent L3 mesh ring, letting COBOL/Java payment transactions score fraud neural networks inline at $< 1\text{ ms}$ tail SLA without crossing slow PCIe buses!
+
+\begin{examplebox}{Worked Problem: Availability Jump from Hardware Instruction Retry vs.\ Reboot}
+A commodity 100-server clearinghouse cluster averages 2 transient soft ALU crashes per year per server ($12\text{ min}$ failover/reboot per crash). Compute annual downtime minutes across the fleet vs.\ Hardware Instruction Retry (\texttt{100\%} transient retry recovery, leaving only $0.05$ hard failures/yr per node at $5\text{ min}$ seamless sparing):
+\begin{itemize}
+    \item \textbf{Commodity Fleet Unavailability:} $2 \times 12 = \mathbf{24\text{ min/node/yr}}$ ($99.9954\%$ node availability; cluster suffers $200$ crash disruptions/year!).
+    \item \textbf{Retry Fault-Tolerant Fleet:} Soft errors vanish ($0\text{ min}$ downtime!); hard swap $= 0.05 \times 5 = \mathbf{0.25\text{ min/yr}}$ ($\mathbf{99.99995\%}$ availability---meeting Six-Nines mission-critical uptime!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast how a commodity server CPU reacts to a soft cosmic-ray flip inside an execution integer ALU vs.\ a mainframe processor with \textbf{Hardware Instruction Retry}.
+    \item Explain the function of the \textbf{Checkpoint Recovery Unit (\texttt{R-Unit})} and why it must sit downstream of lockstep ALU comparators.
+    \item How do dedicated \textbf{I/O Channel Subsystems (\texttt{SAP})} isolate real-time transaction compute cores from storage/network interrupt jitter?
+    \item Compare placing an AI Fraud-Scoring Tensor Unit directly on the coherent \textbf{On-Die L3 Ring} vs.\ across a \textbf{PCIe Gen 5 Slot} regarding tail latency SLAs.
+\end{enumerate}

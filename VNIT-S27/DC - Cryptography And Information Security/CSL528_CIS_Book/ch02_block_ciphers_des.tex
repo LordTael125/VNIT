@@ -1,0 +1,360 @@
+% ==============================================================================
+% CHAPTER 2: BLOCK CIPHERS AND DES
+% ==============================================================================
+\chapter{Block Ciphers \& The Data Encryption Standard (DES)}
+\label{ch:des}
+
+\begin{corebox}{From Classical Principles to Modern Block Ciphers}
+A \textbf{block cipher} operates on fixed-length blocks of $b$ bits at a time (e.g., $b=64$ in DES, $b=128$ in AES) using a secret key $K$ to produce a $b$-bit ciphertext block. Rather than attempting an impractical $2^b!$ arbitrary substitution table (which for $b=64$ would require $2^{64} \times 64$ bits of storage!), modern block ciphers approximate an ideal random permutation by iterating simple, non-linear round functions across multiple rounds---an architecture pioneered by Horst Feistel.
+\end{corebox}
+
+% ==============================================================================
+\section{Stream vs. Block Ciphers, Ideal Block Ciphers \& Feistel Design}
+\label{sec:feistel}
+% ==============================================================================
+
+\subsection{Why an ``Ideal'' Block Cipher Cannot Be Stored Directly}
+An ideal $n$-bit block cipher acts as a completely random reversible bijection from $n$-bit plaintexts to $n$-bit ciphertexts, capable of realizing any of $(2^n)!$ permutations. However, specifying a single arbitrary $n$-bit bijection requires a key/lookup table of size $n \times 2^n$ bits:
+\begin{itemize}
+    \item For $n = 4$ bits: $4 \times 2^4 = 64$ bits (feasible).
+    \item For $n = 64$ bits (DES block): $64 \times 2^{64} \approx 1.18 \times 10^{21}$ bits $\approx 1.4 \times 10^{11}$ GB (physically impossible!).
+\end{itemize}
+Therefore, practical block ciphers construct pseudo-random permutations algebraically by iterating alternating layers of \textbf{Substitution} (S-boxes, providing \textit{confusion}) and \textbf{Permutation} (P-boxes, providing \textit{diffusion}) controlled by a compact secret key (56--256 bits).
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Dimension & Stream Cipher & Block Cipher \\
+\midrule
+Granularity & Encrypts 1 bit or 1 byte at a time ($c_i = p_i \oplus s_i$). & Encrypts fixed $b$-bit blocks ($C = E_K(P)$). \\
+Statefulness & Keystream depends on internal state/IV. & Stateless on single block; modes add chaining. \\
+Error Propagation & 1-bit ciphertext error flips only 1 bit of plaintext. & 1-bit error corrupts entire $b$-bit decrypted block. \\
+Examples & RC4, ChaCha20, A5/1, CTR/OFB modes. & DES, 3DES, AES, Blowfish. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Stream Ciphers and Block Ciphers.}
+\end{table}
+
+\subsection{The Feistel Network Structure}
+In a \textbf{Feistel Cipher}, an input block of length $2w$ bits is split into left and right halves $(L_0, R_0)$ and processed through $n$ identical rounds using round subkeys $K_1, K_2, \dots, K_n$:
+\[
+    L_i = R_{i-1}, \qquad R_i = L_{i-1} \oplus F(R_{i-1}, K_i), \qquad \text{for } i = 1, \dots, n.
+\]
+After the final round $n$, the two halves are swapped (or equivalently, the final swap is omitted) so that \textbf{encryption and decryption use the exact same hardware/software structure} with the subkeys applied in reverse order ($K_n, K_{n-1}, \dots, K_1$)!
+
+\begin{mathbox}{Why Feistel Decryption Always Works (Even When $F$ Is Non-Invertible!)}
+Notice that the round function $F(R, K)$ does \textbf{not} need to be invertible! Let $(L_i, R_i)$ be the output of round $i$, with final swap yielding $(R_n, L_n)$. Feeding $(LE_0, RE_0) = (R_n, L_n)$ into the decryption Feistel network with subkeys in reverse order:
+\begin{align*}
+    LD_1 &= RE_0 = L_n = R_{n-1}, \\
+    RD_1 &= LE_0 \oplus F(RE_0, K_n) = R_n \oplus F(L_n, K_n) \\
+         &= \big(L_{n-1} \oplus F(R_{n-1}, K_n)\big) \oplus F(R_{n-1}, K_n) = L_{n-1}.
+\end{align*}
+By induction over all $n$ rounds, $(LD_n, RD_n) = (R_0, L_0)$, and the final swap recovers $(L_0, R_0)$. This property enables arbitrary non-linear S-boxes inside $F$ without ever needing inverse S-boxes.
+\end{mathbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    % Encryption side
+    \node[blkblue, minimum width=1.8cm] (EL0) {$L_{i-1}$};
+    \node[blkblue, right=1.8cm of EL0, minimum width=1.8cm] (ER0) {$R_{i-1}$};
+    \node[blkamber, below=0.9cm of ER0, minimum width=2.2cm] (EF) {$F(R_{i-1}, K_i)$};
+    \node[op, left=1.1cm of EF] (Exor) {$\oplus$};
+    \node[blkgreen, below=2.3cm of EL0, minimum width=1.8cm] (EL1) {$L_i = R_{i-1}$};
+    \node[blkgreen, below=2.3cm of ER0, minimum width=1.8cm] (ER1) {$R_i$};
+
+    \draw[arr] (EL0.south) -- ++(0,-0.45) -| (Exor.north);
+    \draw[arr] (ER0.south) -- (EF.north);
+    \draw[arr] (EF.west) -- (Exor.east);
+    \draw[arr] (Exor.south) -- ++(0,-0.35) -| (ER1.north);
+    \draw[arr] ($(ER0.south)+(-0.55,0)$) -- ++(0,-0.30) -| (EL1.north);
+    \node[above=0.2cm of $(EL0)!0.5!(ER0)$, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Feistel Encryption Round $i$};
+
+    % Decryption side
+    \node[blkpurple, right=2.6cm of ER0, minimum width=1.8cm] (DL0) {$LD_{j-1}$};
+    \node[blkpurple, right=1.8cm of DL0, minimum width=1.8cm] (DR0) {$RD_{j-1}$};
+    \node[blkamber, below=0.9cm of DR0, minimum width=2.2cm] (DF) {$F(RD_{j-1}, K_{n-j+1})$};
+    \node[op, left=1.1cm of DF] (Dxor) {$\oplus$};
+    \node[blkgreen, below=2.3cm of DL0, minimum width=1.8cm] (DL1) {$LD_j$};
+    \node[blkgreen, below=2.3cm of DR0, minimum width=1.8cm] (DR1) {$RD_j$};
+
+    \draw[arr] (DL0.south) -- ++(0,-0.45) -| (Dxor.north);
+    \draw[arr] (DR0.south) -- (DF.north);
+    \draw[arr] (DF.west) -- (Dxor.east);
+    \draw[arr] (Dxor.south) -- ++(0,-0.35) -| (DR1.north);
+    \draw[arr] ($(DR0.south)+(-0.55,0)$) -- ++(0,-0.30) -| (DL1.north);
+    \node[above=0.2cm of $(DL0)!0.5!(DR0)$, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Feistel Decryption Round $j$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Symmetry of Feistel Encryption and Decryption Networks.}
+\end{figure}
+
+\subsection{Feistel Design Parameters}
+\begin{itemize}
+    \item \textbf{Block Size ($64 \to 128$ bits):} Larger blocks increase security against statistical/codebook attacks but reduce speed on short messages.
+    \item \textbf{Key Size ($56 \to 128+$ bits):} Must exceed brute-force feasibility ($2^{56}$ is breakable; $2^{128}$ is secure).
+    \item \textbf{Number of Rounds ($16$):} Single round is trivial; 16 rounds ensure every output bit depends unpredictably on all input and key bits (\textit{avalanche}).
+    \item \textbf{Subkey Generation \& Round Function $F$:} Greater complexity in key schedule and non-linearity in $F$ resists differential and linear cryptanalysis.
+\end{itemize}
+
+% ==============================================================================
+\section{Data Encryption Standard (DES): Complete Architecture}
+\label{sec:des_arch}
+% ==============================================================================
+
+Adopted in 1977 (FIPS PUB 46), \textbf{DES} is a 16-round Feistel cipher operating on \textbf{64-bit plaintext blocks} using a \textbf{64-bit input key}, of which \textbf{56 bits} are effective key bits and 8 bits (every 8th bit: bits 8, 16, \dots, 64) serve as odd-parity check bits.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    % Main Data Path
+    \node[blk, minimum width=3.2cm] (pt) {64-bit Plaintext};
+    \node[blkblue, below=0.45cm of pt, minimum width=3.2cm] (ip) {Initial Permutation ($IP$)};
+    \node[blkamber, below=0.45cm of ip, minimum width=3.2cm] (r1) {Round 1 ($L_0, R_0 \to L_1, R_1$)};
+    \node[below=0.35cm of r1, font=\bfseries] (dots) {$\vdots$ \quad (Rounds 2--15)};
+    \node[blkamber, below=0.35cm of dots, minimum width=3.2cm] (r16) {Round 16 ($L_{15}, R_{15} \to L_{16}, R_{16}$)};
+    \node[blkpurple, below=0.45cm of r16, minimum width=3.2cm] (swap) {32-bit Swap ($R_{16} \parallel L_{16}$)};
+    \node[blkblue, below=0.45cm of swap, minimum width=3.2cm] (ipinv) {Inverse Initial Perm. ($IP^{-1}$)};
+    \node[blkgreen, below=0.45cm of ipinv, minimum width=3.2cm] (ct) {64-bit Ciphertext};
+
+    \draw[arr] (pt)--(ip); \draw[arr] (ip)--(r1); \draw[arr] (r1)--(dots);
+    \draw[arr] (dots)--(r16); \draw[arr] (r16)--(swap); \draw[arr] (swap)--(ipinv); \draw[arr] (ipinv)--(ct);
+
+    % Key Schedule Path
+    \node[blk, right=2.4cm of pt, minimum width=3.2cm] (key) {64-bit Key};
+    \node[blkblue, below=0.45cm of key, minimum width=3.2cm] (pc1) {Permuted Choice 1 ($PC\text{-}1$)\\(Drops 8 parity $\to$ 56 bits)};
+    \node[blkamber, below=0.55cm of pc1, minimum width=3.2cm] (sh1) {Split $(C_0, D_0)$ \& Left Shift\\$\to PC\text{-}2 \implies K_1$ (48 bits)};
+    \node[below=0.35cm of sh1, font=\bfseries] (kdots) {$\vdots$};
+    \node[blkamber, below=0.35cm of kdots, minimum width=3.2cm] (sh16) {Left Shift $(C_{15}, D_{15})$\\$\to PC\text{-}2 \implies K_{16}$ (48 bits)};
+
+    \draw[arr] (key)--(pc1); \draw[arr] (pc1)--(sh1); \draw[arr] (sh1)--(kdots); \draw[arr] (kdots)--(sh16);
+    \draw[darr] (sh1.west) -- (r1.east) node[midway, above, font=\scriptsize] {$K_1$};
+    \draw[darr] (sh16.west) -- (r16.east) node[midway, above, font=\scriptsize] {$K_{16}$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Complete High-Level Architecture of DES Encryption and Key Schedule.}
+\end{figure}
+
+\subsection{Inside the DES Round Function $F(R_{i-1}, K_i)$}
+Each DES round expands the 32-bit right half $R_{i-1}$ to 48 bits, mixes it with the 48-bit round subkey $K_i$, passes it through eight non-linear $6\to 4$-bit substitution boxes ($S_1$--$S_8$), and permutes the resulting 32 bits:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blk, minimum width=2.8cm] (r) {32-bit $R_{i-1}$};
+    \node[blkblue, below=0.45cm of r, minimum width=3.4cm] (e) {Expansion Permutation ($E$)\\$32 \text{ bits} \to 48 \text{ bits}$};
+    \node[op, below=0.55cm of e] (xor) {$\oplus$};
+    \node[blkamber, left=1.2cm of xor, minimum width=2.3cm] (k) {48-bit Subkey $K_i$};
+    \node[blkpurple, below=0.55cm of xor, minimum width=4.6cm] (s) {8 S-Boxes ($S_1, S_2, \dots, S_8$)\\Eight 6-bit chunks $\to$ Eight 4-bit chunks};
+    \node[blkgreen, below=0.45cm of s, minimum width=3.4cm] (p) {Straight Permutation ($P$)\\32 bits $\to$ 32 bits};
+    \node[blk, below=0.45cm of p, minimum width=2.8cm] (out) {32-bit $F(R_{i-1}, K_i)$};
+
+    \draw[arr] (r)--(e); \draw[arr] (e)--(xor); \draw[arr] (k)--(xor);
+    \draw[arr] (xor)--(s); \draw[arr] (s)--(p); \draw[arr] (p)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Internal Pipeline of the DES Mangler Function $F(R_{i-1}, K_i)$.}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{Initial \& Final Permutations ($IP, IP^{-1}$):} Bit-level transposition tables with zero cryptographic strength on their own (designed to optimize 1970s 8-bit hardware bus loading). Notice $IP^{-1}(IP(X)) = X$.
+    \item \textbf{Expansion $E$ ($32 \to 48$ bits):} Divides the 32-bit $R_{i-1}$ into eight 4-bit nibbles and expands each nibble to 6 bits by duplicating adjacent boundary bits from neighboring nibbles. This provides \textit{diffusion} because one input bit affects up to two adjacent S-boxes!
+    \item \textbf{Key Mixing ($48$-bit XOR):} Computes $B_1 B_2 \dots B_8 = E(R_{i-1}) \oplus K_i$, where each $B_j$ is 6 bits wide.
+    \item \textbf{S-Box Substitution ($S_1$--$S_8$, $48 \to 32$ bits):} The \textbf{only non-linear step} in DES! Each S-box maps a 6-bit input $b_1 b_2 b_3 b_4 b_5 b_6$ to a 4-bit output using a $4 \times 16$ lookup table:
+    \begin{itemize}
+        \item \textbf{Row index (0--3):} Formed by the outer 2 bits $(b_1 b_6)_2$.
+        \item \textbf{Column index (0--15):} Formed by the middle 4 bits $(b_2 b_3 b_4 b_5)_2$.
+    \end{itemize}
+    \item \textbf{Permutation $P$ ($32 \to 32$ bits):} Scrambles the 32 bits from the S-boxes so that each S-box output spreads across 4 different S-boxes in the very next round.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{c|cccccccccccccccc}
+\toprule
+\textbf{Row \textbackslash Col} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{10} & \textbf{11} & \textbf{12} & \textbf{13} & \textbf{14} & \textbf{15} \\
+\midrule
+\textbf{0 (00)} & 14 & 4 & 13 & 1 & 2 & 15 & 11 & 8 & 3 & 10 & 6 & 12 & 5 & 9 & 0 & 7 \\
+\textbf{1 (01)} & 0 & 15 & 7 & 4 & 14 & 2 & 13 & 1 & 10 & 6 & 12 & 11 & 9 & 5 & 3 & 8 \\
+\textbf{2 (10)} & 4 & 1 & 14 & 8 & 13 & 6 & \textbf{2} & 11 & 15 & 12 & 9 & 7 & 3 & 10 & 5 & 0 \\
+\textbf{3 (11)} & 15 & 12 & 8 & 2 & 4 & 9 & 1 & 7 & 5 & 11 & 3 & 14 & 10 & 0 & 6 & 13 \\
+\bottomrule
+\end{tabular}
+\caption{Complete Standard Lookup Table for DES S-Box $S_1$.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{l|p{12.8cm}}
+\toprule
+\textbf{DES Table} & \textbf{Bit-Position Mapping (1-indexed)} \\
+\midrule
+\textbf{$IP$} (64 bits) & \texttt{58 50 42 34 26 18 10 2 | 60 52 44 36 28 20 12 4 | 62 54 46 38 30 22 14 6 | 64 56 48 40 32 24 16 8 | 57 49 41 33 25 17 9 1 | 59 51 43 35 27 19 11 3 | 61 53 45 37 29 21 13 5 | 63 55 47 39 31 23 15 7} \\
+\textbf{$E$} (32$\to$48) & \texttt{32 1 2 3 4 5 | 4 5 6 7 8 9 | 8 9 10 11 12 13 | 12 13 14 15 16 17 | 16 17 18 19 20 21 | 20 21 22 23 24 25 | 24 25 26 27 28 29 | 28 29 30 31 32 1} \\
+\textbf{$P$} (32 bits) & \texttt{16 7 20 21 29 12 28 17 | 1 15 23 26 5 18 31 10 | 2 8 24 14 32 27 3 9 | 19 13 30 6 22 11 4 25} \\
+\textbf{$PC\text{-}1$} (64$\to$56) & $C_0$: \texttt{57 49 41 33 25 17 9 1 58 50 42 34 26 18 10 2 59 51 43 35 27 19 11 3 60 52 44 36}; \quad $D_0$: \texttt{63 55 47 39 31 23 15 7 62 54 46 38 30 22 14 6 61 53 45 37 29 21 13 5 28 20 12 4} \\
+\textbf{$PC\text{-}2$} (56$\to$48) & \texttt{14 17 11 24 1 5 3 28 15 6 21 10 23 19 12 4 26 8 16 7 27 20 13 2 | 41 52 31 37 47 55 30 40 51 45 33 48 44 49 39 56 34 53 46 42 50 36 29 32} \\
+\bottomrule
+\end{tabular}
+\caption{Standard FIPS 46-3 DES Permutation and Key-Schedule Tables.}
+\end{table}
+
+\begin{examplebox}{Step-by-Step DES S-Box Lookup ($S_1$)}
+Suppose the 6-bit input to $S_1$ is $B_1 = \texttt{101100}_2$.
+\begin{itemize}
+    \item Outer bits: $b_1 b_6 = \texttt{10}_2 = 2$ $\implies$ \textbf{Row 2}.
+    \item Inner bits: $b_2 b_3 b_4 b_5 = \texttt{0110}_2 = 6$ $\implies$ \textbf{Column 6}.
+    \item Consulting Table 2.2 at Row 2, Column 6 gives decimal value \textbf{2}, which in 4-bit binary is $\texttt{0010}_2$.
+\end{itemize}
+\end{examplebox}
+
+\subsection{DES Key Schedule ($PC\text{-}1$, Rotations, $PC\text{-}2$) \& Decryption Schedule}
+\begin{algobox}{DES Subkey Generation Algorithm (Encryption vs. Decryption)}
+\begin{algorithmic}[1]
+\State Apply \textbf{Permuted Choice 1 ($PC\text{-}1$)} to the 64-bit key to strip 8 parity bits, producing a 56-bit block split into two 28-bit halves $(C_0, D_0)$.
+\For{$i = 1$ to $16$}
+    \If{$i \in \{1, 2, 9, 16\}$}
+        \State $s_i \leftarrow 1$ (circular left shift by 1 bit)
+    \Else
+        \State $s_i \leftarrow 2$ (circular left shift by 2 bits)
+    \EndIf
+    \State $C_i \leftarrow C_{i-1} \lll s_i$, \quad $D_i \leftarrow D_{i-1} \lll s_i$
+    \State $K_i \leftarrow PC\text{-}2(C_i \parallel D_i)$ \Comment{Compresses 56 bits to 48-bit round key}
+\EndFor
+\State Note: Total shifts $= 4(1) + 12(2) = 28$, so $(C_{16}, D_{16}) = (C_0, D_0)$!\\
+\textbf{Hardware Decryption Schedule:} Because $(C_{16}, D_{16}) = (C_0, D_0)$, decryption generates $K_{16}, K_{15}, \dots, K_1$ directly on the fly using \textbf{circular right shifts} $\ggg r_j$: $r_1 = 0$, $r_j = 1$ for $j \in \{2, 9, 16\}$, and $r_j = 2$ otherwise!
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Complete Round-1 Hand Trace of DES (Standard FIPS Test Vector)}
+Encrypt 64-bit plaintext $M = \texttt{0123456789ABCDEF}$ under 64-bit key $K = \texttt{133457799BBCDFF1}$:
+\begin{enumerate}
+    \item \textbf{Initial Permutation $IP(M)$:} Splits into 32-bit halves:
+    \[
+        L_0 = \texttt{CC00CCFF}_{16}, \qquad R_0 = \texttt{F0AAF0AA}_{16}.
+    \]
+    \item \textbf{Key Schedule Round 1:} Applying $PC\text{-}1$ gives 28-bit halves $C_0 = \texttt{F0CCAAF}_{16},\ D_0 = \texttt{556678F}_{16}$. Rotating left by $s_1 = 1$ yields $C_1 = \texttt{E19955F}_{16},\ D_1 = \texttt{AACCF1E}_{16}$, and $PC\text{-}2(C_1 \parallel D_1)$ outputs the 48-bit subkey:
+    \[
+        K_1 = \texttt{1B02EFFC7072}_{16}.
+    \]
+    \item \textbf{Expansion $E(R_0)$ \& Key Mixing:} Expanding 32-bit $R_0$ to 48 bits and XORing with $K_1$:
+    \[
+        E(R_0) = \texttt{7A15557A1555}_{16}, \qquad E(R_0) \oplus K_1 = \texttt{6117BA866527}_{16}.
+    \]
+    \item \textbf{S-Box Substitution ($48 \to 32$ bits):} Split $\texttt{6117BA866527}_{16}$ into eight 6-bit chunks. For $S_1$, the first 6 bits are $\texttt{011000}_2$ (row $\texttt{00}_2 = 0$, col $\texttt{1100}_2 = 12 \implies S_1[0][12] = 5 = \texttt{0101}_2$). Across all 8 S-boxes, outputs concatenate to:
+    \[
+        S_{\text{out}} = \texttt{5C82B597}_{16}.
+    \]
+    \item \textbf{Permutation $P$ \& Feistel XOR:} Applying $P(S_{\text{out}}) = \texttt{234AA9BB}_{16} = F(R_0, K_1)$, then:
+    \[
+        L_1 = R_0 = \texttt{F0AAF0AA}_{16}, \qquad R_1 = L_0 \oplus F = \texttt{CC00CCFF} \oplus \texttt{234AA9BB} = \mathbf{\texttt{EF4A6544}_{16}}.
+    \]
+\end{enumerate}
+\end{examplebox}
+
+\subsection{DES Design Principles \& Weak/Semi-Weak Key Table}
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.2cm} X}
+\toprule
+Key Category & 64-Bit Hex Values (with Parity) & Algebraic Property \\
+\midrule
+Weak Keys (4) & \texttt{0101010101010101}, \texttt{FEFEFEFEFEFEFEFE}, \texttt{E0E0E0E0F1F1F1F1}, \texttt{1F1F1F1F0E0E0E0E} & $C_0, D_0$ are all-0s or all-1s $\implies K_1 = K_2 = \dots = K_{16}$, making encryption an involution: $E_K(E_K(P)) = P$. \\
+Semi-Weak Pairs (6 pairs = 12 keys) & e.g. (\texttt{01FE01FE01FE01FE}, \texttt{FE01FE01FE01FE01}), (\texttt{1FE01FE00EF10EF1}, \texttt{E01FE01FF10EF10E}) & $C_0, D_0$ alternate $\texttt{01}/\texttt{10}$ so $K_i(K_A) = K_{17-i}(K_B) \implies E_{K_A}(E_{K_B}(P)) = P$. \\
+\bottomrule
+\end{tabularx}
+\caption{Weak and Representative Semi-Weak Keys of DES.}
+\end{table}
+
+% ==============================================================================
+\section{Avalanche Effect, Weak Keys \& Cryptanalysis of DES}
+\label{sec:des_cryptanalysis}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Avalanche Effect:} Flipping a single plaintext bit or a single key bit flips approximately 50\% of the output ciphertext bits ($\approx 32$ out of 64 bits). DES achieves full avalanche by Round 5!
+    \item \textbf{Weak \& Semi-Weak Keys:} Four \textbf{weak keys} have $C_0, D_0$ equal to all-0s or all-1s so every subkey is identical ($E_K(E_K(P)) = P$). Twelve \textbf{semi-weak keys} occur in 6 pairs $(K_1, K_2)$ where $E_{K_1}(E_{K_2}(P)) = P$.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{ccccccccc}
+\toprule
+\textbf{After Round} & 0 & 1 & 2 & 3 & 4 & 5 & 8 & 16 \\
+\midrule
+\textbf{Differing Bits (1-bit PT flip)} & 1 & 6 & 21 & 35 & 39 & 34 & 31 & 34 \\
+\textbf{Differing Bits (1-bit Key flip)} & 0 & 2 & 14 & 28 & 32 & 30 & 35 & 35 \\
+\bottomrule
+\end{tabular}
+\caption{Representative DES Avalanche Effect Progression Across Rounds (64-bit Block).}
+\end{table}
+
+\subsection{Differential vs. Linear Cryptanalysis Methodology}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Criterion & Differential Cryptanalysis & Linear Cryptanalysis \\
+\midrule
+Attack Type & Chosen-Plaintext Attack (CPA). & Known-Plaintext Attack (KPA). \\
+Core Idea & Tracks non-uniform propagation of XOR input differences $\Delta X = X_1 \oplus X_2$ through S-boxes to $\Delta Y$ with probability $p \gg 2^{-4}$. & Finds high-bias linear parity equations $\bigoplus P[i] \oplus \bigoplus C[j] = \bigoplus K[k]$ holding with $|p - 0.5| = \epsilon$. \\
+Data Needed (DES) & $2^{47}$ chosen plaintext pairs. & $2^{43}$ known plaintext--ciphertext pairs. \\
+Design Criteria & S-box differential uniformity (no two inputs differing in 1 bit produce identical output!). & S-box non-linearity (no linear/affine combination approximates S-box outputs). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Differential and Linear Cryptanalysis Against DES.}
+\end{table}
+
+\begin{securitybox}{Three Major Attacks on DES}
+\begin{enumerate}
+    \item \textbf{Brute-Force Exhaustive Search ($2^{56}$):} In 1998, the EFF ``Deep Crack'' machine broke DES in 56 hours; modern FPGA clusters (COPACOBANA) and GPUs break 56-bit DES in hours.
+    \item \textbf{Differential Cryptanalysis (Biham \& Shamir, 1990):} Chosen-plaintext attack tracking how specific input XOR differences $\Delta P = P_1 \oplus P_2$ propagate probabilistically to output differences $\Delta C$. Breaks DES in $2^{47}$ chosen plaintexts (DES S-boxes were secretly hardened by IBM against this!).
+    \item \textbf{Linear Cryptanalysis (Matsui, 1993):} Known-plaintext attack finding high-probability linear approximations $P[i_1 \dots] \oplus C[j_1 \dots] = K[k_1 \dots]$ holding with probability $\frac{1}{2} + \epsilon$. Breaks DES with $2^{43}$ known plaintexts.
+\end{enumerate}
+\end{securitybox}
+
+\begin{examplebox}{Differential \& Linear Cryptanalysis Concepts on a 4-Bit S-Box}
+Consider a toy 4-bit S-box $S(x) = (x + 1)^3 \bmod 17$ (or arbitrary 4-bit bijection) with input pair $(x_1, x_2)$:
+\begin{itemize}
+    \item \textbf{Differential Cryptanalysis (DDT):} For fixed input XOR $\Delta X = x_1 \oplus x_2$, count how many of the 16 inputs $x_1$ yield output difference $\Delta Y = S(x_1) \oplus S(x_1 \oplus \Delta X)$. For an ideal random 4-bit S-box, each cell averages $16/16 = 1$; if a cell has count $6/16 = 3/8$, an attacker uses $\Delta X \to \Delta Y$ across rounds to filter candidate last-round subkeys $K_{16}$!
+    \item \textbf{Linear Cryptanalysis (Piling-Up Lemma):} If independent binary random variables $X_1, \dots, X_n$ satisfy $\Pr[X_i = 0] = \frac{1}{2} + \epsilon_i$, then the bias of their XOR sum $X_1 \oplus \dots \oplus X_n$ satisfies Matsui's \textbf{Piling-Up Lemma}:
+    \[
+        \epsilon_{1,2,\dots,n} = 2^{n-1} \prod_{i=1}^{n} \epsilon_i.
+    \]
+    Data complexity to distinguish the correct subkey bit scales inversely with the square of total bias: $N \approx 1 / \epsilon^2$.
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 2 Practice Exercises}
+\begin{enumerate}
+    \item Explain why an ideal 64-bit block cipher requires $64 \times 2^{64}$ bits of key/table storage and how Feistel networks avoid this.
+    \item Prove that a 2-round Feistel cipher decrypts properly when subkeys are applied in reverse order $(K_2, K_1)$ even if $F(R, K) = R \land K$ (non-invertible!).
+    \item Using DES S-box $S_1$ (Table 2.2), evaluate $S_1(\texttt{110110}_2)$ and $S_1(\texttt{001011}_2)$.
+    \item Why do DES key rotations shift by $1$ bit in rounds $1, 2, 9, 16$ and $2$ bits in all other rounds? What is their sum?
+    \item Contrast Differential Cryptanalysis (Biham--Shamir) and Linear Cryptanalysis (Matsui) in terms of attack model and data complexity against DES.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 2 Key Takeaways}
+\begin{itemize}
+    \item Feistel networks guarantee invertibility regardless of $F$'s non-linearity by reversing subkey order $K_{16}\dots K_1$.
+    \item DES specifications: 64-bit block, 56-bit effective key, 16 rounds, 48-bit round subkeys, 8 S-boxes ($6\to 4$ bits).
+    \item DES's primary real-world weakness is its 56-bit key length, motivating 2DES/3DES and AES.
+\end{itemize}
+\end{summarybox}

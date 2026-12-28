@@ -1,0 +1,312 @@
+% ==============================================================================
+% CHAPTER 6: BASIC NUMBER THEORY: PRIMES, CONGRUENCES, CRT, MODULAR EXPONENTIATION
+% ==============================================================================
+\chapter{Number Theory: Primes, Congruences, CRT \& Modular Exponentiation}
+\label{ch:number_theory}
+
+\begin{corebox}{The Mathematical Engine of Public-Key Cryptography}
+Symmetric ciphers rely on bit permutations and $\GF(2^8)$ algebra; asymmetric cryptosystems (RSA, Diffie-Hellman, ElGamal, Schnorr, DSA) rely on integer arithmetic modulo large primes or composite numbers (2048--4096 bits). Mastery of primes, Euler's Totient $\phi(n)$, Miller-Rabin primality testing, the Chinese Remainder Theorem (CRT), and Binary Modular Exponentiation is essential for Course Outcome CO2.
+\end{corebox}
+
+% ==============================================================================
+\section{Primes, Congruences, Fermat's \& Euler's Theorems}
+\label{sec:primes_euler}
+% ==============================================================================
+
+\subsection{Prime Numbers, Sieve of Eratosthenes \& Factorization}
+An integer $p > 1$ is \textbf{prime} if its only positive divisors are $1$ and $p$. By the \textbf{Fundamental Theorem of Arithmetic}, every integer $n > 1$ has a unique prime factorization:
+\[
+    n = p_1^{e_1} p_2^{e_2} \cdots p_k^{e_k}, \qquad p_1 < p_2 < \dots < p_k,\ e_i \ge 1.
+\]
+The \textbf{Prime Number Theorem} states that the density of primes near $x$ is $\sim 1 / \ln x$, meaning a random 1024-bit odd integer has roughly a $1/355$ chance of being prime---making large prime generation fast! For small bounds $N$, the \textbf{Sieve of Eratosthenes} marks multiples of each prime $p \le \sqrt{N}$ starting at $p^2$ in $O(N \log \log N)$ time. In contrast, factoring a 2048-bit RSA modulus $n = pq$ via the General Number Field Sieve (GNFS) takes sub-exponential time $L_n[1/3, (64/9)^{1/3}] \approx 2^{112}$ operations.
+
+\subsection{Linear Congruences \& Complete Proofs of Fermat / Euler}
+A \textbf{linear congruence} $ax \equiv b \pmod n$ has solutions if and only if $d = \gcd(a, n)$ divides $b$ ($d \mid b$), in which case there are exactly $d$ incongruent solutions modulo $n$:
+\[
+    x \equiv x_0 + k\left(\frac{n}{d}\right) \pmod n, \qquad k = 0, 1, \dots, d - 1,
+\]
+where $x_0$ solves $(a/d)x \equiv (b/d) \pmod{n/d}$.
+
+\begin{examplebox}{Solving a Linear Congruence With Multiple Solutions}
+Solve $14x \equiv 30 \pmod{100}$.
+\begin{enumerate}
+    \item $d = \gcd(14, 100) = 2$. Since $2 \mid 30$, exactly $2$ solutions exist modulo $100$.
+    \item Divide through by $2$: $7x \equiv 15 \pmod{50}$.
+    \item Find $7^{-1} \bmod 50$: $7 \times 43 = 301 = 6(50) + 1 \implies 7^{-1} \equiv 43 \pmod{50}$.
+    \item $x_0 = (43 \times 15) \bmod 50 = 645 \bmod 50 = \mathbf{45}$.
+    \item Full solutions modulo $100$: $x \equiv 45$ and $x \equiv 45 + 50 = \mathbf{95} \pmod{100}$.
+\end{enumerate}
+\end{examplebox}
+
+\begin{mathbox}{Proof of Euler's Theorem ($a^{\phi(n)} \equiv 1 \pmod n$)}
+Let $R = \{r_1, r_2, \dots, r_{\phi(n)}\}$ be the reduced residue system modulo $n$ (all integers in $[1, n]$ coprime to $n$). Since $\gcd(a, n) = 1$, multiplying every element by $a$ permutes $R$ modulo $n$ (if $a r_i \equiv a r_j \pmod n$, canceling $a$ via $a^{-1}$ yields $r_i \equiv r_j$). Therefore:
+\[
+    \prod_{i=1}^{\phi(n)} (a r_i) \equiv \prod_{i=1}^{\phi(n)} r_i \pmod n \implies a^{\phi(n)} \prod_{i=1}^{\phi(n)} r_i \equiv \prod_{i=1}^{\phi(n)} r_i \pmod n.
+\]
+Since every $r_i$ is coprime to $n$, their product has a modular inverse and cancels cleanly, leaving $a^{\phi(n)} \equiv 1 \pmod n$. Setting $n = p$ (prime, $\phi(p) = p-1$) yields Fermat's Little Theorem as a special case!
+\end{mathbox}
+
+\subsection{Fermat's Little Theorem \& Euler's Totient Function $\phi(n)$}
+
+\begin{mathbox}{Fermat's Little Theorem \& Euler's Theorem}
+\textbf{Fermat's Little Theorem:} If $p$ is prime and $p \nmid a$, then:
+\[
+    a^{p-1} \equiv 1 \pmod p, \qquad \text{and for all } a \in \Z,\quad a^p \equiv a \pmod p.
+\]
+\textbf{Euler's Totient Function $\phi(n)$:} Counts the integers in $\{1, 2, \dots, n\}$ coprime to $n$ (i.e., $|\Zn|$):
+\begin{enumerate}
+    \item For prime $p$: $\phi(p) = p - 1$.
+    \item For prime power $p^k$: $\phi(p^k) = p^k - p^{k-1} = p^{k-1}(p - 1)$.
+    \item Multiplicativity for coprime $\gcd(m, n) = 1$: $\phi(mn) = \phi(m)\phi(n)$.
+    \item Specifically for RSA modulus $n = pq$ ($p \neq q$ primes): $\phi(n) = (p-1)(q-1)$.
+\end{enumerate}
+\textbf{Euler's Theorem:} For any $a, n$ with $\gcd(a, n) = 1$:
+\[
+    a^{\phi(n)} \equiv 1 \pmod n.
+\]
+\end{mathbox}
+
+\begin{examplebox}{Computing $\phi(n)$ and Reducing Huge Exponents}
+\begin{itemize}
+    \item Compute $\phi(360)$: Factor $360 = 2^3 \cdot 3^2 \cdot 5^1$.
+    \[
+        \phi(360) = \phi(2^3)\phi(3^2)\phi(5) = (8 - 4)(9 - 3)(4) = 4 \times 6 \times 4 = \mathbf{96}.
+    \]
+    \item Compute $7^{1000} \bmod 12$: Note $\gcd(7, 12) = 1$ and $\phi(12) = \phi(4)\phi(3) = 2 \times 2 = 4$. By Euler's Theorem, $7^4 \equiv 1 \pmod{12}$. Thus:
+    \[
+        7^{1000} = (7^4)^{250} \equiv 1^{250} = \mathbf{1} \pmod{12}.
+    \]
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Primality Testing: Fermat Test vs. Miller-Rabin Algorithm}
+\label{sec:primality}
+% ==============================================================================
+
+Factoring a 2048-bit integer is infeasible, yet we must test 1024-bit candidate primes in milliseconds. Using Fermat's theorem directly fails on \textbf{Carmichael numbers} (composite numbers like $561 = 3 \times 11 \times 17$ that satisfy $a^{n-1} \equiv 1 \pmod n$ for all $\gcd(a, n)=1$). The \textbf{Miller-Rabin Probabilistic Primality Test} eliminates Carmichael loopholes using two properties of prime fields $\Z_p$:
+\begin{enumerate}
+    \item $x^2 \equiv 1 \pmod p \iff x \equiv \pm 1 \pmod p$ (primes have no non-trivial square roots of $1$).
+    \item Writing odd $n - 1 = 2^k q$ with $q$ odd, the sequence $a^q, a^{2q}, \dots, a^{2^{k-1}q}$ must either start at $1$ or pass through $n - 1 \equiv -1$ before reaching $1$.
+\end{enumerate}
+
+\begin{algobox}{Miller-Rabin Primality Test}
+\begin{algorithmic}[1]
+\Require Odd integer $n > 3$, security parameter $t$ rounds
+\Ensure ``Composite'' (100\% certain) or ``Probably Prime'' (error $\le 4^{-t}$)
+\State Write $n - 1 = 2^k \cdot q$ with $k > 0$ and $q$ odd.
+\For{$i = 1$ to $t$}
+    \State Pick random base $a \in \{2, 3, \dots, n - 2\}$
+    \State $x \leftarrow a^q \bmod n$
+    \If{$x = 1$ or $x = n - 1$} \textbf{continue} to next $i$ \EndIf
+    \For{$j = 1$ to $k - 1$}
+        \State $x \leftarrow x^2 \bmod n$
+        \If{$x = n - 1$} \textbf{break} inner loop and \textbf{continue} outer loop \EndIf
+        \If{$x = 1$} \Return ``Composite'' \Comment{Non-trivial sqrt of 1 found!} \EndIf
+    \EndFor
+    \State \Return ``Composite'' \Comment{Failed Fermat check}
+\EndFor
+\State \Return ``Probably Prime''
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Miller-Rabin Detecting the Carmichael Number $n = 561$}
+Factor $n - 1 = 560 = 16 \times 35 = 2^4 \times 35$ ($k = 4,\ q = 35$). Test base $a = 2$:
+\begin{itemize}
+    \item Initial $x_0 = 2^{35} \bmod 561 = 263 \notin \{1, 560\}$.
+    \item $j=1$: $x_1 = 263^2 \bmod 561 = 69169 \bmod 561 = 166 \neq 560$.
+    \item $j=2$: $x_2 = 166^2 \bmod 561 = 27556 \bmod 561 = 67 \neq 560$.
+    \item $j=3$: $x_3 = 67^2 \bmod 561 = 4489 \bmod 561 = \mathbf{1}$ (hit $1$ without passing through $560$!).
+\end{itemize}
+\textbf{Verdict:} $n = 561$ is definitively \textbf{Composite}. Even with $t = 40$ rounds, the false-prime probability for any composite is at most $4^{-40} = 2^{-80}$.
+\end{examplebox}
+
+\subsection{Carmichael Numbers \& Korselt's Criterion}
+A composite integer $n$ is a \textbf{Carmichael number} if $a^{n-1} \equiv 1 \pmod n$ holds for \emph{every} integer $a$ coprime to $n$. By \textbf{Korselt's Criterion}, $n$ is Carmichael iff $n$ is square-free (no prime square $p^2 \mid n$) and $(p - 1) \mid (n - 1)$ for every prime factor $p \mid n$. For $n = 561 = 3 \times 11 \times 17$:
+\[
+    (3-1) = 2 \mid 560, \qquad (11-1) = 10 \mid 560, \qquad (17-1) = 16 \mid 560.
+\]
+Hence $561$ is the smallest Carmichael number, fooling Fermat's test for all bases coprime to $561$---which is precisely why RSA/DH implementations use Miller-Rabin (or deterministic AKS primality testing in theory).
+
+\begin{examplebox}{Miller-Rabin Verification on Prime $n = 29$}
+Write $n - 1 = 28 = 4 \times 7 = 2^2 \times 7$ ($k = 2,\ q = 7$). Test base $a = 2$:
+\begin{itemize}
+    \item $x_0 = 2^7 \bmod 29 = 128 \bmod 29 = 12 \notin \{1, 28\}$.
+    \item $j = 1$: $x_1 = 12^2 \bmod 29 = 144 \bmod 29 = 28 = n - 1$!
+\end{itemize}
+Because we hit $n - 1$, $n = 29$ passes base $a = 2$ as \textbf{Probably Prime}.
+\end{examplebox}
+
+% ==============================================================================
+\section{Chinese Remainder Theorem (CRT)}
+\label{sec:crt}
+% ==============================================================================
+
+\begin{mathbox}{Chinese Remainder Theorem}
+Let $m_1, m_2, \dots, m_k$ be pairwise coprime positive integers ($\gcd(m_i, m_j) = 1$ for $i \neq j$), and let $M = \prod_{i=1}^k m_i$. Then the simultaneous system of congruences:
+\[
+    x \equiv a_1 \pmod{m_1}, \qquad x \equiv a_2 \pmod{m_2}, \qquad \dots, \qquad x \equiv a_k \pmod{m_k}
+\]
+has a \textbf{unique solution modulo $M$}, given constructively by:
+\[
+    x = \left(\sum_{i=1}^{k} a_i M_i y_i\right) \bmod M, \qquad \text{where } M_i = \frac{M}{m_i} \text{ and } y_i = M_i^{-1} \bmod m_i.
+\]
+\textbf{Proof Sketch:} Since $\gcd(M_i, m_i) = 1$, $y_i$ exists. For any $j \neq i$, $m_j \mid M_i \implies M_i \equiv 0 \pmod{m_j}$. Modulo $m_j$, every term $i \neq j$ vanishes, leaving $x \equiv a_j (M_j y_j) \equiv a_j \cdot 1 = a_j \pmod{m_j}$.
+\end{mathbox}
+
+\begin{examplebox}{Solving a 3-Congruence CRT System}
+Solve: $x \equiv 2 \pmod 3$, \quad $x \equiv 3 \pmod 5$, \quad $x \equiv 2 \pmod 7$.
+\begin{enumerate}
+    \item $M = 3 \times 5 \times 7 = 105$.
+    \item $M_1 = 105/3 = 35$. Since $35 \equiv 2 \pmod 3$, $y_1 = 2^{-1} \bmod 3 = 2$.
+    \item $M_2 = 105/5 = 21$. Since $21 \equiv 1 \pmod 5$, $y_2 = 1^{-1} \bmod 5 = 1$.
+    \item $M_3 = 105/7 = 15$. Since $15 \equiv 1 \pmod 7$, $y_3 = 1^{-1} \bmod 7 = 1$.
+    \item Combine:
+    \[
+        x = (2\cdot 35\cdot 2 + 3\cdot 21\cdot 1 + 2\cdot 15\cdot 1) \bmod 105 = (140 + 63 + 30) \bmod 105 = 233 \bmod 105 = \mathbf{23}.
+    \]
+\end{enumerate}
+\textit{Check:} $23 \bmod 3 = 2$, $23 \bmod 5 = 3$, $23 \bmod 7 = 2$.
+\end{examplebox}
+
+\begin{examplebox}{CRT Arithmetic Speedup for Large-Modulus Computations}
+Suppose $M = 11 \times 13 = 143$. Any integer $X \in \Z_{143}$ is uniquely represented by its CRT residue pair $(X \bmod 11,\ X \bmod 13)$. Compute $(97 \times 85) \bmod 143$ without multiplying 2-digit numbers modulo 143:
+\begin{enumerate}
+    \item Represent $97 \leftrightarrow (9, 6)$ and $85 \leftrightarrow (8, 7)$ modulo $(11, 13)$.
+    \item Multiply component-wise: $(9 \cdot 8 \bmod 11,\ 6 \cdot 7 \bmod 13) = (72 \bmod 11,\ 42 \bmod 13) = (6, 3)$.
+    \item Reconstruct via CRT ($M_1 = 13,\ M_2 = 11$; $13^{-1} \bmod 11 = 6$, $11^{-1} \bmod 13 = 6$):
+    \[
+        X = (6 \cdot 13 \cdot 6 + 3 \cdot 11 \cdot 6) \bmod 143 = (468 + 198) \bmod 143 = 666 \bmod 143 = \mathbf{94}.
+    \]
+\end{enumerate}
+\textit{Check:} $97 \times 85 = 8245 = 57 \times 143 + 94 \equiv 94 \pmod{143}$!
+\end{examplebox}
+
+% ==============================================================================
+\section{Modular Exponentiation: Square-and-Multiply}
+\label{sec:modexp}
+% ==============================================================================
+
+Computing $a^e \bmod n$ naively via $e-1$ multiplications takes $O(e)$ steps---impossible when $e$ is a 2048-bit integer ($\sim 10^{616}$). The \textbf{Square-and-Multiply} (Binary Exponentiation) algorithm computes $a^e \bmod n$ in just $O(\log_2 e)$ squarings and multiplications!
+
+\begin{algobox}{Left-to-Right Square-and-Multiply Algorithm}
+\begin{algorithmic}[1]
+\Require Base $a$, exponent $e = (b_{k-1} b_{k-2} \dots b_1 b_0)_2$, modulus $n$
+\Ensure $a^e \bmod n$
+\State $r \leftarrow 1$
+\For{$i = k - 1$ down to $0$}
+    \State $r \leftarrow (r \cdot r) \bmod n$ \Comment{Square on every bit}
+    \If{$b_i = 1$}
+        \State $r \leftarrow (r \cdot a) \bmod n$ \Comment{Multiply only if bit is 1}
+    \EndIf
+\EndFor
+\State \Return $r$
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Step-by-Step Trace of $5^{117} \bmod 19$}
+First convert exponent $117$ to binary: $117 = 64 + 32 + 16 + 4 + 1 = (\texttt{1110101})_2$ (7 bits).
+\begin{center}
+\small
+\begin{tabular}{cccc}
+\toprule
+Bit $b_i$ & Operation & Calculation & Result $r \bmod 19$ \\
+\midrule
+1 & Square, Multiply & $1^2 \cdot 5 = 5$ & 5 \\
+1 & Square, Multiply & $5^2 \cdot 5 = 125 = 6(19)+11$ & 11 \\
+1 & Square, Multiply & $11^2 \cdot 5 = 121\cdot 5 \equiv 7\cdot 5 = 35$ & 16 \\
+0 & Square only & $16^2 = 256 = 13(19)+9$ & 9 \\
+1 & Square, Multiply & $9^2 \cdot 5 = 81\cdot 5 \equiv 5\cdot 5 = 25$ & 6 \\
+0 & Square only & $6^2 = 36 = 1(19)+17$ & 17 \\
+1 & Square, Multiply & $17^2 \cdot 5 \equiv (-2)^2 \cdot 5 = 20$ & \textbf{1} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Thus $5^{117} \equiv \mathbf{1} \pmod{19}$ in only 7 iterations instead of 116!
+\end{examplebox}
+
+% ==============================================================================
+\section{Primitive Roots \& Discrete Logarithms}
+\label{sec:dlog}
+% ==============================================================================
+
+For $\gcd(a, n) = 1$, the \textbf{order} of $a$ modulo $n$, denoted $\ord_n(a)$, is the smallest positive integer $k$ such that $a^k \equiv 1 \pmod n$. By Euler's theorem, $\ord_n(a) \mid \phi(n)$.
+If $\ord_n(g) = \phi(n)$, then $g$ is called a \textbf{primitive root (generator)} modulo $n$, because its powers $\{g^1, g^2, \dots, g^{\phi(n)}\} \bmod n$ generate every element of $\Zn$.
+\begin{itemize}
+    \item Every prime $p$ has $\phi(p-1)$ primitive roots!
+    \item Given primitive root $g \bmod p$ and target $y \in \Zp$, finding the unique exponent $x \in \{0, \dots, p-2\}$ such that $y \equiv g^x \pmod p$ is the \textbf{Discrete Logarithm Problem (DLP)}: $x = \operatorname{dlog}_{g,p}(y)$.
+    \item Computing $g^x \bmod p$ is $O(\log x)$ via Square-and-Multiply, whereas computing $x$ from $(p, g, y)$ requires sub-exponential time (Number Field Sieve) for large primes ($p \ge 2048$ bits), forming the bedrock of Diffie-Hellman, ElGamal, Schnorr, and DSA.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{c|cccccccccccccccccc}
+\toprule
+$x$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 & 14 & 15 & 16 & 17 & 18 \\
+\midrule
+$2^x \bmod 19$ & 2 & 4 & 8 & 16 & 13 & 7 & 14 & 9 & 18 & 17 & 15 & 11 & 3 & 6 & 12 & 5 & 10 & 1 \\
+\bottomrule
+\end{tabular}
+\caption{Complete Powers of Primitive Root $g = 2$ in $\Z_{19}^*$ (Yields Discrete Log Table by Reading Bottom-to-Top).}
+\end{table}
+
+\begin{algobox}{Baby-Step Giant-Step (BSGS) Algorithm for Discrete Logs ($O(\sqrt{p})$)}
+To solve $g^x \equiv y \pmod p$, set $m = \lceil \sqrt{p-1} \rceil$ and write $x = i m + j$ ($0 \le i, j < m$):
+\[
+    g^{im+j} \equiv y \pmod p \iff y \cdot (g^{-m})^i \equiv g^j \pmod p.
+\]
+\begin{enumerate}
+    \item \textbf{Baby Steps:} Precompute and store hash table of $(g^j \bmod p,\ j)$ for $j = 0, \dots, m - 1$.
+    \item \textbf{Giant Steps:} Compute $c = g^{-m} \bmod p$; for $i = 0, \dots, m - 1$, check if $\gamma = y \cdot c^i \bmod p$ matches any table entry $g^j$. On match, return $x = im + j$.
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Baby-Step Giant-Step (BSGS) Algorithm for Discrete Logs ($O(\sqrt{p})$)}
+To solve $g^x \equiv y \pmod p$, set $m = \lceil \sqrt{p-1} \rceil$ and write $x = i m + j$ ($0 \le i, j < m$):
+\[
+    g^{im+j} \equiv y \pmod p \iff y \cdot (g^{-m})^i \equiv g^j \pmod p.
+\]
+\begin{enumerate}
+    \item \textbf{Baby Steps:} Precompute and store hash table of $(g^j \bmod p,\ j)$ for $j = 0, \dots, m - 1$.
+    \item \textbf{Giant Steps:} Compute $c = g^{-m} \bmod p$; for $i = 0, \dots, m - 1$, check if $\gamma = y \cdot c^i \bmod p$ matches any table entry $g^j$. On match, return $x = im + j$.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked BSGS Trace: Solving $2^x \equiv 12 \pmod{19}$}
+Set $m = \lceil \sqrt{18} \rceil = 5$:
+\begin{itemize}
+    \item \textbf{Baby Steps ($j=0\dots 4$):} $\{2^0=1 \mapsto 0,\ 2^1=2 \mapsto 1,\ 2^2=4 \mapsto 2,\ 2^3=8 \mapsto 3,\ 2^4=16 \mapsto 4\}$.
+    \item \textbf{Giant Step Factor:} $2^5 = 32 \equiv 13 \pmod{19}$, so $c = 13^{-1} \bmod 19 = 3$ ($13 \times 3 = 39 \equiv 1$).
+    \item \textbf{Scan $i = 0, 1, 2, \dots$:}
+    \begin{itemize}
+        \item $i=0$: $\gamma = 12 \notin \text{Baby}$; \quad $i=1$: $\gamma = 12\cdot 3 \bmod 19 = 17 \notin \text{Baby}$;
+        \item $i=2$: $\gamma = 17\cdot 3 \bmod 19 = 13 \notin \text{Baby}$; \quad $i=3$: $\gamma = 13\cdot 3 \bmod 19 = \mathbf{1} \in \text{Baby}$ (at $j = 0$!).
+    \end{itemize}
+    \item \textbf{Answer:} $x = i m + j = 3(5) + 0 = \mathbf{15}$. (Matches Table 6.1: $2^{15} \bmod 19 = 12$!)
+\end{itemize}
+\end{examplebox}
+
+\subsection{Constant-Time Montgomery Ladder \& Pohlig--Hellman Warning}
+\begin{itemize}
+    \item \textbf{Montgomery Ladder:} Standard Square-and-Multiply performs a multiply only when bit $b_i = 1$, leaking exponent bits via power/timing side channels! The Montgomery Ladder maintains two variables $(R_0, R_1)$ and executes \emph{both} a squaring and a multiplication in every bit iteration regardless of $b_i$, preventing Simple Power Analysis (SPA).
+    \item \textbf{Pohlig--Hellman Algorithm:} If the group order $p - 1$ factors completely into small primes $\prod q_i^{e_i}$, an attacker solves the DLP modulo each $q_i^{e_i}$ separately and combines the results via CRT! Therefore, cryptographic primes must have $p - 1$ divisible by a large prime $q$ (e.g., safe prime $p = 2q + 1$).
+\end{itemize}
+
+\section*{Chapter 6 Practice Exercises}
+\begin{enumerate}
+    \item Compute $\phi(1080)$ and evaluate $3^{2025} \bmod 35$ using Euler's Theorem.
+    \item Run Miller-Rabin on $n = 341$ ($11 \times 31$) with base $a = 2$ and show why $341$ is a Fermat pseudoprime to base $2$ yet caught as composite!
+    \item Solve the CRT system: $x \equiv 1 \pmod 5$, $x \equiv 4 \pmod 7$, $x \equiv 6 \pmod{11}$.
+    \item Trace Left-to-Right Square-and-Multiply for $7^{53} \bmod 23$.
+    \item Determine all primitive roots modulo $p = 11$ (hint: how many exist by $\phi(\phi(11))$?).
+\end{enumerate}
+
+\begin{summarybox}{Chapter 6 Key Takeaways}
+\begin{itemize}
+    \item Master Fermat's Little Theorem ($a^{p-1}\equiv 1 \pmod p$) and Euler's Theorem ($a^{\phi(n)}\equiv 1 \pmod n$).
+    \item Miller-Rabin catches Carmichael numbers like $561$ by checking for non-trivial square roots of $1$.
+    \item CRT reconstructs $x \bmod M$ from pairwise coprime moduli, and Square-and-Multiply runs in $O(\log e)$ steps.
+\end{itemize}
+\end{summarybox}

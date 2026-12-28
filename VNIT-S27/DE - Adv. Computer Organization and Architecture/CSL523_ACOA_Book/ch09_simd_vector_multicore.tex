@@ -1,0 +1,187 @@
+% ==============================================================================
+% CHAPTER 9: SIMD, VECTOR ARCHITECTURES, GPUs & MULTI-CORE ARCHITECTURES
+% ==============================================================================
+\chapter{SIMD, Vector Processors, GPUs \& Multi-Core Architectures}
+\label{ch:simd_vector_cmp}
+
+Data-Level Parallelism (DLP) exploits dense array, matrix, and media workloads far more energy-efficiently than wide speculative superscalar CPUs because one fetched instruction governs dozens or thousands of arithmetic operations simultaneously. Completing Unit~4 (CO4, CO5), this chapter develops \textbf{SIMD \& Vector Architectures} (Vector Chaining, Strip Mining, Bank Interleaving, Gather--Scatter), \textbf{GPU SIMT Streaming Multiprocessors}, and \textbf{Multi-Core Chip Multiprocessors (CMPs)}.
+
+% ==============================================================================
+\section{Vector Processor Architecture (RV64V / VMIPS Model)}
+% ==============================================================================
+
+A classic Vector Architecture pairs a baseline scalar control processor with a bank of $8\text{--}32$ deep \textbf{Vector Registers} (each holding \texttt{MVL} elements, typically $64 \times 64\text{-bit}$ elements), deeply pipelined \textbf{Vector Functional Units}, and an interleaved \textbf{Vector Load/Store Memory Unit}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkpurple, text width=2.8cm] (vrf) {\textbf{Vector Register File}\\$V_0 \dots V_{31}$\\(Each $64 \times 64$-bit)};
+    \node[blkblue, right=1.1cm of vrf, yshift=1.1cm, text width=2.8cm] (vmul) {\textbf{Vector FP Mul Unit}\\(Deeply Pipelined, Multi-Lane)};
+    \node[blkgreen, right=1.1cm of vrf, yshift=-1.1cm, text width=2.8cm] (vadd) {\textbf{Vector FP Add Unit}\\(Bypass Input Chained!)};
+    \node[blkamber, left=1.1cm of vrf, text width=2.8cm] (vmem) {\textbf{Interleaved Banks}\\$16\text{--}32$ Strided Banks\\Gather / Scatter};
+
+    \draw[biarr] (vmem) -- (vrf);
+    \draw[arr] (vrf.north east) -- (vmul.west);
+    \draw[arr] (vrf.south east) -- (vadd.west);
+    \draw[arr, caAccent] (vmul.south) -- node[right, font=\scriptsize, align=left]{\textbf{Vector Chaining!}\\Forward output elements\\directly without stall} (vadd.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Vector Processor Datapath Illustrating Multi-Lane Functional Units, Interleaved Memory Banks, and Vector Chaining.}
+\end{figure}
+
+\subsection{Key Vector Execution Mechanisms}
+\begin{enumerate}
+    \item \textbf{Strip Mining (Arbitrary Loop Bounds):} Real loop counts $n$ rarely match hardware Maximum Vector Length (\texttt{MVL = 64}). Strip mining decomposes a loop of length $n$ into chunks of length \texttt{VL = min(n, MVL)} inside an outer scalar control loop (first partial strip \texttt{n \% MVL}, then full \texttt{64}-element strips).
+    \item \textbf{Memory Bank Conflicts \& Prime Strides:} Vector loads access elements separated by stride $s$ across $M$ interleaved banks. Conflicts drop throughput iff stride shares common divisors with $M$ (\texttt{worst case: stride is multiple of M}, causing 1-element serialization!). Choosing \textbf{power-of-2 banks ($M=16$) with odd/coprime strides} or prime-bank layouts avoids conflicts; in general, bank conflicts vanish iff $\text{Time\_per\_bank} \le M / \gcd(s, M)$ stalls allow pipelined drainage.
+    \item \textbf{Vector Chaining (\texttt{Convoy} vs.\ Chime Compression):} Without chaining, a dependent vector sequence \texttt{MULV V3, V1, V2} followed by \texttt{ADDV V5, V3, V4} forms \textbf{two separate convoys} taking $2 \times \text{VL}$ cycles (\texttt{2 chimes}). \textbf{Vector Chaining} forwards element $i$ of \texttt{V3} straight from the Multiplier output pipeline into the Adder input on the very next cycle---merging both instructions into \textbf{1 single convoy} saving $\sim 50\%$ cycles!
+    \item \textbf{Vector Mask Registers (\texttt{VM}) \& Gather--Scatter:} Conditional \texttt{if (A[i] != 0) B[i] = ...} disables inactive lanes using 1-bit \textbf{Vector Mask (\texttt{VM})} predicate flags without branching! Sparse irregular matrix indexing (\texttt{A[K[i]]}) executes via hardware \textbf{Gather (\texttt{LVI})} and \textbf{Scatter (\texttt{SVI})} units!
+\end{enumerate}
+
+\begin{examplebox}{DAXPY Vector Execution Timing: Unchained Convoys vs.\ Vector Chaining}
+Evaluate DAXPY (\texttt{Y = a * X + Y}) for $n = 64$ elements (\texttt{LV V1, Rx}; \texttt{MULVS V2, V1, F0}; \texttt{LV V3, Ry}; \texttt{ADDV V4, V2, V3}; \texttt{SV Ry, V4}) on a 1-lane processor (Load/Store unit = 1 port, Mul = 1 unit, Add = 1 unit; pipeline startup overhead $T_{\text{start}} = 12$ for Load, $7$ Mul, $6$ Add):
+\begin{itemize}
+    \item \textbf{Without Chaining (and 1 Mem Port):} Every dependent op waits in its own convoy (\texttt{LV V1} [1], \texttt{MULVS + LV V3} can run parallel if independent! [2], \texttt{ADDV} [3], \texttt{SV} [4] $\implies 4$ convoys): $4 \text{ chimes} \times 64 + \text{startups} \approx \mathbf{293\text{ cycles}}$.
+    \item \textbf{With Full Chaining (1 Mem Port limits Loads/Stores):} Convoy 1 chains \texttt{LV V1 -> MULVS V2}; Convoy 2 chains \texttt{LV V3 -> ADDV V4}; Convoy 3 executes \texttt{SV Ry, V4} = \textbf{3 convoys} ($3 \times 64 + 12 + 7 + 12 + 6 + 12 \approx \mathbf{241\text{ cycles}}$, or $64/241$ elements per cycle — and with $L$ parallel vector lanes, runtime shrinks $L\times$!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{SIMD Array Extensions vs.\ GPU SIMT Streaming Multiprocessors}
+\label{sec:simd_gpu}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.8cm} p{3.8cm} X}
+\toprule
+Criterion & Subword CPU SIMD (AVX-512) & Classic Vector (RV64V) & GPU SIMT (CUDA / SM) \\
+\midrule
+Width Encoding & Fixed opcode width (128/256/512b) & Configurable runtime \texttt{VLEN} register (\texttt{ISA-agnostic}) & Hardware \textbf{32-thread Warp} mapped over many lanes \\
+Control Flow Divergence & Explicit manual blend/mask intrinsics & Hardware Vector Mask \texttt{VM} & Automatic hardware branch mask stack (SIMT divergence) \\
+Memory Latency Hiding & Relies on L1/L2 caches & Deeply pipelined memory-to-register streams & Massive \textbf{Warp Context Switching} ($1000+$ active threads/SM!) \\
+Primary Silicon Budget & Large OoO core + caches & Vector RF + banks & Dense FP32/Tensor ALUs + huge Register File ($256\text{ KB/SM}$) \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Data-Parallel Architectures: CPU Subword SIMD vs.\ Vector vs.\ GPU SIMT.}
+\end{table}
+
+\subsection{GPU Execution Traps: Warp Divergence \& Memory Coalescing}
+\begin{itemize}
+    \item \textbf{Branch Divergence Penalty:} Inside a 32-thread GPU Warp sharing a single instruction fetch, if 16 threads take the \texttt{if} path and 16 take the \texttt{else} path, the SM \textbf{serializes both paths sequentially} (halving throughput!) using an active bitmask stack before reconverging!
+    \item \textbf{Memory Coalescing:} When 32 consecutive threads in a warp load contiguous 4-byte floats (\texttt{A[tid]}), the Memory Controller fuses all 32 accesses into \textbf{1 single $128\text{ B}$ cache-line burst}. Scattered or strided loads explode into 32 separate DRAM transactions (\texttt{32x memory bandwidth penalty})!
+\end{itemize}
+
+% ==============================================================================
+\section{Multi-Core (Chip Multiprocessor) Architectures}
+\label{sec:multicore}
+% ==============================================================================
+
+Because Dennard Scaling collapsed (Chapter~1), vendors scale performance by integrating $8\text{--}192$ processor cores onto single silicon dies or multi-chiplet packages:
+\begin{itemize}
+    \item \textbf{Homogeneous Symmetric CMPs:} Identical OoO cores connected via Bi-directional Ring (4--12 cores) or \textbf{2D Mesh Network-on-Chip (NoC)} ($16\text{--}128+$ cores) accessing hashed \textbf{Shared Last-Level Cache (LLC)} slices (\texttt{every core owns a local slice of global L3 + Directory Snoop Filter}).
+    \item \textbf{Heterogeneous / Asymmetric Multi-Core (\texttt{big.LITTLE} / P-core + E-core):} Combines a few high-IPC power-hungry Performance cores (accelerating Amdahl's Law sequential code!) with dense power-efficient In-Order/Narrow Efficiency cores scaling background parallel throughput within fixed TDP.
+    \item \textbf{Hardware Transactional Memory (HTM --- Intel TSX / ARM TME):} Executes multi-thread critical sections speculatively inside L1 caches (\texttt{optimistic lock elision}), committing atomically if zero remote coherence invalidations hit tracked read/write sets, and falling back to traditional mutexes on abort!
+\end{itemize}
+
+% ==============================================================================
+\section{RV64V Strip-Mining Code, GPU SM Hardware \& Shared-Mem Banks}
+\label{sec:rv64v_gpu_sm}
+% ==============================================================================
+
+\subsection{Complete RV64V Vector Strip-Mined DAXPY Assembly}
+Because hardware vector length \texttt{MVL} varies across chips (\texttt{64..1024}), \texttt{vsetvli} sets active runtime elements \texttt{VL = min(n, MVL)} transparently per loop trip:
+\begin{lstlisting}[language={[x86masm]Assembler}]
+daxpy_loop:
+    vsetvli t0, a0, e64, m1  // Set t0 = VL elements (64-bit, LMUL=1)
+    vle64.v v0, (a1)         // Vector Load X[i .. i+VL-1]
+    vfmacc.vf v1, fa0, v0    // Vector Fused Mul-Add: Y += a * X (Chained!)
+    vse64.v v1, (a2)         // Vector Store updated Y slice
+    slli t1, t0, 3           // Byte offset = VL * 8 bytes
+    add a1, a1, t1; add a2, a2, t1
+    sub a0, a0, t0           // Remaining elements n -= VL
+    bnez a0, daxpy_loop      // Repeat until all strips processed
+\end{lstlisting}
+
+\subsection{GPU Streaming Multiprocessor (SM) Microarchitecture \& Shared Bank Conflicts}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.75cm]
+    \node[blkpurple, text width=3.1cm] (ws) {\textbf{Warp Schedulers (4)}\\Pick ready 32-thread Warps\\(0-cycle switch!)};
+    \node[blkblue, right=0.8cm of ws, text width=3.1cm] (rf) {\textbf{64K $\times$ 32b Reg File}\\256\,KB Partitioned SRAM\\Holds 64 active Warps};
+    \node[blkgreen, right=0.8cm of rf, text width=3.2cm] (alu) {\textbf{128 FP32 + 4 Tensor Cores}\\Execute Lockstep SIMD\\with Active Mask Stack};
+    \node[blkamber, below=0.65cm of rf, text width=8.0cm] (smem) {\textbf{128\,KB Combined L1 Data Cache \& 32-Bank Shared Memory (SRAM)}\\Bank ID = \texttt{(WordAddr / 4) \% 32} --- Pad \texttt{tile[32][33]} to eliminate stride-32 column conflicts!};
+
+    \draw[arr] (ws) -- (rf); \draw[arr] (rf) -- (alu);
+    \draw[biarr] (alu.south) |- (smem.east); \draw[biarr] (rf.south) -- (smem.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NVIDIA Ampere/Hopper-Class GPU Streaming Multiprocessor (SM) Architecture and 32-Bank Shared Memory.}
+\end{figure}
+
+\begin{examplebox}{Avoiding 32-Way Shared Memory Bank Conflicts via \texttt{+1} Tile Padding}
+Suppose a 32-thread CUDA warp transposes a shared \texttt{32 x 32} float matrix (\texttt{\_\_shared\_\_ float tile[32][32];}). Reading row elements \texttt{tile[0][tid]} maps threads \texttt{0..31} cleanly across banks \texttt{0..31} (0 conflicts!). Yet reading \textbf{column} \texttt{tile[tid][0]} hits addresses spaced by \texttt{32} floats $\implies \gcd(32, 32) = 32$: \textbf{all 32 threads hit Bank~0 simultaneously (\texttt{32x serialization}!)}. Declaring \textbf{\texttt{\_\_shared\_\_ float tile[32][33];}} shifts stride from \texttt{32 -> 33} ($\gcd(33, 32) = 1$), dispersing column reads across all 32 banks with \textbf{zero conflicts} for merely $3.1\%$ extra SRAM!
+\end{examplebox}
+
+\section{SIMT Branch Divergence Stack \& 4-Lane Vector Element Distribution}
+\label{sec:simt_stack_lanes}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.7cm]
+    \node[blkpurple, text width=3.2cm] (all) {\textbf{Before Branch}\\Active Mask = \texttt{1111...1}\\All 32 threads active};
+    \node[blkblue, right=0.8cm of all, text width=3.2cm] (t1) {\textbf{Pass 1: \texttt{if} Path}\\Push \texttt{else} Mask to Stack\\Exec active subset (\texttt{1010..})};
+    \node[blkamber, right=0.8cm of t1, text width=3.2cm] (t2) {\textbf{Pass 2: \texttt{else} Path}\\Pop \& Invert Active Mask\\Exec other subset (\texttt{0101..})};
+    \node[blkgreen, right=0.8cm of t2, text width=2.8cm] (rec) {\textbf{Reconvergence PC}\\Pop Mask = \texttt{1111...1}\\Resume lockstep!};
+
+    \draw[arr] (all) -- (t1); \draw[arr] (t1) -- (t2); \draw[arr] (t2) -- (rec);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{GPU Hardware SIMT Stack Serializing Divergent Warp Branches and Reconverging at Post-Branch IP.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.0cm} p{2.8cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Time Cycle & Lane 0 ALU & Lane 1 ALU & Lane 2 ALU & Lane 3 ALU (4x Throughput) \\
+\midrule
+Cycle 0 & \texttt{V3[0] = V1[0] + V2[0]} & \texttt{V3[1] = V1[1] + V2[1]} & \texttt{V3[2] = V1[2] + V2[2]} & \texttt{V3[3] = V1[3] + V2[3]} \\
+Cycle 1 & \texttt{V3[4] = V1[4] + V2[4]} & \texttt{V3[5] = V1[5] + V2[5]} & \texttt{V3[6] = V1[6] + V2[6]} & \texttt{V3[7] = V1[7] + V2[7]} \\
+Cycle 15 & \texttt{V3[60] = V1[60]+V2[60]} & \texttt{V3[61] = V1[61]+V2[61]} & \texttt{V3[62] = V1[62]+V2[62]} & \texttt{V3[63] = V1[63]+V2[63]} \\
+\bottomrule
+\end{tabularx}
+\caption{Interleaved 4-Lane Vector Execution Distributing Elements $i \bmod 4$ Across Parallel Functional Lanes.}
+\end{table}
+
+\subsection{GPU Coalesced Global Memory vs.\ 32-Bank Shared Memory Conflicts}
+Inside a GPU Streaming Multiprocessor (\texttt{SM}), a single 32-thread \textbf{Warp} executes load/store instructions lockstep:
+\begin{itemize}
+    \item \textbf{Global DRAM Coalescing:} Memory controllers aggregate aligned $32\text{-byte}$ sectors. When 32 threads read consecutive floats (\texttt{A[tid]}), all 32 addresses fit cleanly into \textbf{four sequential $32\text{ B}$ sectors ($1$ coalesced $128\text{ B}$ transaction!)}---100\% bus efficiency! Conversely, column-strided pointer accesses (\texttt{A[tid * 32]}) scatter across 32 separate DRAM cache lines, inflating memory traffic by $\mathbf{8\times\text{--}32\times}$!
+    \item \textbf{Shared Memory Bank Conflict Formula:} On-chip 64\,KB SM Shared SRAM partitions 32-bit words cyclicly across $M = 32$ banks: $\text{Bank}(i) = (\text{WordIndex}_i) \bmod 32$. For 2D tiled matrix blocks \texttt{tile[row][col]} ($32 \times 32$), accessing column \texttt{tile[tid][0]} hits \texttt{Bank 0} across all 32 threads (\textbf{32-way serialization stall!}); padding declaration to \texttt{tile[32][33]} assigns row stride $33 \equiv 1 \pmod{32}$, mapping every thread cleanly to distinct banks ($\mathbf{0}$ conflicts!).
+\end{itemize}
+
+\subsection{Hardware Transactional Memory (\texttt{HTM}) Eager/Lazy Execution}
+To avoid coarse lock serialization without hand-writing complex lock-free \texttt{CAS} loops, \textbf{Hardware Transactional Memory (\texttt{XBEGIN/XEND})} buffers speculative writes privately inside L1 data caches while tracking Read-Set and Write-Set bits on cache-line tags! If snooping coherence detects an external core writing a Read-Set line (\texttt{Conflict!}), hardware instantly discards dirty L1 bits in 1 cycle and jumps to a programmer-provided software fallback mutex lock!
+
+\begin{examplebox}{Worked RISC-V \texttt{RV64V} Strip-Mining Calculation ($N = 150$, $\text{VLEN} = 256\text{ b}$)}
+For 64-bit doubles (\texttt{SEW=64}), physical vector register length $\text{VLMAX} = 256 / 64 = 4$ (with \texttt{LMUL=4} grouping, $\text{VLMAX} = 16$ elements per instruction!). Running \texttt{vsetvli t0, a0, e64, m4} dynamically consumes:
+Iterations $1..9$: sets $vl = 16$ elements ($9 \times 16 = 144$ elements); Iteration $10$ tail cleanup: sets exact remaining $vl = \mathbf{6}$ elements with \textbf{zero scalar tail loop code required}!
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast \textbf{Packed Subword SIMD (AVX-512)} against \textbf{Vector Architectures (RV64V)} regarding binary portability across wider future hardware generations.
+    \item A vector memory system has $M = 16$ interleaved banks (\texttt{bank busy time = 6 cycles}). Determine whether accessing vector array \texttt{A} with stride $s = 1, 4, 5, 8$ causes bank stalls, and compute the exact stalled throughput for $s = 8$.
+    \item Explain how \textbf{GPU SIMT hardware} hides $400$-cycle GDDR/HBM memory latency without using giant megabyte L3 caches or out-of-order reservation stations.
+    \item Why do heterogeneous multi-core designs (mixing large OoO P-cores with small E-cores) improve Amdahl-constrained workloads better than an equivalent die area filled purely with small cores?
+\end{enumerate}

@@ -1,0 +1,150 @@
+\contentsline {chapter}{Preface \& Complete Syllabus Coverage Map}{ii}{chapter*.1}%
+\contentsline {chapter}{\numberline {1}DBMS Foundations \& Comprehensive SQL Overview}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}ANSI-SPARC Three-Schema Architecture \& Data Independence}{1}{section.1.1}%
+\contentsline {section}{\numberline {1.2}Relational Model Foundations \& SQL Language Subsets}{2}{section.1.2}%
+\contentsline {subsection}{\numberline {1.2.1}Relational Integrity Constraints \& Division ($\div $) Operation}{2}{subsection.1.2.1}%
+\contentsline {subsection}{\numberline {1.2.2}SQL Set Operations \& Correlated Subquery Execution}{3}{subsection.1.2.2}%
+\contentsline {subsection}{\numberline {1.2.3}Logical Query Evaluation Order vs. Written Syntax}{3}{subsection.1.2.3}%
+\contentsline {section}{\numberline {1.3}Joins, Subqueries (\texttt {IN}, \texttt {EXISTS}), Grouping \& Set Operations}{3}{section.1.3}%
+\contentsline {subsection}{\numberline {1.3.1}Multidimensional Aggregation: \texttt {ROLLUP}, \texttt {CUBE} \& \texttt {GROUPING SETS}}{4}{subsection.1.3.1}%
+\contentsline {subsection}{\numberline {1.3.2}Common Table Expressions (\texttt {WITH}) \& Recursive SQL}{5}{subsection.1.3.2}%
+\contentsline {section}{\numberline {1.4}Analytical Functions, Statistical Functions \& SQL \texttt {MODEL} Clause}{5}{section.1.4}%
+\contentsline {subsection}{\numberline {1.4.1}Window Functions \& Frame Specifications}{5}{subsection.1.4.1}%
+\contentsline {subsection}{\numberline {1.4.2}Statistical Functions in SQL}{6}{subsection.1.4.2}%
+\contentsline {subsection}{\numberline {1.4.3}Oracle SQL \texttt {MODEL} Clause (Inter-Row Spreadsheet Engine)}{6}{subsection.1.4.3}%
+\contentsline {subsection}{\numberline {1.4.4}SQL Null-Handling Functions \& \texttt {LATERAL} Joins}{6}{subsection.1.4.4}%
+\contentsline {chapter}{\numberline {2}Anatomy of a DBMS: Process, Memory \& Disk Structure}{8}{chapter.2}%
+\contentsline {subsection}{\numberline {2.0.1}Why DBMSs Bypass the OS Page Cache (\texttt {O\_DIRECT})}{8}{subsection.2.0.1}%
+\contentsline {section}{\numberline {2.1}End-to-End DBMS Architecture Overview}{8}{section.2.1}%
+\contentsline {section}{\numberline {2.2}Process Architecture: Client Connections \& Background Daemons}{8}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Three Concurrency Process Models}{8}{subsection.2.2.1}%
+\contentsline {subsection}{\numberline {2.2.2}Essential Background Daemons (Oracle / Enterprise Model)}{8}{subsection.2.2.2}%
+\contentsline {section}{\numberline {2.3}Memory Architecture: SGA, Buffer Pool \& Replacement Algorithms}{10}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Shared Pool: Hard Parse vs. Soft Parse}{10}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}Database Buffer Pool \& Frame Metadata}{10}{subsection.2.3.2}%
+\contentsline {subsection}{\numberline {2.3.3}Private Worker Memory (PGA / \texttt {work\_mem}) \& Spill Mechanics}{11}{subsection.2.3.3}%
+\contentsline {subsection}{\numberline {2.3.4}Locks vs. Latches in DBMS Memory}{11}{subsection.2.3.4}%
+\contentsline {subsection}{\numberline {2.3.5}Oracle vs. PostgreSQL Architecture Mapping \& Checkpoints}{13}{subsection.2.3.5}%
+\contentsline {section}{\numberline {2.4}Disk Storage Architecture \& Write-Ahead Logging (WAL)}{13}{section.2.4}%
+\contentsline {subsection}{\numberline {2.4.1}DBMS Instance Startup, Recovery \& Shutdown Lifecycle}{14}{subsection.2.4.1}%
+\contentsline {chapter}{\numberline {3}ACID Implementation, Serializability \& ARIES Crash Recovery}{15}{chapter.3}%
+\contentsline {section}{\numberline {3.1}ACID Semantics, Transaction States \& Schedule Correctness}{15}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}Conflict Serializability \& View Serializability}{15}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {3.1.2}Recoverability Hierarchy: Recoverable, Cascadeless \& Strict}{16}{subsection.3.1.2}%
+\contentsline {section}{\numberline {3.2}Buffer Pool Recovery Policies: Steal vs. Force}{16}{section.3.2}%
+\contentsline {section}{\numberline {3.3}The ARIES Crash Recovery Algorithm}{16}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}ARIES In-Memory Data Structures \& Log Fields}{17}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}Media Recovery \& Point-in-Time Recovery (PITR)}{19}{subsection.3.3.2}%
+\contentsline {subsection}{\numberline {3.3.3}Savepoints \& Partial Transaction Rollback}{19}{subsection.3.3.3}%
+\contentsline {chapter}{\numberline {4}Concurrency Control Protocols \& SQL Isolation Levels}{21}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Two-Phase Locking (2PL) \& Multiple Granularity Locks}{21}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Multiple Granularity Locking (Intention Locks)}{21}{subsection.4.1.1}%
+\contentsline {subsection}{\numberline {4.1.2}Lock Manager Internals \& Lock Upgrade Deadlocks}{21}{subsection.4.1.2}%
+\contentsline {section}{\numberline {4.2}Deadlock Detection, Prevention \& Timestamp / OCC Protocols}{22}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Timestamp Ordering \& Optimistic Concurrency Control (OCC)}{22}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}Optimistic Concurrency Control (OCC) Validation Conditions}{23}{subsection.4.2.2}%
+\contentsline {section}{\numberline {4.3}Multi-Version Concurrency Control (MVCC), Snapshot Isolation \& SSI}{23}{section.4.3}%
+\contentsline {subsection}{\numberline {4.3.1}MVCC Tuple Visibility Rules (PostgreSQL \texttt {xmin}/\texttt {xmax} Model)}{24}{subsection.4.3.1}%
+\contentsline {section}{\numberline {4.4}SQL Isolation Levels, Concurrency Anomalies \& Phantoms}{24}{section.4.4}%
+\contentsline {subsection}{\numberline {4.4.1}B+ Tree Latch Crabbing (Coupling) \& Lock Escalation}{25}{subsection.4.4.1}%
+\contentsline {chapter}{\numberline {5}Logical \& Physical Storage, B+ Trees \& Partitioning}{27}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Logical Storage Hierarchy \& Slotted Page Architecture}{27}{section.5.1}%
+\contentsline {subsection}{\numberline {5.1.1}Slotted Page Architecture (Handling Variable-Length Tuples)}{27}{subsection.5.1.1}%
+\contentsline {section}{\numberline {5.2}Heap Tables, Index-Organized Tables (IOT) \& Clusters}{28}{section.5.2}%
+\contentsline {section}{\numberline {5.3}B+ Tree Indexing, Bitmap Indexes \& Cost Calculations}{28}{section.5.3}%
+\contentsline {subsection}{\numberline {5.3.1}Oracle Extended \texttt {ROWID} Physical Address Anatomy}{29}{subsection.5.3.1}%
+\contentsline {subsection}{\numberline {5.3.2}Covering Indexes, Clustered vs. Unclustered Scans \& Bitmap Indexes}{29}{subsection.5.3.2}%
+\contentsline {subsection}{\numberline {5.3.3}B+ Tree Deletion \& PAX Hybrid Page Layout}{30}{subsection.5.3.3}%
+\contentsline {subsection}{\numberline {5.3.4}Dynamic Hash Indexing: Extendible vs. Linear Hashing}{30}{subsection.5.3.4}%
+\contentsline {section}{\numberline {5.4}Table Partitioning Strategies (Lab Experiment 5)}{31}{section.5.4}%
+\contentsline {subsection}{\numberline {5.4.1}Free Space Map (FSM), Visibility Map (VM) \& Composite Index Ordering}{31}{subsection.5.4.1}%
+\contentsline {chapter}{\numberline {6}Query Processing, Relational Equivalences \& Cost-Based Optimization}{33}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Query Processing Pipeline \& Volcano Iterator Model}{33}{section.6.1}%
+\contentsline {subsection}{\numberline {6.1.1}The Volcano (Iterator) Execution Model}{33}{subsection.6.1.1}%
+\contentsline {section}{\numberline {6.2}Heuristic Optimization \& Relational Algebra Equivalences}{33}{section.6.2}%
+\contentsline {section}{\numberline {6.3}External Merge Sort \& Physical Join Algorithms (Cost Models)}{34}{section.6.3}%
+\contentsline {subsection}{\numberline {6.3.1}External Multi-Way Merge Sort}{34}{subsection.6.3.1}%
+\contentsline {subsection}{\numberline {6.3.2}Physical Join Algorithms \& Exact I/O Cost Comparison}{35}{subsection.6.3.2}%
+\contentsline {section}{\numberline {6.4}System R Dynamic Programming \& Catalog Selectivity Estimation}{35}{section.6.4}%
+\contentsline {subsection}{\numberline {6.4.1}Selinger (System R) Join Ordering Algorithm}{35}{subsection.6.4.1}%
+\contentsline {subsection}{\numberline {6.4.2}Selectivity Estimation \& Catalog Histograms}{36}{subsection.6.4.2}%
+\contentsline {subsection}{\numberline {6.4.3}Equi-Width vs. Equi-Depth Histogram Worked Skew Comparison}{36}{subsection.6.4.3}%
+\contentsline {subsection}{\numberline {6.4.4}Subquery Unnesting (Decorrelation) \& Selectivity Derivations}{37}{subsection.6.4.4}%
+\contentsline {chapter}{\numberline {7}Database Security, Access Control, Replication \& Auditing}{39}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Access Control Models: DAC, MAC, RBAC \& VPD}{39}{section.7.1}%
+\contentsline {subsection}{\numberline {7.1.1}Discretionary Access Control (DAC) \& Grant Propagation}{39}{subsection.7.1.1}%
+\contentsline {subsection}{\numberline {7.1.2}Mandatory Access Control (MAC) \& Bell--LaPadula}{39}{subsection.7.1.2}%
+\contentsline {subsection}{\numberline {7.1.3}RBAC \& Virtual Private Database (VPD / Row-Level Security)}{40}{subsection.7.1.3}%
+\contentsline {section}{\numberline {7.2}SQL Injection, Validation, TDE Encryption \& Replication}{40}{section.7.2}%
+\contentsline {subsection}{\numberline {7.2.1}Database Encryption: Transparent Data Encryption (TDE) \& Validation}{41}{subsection.7.2.1}%
+\contentsline {subsection}{\numberline {7.2.2}Database Replication for High Availability (Lab 3)}{41}{subsection.7.2.2}%
+\contentsline {section}{\numberline {7.3}Database Auditing: Standard, Trigger-Based \& Fine-Grained (FGA)}{41}{section.7.3}%
+\contentsline {subsection}{\numberline {7.3.1}Enterprise DBMS Security Hardening Checklist}{42}{subsection.7.3.1}%
+\contentsline {subsection}{\numberline {7.3.2}Split-Brain Prevention in Synchronous Replication}{42}{subsection.7.3.2}%
+\contentsline {chapter}{\numberline {8}Materialized Views, Query Rewriting \& Distributed Databases}{44}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Materialized Views: Refresh Modes \& Incremental Maintenance}{44}{section.8.1}%
+\contentsline {subsection}{\numberline {8.1.1}Incremental (\texttt {FAST}) View Maintenance Algorithms}{44}{subsection.8.1.1}%
+\contentsline {section}{\numberline {8.2}Automatic Query Rewriting with Materialized Views}{45}{section.8.2}%
+\contentsline {section}{\numberline {8.3}Distributed Database Design, Semijoins \& Atomic Commit (2PC/3PC)}{46}{section.8.3}%
+\contentsline {subsection}{\numberline {8.3.1}Data Fragmentation Correctness Rules}{46}{subsection.8.3.1}%
+\contentsline {subsection}{\numberline {8.3.2}Distributed Query Optimization: Semijoin Reduction}{46}{subsection.8.3.2}%
+\contentsline {subsection}{\numberline {8.3.3}Distributed Atomic Commit: Two-Phase Commit (2PC) \& 3PC}{47}{subsection.8.3.3}%
+\contentsline {subsection}{\numberline {8.3.4}Distributed Deadlock Detection \& False Deadlocks}{47}{subsection.8.3.4}%
+\contentsline {subsection}{\numberline {8.3.5}2PC Optimizations: Presumed Abort \& Presumed Commit}{47}{subsection.8.3.5}%
+\contentsline {subsection}{\numberline {8.3.6}Distributed Query Processing Pipeline \& 2PC State Machines}{48}{subsection.8.3.6}%
+\contentsline {subsection}{\numberline {8.3.7}Distributed Consistency Models Spectrum}{48}{subsection.8.3.7}%
+\contentsline {chapter}{\numberline {9}Big Data Systems: Hadoop Architecture, HDFS, MapReduce \& YARN}{50}{chapter.9}%
+\contentsline {section}{\numberline {9.1}HDFS Architecture, Rack Awareness \& Read/Write Pipelines}{50}{section.9.1}%
+\contentsline {subsection}{\numberline {9.1.1}Key HDFS Mechanisms}{50}{subsection.9.1.1}%
+\contentsline {section}{\numberline {9.2}MapReduce Execution Framework \& Shuffle/Sort Internals}{51}{section.9.2}%
+\contentsline {subsection}{\numberline {9.2.1}Inside Map-Side Buffering \& Shuffle--Sort}{51}{subsection.9.2.1}%
+\contentsline {subsection}{\numberline {9.2.2}SQL-on-Hadoop: Apache Hive \& Apache Parquet}{52}{subsection.9.2.2}%
+\contentsline {subsection}{\numberline {9.2.3}Secondary Sort Pattern in MapReduce}{52}{subsection.9.2.3}%
+\contentsline {section}{\numberline {9.3}YARN Resource Management \& Evolution to Apache Spark}{53}{section.9.3}%
+\contentsline {chapter}{\numberline {10}Document, Columnar \& Main-Memory Databases}{55}{chapter.10}%
+\contentsline {section}{\numberline {10.1}Document Databases: BSON Modeling, Sharding \& Analytics (Lab 4)}{55}{section.10.1}%
+\contentsline {subsection}{\numberline {10.1.1}Data Modeling: Embedding vs. Referencing}{55}{subsection.10.1.1}%
+\contentsline {subsection}{\numberline {10.1.2}Horizontal Sharding, Replica Sets \& Aggregation Pipelines}{55}{subsection.10.1.2}%
+\contentsline {section}{\numberline {10.2}Columnar Databases: Compression, Late Materialization \& WOS/ROS}{56}{section.10.2}%
+\contentsline {subsection}{\numberline {10.2.1}Five Columnar Compression Techniques}{57}{subsection.10.2.1}%
+\contentsline {subsection}{\numberline {10.2.2}Late Materialization, Vectorized Execution \& WOS/ROS Architecture}{57}{subsection.10.2.2}%
+\contentsline {section}{\numberline {10.3}Main-Memory Databases (IMDB): Indexes, Concurrency \& Durability}{58}{section.10.3}%
+\contentsline {chapter}{\numberline {11}NoSQL Storage Architecture \& Cross-Paradigm Performance Optimization}{61}{chapter.11}%
+\contentsline {section}{\numberline {11.1}Distributed NoSQL Foundations: CAP, PACELC, Consistent Hashing \& Quorums}{61}{section.11.1}%
+\contentsline {subsection}{\numberline {11.1.1}The CAP and PACELC Theorems}{61}{subsection.11.1.1}%
+\contentsline {subsection}{\numberline {11.1.2}Consistent Hashing with Virtual Nodes (Dynamo Ring)}{61}{subsection.11.1.2}%
+\contentsline {section}{\numberline {11.2}NoSQL Storage Internals: LSM-Trees, Bloom Filters \& Compaction}{62}{section.11.2}%
+\contentsline {subsection}{\numberline {11.2.1}Size-Tiered vs. Leveled Compaction (RUM Conjecture)}{63}{subsection.11.2.1}%
+\contentsline {section}{\numberline {11.3}Cross-Paradigm Performance Optimization (Lab Experiment 6)}{63}{section.11.3}%
+\contentsline {subsection}{\numberline {11.3.1}Interpreting Execution Plans (\texttt {EXPLAIN ANALYZE} \& MongoDB \texttt {explain})}{65}{subsection.11.3.1}%
+\contentsline {chapter}{\numberline {A}Master Formulas, Equivalence Rules \& Storage Reference}{67}{appendix.A}%
+\contentsline {section}{\numberline {A.1}Master Storage, I/O Cost \& Distributed System Formulas}{67}{section.A.1}%
+\contentsline {section}{\numberline {A.2}Relational Algebra Equivalence Laws (Query Rewriter Reference)}{68}{section.A.2}%
+\contentsline {section}{\numberline {A.3}Isolation, Locking, Recovery \& Storage Paradigm Matrices}{68}{section.A.3}%
+\contentsline {section}{\numberline {A.4}SQL Analytical, Window \& Statistical Functions Cheat Sheet}{68}{section.A.4}%
+\contentsline {chapter}{\numberline {B}Complete CSL520 Laboratory Manual (Experiments 1--6)}{71}{appendix.B}%
+\contentsline {section}{\numberline {B.1}Lab 1: Joins, \texttt {IN}, \texttt {EXISTS}, Functions, \texttt {GROUP BY} \& \texttt {ORDER BY}}{71}{section.B.1}%
+\contentsline {section}{\numberline {B.2}Lab 2: Analytical Functions, Statistical Functions \& \texttt {MODEL} Clause}{71}{section.B.2}%
+\contentsline {section}{\numberline {B.3}Lab 3: Database Programs for Validation, Security \& Replication}{72}{section.B.3}%
+\contentsline {section}{\numberline {B.4}Lab 4: Database Programs for Analytics in NoSQL (MongoDB)}{72}{section.B.4}%
+\contentsline {section}{\numberline {B.5}Lab 5: Storage Management (IOT, Clusters, Partitioning)}{73}{section.B.5}%
+\contentsline {section}{\numberline {B.6}Lab 6: Optimizing Joins, \texttt {GROUP BY}, \texttt {ORDER BY} \& Set Operations}{74}{section.B.6}%
+\contentsline {chapter}{\numberline {C}Worked Problem Bank, Exercise Solutions \& Mock Exams}{76}{appendix.C}%
+\contentsline {section}{\numberline {C.1}Comprehensive Worked Problem Bank (CO1--CO5)}{76}{section.C.1}%
+\contentsline {section}{\numberline {C.2}Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}{80}{section.C.2}%
+\contentsline {section}{\numberline {C.3}20-Question Rapid-Fire Quiz Bank (CO1--CO5)}{83}{section.C.3}%
+\contentsline {section}{\numberline {C.4}Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{84}{section.C.4}%
+\contentsline {section}{\numberline {C.5}Graded Assignment Set (20--30\% Weightage --- Design \& Analysis)}{85}{section.C.5}%
+\contentsline {chapter}{\numberline {D}End-to-End Architectural Case Studies \& Oracle/Red Book Synthesis}{86}{appendix.D}%
+\contentsline {section}{\numberline {D.1}Case Study 1: High-Throughput Banking OLTP Engine (CO1--CO3)}{86}{section.D.1}%
+\contentsline {subsection}{\numberline {D.1.1}Workload Profile \& Requirements}{86}{subsection.D.1.1}%
+\contentsline {subsection}{\numberline {D.1.2}End-to-End Design Choices Across Units 1--3}{86}{subsection.D.1.2}%
+\contentsline {section}{\numberline {D.2}Case Study 2: Global E-Commerce Analytics \& NoSQL Lakehouse (CO4--CO5)}{87}{section.D.2}%
+\contentsline {section}{\numberline {D.3}Case Study 3: Distributed Transaction Trace Across 3 Sites (Ceri / \"Ozsu--Valduriez)}{87}{section.D.3}%
+\contentsline {section}{\numberline {D.4}Case Study 4: Oracle / PostgreSQL Performance Tuning Playbook}{87}{section.D.4}%
+\contentsline {section}{\numberline {D.5}Syllabus-to-Textbooks Cross-Reference Guide}{88}{section.D.5}%
+\contentsline {section}{\numberline {D.6}Case Study 5: Before/After \texttt {EXPLAIN ANALYZE} Tuning Walkthrough}{88}{section.D.6}%
+\contentsline {section}{\numberline {D.7}Case Study 6: NoSQL Partition Failure \& LSM Recovery}{89}{section.D.7}%
+\contentsline {subsection}{\numberline {D.7.1}Incident Scenario \& Failure Timeline}{89}{subsection.D.7.1}%
+\contentsline {subsection}{\numberline {D.7.2}Step-by-Step Recovery Mechanics \& Quantitative Analysis}{89}{subsection.D.7.2}%
+\contentsline {subsection}{\numberline {D.7.3}Master Architecture Selection Decision Matrix (Units 1--5 Synthesis)}{90}{subsection.D.7.3}%

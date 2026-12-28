@@ -1,0 +1,157 @@
+% ==============================================================================
+% CHAPTER 13: CONTROL UNIT DESIGN, MICROPROGRAMMING & ISA ARCHITECTURAL TRADE-OFFS
+% ==============================================================================
+\chapter{Control Unit Architecture, Microprogramming \& ISA Design}
+\label{ch:control_isa}
+
+Bridging Reference Texts (\textbf{Morris Mano Ch.~7}, \textbf{Tanenbaum \& Austin Ch.~4}, \textbf{Hennessy \& Patterson Appendix~A}), this chapter examines how decoded machine instructions drive control signals inside modern datapaths (\textbf{Hardwired vs.\ Microprogrammed Control}) and quantifies Instruction Set Architecture (\texttt{ISA}) trade-offs across addressing modes, variable vs.\ fixed instruction encodings, and compiler graph-coloring register allocation.
+
+% ==============================================================================
+\section{Hardwired Control vs.\ Microprogrammed Control Units}
+% ==============================================================================
+
+Every datapath multiplexer, ALU opcode line, register write enable, and memory read/write strobe requires cycle-accurate binary control signals (\texttt{CtrlWord}). Two distinct philosophies generate these signals:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.3cm} X}
+\toprule
+Dimension & Hardwired Control Unit & Microprogrammed Control Unit \\
+\midrule
+Signal Generation & Combinational logic gates + State Counter / FSM & Stored \textbf{Control Memory (\texttt{ROM} / \texttt{SRAM})} words (\texttt{uOps}) \\
+Execution Speed & \textbf{Ultra-fast} (single gate-array delay; matches GHz RISC pipelines!) & Slower (\texttt{requires Control Store lookup per micro-cycle}) \\
+Complexity Handling & Exponential gate complexity for messy variable CISC strings & Handles intricate 100-cycle instructions (\texttt{string copy}, \texttt{AES}) cleanly \\
+Modifiability & Requires silicon mask re-spin (\texttt{zero post-tapeout edits}) & Field-patchable via \textbf{Microcode Patching RAM} (\texttt{x86 BIOS updates!}) \\
+Modern Hybrid Role & Primary decode for $95\%$ fast simple RISC/x86 ops & Invoked via \texttt{MSROM} trap ONLY for rare complex x86 ops (\texttt{CPUID}, VM exits) \\
+\bottomrule
+\end{tabularx}
+\caption{Systematic Comparison Between Hardwired Combinational Control and Microprogrammed Control.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    % Microprogrammed Control Block Diagram
+    \node[blkamber, text width=2.7cm] (ir) {\textbf{Instruction Reg (\texttt{IR})}\\Opcode bits $\to$ MapAddr};
+    \node[blkblue, right=0.8cm of ir, text width=2.8cm] (seq) {\textbf{Next-Addr Sequencer}\\Mux: \texttt{uPC+1}, Branch,\\or \texttt{MapAddr(IR)}};
+    \node[blkpurple, right=0.8cm of seq, text width=2.6cm] (car) {\textbf{Control Addr Reg}\\(\texttt{CAR} / \texttt{uPC})};
+    \node[blkgreen, right=0.8cm of car, text width=3.2cm] (cs) {\textbf{Control Memory (ROM)}\\Microinstruction Words\\(\texttt{uOp Signals + NextAddr})};
+
+    \draw[arr] (ir) -- (seq);
+    \draw[arr] (seq) -- (car);
+    \draw[arr] (car) -- (cs);
+    \draw[darr] (cs.south) -- ++(0,-0.65cm) -| node[pos=0.25, below, font=\scriptsize]{Next Address / Conditional Flag Feedback} (seq.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Wilkes Microprogrammed Control Unit Architecture Showing Sequencer, Control Address Register (\texttt{CAR}), and Control Store.}
+\end{figure}
+
+\subsection{Horizontal vs.\ Vertical Microinstruction Formats}
+\begin{itemize}
+    \item \textbf{Horizontal Microprogramming:} Allocates 1 dedicated control bit per physical datapath wire (\texttt{wide 64--128 bit control word}), supporting maximum simultaneous parallel hardware control (\texttt{zero external decoders!}) at high Control ROM capacity cost.
+    \item \textbf{Vertical Microprogramming:} Encodes mutually exclusive control fields (\texttt{3 bits -> 3:8 decoder selecting 1 of 8 ALU ops}), producing compact \texttt{16--32 bit} microinstructions (\texttt{similar to simple RISC ops!}) at the cost of extra decoder gate latency and reduced intra-cycle parallelism.
+\end{itemize}
+
+\begin{examplebox}{Sizing a Control Store: Horizontal vs.\ Vertical Format Calculation}
+A datapath controls 48 distinct single-wire control lines partitioned into 6 mutually exclusive groups (of 8 signals each) plus 128 possible micro-branch addresses and 8 condition flags. Calculate total Control Memory bits for 256 microinstructions under both designs:
+\begin{itemize}
+    \item \textbf{Horizontal Word:} $48\text{ control bits} + \log_2(8)\ (\text{cond}) + \log_2(256)\ (\text{next addr}) = 48 + 3 + 8 = \mathbf{59\text{ bits}}$ $\implies 256 \times 59 = \mathbf{15{,}104\text{ bits}}$.
+    \item \textbf{Vertical Word:} 6 groups $\times 3\text{ encoded bits} = 18\text{ bits} + 3 + 8 = \mathbf{29\text{ bits}}$ $\implies 256 \times 29 = \mathbf{7{,}424\text{ bits}}$ (\textbf{$51\%$ smaller ROM}!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{ISA Design Principles, Addressing Modes \& Encoding Trade-Offs}
+% ==============================================================================
+
+\subsection{Empirical Frequency of Addressing Modes (Hennessy \& Patterson App.~A)}
+Trace measurements across SPEC benchmarks reveal that \textbf{Displacement (\texttt{[R1 + offset]})}, \textbf{Immediate (\texttt{\#const})}, and \textbf{Register Direct (\texttt{R1})} account for $> 90\%$ of all dynamic operands! Complex modes (\texttt{Memory Indirect}, \texttt{Scaled Autoincrement}) consume scarce decode logic cleanly avoided in RISC ISAs (\texttt{MIPS}, \texttt{RISC-V}, \texttt{ARMv8}).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} p{3.4cm} c X}
+\toprule
+Addressing Mode & Assembly Syntax & Dynamic Freq. & Hardware Effective Address Calculation \\
+\midrule
+Register Direct & \texttt{ADD R1, R2, R3} & $\sim 45\%$ & Zero memory reference; direct RF read \\
+Displacement / Base & \texttt{LD R1, 16(R2)} & $\sim 32\%$ & \texttt{EA = Reg[R2] + SignExt(16)}; requires $12\text{--}16$ offset bits \\
+Immediate & \texttt{ADDI R1, R2, \#8} & $\sim 17\%$ & Constant embedded inside instruction (\texttt{8--12b covers 90\%!}) \\
+PC-Relative & \texttt{BEQ R1, R2, +24} & Branch targets & \texttt{Target = PC + SignExt(24)}; makes code position-independent! \\
+\bottomrule
+\end{tabularx}
+\caption{Dominant ISA Addressing Modes and Hardware Effective Address Equations.}
+\end{table}
+
+\subsection{Variable (\texttt{x86-64}) vs.\ Fixed (\texttt{RISC-V}) vs.\ Compressed (\texttt{RVC}) Encodings}
+Decoding variable-length x86 instructions (\texttt{1 to 15 bytes}, optional Legacy Prefixes + REX + 1--3 byte Opcode + \texttt{ModR/M} + \texttt{SIB} + Displacement + Immediate) prevents a 6-wide superscalar frontend from knowing where Instruction~2 starts until Instruction~1 finishes length decoding! Modern Intel/AMD cores solve this via hardware \textbf{Instruction Length Pre-Decoders} writing boundaries into a \textbf{Decoded uOp Cache}. Conversely, fixed \textbf{32-bit RISC-V (\texttt{RV64I})} decodes all 6 instructions identically in parallel at fixed \texttt{+4 B} offsets, while optional \textbf{16-bit Compressed (\texttt{RVC})} instructions trim static L1 I-Cache misses by $25\%\text{--}30\%$ with a single trivial 2-cycle expander!
+
+% ==============================================================================
+\section{Compiler Register Allocation via Graph Coloring (Chaitin)}
+\label{sec:graph_coloring}
+% ==============================================================================
+
+Because architectural register files (\texttt{32} regs in RISC-V vs.\ \texttt{16} in x86-64) stay tiny compared to DRAM capacity, compiler back-ends minimize costly \texttt{LOAD}/\texttt{STORE} spills using \textbf{Chaitin's Graph Coloring Algorithm}:
+\begin{algobox}{Chaitin Graph-Coloring Register Allocation (\texttt{K} Physical Registers)}
+\begin{enumerate}
+    \item \textbf{Liveness Analysis:} Compute live variable ranges across Control-Flow Graph basic blocks (\texttt{Def -> Last Use}).
+    \item \textbf{Build Interference Graph $G = (V, E)$:} Represent every virtual symbolic variable as a node; add undirected edge $(u, v)$ iff $u$ and $v$ are \textbf{live simultaneously} at any program point (\texttt{cannot share the same register!}).
+    \item \textbf{Simplify \& Spill Heuristic ($K$-Coloring):} Repeatedly remove any node $v$ with degree $< K$ and push onto stack (guaranteed colorable when popped!). If all remaining nodes have degree $\ge K$, spill the lowest-cost/highest-degree node to DRAM stack.
+    \item \textbf{Select (Assign Registers):} Pop nodes back sequentially, picking any valid register color unused by neighbors.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Exact $K = 3$ Register Allocation on 4 Symbolic Variables}
+Variables \texttt{{v1, v2, v3, v4}} have simultaneous interferences: \texttt{(v1, v2)}, \texttt{(v1, v3)}, \texttt{(v2, v3)}, \texttt{(v2, v4)}, \texttt{(v3, v4)} (\texttt{Notice K=3 triangle {v1,v2,v3} plus {v2,v3,v4}, yet NO edge (v1, v4)!}).
+\begin{itemize}
+    \item Node \texttt{v1} has degree $2 < 3$ $\implies$ pop onto stack! Remaining \texttt{{v2, v3, v4}} form a 3-node clique (\texttt{degree 2 < 3}) $\implies$ push cleanly!
+    \item Pop \texttt{v4} (\texttt{R1}), pop \texttt{v3} (\texttt{R2}), pop \texttt{v2} (\texttt{R3}), pop \texttt{v1} (shares zero edge with \texttt{v4} $\implies$ \textbf{safely reuses \texttt{R1}!}). All 4 live variables pack into 3 registers with \textbf{zero memory spills!}
+\end{itemize}
+\end{examplebox}
+
+\subsection{Two-Level Nanoprogramming \& Worked Control ROM Sizing}
+When wide datapaths require $150+$ horizontal control lines across 2,000 microinstructions (\texttt{e.g.\ Motorola 68000 CISC}), storing a flat $2000 \times 180\text{ bit} = 360\text{ Kbit}$ horizontal ROM wastes massive die area because most microinstructions reuse the same ~200 unique control patterns! \textbf{Two-Level Nanoprogramming} splits control storage hierarchically:
+\begin{enumerate}
+    \item \textbf{Upper Vertical Microstore ($2048 \times 10\text{ b} = 20.5\text{ Kbit}$):} Stores compact 10-bit pointers into the lower Nanostore alongside jump sequencing opcodes.
+    \item \textbf{Lower Horizontal Nanostore ($256 \times 180\text{ b} = 46.1\text{ Kbit}$):} Holds unique full-width raw hardware control vectors driving datapath multiplexers directly.
+\end{enumerate}
+Total ROM collapses from $360\text{ Kbit} \to 66.6\text{ Kbit}$ ($\mathbf{5.4\times}$ \textbf{silicon area savings}) at a modest $+1$ micro-cycle ROM lookup penalty!
+
+\subsection{Variable Length Pre-Decode vs.\ Fixed RISC-V Parallel Fetch}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.7cm]
+    \node[blkred, text width=3.1cm] (ic) at (0,0) {\textbf{16\,B I-Cache Fetch}\\Unaligned x86 Bytes};
+    \node[blkamber, text width=3.4cm] (ild) at (4.4,0) {\textbf{Instruction Length Decoder}\\Scans Prefixes + ModR/M};
+    \node[blkblue, text width=3.1cm] (dec) at (8.9,0) {\textbf{Complex + Simple Decoders}\\1--4--1 Asymmetric Pipes};
+    \node[blkgreen, text width=2.8cm] (dsb) at (4.4,-2.1) {\textbf{Micro-Op Cache (\texttt{DSB})}\\Bypasses Length Scan!};
+    \draw[arr] (ic) -- (ild); \draw[arr] (ild) -- (dec);
+    \draw[arr, dashed] (ic.south) |- node[below,pos=0.75,font=\scriptsize]{Hot Trace Hit ($\sim 85\%$)} (dsb.west);
+    \draw[arr] (dsb.east) -| (dec.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modern Superscalar x86 Front-End Using Pre-Decode Length Scanning and \texttt{DSB} Micro-Op Caching.}
+\end{figure}
+
+\subsection{Chaitin Register Coalescing \& Spill Cost Heuristic}
+Before allocating colors, compiler back-ends perform \textbf{Register Coalescing}: whenever a register-to-register copy \texttt{MOV u, v} connects two non-interfering nodes (\texttt{no edge (u, v) in G}), merging $u$ and $v$ into one single node deletes the useless \texttt{MOV} instruction entirely! When all remaining nodes possess degree $\ge K$ (\texttt{irreducible graph}), Chaitin estimates spill cost via loop-depth weight:
+\[
+    \text{SpillPriority}(v) = \frac{\sum_{\text{uses/defs of } v} 10^{\text{LoopNestDepth}}}{\text{Degree}(v)},
+\]
+spilling whichever variable frees maximal neighbor edges per unit DRAM traffic penalty!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why do modern high-speed x86 processors implement simple instructions via hardwired decode into micro-ops while delegating complex legacy strings to a Microcode Sequencer ROM?
+    \item Compute Control Store ROM size in kilobytes for 512 microinstructions controlling 64 signals (\texttt{grouped into 4 mutually exclusive banks of 16 signals}), 16 branch conditions, and 512 next-addresses under Horizontal vs.\ Vertical encoding.
+    \item Why does variable-length CISC instruction framing (\texttt{1..15 bytes}) create a front-end bottleneck for wide-issue superscalar fetch, and how do uOp caches bypass it?
+    \item Draw an Interference Graph for 5 variables \texttt{{a,b,c,d,e}} forming a 4-clique \texttt{{a,b,c,d}} plus edge \texttt{(d, e)}. Can Chaitin allocate all 5 variables cleanly into $K = 3$ registers without spilling?
+\end{enumerate}

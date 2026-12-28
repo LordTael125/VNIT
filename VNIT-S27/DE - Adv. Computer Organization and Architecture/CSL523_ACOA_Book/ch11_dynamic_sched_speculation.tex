@@ -1,0 +1,211 @@
+% ==============================================================================
+% CHAPTER 11: DYNAMIC SCHEDULING (SCOREBOARD, TOMASULO) & HARDWARE SPECULATION
+% ==============================================================================
+\chapter{Dynamic Scheduling (Scoreboard \& Tomasulo) \& Speculation}
+\label{ch:dynamic_sched}
+
+Static compiler scheduling stalls whenever runtime L1/L2 misses delay a single load operand. To keep deep functional units fed, modern processors inspect a sliding instruction window in hardware and issue ready independent instructions out of program order (\texttt{OoO}). Covering Unit~5 (CO4, CO5), this chapter develops \textbf{CDC 6600 Scoreboarding}, \textbf{Tomasulo's Algorithm with Register Renaming}, and \textbf{Multiple-Issue Hardware Speculation using a Reorder Buffer (ROB)}.
+
+% ==============================================================================
+\section{Dynamic Scheduling Foundations \& Scoreboarding (CDC 6600)}
+% ==============================================================================
+
+\textbf{Dynamic Scheduling} splits the \texttt{ID} pipeline stage into \textbf{Issue} (decode, check structural hazards) and \textbf{Read Operands} (wait until no RAW data hazards remain), enabling instructions behind a stalled \texttt{DIVD} or cache-missing \texttt{LD} to overtake it and execute out of order!
+
+\begin{algobox}{Scoreboard Control Architecture (Centralized Hazard Bookkeeping)}
+A central \textbf{Scoreboard} monitors every instruction across four stages (\texttt{Issue}, \texttt{Read Operands}, \texttt{Execute}, \texttt{Write Result}) using three tables: (1) Instruction Status, (2) Functional Unit Status (\texttt{Busy, Op, Fi, Fj, Fk, Qj, Qk, Rj, Rk}), and (3) Register Result Status:
+\begin{itemize}
+    \item \textbf{Issue:} Dispatches iff target FU is not \texttt{Busy} \textbf{AND} \textbf{no WAW hazard} exists (\texttt{Result[Fi] == nil}). (Stalls on WAW!)
+    \item \textbf{Read Operands:} Waits until source registers have zero RAW producers (\texttt{Rj == Yes} and \texttt{Rk == Yes}).
+    \item \textbf{Execution Complete:} Signals completion to Scoreboard.
+    \item \textbf{Write Result:} Scoreboard blocks writeback \textbf{if ANY earlier un-read instruction has \texttt{Fj == Fi} or \texttt{Fk == Fi} with \texttt{Rj == Yes}} (\textbf{stalls on WAR!}).
+\end{itemize}
+\textbf{Limitation:} Zero register renaming $\implies$ stalls on WAW and WAR name hazards and centralizes forwarding bottlenecks.
+\end{algobox}
+
+% ==============================================================================
+\section{Tomasulo's Algorithm: Register Renaming \& Distributed Control}
+\label{sec:tomasulo}
+% ==============================================================================
+
+Devised by Robert Tomasulo (IBM 360/91, 1967), \textbf{Tomasulo's Algorithm} eliminates \textbf{100\% of WAR and WAW hazards} automatically in hardware without compiler intervention by replacing finite architectural registers (\texttt{F0..F30}) with anonymous \textbf{Reservation Station (RS) tags}!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, text width=2.4cm] (iq) {\textbf{Instruction Queue}\\In-Order Issue\\(Check RS free)};
+    \node[blkamber, right=0.8cm of iq, text width=2.6cm] (rf) {\textbf{FP Regs \& \texttt{Qi} Tags}\\Maps arch reg $\to$ RS Tag};
+    \node[blkgreen, below=0.75cm of iq, text width=3.1cm] (rs1) {\textbf{Add/Sub RS (1--3)}\\(\texttt{Op, Qj, Qk, Vj, Vk})};
+    \node[blkgreen, right=0.7cm of rs1, text width=3.1cm] (rs2) {\textbf{Mul/Div RS (1--2)}\\(\texttt{Op, Qj, Qk, Vj, Vk})};
+    \node[blkpurple, right=0.7cm of rs2, text width=2.5cm] (lb) {\textbf{Load/Store Buf}\\Address Units};
+    \node[blkred, below=0.75cm of rs2, text width=8.2cm] (cdb) {\textbf{Common Data Bus (CDB)} --- Broadcasts \texttt{(Tag, Value)} to RF AND all waiting RS entries!};
+
+    \draw[arr] (iq) -- (rf);
+    \draw[arr] (iq.south) -- (rs1.north);
+    \draw[arr] (iq.south east) -- (rs2.north west);
+    \draw[arr] (rf.east) -| (lb.north);
+    \draw[arr, caAccent] (rs1.south) |- (cdb.west);
+    \draw[arr, caAccent] (rs2.south) -- (cdb.north);
+    \draw[arr, caAccent] (lb.south) |- (cdb.east);
+    \draw[darr] (cdb.north west) -| (rf.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Tomasulo Out-of-Order Execution Architecture with Distributed Reservation Stations, Tag Renaming, and Common Data Bus (CDB).}
+\end{figure}
+
+\subsection{The Three Stages of Classic Tomasulo}
+\begin{enumerate}
+    \item \textbf{Issue (In-Order):} Pop head instruction; stall \textit{only} if no empty RS/Load Buffer exists (structural hazard!). Read available operand values directly into \texttt{Vj/Vk}, or store producer RS tags into \texttt{Qj/Qk}. Immediately overwrite destination register tag \texttt{Qi[rd] = my\_RS\_tag}! \emph{Why WAR/WAW vanish:} Any older instruction still needing \texttt{rd} already copied \texttt{rd}'s \textit{value} or \textit{older producer tag} into its own RS at Issue, so renaming \texttt{Qi[rd]} cannot clobber older reads (WAR solved!), and the newest writer cleanly owns \texttt{Qi[rd]} while older CDB broadcasts match only older RS waiters (WAW solved!)!
+    \item \textbf{Execute (Out-of-Order):} Monitor CDB; whenever \texttt{Qj == 0} AND \texttt{Qk == 0} (both operands ready!) and FU is free, start execution. (Loads/Stores wait for effective address resolution and disambiguate memory addresses sequentially in Load/Store Buffers.)
+    \item \textbf{Write Result (CDB Broadcast):} When FU completes and acquires CDB, broadcast \texttt{(RS\_tag, result)} simultaneously across \textbf{ALL} matching \texttt{Qj}/\texttt{Qk} RS wait slots AND \texttt{Qi[rd]} Register Status entries (\texttt{only if Qi[rd] == RS\_tag!}), then mark \texttt{RS.Busy = No}!
+\end{enumerate}
+
+\begin{examplebox}{Complete 6-Instruction Cycle-by-Cycle Tomasulo Trace}
+Latencies: \texttt{LD} $= 2\text{ ex cycles}$, \texttt{ADDD}/\texttt{SUBD} $= 2\text{ ex cycles}$, \texttt{MULTD} $= 10\text{ ex cycles}$, \texttt{DIVD} $= 40\text{ ex cycles}$ (1 cycle Issue, then Exec, then +1 Write CDB):
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l c c c X}
+\toprule
+Instruction & Issue & Exec Complete & Write CDB & Critical Dependency / Observation \\
+\midrule
+1. \texttt{L.D F6, 32(R2)} & 1 & 2--3 & \textbf{4} & Broadcasts \texttt{Load1 $\to$ F6} at cycle 4 \\
+2. \texttt{L.D F2, 44(R3)} & 2 & 3--4 & \textbf{5} & Broadcasts \texttt{Load2 $\to$ F2} at cycle 5 \\
+3. \texttt{MUL.D F0, F2, F4} & 3 & 6--15 & \textbf{16} & Waits for \texttt{Load2} CDB at cycle 5; runs 6..15 \\
+4. \texttt{SUB.D F8, F6, F2} & 4 & 6--7 & \textbf{8} & Runs ahead of slow \texttt{MUL.D} once \texttt{F2} arrives! \\
+5. \texttt{DIV.D F10, F0, F6} & 5 & 17--56 & \textbf{57} & Blocked on RAW \texttt{F0} (\texttt{Mult1}) until cycle 16! \\
+6. \texttt{ADD.D F6, F8, F2} & 6 & 9--10 & \textbf{11} & \textbf{WAR hazard on F6 with \texttt{DIV.D} eliminated!} \texttt{ADD.D} writes \texttt{F6} at cycle 11 while \texttt{DIV.D} cleanly holds \texttt{Load1}'s value inside \texttt{Mult2.Vk}! \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+% ==============================================================================
+\section{Multiple-Issue Hardware Speculation \& Reorder Buffer (ROB)}
+\label{sec:speculation_rob}
+% ==============================================================================
+
+Classic Tomasulo executes \texttt{ADDD} at cycle 11 \textit{before} slow \texttt{DIVD} completes at cycle 57. What if \texttt{DIVD} throws a divide-by-zero exception at cycle 56, OR what if \texttt{SUBD} was fetched past a mispredicted conditional branch?! Classic Tomasulo already overwrote architectural register \texttt{F6}, \textbf{destroying Precise Exceptions and Speculative Rollback}!
+
+\subsection{Speculative Tomasulo + FIFO Reorder Buffer (ROB)}
+Modern OoO processors (\texttt{Intel P6 / Golden Cove / Zen / Apple Firestorm}) add a circular FIFO \textbf{Reorder Buffer (ROB)} separating \textit{execution result broadcast} from \textit{permanent architectural state update} (\texttt{Commit}):
+
+\begin{corebox}{The Four Stages of Hardware Speculation with ROB}
+Every instruction allocates a sequential entry at \texttt{ROB\_tail} (\texttt{Tag = \#ROB\_idx}) in program order:
+\begin{enumerate}
+    \item \textbf{Issue:} Allocate free \textbf{RS} AND free \textbf{\texttt{ROB} slot} (stall if either is full). Read operands from architectural RF, or from \texttt{ROB[Qi].Value} if completed but uncommitted, or record producer tag \texttt{\#ROB\_k}!
+    \item \textbf{Execute (Out-of-Order):} Compute when operands ready (\texttt{RAW resolved}).
+    \item \textbf{Write Result (Out-of-Order CDB):} Broadcast \texttt{(ROB\_tag, result)} on CDB to waiting RSs \textbf{AND store into \texttt{ROB[tag].Value}} (\texttt{marking Ready = Yes}). \textbf{DO NOT update Architectural Registers or Data Memory yet!}
+    \item \textbf{Commit (Strict In-Order at \texttt{ROB\_head}!):}
+    \begin{itemize}
+        \item Wait until \texttt{ROB\_head.Ready == Yes}.
+        \item If \texttt{ROB\_head} is a \textbf{Mispredicted Branch}: flush \textbf{entire \texttt{ROB} tail + clear Register Rename \texttt{Qi} map} and redirect \texttt{PC} to correct path (\texttt{0 corrupt state committed!})!
+        \item If \texttt{ROB\_head} raised a recorded \textbf{Exception}: trap cleanly as a \textbf{Precise Exception} and squash all younger ROB entries!
+        \item Otherwise write \texttt{ROB\_head.Value} permanently into Architectural Register File (or drain Store into D-Cache!) and advance \texttt{ROB\_head++}!
+    \end{itemize}
+\end{enumerate}
+\end{corebox}
+
+\subsection{Speculative Memory Disambiguation \& Store-to-Load Forwarding}
+In OoO engines, a younger \texttt{LOAD [R1 + 8]} wants to run ahead of an older \texttt{STORE [R2 + 0]} whose base address \texttt{R2} hasn't finished computing yet! Modern CPUs pair a \textbf{Load Queue (LQ)} and \textbf{Store Queue (SQ)}:
+\begin{itemize}
+    \item \textbf{Store-to-Load Forwarding:} If a younger \texttt{LOAD} address matches an older uncommitted \texttt{STORE} in the \texttt{SQ}, the \texttt{SQ} bypasses data directly to the \texttt{LOAD} in 1--3 cycles without touching L1 D-Cache!
+    \item \textbf{Memory Dependence Prediction:} Speculative loads bypass unresolved older stores optimistically (if predictor says independent); when the older store resolves, CAM checks against \texttt{LQ} detect rare aliasing violations and trigger lightweight ROB replay!
+\end{itemize}
+
+% ==============================================================================
+\section{Hardware Snapshots: CDC 6600 Scoreboard vs.\ Speculative ROB Flush}
+\label{sec:scoreboard_rob_snapshots}
+% ==============================================================================
+
+\begin{examplebox}{Complete CDC 6600 Scoreboard 3-Table Snapshot at Stalled Cycle 5}
+Suppose \texttt{LD F6, 34(R2)} finishes at cycle 4 (\texttt{writes F6}), while \texttt{LD F2, 45(R3)} is still executing (\texttt{Integer}), \texttt{MULTD F0, F2, F4} awaits \texttt{F2}, \texttt{SUBD F8, F6, F2} awaits \texttt{F2}, and \texttt{DIVD F10, F0, F6} awaits \texttt{F0}:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l c c c c p{2.5cm} X}
+\toprule
+Functional Unit & Busy & Op & Dest \texttt{Fi} & Sources \texttt{(Fj, Fk)} & Waiting \texttt{(Qj, Qk)} & Ready? \texttt{(Rj, Rk)} \\
+\midrule
+\texttt{Integer} & Yes & Load & \texttt{F2} & \texttt{R3} & \texttt{(nil, nil)} & \texttt{(Yes, -)} \\
+\texttt{Mult1} & Yes & Mult & \texttt{F0} & \texttt{(F2, F4)} & \texttt{(Integer, nil)} & \texttt{(No, Yes)} \\
+\texttt{Add} & Yes & Sub & \texttt{F8} & \texttt{(F6, F2)} & \texttt{(nil, Integer)} & \texttt{(Yes, No)} \\
+\texttt{Divide} & Yes & Div & \texttt{F10} & \texttt{(F0, F6)} & \texttt{(Mult1, nil)} & \texttt{(No, Yes)} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Notice \texttt{Register Result Status} tracks \texttt{[F0->Mult1, F2->Integer, F8->Add, F10->Divide]}. If \texttt{ADDD F6, F8, F2} tries to enter \texttt{Add}, it \textbf{stalls at Issue} (\texttt{Add Busy}); even with a second Adder, once \texttt{SUBD} later needed \texttt{F8}, a trailing \texttt{MULD F0} would stall on WAW in \texttt{Register Result}!
+\end{examplebox}
+
+\subsection{Speculative ROB Snapshot \& Mispredicted Branch Rollback Sequence}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c l l c c X}
+\toprule
+\texttt{ROB\#} & Instruction & State & Dest & Ready? & Value / Action on Branch Misprediction at \texttt{ROB\#2} \\
+\midrule
+\texttt{ROB\#1} & \texttt{LD F6, 32(R2)} & \textbf{Committed} & \texttt{F6} & Yes & Already committed permanently to Architectural RF \\
+\texttt{ROB\#2} & \texttt{BNE R1, R2, Target} & \textbf{Commit Head} & -- & Yes & \textbf{MISPREDICTED!} Flushes all entries strictly $> \text{ROB\#2}$! \\
+\texttt{ROB\#3} & \texttt{ADD.D F4, F0, F6} & Write Result & \texttt{F4} & Yes & \textbf{SQUASHED!} Pending value in \texttt{ROB\#3} erased safely! \\
+\texttt{ROB\#4} & \texttt{SD F4, 0(R5)} & Execute & Mem & No & \textbf{SQUASHED!} Store Queue entry purged before reaching D-Cache! \\
+\bottomrule
+\end{tabularx}
+\caption{Speculative Reorder Buffer Rollback Preserving Exact Architectural State at Branch Misprediction.}
+\end{table}
+
+\section{Modern Unified Physical Register File (\texttt{PRF}) vs.\ Speculative Store Forwarding}
+\label{sec:prf_store_fwd}
+Whereas earlier Intel P6 cores stored speculative values inside the Reorder Buffer itself (copying data from ROB $\to$ Architectural RF upon commit), modern cores (\texttt{MIPS R10000 / AMD Zen / Intel Golden Cove / Apple M}) deploy a single giant \textbf{Unified Physical Register File (\texttt{PRF}, $180\text{--}320$ entries)} storing both committed AND speculative results:
+\begin{itemize}
+    \item \textbf{Frontend RAT Mapping:} At Issue/Rename, the Register Alias Table maps architectural \texttt{rd} to a popped free physical register \texttt{p\_new} from the \textbf{Free List}, recording \texttt{p\_old} (previous physical mapping of \texttt{rd}) inside the ROB entry.
+    \item \textbf{Zero Data Copy on Commit:} On Commit, hardware merely frees \texttt{p\_old} back to the Free List (\texttt{no 64-bit register copy on commit!}); on Mispredict flush, restoring the snapshot RAT or walking ROB backward returns \texttt{p\_new} cleanly to the Free List!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, text width=2.8cm] (sq) {\textbf{Store Queue (SQ)}\\Holds older uncommitted\\\texttt{SD [0x1000] = 42.5}};
+    \node[blkamber, right=0.8cm of sq, text width=3.1cm] (cam) {\textbf{Address Match CAM}\\Younger \texttt{LD [0x1000]} checks\\age + byte overlap mask};
+    \node[blkgreen, right=0.8cm of cam, text width=3.0cm] (fwd) {\textbf{Store-to-Load Forward}\\Bypasses \texttt{42.5} directly\\to Load in 1--2 cycles!};
+
+    \draw[arr] (sq) -- (cam); \draw[arr] (cam) -- (fwd);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Speculative Store Queue CAM Forwarding Data Directly to Matching Younger Loads Without Waiting for Commit.}
+\end{figure}
+
+\subsection{Complete Cycle-by-Cycle Tomasulo State Snapshot (Latency: \texttt{LD=2, MUL=6, ADD/SUB=2})}
+Examine the dynamic Reservation Station (\texttt{RS}) and Register Alias Table (\texttt{RAT}) state at \textbf{Cycle~5} for:
+\texttt{I1: LD F6, 32(R2)} (issued Cyc~1, finishes CDB Cyc~4); \texttt{I2: MUL.D F0, F2, F6} (issued Cyc~2); \texttt{I3: SUB.D F8, F6, F2} (issued Cyc~3); \texttt{I4: ADD.D F6, F8, F2} (issued Cyc~4 — notice \textbf{WAW hazard on \texttt{F6}} with \texttt{I1} resolved cleanly!).
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{l c l l l l X}
+\toprule
+RS Entry & Busy & Op & $V_j$ (Val) & $V_k$ (Val) & $Q_j / Q_k$ & Cycle~5 Runtime Execution State \\
+\midrule
+\texttt{Load1} & No & -- & -- & -- & -- & Completed Cyc~4: broadcast \texttt{Mem[32+R2]} $\to$ awakened \texttt{I2, I3}! \\
+\texttt{Mult1} & Yes & \texttt{MUL} & \texttt{Reg(F2)} & \texttt{Mem[..]} & \texttt{--, --} & Started 6-cyc Ex at Cyc~5; \texttt{RAT[F0] = Mult1} \\
+\texttt{Add1} & Yes & \texttt{SUB} & \texttt{Mem[..]} & \texttt{Reg(F2)} & \texttt{--, --} & Running \texttt{SUB} Cyc~5--6; broadcasts result end Cyc~6! \\
+\texttt{Add2} & Yes & \texttt{ADD} & -- & \texttt{Reg(F2)} & \texttt{Add1, --} & Waiting silently on tag \texttt{Add1} (\texttt{RAT[F6] = Add2}!) \\
+\bottomrule
+\end{tabularx}
+\caption{Cycle~5 Tomasulo Reservation Station Snapshot Showing Tag Forwarding Eliminating WAR/WAW Hazards.}
+\end{table}
+
+\subsection{Speculative Memory-Dependence Prediction (\texttt{Store Sets})}
+In wide OoO cores, speculative loads cannot statically know whether older in-flight stores with unresolved base registers target the same physical address! Stalling \textit{every} load until all prior store addresses resolve destroys 30\% of IPC; speculating \textit{all} loads causes costly pipeline replays whenever true store-load aliases occur. \textbf{Store Set Prediction (Chrysos \& Emer)} hashes load/store PCs into two tiny hardware tables (\texttt{SSIT} and \texttt{LFST}): loads with zero historical collision history bypass aggressively out-of-order, while the rare load PC that collided once gets dynamically chained behind its matching colliding store's ROB sequence number!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why does CDC~6600 \textbf{Scoreboarding} stall on WAW during Issue and WAR during Write Result, whereas \textbf{Tomasulo's Algorithm} avoids stalling on both?
+    \item Explain the exact role of the \textbf{Common Data Bus (CDB)} and why multiple functional units completing simultaneously require CDB arbitration.
+    \item Trace the exact cycle numbers for \texttt{ROB Issue}, \texttt{Exec}, \texttt{Write CDB}, and \texttt{In-Order Commit} on a 1-issue speculative ROB machine for: \texttt{LD F1, 0(R1)} ($2\text{ ex}$); \texttt{DIVD F2, F1, F4} ($10\text{ ex}$); \texttt{ADDD F3, F5, F6} ($2\text{ ex}$). Notice which cycle \texttt{ADDD} writes CDB vs.\ commits!
+    \item Suppose a younger \texttt{ADDD} writes an exception-causing value onto the CDB before an older predicted branch resolves as \textbf{Mispredicted}. How does the Reorder Buffer recover clean program state?
+\end{enumerate}

@@ -1,0 +1,255 @@
+% ==============================================================================
+% APPENDIX D: END-TO-END ARCHITECTURAL CASE STUDIES & RED BOOK SYNTHESIS
+% ==============================================================================
+\chapter{End-to-End Architectural Case Studies \& Oracle/Red Book Synthesis}
+\label{app:case_studies}
+
+Drawing upon the CSL520 reference texts---Stefano Ceri (\textit{Distributed Databases}), \"Ozsu \& Valduriez (\textit{Principles of Distributed Database Systems}), Stonebraker \& Hellerstein (\textit{Readings in Database Systems}), and the \textit{Oracle Concepts, Administration, and Performance Tuning Guides}---this appendix synthesizes Units 1--5 into six end-to-end systems engineering case studies.
+
+% ==============================================================================
+\section{Case Study 1: High-Throughput Banking OLTP Engine (CO1--CO3)}
+\label{app:cs_banking}
+% ==============================================================================
+
+\subsection{Workload Profile \& Requirements}
+An enterprise core-banking platform processes $15{,}000$ transactions/sec (\texttt{DEBIT}, \texttt{CREDIT}, \texttt{TRANSFER}) over $50\text{M}$ customer accounts (\texttt{Accounts(acct\_id, cust\_id, branch\_id, balance, updated\_at)}) and $2\text{B}$ ledger entries (\texttt{Ledger(tx\_id, acct\_id, amt, ts)}). Strict zero data loss ($\text{RPO} = 0$), zero dirty/lost-update/write-skew anomalies, and full forensic auditability are mandatory.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.75cm]
+    \node[blkblue, minimum width=2.4cm] (app) {Payment API\\(Bind Vars + TLS)};
+    \node[blkamber, right=0.7cm of app, minimum width=2.7cm] (lock) {\textbf{Concurrency}\\MVCC + \texttt{FOR UPDATE}\\or SSI};
+    \node[blkgreen, right=0.7cm of lock, minimum width=2.8cm] (buf) {\textbf{SGA / Buffer Pool}\\Clock-Sweep + \texttt{O\_DIRECT}\\TDE Block Decryption};
+    \node[blkred, right=0.7cm of buf, minimum width=2.9cm] (wal) {\textbf{Sync WAL + Standby}\\Group Commit \texttt{LGWR}\\RPO=0 Mirroring};
+
+    \draw[arr] (app)--(lock); \draw[arr] (lock)--(buf); \draw[arr] (buf)--(wal);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End Banking OLTP Architecture Combining Units 1--3.}
+\end{figure}
+
+\subsection{End-to-End Design Choices Across Units 1--3}
+\begin{enumerate}
+    \item \textbf{Physical Storage (Unit 2):} \texttt{Accounts} is stored as a primary-key \textbf{Index-Organized Table (IOT)} (or clustered B+ Tree on \texttt{acct\_id}) so point balance lookups take 1 leaf hop after root/branch pinning. \texttt{Ledger} is \textbf{Range-Partitioned by month} on \texttt{ts} so queries on recent statements prune 95\% of historical partitions and old years drop cleanly in $O(1)$ metadata time.
+    \item \textbf{Memory \& Process Sizing (Unit 1):} Suppose working-set \texttt{Accounts} occupies $8\text{ GB}$ and hot \texttt{Ledger} indexes occupy $12\text{ GB}$ on a $64\text{ GB}$ server. Allocate $24\text{ GB}$ to Buffer Pool (\texttt{shared\_buffers} / SGA) to keep BCHR $> 99.5\%$, use connection pooling (PgBouncer / Shared Server) to cap active OS worker processes at $200$, and enforce bind variables (\texttt{WHERE acct\_id = :1}) so Library Cache hit ratio stays $> 99.9\%$.
+    \item \textbf{ACID, Concurrency \& Recovery (Unit 2):} Use \textbf{Steal / No-Force WAL} with ARIES 3-phase recovery and \texttt{full\_page\_writes = on} against torn pages. Prevent balance race conditions (\textit{Lost Updates}) under Read Committed using \texttt{SELECT balance FROM Accounts WHERE acct\_id = :1 FOR UPDATE} (ordering locks by ascending \texttt{acct\_id} across transfers to eliminate deadlocks!).
+    \item \textbf{Security \& Auditing (Unit 3):} Enforce least-privilege RBAC roles, parameterized SQL (zero SQLi), \textbf{TDE AES-256} on tablespaces + archived WAL backups, and an \texttt{AFTER UPDATE} trigger + Fine-Grained Auditing (FGA) logging all adjustments $> \$10{,}000$.
+\end{enumerate}
+
+% ==============================================================================
+\section{Case Study 2: Global E-Commerce Analytics \& NoSQL Lakehouse (CO4--CO5)}
+\label{app:cs_ecommerce}
+% ==============================================================================
+
+A global marketplace serves real-time shopping carts and product catalogs alongside petabyte-scale nightly BI reporting. No single engine handles both optimally---illustrating \textbf{Polyglot Persistence}:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.2cm} X}
+\toprule
+Subsystem & Selected Engine & Architectural Rationale \\
+\midrule
+Shopping Cart & DynamoDB / Cassandra (AP) & Consistent Hashing + Virtual Nodes + Tunable Quorums ($N=3, W=2, R=2$) + Vector Clocks for concurrent cart merges across regions. \\
+Product Catalog & MongoDB (Document) & Heterogeneous attributes (laptops vs. apparel) embedded cleanly in BSON; ESR compound indexes (\texttt{\{cat:1, price:-1\}}) + Hashed Sharding on \texttt{sku}. \\
+Telemetry Ingestion & Kafka $\to$ HDFS + LSM & High-velocity clickstream writes absorbed sequentially by LSM-Tree MemTable/WAL + Bloom Filters; historical archives landed as 128\,MB Parquet blocks in HDFS. \\
+BI Dashboards & Columnar DB + MVs & Vertica/ClickHouse uses Dictionary+RLE compression ($20\times$ smaller) and Late Materialization; RDBMS Materialized Views with \texttt{FAST} refresh rewrite daily $\to$ monthly rollups. \\
+\bottomrule
+\end{tabularx}
+\caption{Polyglot Persistence Architecture Mapping Workloads to Optimal Database Engines.}
+\end{table}
+
+% ==============================================================================
+\section{Case Study 3: Distributed Transaction Trace Across 3 Sites (Ceri / \"Ozsu--Valduriez)}
+\label{app:cs_distributed}
+% ==============================================================================
+
+Consider a distributed airline reservation system across \textbf{Site 1 (Nagpur)}, \textbf{Site 2 (Mumbai)}, and \textbf{Site 3 (Delhi)}:
+\begin{enumerate}
+    \item \textbf{Fragmentation \& Allocation:} Global table \texttt{Flights(fid, origin, dest, seats)} is horizontally fragmented by \texttt{origin} (\texttt{F1: origin='NAG'} at Site 1, \texttt{F2: origin='BOM'} at Site 2, \texttt{F3: origin='DEL'} at Site 3). Global table \texttt{Bookings(bid, fid, cust\_id)} is replicated/fragmented similarly.
+    \item \textbf{Distributed Join via Semijoin:} Site 1 needs all bookings for flights departing Nagpur with $< 10$ seats left. Instead of shipping all $5\text{M}$ rows of \texttt{Bookings} from Sites 2 \& 3, Site 1 filters local \texttt{F1} (\texttt{seats < 10}, yielding 12 flight IDs), ships only those $12 \times 4\text{ B} = 48\text{ bytes}$ to Sites 2 \& 3, and receives only matching booking rows!
+    \item \textbf{Distributed Atomic Booking (2PC):} A multi-leg itinerary (\texttt{NAG -> BOM -> DEL}) updates \texttt{F1} at Site 1 and \texttt{F2} at Site 2 inside one distributed transaction coordinated by Site 1:
+    \begin{itemize}
+        \item \textit{Phase 1:} Site 1 sends \texttt{PREPARE} to Site 2. Site 2 acquires $X$-lock on the \texttt{BOM -> DEL} flight row, decrements seats in buffer, flushes \texttt{PREPARE} WAL record to disk, and replies \texttt{VOTE\_COMMIT}.
+        \item \textit{Phase 2:} Site 1 flushes \texttt{GLOBAL\_COMMIT} to its coordinator WAL, updates local \texttt{F1}, and sends \texttt{GLOBAL\_COMMIT} to Site 2, which flushes its commit record and releases $X$-locks!
+    \end{itemize}
+\end{enumerate}
+
+% ==============================================================================
+\section{Case Study 4: Oracle / PostgreSQL Performance Tuning Playbook}
+\label{app:cs_tuning}
+% ==============================================================================
+
+Synthesizing the \textit{Oracle Performance Tuning Guide} and Stonebraker's architectural lessons, Table D.2 maps observable production wait events and bottlenecks directly to root causes and verified fixes:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Observed Bottleneck / Wait & Underlying Architectural Root Cause & Verified Remediation \\
+\midrule
+High Hard-Parse CPU / Library Cache Latch & Application concatenates literals instead of using bind variables (\texttt{WHERE id=101}, \texttt{102}, ...). & Rewrite SQL with parameterized bind variables (\texttt{WHERE id = :1}) for $99\%+$ soft parses. \\
+\texttt{log file sync} Wait Spike & Tiny frequent commits flushing \texttt{LGWR} on slow shared disks, or undersized \texttt{LOG\_BUFFER}. & Batch bulk inserts inside single transactions, enable Group Commit, place WAL on dedicated low-latency NVMe. \\
+\texttt{buffer busy waits} / Hot Block Contention & Hundreds of sessions inserting monotonic keys into the exact same rightmost B+ Tree leaf page. & Use Hash Partitioning or Reverse-Key / Hash-Distributed indexes to spread concurrent inserts across pages. \\
+High Temp I/O (\texttt{Direct Path Read/Write Temp}) & Large \texttt{ORDER BY}, \texttt{GROUP BY}, or Hash Joins overflowing private PGA / \texttt{work\_mem}. & Increase \texttt{work\_mem} / \texttt{PGA\_AGGREGATE\_TARGET}; add composite index matching \texttt{GROUP BY}/\texttt{ORDER BY} sort order. \\
+Optimizer Picks Bad Join Plan & Stale catalog statistics or correlated/skewed columns without histograms. & Run \texttt{ANALYZE} / \texttt{DBMS\_STATS.GATHER\_TABLE\_STATS} with Equi-Depth histograms and extended multi-column stats. \\
+\bottomrule
+\end{tabularx}
+\caption{Production Wait-Event Diagnosis and Remediation Playbook (Oracle / PostgreSQL).}
+\end{table}
+
+\begin{corebox}{Red Book Architectural Synthesis (Stonebraker \& Hellerstein)}
+Across four decades of database research compiled in \textit{Readings in Database Systems}:
+\begin{itemize}
+    \item \textbf{One Size Does Not Fit All:} No single storage layout serves OLTP point updates, petabyte columnar OLAP, and distributed high-availability key-value writes equally well---motivating MVCC RDBMSs, Columnar WOS/ROS, LSM-Trees, and Main-Memory engines.
+    \item \textbf{Hardware Trends Drive Engine Evolution:} Dropping DRAM costs, multi-core CPUs, and NVMe SSDs shifted bottlenecks from disk seeks to CPU cache misses (ART/CSB+), lock/latch contention (Bw-Trees/VoltDB partitions), and network serialization (Semijoins/Data Locality).
+\end{itemize}
+\end{corebox}
+
+% ==============================================================================
+\section{Syllabus-to-Textbooks Cross-Reference Guide}
+\label{app:textbook_map}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{4.2cm} X}
+\toprule
+CSL520 Topic Area & Silberschatz, Korth, Sudarshan (6th Ed.) & Elmasri \& Navathe (5th Ed.) / Reference Books \\
+\midrule
+SQL, Joins, Analytics & Ch. 3--5 (SQL, Windowing, OLAP) & Ch. 8--9 (SQL-99, Triggers, Views) \\
+Storage, B+ Trees, Hashing & Ch. 10--11 (Storage, Indexing) & Ch. 16--17 (Disk Files, B+ Trees, Dynamic Hashing) \\
+Query Optimization & Ch. 12--13 (Query Processing \& Optimization) & Ch. 18 (Query Optimization, Cost Models) \\
+Transactions \& Concurrency & Ch. 14--15 (Transactions, 2PL, MVCC, SSI) & Ch. 20--21 (Transaction \& Concurrency Control) \\
+Crash Recovery (ARIES) & Ch. 16 (Recovery System, ARIES) & Ch. 22 (Database Recovery Techniques) \\
+Security \& Auditing & Ch. 9 / Sec. 4.6 (Authorization, DAC/MAC) & Ch. 23 (Database Security, SQLi, Encryption) \\
+Distributed DBs \& MVs & Ch. 19 (Distributed DBs, 2PC, Semijoins) & Ceri; \"Ozsu \& Valduriez (Fragmentation, 2PC/3PC) \\
+Big Data, Columnar, NoSQL & Ch. 10.7 / Ch. 25 (Parallel \& Big Data) & Stonebraker Red Book (C-Store, Dynamo, Bigtable, H-Store) \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Chapter-by-Chapter Cross-Reference to Prescribed Textbooks and References.}
+\end{table}
+
+% ==============================================================================
+\section{Case Study 5: Before/After \texttt{EXPLAIN ANALYZE} Tuning Walkthrough}
+\label{app:cs_explain}
+% ==============================================================================
+
+An analytical dashboard query takes \textbf{14.8 seconds} over a $10\text{M}$-row \texttt{Orders} table:
+\begin{lstlisting}[language=SQL]
+-- BEFORE (14,820 ms): Non-SARGable function + redundant DISTINCT + Temp Sort spill
+SELECT DISTINCT c.region, COUNT(*)
+FROM Orders o JOIN Customers c ON o.cust_id = c.cust_id
+WHERE EXTRACT(YEAR FROM o.order_date) = 2026
+GROUP BY c.region ORDER BY c.region;
+\end{lstlisting}
+\textbf{Diagnosing the Bottlenecks:}
+\begin{enumerate}
+    \item \texttt{EXTRACT(YEAR FROM o.order\_date) = 2026} disables the B+ Tree index on \texttt{order\_date}, forcing a full \texttt{Parallel Seq Scan} over $10\text{M}$ rows.
+    \item \texttt{DISTINCT} is completely redundant after \texttt{GROUP BY c.region}, adding an extra blocking \texttt{Sort/Unique} node!
+    \item \texttt{Orders} is unpartitioned, scanning 5 years of historical rows instead of pruning 2021--2025.
+\end{enumerate}
+\textbf{AFTER Refactoring (42 ms --- $350\times$ Speedup):}
+\begin{lstlisting}[language=SQL]
+-- Create covering index + SARGable range + drop redundant DISTINCT (or query MV)
+CREATE INDEX idx_ord_dt_cov ON Orders(order_date) INCLUDE (cust_id);
+
+SELECT c.region, COUNT(*)
+FROM Orders o JOIN Customers c ON o.cust_id = c.cust_id
+WHERE o.order_date >= DATE '2026-01-01' AND o.order_date < DATE '2027-01-01'
+GROUP BY c.region ORDER BY c.region;
+\end{lstlisting}
+Result: Planner executes \textbf{Partition Pruning} + \textbf{Index-Only Scan} on \texttt{idx\_ord\_dt\_cov} $\to$ \textbf{HashAggregate} in RAM (no Temp spill!) $\to$ drops runtime from $14.8\text{ s}$ down to $42\text{ ms}$.
+
+% ==============================================================================
+\section[Case Study 6: NoSQL Partition Failure \& LSM Recovery]{Case Study 6: Distributed NoSQL Partition Failure, Hinted Handoff \& LSM Compaction Recovery (CO4--CO5)}
+\label{app:cs_nosql_recovery}
+% ==============================================================================
+
+\subsection{Incident Scenario \& Failure Timeline}
+An IoT telemetry platform operates a 6-node AP key-value cluster (Dynamo/Cassandra style) using Consistent Hashing ($N = 3$ replicas, tunable quorums $W = 2, R = 2$ with Strict Quorum $R + W > N$) backed by LSM-Tree storage engines (MemTable + Commit Log + Leveled SSTables with Bloom Filters). At $t = 00{:}00$, Node $N_3$ experiences a top-of-rack switch failure for $45\text{ minutes}$ during peak ingest ($12{,}000\text{ writes/s}$, average payload $512\text{ B}$).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkblue, text width=3.0cm, align=center] (cli) at (0, 0) {\textbf{Coordinator ($N_1$)}\\Hashes key $K \to [N_2, N_3, N_4]$};
+    \node[blkgreen, text width=3.1cm, align=center] (n2) at (4.8, 1.35) {\textbf{Live Replica $N_2$}\\WAL + MemTable Write\\ACKs Immediately};
+    \node[blkred, text width=3.1cm, align=center] (n3) at (4.8, -1.35) {\textbf{Unreachable $N_3$}\\Network Partition\\Timeout after $2\text{ s}$};
+    \node[blkamber, text width=3.2cm, align=center] (n4) at (10.2, 1.35) {\textbf{Live Replica $N_4$}\\Stores Replica +\\Hinted Handoff for $N_3$};
+    \node[blkblue, text width=3.2cm, align=center] (repair) at (10.2, -1.35) {\textbf{Anti-Entropy Recovery}\\Hint Replay $\to$ Merkle Tree\\Diff $\to$ Read Repair};
+
+    \draw[arr] (cli.north east) -- node[above, font=\scriptsize, sloped]{Write (LSN $t$)} (n2.west);
+    \draw[darr] (cli.south east) -- node[below, font=\scriptsize, sloped]{Dropped (Partition)} (n3.west);
+    \draw[arr] (cli.north) -- ++(0, 1.95cm) -| node[pos=0.25, above, font=\scriptsize]{Write + Hint Header for $N_3$} (n4.north);
+    \draw[arr] (n4.south) -- node[right, font=\scriptsize, align=left]{On $N_3$ Rejoin\\($t < 3\text{ h}$)} (repair.north);
+    \draw[arr] (repair.west) -- node[above, font=\scriptsize, align=center]{Sync Missing\\Ranges} (n3.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Stage Quorum Write Continuity, Hinted Handoff, and Anti-Entropy Repair Flow.}
+\end{figure}
+
+\subsection{Step-by-Step Recovery Mechanics \& Quantitative Analysis}
+\begin{enumerate}
+    \item \textbf{Write Continuity Under Quorum ($W = 2$):} Because $N_2$ and $N_4$ both succeed, the coordinator returns \texttt{SUCCESS} to the client despite $N_3$ being unreachable. Had the cluster been configured with $W = 3$, availability would drop to zero for every partition ring slice owning $N_3$.
+    \item \textbf{Hinted Handoff Volume Calculation:} Only $3/6 = 50\%$ of keys map to $N_3$ as one of their $N=3$ replicas. Over $45\text{ min} = 2{,}700\text{ s}$, missed writes destined for $N_3$ total:
+    \[
+        \text{Missed Writes} = (12{,}000 \times 0.50) \times 2{,}700 = 1.62 \times 10^7 \text{ records},
+    \]
+    consuming $1.62 \times 10^7 \times 512\text{ B} \approx 8.29\text{ GB}$ of coordinator hint logs (stored safely within a 3-hour \texttt{max\_hint\_window}).
+    \item \textbf{LSM Flush, Bloom Filter \& Compaction Impact:} As $N_2$, $N_4$, and recovering $N_3$ ingest hints via sequential WAL + MemTable writes, $64\text{ MB}$ SSTables flush to Level $L_0$. Under \textbf{Size-Tiered Compaction (STCS)}, disk space spikes require up to $50\%$ free headroom during major merges; switching read-heavy partitions to \textbf{Leveled Compaction (LCS)} bounds space amplification to $\sim 1.1\times$ and limits point reads to $\le 1$ SSTable per level (each guarded by a 10-bit/key Bloom Filter yielding false positive rate $p \approx 0.82\%$).
+    \item \textbf{Anti-Entropy Verification (Merkle Trees \& Read Repair):} Once hinted handoff completes (or if outage exceeded $3\text{ hours}$), nodes exchange $2^{15}$-leaf Merkle Trees covering token ranges. Only mismatched tree subtrees stream over the network, reducing repair I/O by $> 98\%$ compared to full-partition copies, while $R = 2$ background Read Repair resolves any stale tombstones or clock-skewed versions using Last-Write-Wins (LWW) or Vector Clock sibling resolution.
+\end{enumerate}
+
+\subsection{Master Architecture Selection Decision Matrix (Units 1--5 Synthesis)}
+When designing a production data platform from scratch, select the primary storage and distribution engine by evaluating latency, consistency, schema flexibility, and analytical scan ratio along Figure~\ref{fig:arch_decision} and Table~\ref{tab:arch_checklist}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkblue, text width=3.8cm, align=center] (q1) at (0, 0) {\textbf{1. Multi-Row ACID \&}\\Complex Joins Mandatory?};
+    \node[blkgreen, text width=3.6cm, align=center] (q2) at (-4.0, -1.9) {\textbf{2. Workload Type:}\\OLTP Point Ops vs. OLAP Scans?};
+    \node[blkamber, text width=3.8cm, align=center] (q3) at (4.0, -1.9) {\textbf{2b. NoSQL Primary Access:}\\KV Write Storm vs. Nested JSON?};
+
+    \node[blkblue, text width=3.0cm, align=center] (oltp) at (-6.0, -4.0) {\textbf{OLTP Engine}\\MVCC + SSI + WAL\\(PostgreSQL / Oracle)\\or VoltDB (IMDB)};
+    \node[blkgreen, text width=3.0cm, align=center] (olap) at (-2.0, -4.0) {\textbf{Columnar OLAP}\\RLE/Dict + Parquet\\Late Materialization\\(ClickHouse / Spark)};
+    \node[blkamber, text width=3.0cm, align=center] (lsm) at (2.0, -4.0) {\textbf{LSM Wide-Column}\\Consistent Hash + Quorum\\(Cassandra / DynamoDB)};
+    \node[blkred, text width=3.0cm, align=center] (doc) at (6.0, -4.0) {\textbf{Document Engine}\\BSON + Hashed Shards\\Compound ESR Indexes\\(MongoDB)};
+
+    \draw[arr] (q1.south west) -- node[above left, font=\scriptsize]{\textbf{Yes}} (q2.north);
+    \draw[arr] (q1.south east) -- node[above right, font=\scriptsize]{\textbf{No (Scale-Out)}} (q3.north);
+    \draw[arr] (q2.south west) -- node[above left, font=\scriptsize]{OLTP} (oltp.north);
+    \draw[arr] (q2.south east) -- node[above right, font=\scriptsize]{OLAP} (olap.north);
+    \draw[arr] (q3.south west) -- node[above left, font=\scriptsize]{Write/KV} (lsm.north);
+    \draw[arr] (q3.south east) -- node[above right, font=\scriptsize]{Rich Doc} (doc.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End CSL520 Database Paradigm Selection Flowchart.}
+\label{fig:arch_decision}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} p{3.6cm} X}
+\toprule
+Design Axis & Critical Failure Mode & Mandatory Architectural Safeguard \\
+\midrule
+Durability \& Crash Safety & Torn 8\,KB pages or lost WAL tails & Enable \texttt{full\_page\_writes} / Doublewrite Buffer + synchronous WAL flush (\texttt{fsync} / \texttt{O\_DIRECT}). \\
+Concurrency Correctness & Write Skew under Snapshot Isolation & Upgrade critical invariants to Serializable Snapshot Isolation (SSI) or pessimistic \texttt{FOR UPDATE}. \\
+Query Scaling & Non-SARGable filters \& stale stats & Enforce range predicates, covering indexes, Equi-Depth histograms, and Monthly/Hash partitioning. \\
+Distributed Atomicity & 2PC Coordinator Blocking & Persist coordinator WAL state, apply Presumed Abort optimization, or migrate independent sagas to Quorum/AP. \\
+NoSQL Stability & Compaction Storm / Split-Brain & Enforce $R + W > N$ where strict reads matter, cap MemTable flush rate, and schedule periodic Merkle anti-entropy repairs. \\
+\bottomrule
+\end{tabularx}
+\caption{Production Architectural Verification Checklist Spanning CSL520 Units 1--5.}
+\label{tab:arch_checklist}
+\end{table}

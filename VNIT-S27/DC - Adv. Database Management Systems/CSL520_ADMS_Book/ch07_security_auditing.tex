@@ -1,0 +1,251 @@
+% ==============================================================================
+% CHAPTER 7: DATABASE SECURITY, ACCESS CONTROL, REPLICATION & AUDITING
+% ==============================================================================
+\chapter{Database Security, Access Control, Replication \& Auditing}
+\label{ch:security_auditing}
+
+\begin{corebox}{Protecting Data Confidentiality, Integrity, and Accountability}
+Database systems hold an enterprise's highest-value assets. Security cannot rely solely on network firewalls: an insider, compromised web application, or stolen disk backup can bypass network perimeters directly. Enterprise DBMS security (Unit 3 / Lab Experiment 3) combines \textbf{Access Control (DAC, MAC, RBAC, VPD)}, \textbf{Application Defense (SQL Injection \& Validation)}, \textbf{Transparent Data Encryption (TDE)}, \textbf{Replication}, and \textbf{Comprehensive Auditing}.
+\end{corebox}
+
+% ==============================================================================
+\section{Access Control Models: DAC, MAC, RBAC \& VPD}
+\label{sec:access_control}
+% ==============================================================================
+
+\subsection{Discretionary Access Control (DAC) \& Grant Propagation}
+Under \textbf{DAC}, object owners grant and revoke privileges (\texttt{SELECT}, \texttt{INSERT}, \texttt{UPDATE}, \texttt{DELETE}, \texttt{EXECUTE}) via SQL DCL statements. Adding \texttt{WITH GRANT OPTION} authorizes a recipient to forward privileges to others, forming a directed \textbf{Authorization Graph}.
+\begin{itemize}
+    \item \textbf{Cascading Revocation:} If Alice grants $P$ to Bob (\texttt{WITH GRANT OPTION}), Bob grants $P$ to Carol, and Alice executes \texttt{REVOKE P FROM Bob CASCADE}, Carol loses $P$ \emph{unless} Carol also received an independent valid grant path from another authorized grantor (e.g., Dave)!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.9\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.6cm]
+    \node[blkblue, minimum width=2.2cm] (a) {Alice (Owner)};
+    \node[blkamber, right=1.6cm of a, minimum width=1.8cm] (b) {Bob};
+    \node[blkgreen, below=1.0cm of a, minimum width=1.8cm] (d) {Dave};
+    \node[blkpurple, right=1.6cm of b, minimum width=1.8cm] (c) {Carol};
+    \node[blkred, right=1.6cm of d, minimum width=2.4cm] (e) {Eve (Only via Bob)};
+
+    \draw[arr] (a) -- (b) node[midway, above, font=\scriptsize] {\texttt{t=1}};
+    \draw[arr] (b) -- (c) node[midway, above, font=\scriptsize] {\texttt{t=2}};
+    \draw[arr] (a) -- (d) node[midway, left, font=\scriptsize] {\texttt{t=3}};
+    \draw[arr] (d) -- (c) node[midway, below, sloped, font=\scriptsize] {\texttt{t=4}};
+    \draw[arr] (b) -- (e) node[midway, right, font=\scriptsize] {\texttt{t=5}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{DAC Authorization Graph: Revoking Bob (\texttt{CASCADE}) Revokes Eve, While Carol Retains Privilege via Dave!}
+\end{figure}
+
+\subsection{Mandatory Access Control (MAC) \& Bell--LaPadula}
+In defense and intelligence databases, DAC is vulnerable to Trojan-horse leaks (a malicious app copies secret rows into a public table). \textbf{MAC} enforces system-wide security clearances ($\text{Top Secret} > \text{Secret} > \text{Confidential} > \text{Unclassified}$) on every subject (user) and object (row/column):
+\begin{enumerate}
+    \item \textbf{Simple Security Property (No Read-Up):} Subject $S$ may read object $O$ iff $\mathrm{class}(S) \ge \mathrm{class}(O)$.
+    \item \textbf{Star ($\star$) Property (No Write-Down):} Subject $S$ may write object $O$ iff $\mathrm{class}(S) \le \mathrm{class}(O)$ (prevents a Secret user's process from copying Secret data into an Unclassified table!).
+\end{enumerate}
+\textbf{Polyinstantiation:} If an Unclassified user inserts a tuple with primary key \texttt{MissionID = 101} that secretly already exists at the Secret level, rejecting it would leak the existence of the secret row (\textit{covert channel})! Polyinstantiation allows both rows to coexist, distinguished by security label in the primary key.
+
+\begin{examplebox}{Worked Bell--LaPadula Polyinstantiation Table}
+\begin{center}
+\small
+\begin{tabular}{cccc}
+\toprule
+\textbf{MissionID} & \textbf{Destination} & \textbf{Budget} & \textbf{Security Label} \\
+\midrule
+101 & \texttt{TrainingCamp} & \texttt{50,000} & Unclassified \\
+101 & \texttt{ForwardBaseX} & \texttt{9,500,000} & Secret \\
+\bottomrule
+\end{tabular}
+\end{center}
+Unclassified users see only row 1 (never learning that a Secret mission \texttt{101} exists!), whereas Secret users see both rows distinguished by \texttt{(MissionID, SecurityLabel)}.
+\end{examplebox}
+
+\subsection{RBAC \& Virtual Private Database (VPD / Row-Level Security)}
+\textbf{RBAC} assigns privileges to functional \textbf{Roles} (\texttt{role\_auditor}, \texttt{role\_teller}) rather than individual users, simplifying onboarding and separation of duties. For multi-tenant SaaS or hospital records, \textbf{Row-Level Security (RLS / Oracle VPD)} transparently appends a security predicate (\texttt{WHERE tenant\_id = sys\_context('tenant')}) to every SQL query inside the optimizer before execution!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.7cm]
+    \node[blkblue, minimum width=2.4cm] (q) {User SQL:\\\texttt{SELECT * FROM Emp}};
+    \node[blkamber, right=0.7cm of q, minimum width=3.1cm] (pol) {\textbf{VPD / RLS Policy Engine}\\Reads Session Context\\(\texttt{dept\_id = 10})};
+    \node[blkpurple, right=0.7cm of pol, minimum width=3.4cm] (rew) {Rewritten SQL:\\\texttt{SELECT * FROM Emp}\\ \texttt{WHERE dept\_id = 10}};
+    \node[blkgreen, right=0.7cm of rew, minimum width=2.3cm] (opt) {Cost Optimizer\\Uses Index on \texttt{dept\_id}};
+
+    \draw[arr] (q)--(pol); \draw[arr] (pol)--(rew); \draw[arr] (rew)--(opt);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Virtual Private Database (VPD / RLS) Transparent Security Predicate Injection.}
+\end{figure}
+
+% ==============================================================================
+\section{SQL Injection, Validation, TDE Encryption \& Replication}
+\label{sec:sqli_tde_rep}
+% ==============================================================================
+
+\begin{pitfallbox}{SQL Injection \& Why Parameterized Queries Stop It}
+Concatenating user input directly into SQL strings (\texttt{"SELECT * FROM Users WHERE u='" + inp + "'"}) lets an attacker enter \texttt{' OR '1'='1' --} or \texttt{' UNION SELECT password FROM Admins --}, changing the query's AST structure!\\
+\textbf{Defense:} Always use \textbf{Parameterized Prepared Statements / Bind Variables} (\texttt{WHERE u = ?}), where the DBMS parses and compiles the query plan \emph{first} and treats bound values strictly as inert literal data---never executable SQL tokens!
+\end{pitfallbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.4cm} X}
+\toprule
+SQLi Vector & Example Payload & Mechanism \& Defense \\
+\midrule
+Tautology & \texttt{' OR 1=1 --} & Forces \texttt{WHERE} clause always true, bypassing login auth. \\
+Union-Based & \texttt{' UNION SELECT user, pwd FROM Admins --} & Appends extra query results from other tables into output. \\
+Blind / Time-Based & \texttt{' AND IF(SUBSTR(pwd,1,1)='a', SLEEP(5), 0) --} & Extracts secret bits one character at a time via response delay. \\
+\bottomrule
+\end{tabularx}
+\caption{Common SQL Injection Attack Vectors (All Prevented by Bind Variables).}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm]
+    \node[blkred, minimum width=2.8cm] (hsm) {\textbf{External HSM / Wallet}\\Stores Master Key (MEK)};
+    \node[blkamber, right=1.0cm of hsm, minimum width=3.2cm] (dek) {\textbf{Tablespace Data Keys}\\Encrypted DEKs in Dictionary};
+    \node[blkgreen, right=1.0cm of dek, minimum width=3.4cm] (blk) {\textbf{AES-256 Block / WAL I/O}\\Decrypts into RAM Buffer Pool;\\Encrypts on Flush to Disk};
+
+    \draw[arr] (hsm)--(dek) node[midway, above, font=\scriptsize] {Unwraps};
+    \draw[arr] (dek)--(blk) node[midway, above, font=\scriptsize] {Block Key};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Tier Transparent Data Encryption (TDE) Key Hierarchy.}
+\end{figure}
+
+\subsection{Database Encryption: Transparent Data Encryption (TDE) \& Validation}
+\begin{itemize}
+    \item \textbf{Transparent Data Encryption (TDE):} Protects data-at-rest (stolen disks or backup tapes) using a two-tier key hierarchy: an external \textbf{Master Encryption Key (MEK)} stored in an HSM/Wallet encrypts per-tablespace \textbf{Data Encryption Keys (DEKs)}, which encrypt 8\,KB data blocks and WAL logs via AES-128/256 transparently above the I/O layer.
+    \item \textbf{Validation Programs (Lab 3):} Enforced via declarative \texttt{CHECK} constraints, \texttt{BEFORE INSERT/UPDATE} triggers normalizing/validating business invariants (e.g., preventing negative balances or invalid state transitions), and stored procedures encapsulating DML.
+\end{itemize}
+
+\subsection{Database Replication for High Availability (Lab 3)}
+Replication maintains synchronized copies of data across separate servers to survive hardware failures and scale read throughput:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Replication Mode & Commit Semantics & Trade-Offs (RPO / Latency / Availability) \\
+\midrule
+Asynchronous Streaming & Primary commits immediately after local WAL flush; ships WAL to replicas asynchronously. & Zero commit latency; risk of data loss ($\text{RPO} > 0$) on sudden primary crash. \\
+Synchronous Replication & Primary waits until at least one replica flushes WAL to disk before acknowledging \texttt{COMMIT}. & Zero data loss ($\text{RPO} = 0$); adds network RTT latency to every commit. \\
+Logical / Trigger-Based & Replicates row-level DML events (INSERT/UPDATE/DELETE) rather than raw physical blocks. & Supports cross-version upgrades and partial table replication; higher CPU overhead. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Database Replication Mechanisms.}
+\end{table}
+
+% ==============================================================================
+\section{Database Auditing: Standard, Trigger-Based \& Fine-Grained (FGA)}
+\label{sec:auditing}
+% ==============================================================================
+
+Auditing establishes \textbf{accountability} (who queried or altered what data, from which IP, and when):
+\begin{enumerate}
+    \item \textbf{Standard Statement/Privilege Auditing:} Logs DDL changes, failed logins, and \texttt{GRANT}/\texttt{REVOKE} actions (\texttt{AUDIT ALTER TABLE BY ACCESS}).
+    \item \textbf{Trigger-Based Value Auditing:} \texttt{AFTER UPDATE OR DELETE FOR EACH ROW} triggers record \texttt{:OLD} and \texttt{:NEW} column values into an append-only audit table.
+    \item \textbf{Fine-Grained Auditing (FGA):} Triggers an audit event \emph{only when} specific columns and row predicates are accessed (e.g., \texttt{SELECT salary FROM Emp WHERE emp\_id = 'CEO'}), avoiding massive log bloat from routine non-sensitive queries!
+\end{enumerate}
+
+\begin{examplebox}{Trigger-Based Value Audit Script (Lab Experiment 3)}
+\begin{lstlisting}[language=SQL]
+CREATE TABLE SalAudit (audit_id SERIAL, emp_id INT, old_sal NUMERIC, new_sal NUMERIC, changed_by TEXT, changed_at TIMESTAMP);
+
+CREATE OR REPLACE FUNCTION log_sal_change() RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.salary <> OLD.salary THEN
+    INSERT INTO SalAudit(emp_id, old_sal, new_sal, changed_by, changed_at)
+    VALUES (OLD.emp_id, OLD.salary, NEW.salary, current_user, now());
+  END IF;
+  RETURN NEW;
+END; $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_sal_audit AFTER UPDATE ON Employees
+FOR EACH ROW EXECUTE FUNCTION log_sal_change();
+\end{lstlisting}
+\end{examplebox}
+
+\subsection{Enterprise DBMS Security Hardening Checklist}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X}
+\toprule
+Hardening Control & Operational Implementation \\
+\midrule
+Least Privilege & Disable default \texttt{PUBLIC} execute rights on OS/network packages; run apps under non-owner RBAC roles. \\
+Transport Encryption & Enforce TLS 1.3 between client drivers and DB listener, plus encrypted WAL replication channels. \\
+Credential Hygiene & Enforce complexity/rotation profiles, MFA/Kerberos/IAM DB auth, and prohibit hardcoded plaintext passwords. \\
+Network \& Patch Hygiene & Isolate DB subnets from public Internet; apply quarterly CPU security patches; enable TDE on backups. \\
+\bottomrule
+\end{tabularx}
+\caption{Production Database Hardening and Compliance Checklist.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, minimum width=2.5cm] (dml) {SQL Event\\(\texttt{SELECT} / \texttt{UPDATE})};
+    \node[blkamber, right=0.8cm of dml, yshift=0.9cm, minimum width=3.2cm] (std) {\textbf{Standard Audit}\\DDL, Login, \texttt{GRANT}};
+    \node[blkpurple, right=0.8cm of dml, minimum width=3.2cm] (trg) {\textbf{Trigger Value Audit}\\Logs \texttt{:OLD} \& \texttt{:NEW} on DML};
+    \node[blkgreen, right=0.8cm of dml, yshift=-0.9cm, minimum width=3.2cm] (fga) {\textbf{Fine-Grained Audit (FGA)}\\Predicate-Matched \texttt{SELECT}};
+    \node[blkred, right=1.0cm of trg, minimum width=2.7cm] (trail) {\textbf{Immutable Audit Log}\\(WORM / Syslog / Table)};
+
+    \draw[arr] (dml.east) |- (std.west);
+    \draw[arr] (dml)--(trg);
+    \draw[arr] (dml.east) |- (fga.west);
+    \draw[arr] (std.east) -| (trail.north);
+    \draw[arr] (trg)--(trail);
+    \draw[arr] (fga.east) -| (trail.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Tier Database Auditing Architecture (Statement, Trigger Value, and FGA Policy Auditing).}
+\end{figure}
+
+\subsection{Split-Brain Prevention in Synchronous Replication}
+If network connectivity drops between a Primary and Replica without an odd-numbered Quorum Witness, both nodes might promote themselves to Primary simultaneously (\textbf{Split-Brain}), causing divergent writes and data corruption! Production clusters use odd-node Raft/Paxos quorums or \textbf{Fencing (STONITH)} tokens to guarantee at most one active Primary at any instant.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.6cm] (pri) {\textbf{Primary DB}\\(R/W Transactions)};
+    \node[blkgreen, right=1.3cm of pri, yshift=0.65cm, minimum width=3.1cm] (sync) {\textbf{Sync Standby}\\(Zero Data Loss, RPO=0)};
+    \node[blkamber, right=1.3cm of pri, yshift=-0.65cm, minimum width=3.1cm] (async) {\textbf{Async Read Replica}\\(BI / Reporting Offload)};
+    \node[blkpurple, below=0.8cm of pri, minimum width=2.8cm] (wit) {\textbf{Quorum Witness}\\(Prevents Split-Brain)};
+
+    \draw[arr] (pri.east) |- node[pos=0.7, above, font=\scriptsize] {WAL Sync (\texttt{COMMIT} waits)} (sync.west);
+    \draw[darr] (pri.east) |- node[pos=0.7, below, font=\scriptsize] {Async Stream} (async.west);
+    \draw[biarr] (pri)--(wit);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hybrid Sync/Async Replication Topology with Quorum Witness Fencing.}
+\end{figure}
+
+\section*{Chapter 7 Practice Exercises}
+\begin{enumerate}
+    \item Trace the authorization graph in Figure 7.1 if Alice executes \texttt{REVOKE SELECT ON T FROM Bob CASCADE}. Who retains access and why?
+    \item Explain how Bell--LaPadula's $\star$-property prevents Trojan-horse data exfiltration, and why Polyinstantiation is necessary in MAC databases.
+    \item Contrast TDE (tablespace encryption) with column-level application encryption regarding DBA visibility and index usability.
+    \item Compare Trigger-based Auditing with Fine-Grained Auditing (FGA) when monitoring sensitive \texttt{SELECT} queries.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 7 Key Takeaways}
+\begin{itemize}
+    \item DAC relies on authorization graphs (\texttt{CASCADE} revocation); MAC prevents covert leaks via No Read-Up / No Write-Down; VPD injects row-level predicates automatically.
+    \item Bind variables neutralize SQL injection; TDE encrypts disk/WAL blocks; Synchronous replication guarantees zero data loss ($\text{RPO}=0$).
+    \item Combine statement auditing, DML triggers (\texttt{:OLD}/\texttt{:NEW}), and FGA for full forensic accountability.
+\end{itemize}
+\end{summarybox}

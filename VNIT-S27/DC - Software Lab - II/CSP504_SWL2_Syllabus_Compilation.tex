@@ -1,0 +1,304 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[
+    colorlinks=true,
+    linkcolor=swPrimary,
+    urlcolor=swSecondary,
+    citecolor=swPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{swPrimary}{RGB}{22, 54, 84}
+\definecolor{swSecondary}{RGB}{28, 115, 148}
+\definecolor{swAccent}{RGB}{172, 46, 52}
+\definecolor{swGreen}{RGB}{26, 124, 72}
+\definecolor{swAmber}{RGB}{185, 112, 16}
+\definecolor{swPurple}{RGB}{98, 52, 132}
+\definecolor{swLightGray}{RGB}{245, 247, 251}
+\definecolor{swDarkText}{RGB}{32, 38, 46}
+
+\color{swDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{swPrimary}\textbf{CSP504: Software Lab -- II}}
+\fancyhead[R]{\footnotesize\sffamily\color{swDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{swDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{swPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{swSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% --- tcolorbox Environments ---
+\newtcolorbox{labbox}[1]{
+    enhanced, breakable,
+    colback=swLightGray, colframe=swPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={PRACTICAL MODULE SUMMARY: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=swPrimary, fill=swLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=swSecondary, fill=swSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=swGreen, fill=swGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=swAmber, fill=swAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=swPurple, fill=swPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=swAccent, fill=swAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=swPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=swSecondary}
+}
+
+\hypersetup{
+    pdftitle={CSP504: Software Lab - II - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=swPrimary, colframe=swPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{swAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSP504: Software Lab -- II}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Practical Syllabus Compilation with Build Pipelines, Data Structure Matrices \& Cloud/Security Stacks}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Objectives \& Outcomes}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.2cm} X >{\bfseries}p{3.0cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSP504: Software Lab -- II} & Credits & \textbf{1} (L--T--P: 0--0--2) \\
+\midrule
+Course Type & DC (Department Core) & Programme & B.Tech. / M.Tech. in CSE \\
+Prerequisites & S/W Lab-I & Duration & 2 hours per week \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSP504 (Annexure-IV, S27 Session).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Understand advanced Linux OS, administration tools, script development, and special Linux features. & 1 & 1 & -- & -- \\
+CO2 & Understand elements making the advanced web work and how they relate to open-source platforms. & -- & 1 & 2 & 2 \\
+CO3* & Substantially strengthen programming ability through complex programming problems. & 1 & 1 & 2 & 1 \\
+CO4 & Gain exposure to broad open-source technologies including encryption and databases. & 1 & -- & 2 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and PO Mapping (*PDF prints CO4 on row 3 instead of CO3).}
+\end{table}
+
+\subsection{Three-Track Curriculum Architecture}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 0.9cm]
+    \node[blk, minimum width=4.6cm] (root) {\textbf{CSP504: Software Lab -- II}\\(Advanced Systems, Algorithms \& Open Source)};
+
+    \node[blkblue, below left=0.9cm and 1.2cm of root, minimum width=4.1cm] (t1) {\textbf{Track 1: Unix / Linux Lab -- II}\\Makefiles, CVS, VM \& Disk Admin,\\Services, \texttt{inode}, \texttt{fork}/Threads};
+    \node[blkgreen, below=0.9cm of root, minimum width=4.1cm] (t2) {\textbf{Track 2: Adv. Programming}\\Pointers (Lists, Sparse Matrix),\\B/B+ Trees, Flows \& Matchings};
+    \node[blkpurple, below right=0.9cm and 1.2cm of root, minimum width=4.1cm] (t3) {\textbf{Track 3: Open Sources Lab}\\Testing, Apache+MySQL Master-Slave,\\Cloud APIs, JNI, Hadoop, SSL, Android};
+
+    \draw[arr] (root) -- (t1);
+    \draw[arr] (root) -- (t2);
+    \draw[arr] (root) -- (t3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Overall Modular Organization of CSP504 Laboratory Tracks.}
+\end{figure}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Track 1: Unix / Linux Administration, Build Tools \& OS Concurrency}
+\label{sec:unix}
+% ==============================================================================
+
+\subsection{Multi-File C Compilation via Makefile \& CVS Versioning}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    \node[blk, minimum width=2.4cm] (src) {Multi-file C Sources\\(\texttt{main.c}, \texttt{util.c}, \texttt{.h})};
+    \node[blkamber, right=0.9cm of src, minimum width=2.3cm] (cvs) {CVS Repository\\(Commit / Branch)};
+    \node[blkblue, right=0.9cm of cvs, minimum width=2.8cm] (make) {\texttt{Makefile} Dependency\\Check (Timestamp)};
+    \node[blkpurple, right=0.9cm of make, minimum width=2.5cm] (obj) {Object Files\\(\texttt{gcc -c $\to$ .o})};
+    \node[blkgreen, right=0.9cm of obj, minimum width=2.3cm] (bin) {Linked Binary\\(\texttt{all} target)};
+
+    \draw[darr] (src) -- (cvs);
+    \draw[arr] (cvs) -- (make);
+    \draw[arr] (make) -- (obj);
+    \draw[arr] (obj) -- (bin);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Versioned Multi-File Build Workflow Using CVS and GNU \texttt{make}.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X}
+\toprule
+Area & Syllabus Exercises \& Core Tools \\
+\midrule
+Virtualization \& Storage & Installing Linux in a Virtual Machine; mounting/unmounting disks (\texttt{mount}, \texttt{umount}, \texttt{/etc/fstab}); setting \texttt{PATH} and environment variables. \\
+Network Daemons & Starting and testing legacy/core services (\texttt{telnet}, \texttt{ftp}, \texttt{smtp}); remote execution tools (\texttt{rcp}, \texttt{rsh}, \texttt{rlogin}). \\
+Privilege \& Packages & Superuser administration via \texttt{su}, \texttt{sudo}; installing/uninstalling packages and updating the Linux system. \\
+OS Internals \& Concurrency & Accessing filesystem \texttt{inode} metadata (\texttt{stat}); process creation (\texttt{fork}/\texttt{wait}/\texttt{join}); thread synchronization using mutexes and semaphores in POSIX \texttt{pthreads} and Java Threading APIs. \\
+\bottomrule
+\end{tabularx}
+\caption{Unix/Linux Administration and OS Programming Tasks.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Track 2: Advanced Programming \& Data Structures Lab -- II}
+\label{sec:dsa}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} p{3.8cm} X}
+\toprule
+Category & Structures Covered & Algorithmic Focus \& Applications \\
+\midrule
+Pointer-Based & Linked List, Queue, Stack, Sparse Matrix & Dynamic memory allocation, compressed row/column representation for sparse matrices. \\
+Balanced Trees & Binary Trees, B-Trees, B+ Trees & Disk-oriented multi-way branching, node splitting/merging, sequential leaf scans (B+ Trees). \\
+Graph Algorithms & Matrix Representation, Shortest Path, Connectivity, Max-Cut / Min-Flow, Matchings & Adjacency matrix traversal, Dijkstra/Bellman-Ford, connected components, Ford-Fulkerson / Edmonds-Karp max-flow min-cut, bipartite matching. \\
+\bottomrule
+\end{tabularx}
+\caption{Advanced Data Structures and Graph Algorithms Matrix.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Track 3: Open-Source Platforms, Web, Cloud, Security \& Databases}
+\label{sec:opensource}
+% ==============================================================================
+
+\subsection{MySQL Master-Slave Load Sharing \& SSL Certificate Pipeline}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    % Left: Master-Slave MySQL
+    \node[blkblue, minimum width=2.8cm] (app) {C / C++ / Java Client\\(Apache Web App)};
+    \node[blkgreen, below left=0.8cm and 0.1cm of app, minimum width=2.6cm] (master) {\textbf{MySQL Master}\\(Writes + Binlog)};
+    \node[blkamber, below right=0.8cm and 0.1cm of app, minimum width=2.6cm] (slave) {\textbf{MySQL Slave}\\(Relay Log + Reads)};
+
+    \draw[arr] (app) -- (master) node[midway, left, font=\scriptsize] {Write};
+    \draw[arr] (app) -- (slave) node[midway, right, font=\scriptsize] {Read};
+    \draw[arr, color=swAccent] (master) -- (slave) node[midway, below, font=\scriptsize] {Async Replication};
+
+    % Right: SSL & Keytool
+    \node[blkpurple, right=3.8cm of app, minimum width=3.2cm] (kt) {Java \texttt{keytool} / CA\\(Create/Store/Sign Certs)};
+    \node[blk, below=0.75cm of kt, minimum width=3.2cm] (ssl) {SSL/TLS Handshake\\(Verify X.509 Certificate)};
+    \node[blkgreen, below=0.6cm of ssl, minimum width=3.2cm] (enc) {Encrypted Transfer\\(Session Key Data Channel)};
+
+    \draw[arr] (kt) -- (ssl);
+    \draw[arr] (ssl) -- (enc);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Open-Source Infrastructure: MySQL Master-Slave Replication (Left) and SSL/Keytool Security Flow (Right).}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X}
+\toprule
+Open-Source Component & Syllabus Lab Deliverables \\
+\midrule
+Automated Testing & Writing unit test suites using \textbf{JUnit} (Java) and \textbf{NUnit} (.NET/C\#). \\
+LAMP Web Stack & Installing \textbf{Apache Web Server} + \textbf{MySQL} to host dynamic web pages backed by relational storage. \\
+Cloud Platform APIs & (a) Gmail--Google Calendar integration scheduling appointments with mail recipients; (b) Salesforce cloud inventory tracking across East, West, North, South India; (c) Google Maps API integration. \\
+Interoperability (JNI) & \textbf{Java Native Interface (JNI)}: invoking C/C++ shared libraries from Java and calling JVM methods from native C/C++. \\
+Hadoop \& Web Services & Installing \textbf{Hadoop} on a 3--4 node cluster for distributed sorting; building SOAP web services via \textbf{Axis-2} (Java) or \textbf{gSOAP} (C/C++). \\
+SSL \& Keytool & Encrypting/decrypting data transfers via SSL; generating and managing digital certificates using Java \texttt{keytool} / Thawte certificates. \\
+Mobile (Android) & Introduction to Android SDK, platform APIs/libraries, and building a sample game or application. \\
+Database Clustering & Configuring two MySQL instances in \textbf{Master--Slave} load-sharing mode; executing DB operations from C/C++ or Java programs. \\
+\bottomrule
+\end{tabularx}
+\caption{Comprehensive Open-Source Technologies \& Integration Exercises.}
+\end{table}
+
+\begin{labbox}{Prescribed Textbooks \& References}
+\begin{enumerate}
+    \item Eric S. Raymond, \textit{The Cathedral and the Bazaar} (\url{http://www.catb.org/~esr/writings/cathedral-bazaar/}).
+    \item Siever, Figgins, Love, \& Robbins, \textit{Linux in a Nutshell}, 6th Ed., O'Reilly Media.
+    \item Wikibooks: \textit{Open Source} (\url{http://en.wikibooks.org/wiki/Open_Source}).
+    \item Frederick P. Brooks Jr., \textit{The Mythical Man-Month: Essays on Software Engineering} (Reference).
+\end{enumerate}
+\end{labbox}
+
+\end{document}

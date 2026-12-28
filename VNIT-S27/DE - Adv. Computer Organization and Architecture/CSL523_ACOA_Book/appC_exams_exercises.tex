@@ -1,0 +1,489 @@
+% ==============================================================================
+% APPENDIX C: COMPLETE SOLUTIONS KEY, REVISION QUIZ & MOCK EXAMINATIONS
+% ==============================================================================
+\chapter{Exercise Solutions Key, Technical Quiz \& Mock Exams}
+\label{app:exams}
+
+% ==============================================================================
+\section{Complete Answer Key to All End-of-Chapter Exercises (Chapters 1--12)}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Chapter 1:}
+    (1) $4 \times (2/4) \times (0.75/1.2)^2 \times (2/4)$? Actually 4 cores at $2\text{ GHz} = 8\text{ GHz-eq}$ ($2\times$ throughput!), power $= 4 \times P_0 \times (0.75/1.2)^2 \times (2/4) = 4 \times 0.3906 \times 0.50 = \mathbf{0.781 P_0}$ ($21.9\%$ less power!).
+    (2) $\text{DPW} = \frac{706.86}{2} - \frac{94.25}{2} = 353.4 - 47.1 = 306$; $Y = 0.98(1+0.08/4)^{-4} = 0.905$; Cost $= \frac{6000}{306 \times 0.905} = \mathbf{\$21.67}$.
+    (3) Series $\lambda = 4 \times 5000 = 20{,}000\text{ FIT} \implies \text{MTTF} = \mathbf{50{,}000\text{ h}}$; RAID-10 tolerates 1 drive fail per mirror pair without data loss!
+    (4) Fault = alpha-particle bit inversion; Error = corrupted stored parity/tag bit; Failure = CPU reads wrong address silently (uncorrected L1 tag without parity vs.\ masked error in ECC DRAM).
+
+    \item \textbf{Chapter 2:}
+    (1) $\text{CPI}_{\text{eff}} = 1.1 + 0.32(0.04)(45) = 1.1 + 0.576 = \mathbf{1.676}$; stall fraction $= 0.576/1.676 = \mathbf{34.4\%}$.
+    (2) $2.5 \le \frac{1}{(1-f) + f/5} \implies 1 - 0.8f \le 0.4 \implies f \ge \mathbf{0.75\ (75\%)}$.
+    (3) $\text{GM} = (2 \times 4 \times 8)^{1/3} = \mathbf{4.0}$; $\text{HM} = \frac{3}{1/100 + 1/200 + 1/400} = \frac{3}{0.0175} = \mathbf{171.43\text{ MFLOPS}}$.
+    (4) Dynamic tag \texttt{(iteration, instr)} matches operand tokens inside Reservation Stations / Matching Unit rather than relying on PC sequencing.
+
+    \item \textbf{Chapter 3:}
+    (1) $E(16) = 10.2/16 = 63.75\%$; $e(16) = \frac{1/10.2 - 1/16}{1 - 1/16} = \mathbf{0.0379}$. Jumping to $0.14$ at $P=64$ proves communication/coherence overhead scales poorly with core count.
+    (2) $I_{\text{ridge}} = 10{,}000 / 500 = \mathbf{20\text{ FLOP/B}}$. At $I=4 < 20$, \textbf{Memory-Bound}: $500 \times 4 = \mathbf{2{,}000\text{ GFLOP/s}}$.
+    (3) Hardware OoO preserves binary compatibility across generations and continues executing around unpredictable dynamic L1/DRAM cache misses (VLIW stalls whole bundles).
+    (4) For $k = 64$ data bits, Hamming SEC requires $2^p \ge k + p + 1$ ($p=7 \implies 128 \ge 72$), plus 1 overall parity bit $= \mathbf{8\text{ ECC bits}}$ (\texttt{d\_min = 4}).
+
+    \item \textbf{Chapter 4:}
+    (1) $B=64 \implies b=6$; $S = 131{,}072 / (64\times 8) = 256 \implies s=8$; $\text{Tag} = 64 - 8 - 6 = \mathbf{50\text{ bits}}$. Since $C/A = 128\text{ KB}/8 = \mathbf{16\text{ KB}} > 4\text{ KB}$, \texttt{s+b = 14 > 12} $\implies$ \textbf{NO}, requires OS page-coloring or $32$-way assoc!
+    (2) Base AMAT $= 1 + 0.05(6 + 0.20\times 80) = 1 + 0.05(22) = \mathbf{2.10\text{ ns}}$. With L3: $1 + 0.05(6 + 0.20(12 + 0.05\times 80)) = 1 + 0.05(6 + 3.2) = \mathbf{1.46\text{ ns}}$ (big win!).
+    (3) Capacity = working set $> C$; Conflict = set collisions despite spare ways elsewhere. Doubling associativity halves Conflict misses while leaving Capacity unchanged.
+    (4) Each of 4 guest PT levels + final guest data address triggers a 4-level host walk $\implies (4+1)(4+1)-1 = \mathbf{24}$ memory refs.
+
+    \item \textbf{Chapter 5:}
+    (1) Coherence serializes single location \texttt{A}; Consistency governs relative visibility across \texttt{{A, B}}. Store Buffer bypassing \texttt{(W -> R)} in TSO creates \texttt{(0,0)} on \texttt{r1=Flag, r2=Data} even under exact MESI coherence!
+    (2) MSI needs \texttt{2 + 2 + 1 = 5} bus transactions (\texttt{BusRd, BusUpgr} per writer); MESI promotes \texttt{P0} \texttt{E->M} silently saving \textbf{1 \texttt{BusUpgr}}.
+    (3) MOESI \texttt{O} supplies cache-to-cache dirty line without DRAM writeback; MESIF \texttt{F} designates exactly one clean sharer to respond without broadcast duplication.
+    (4) $64\text{ TB}/64\text{ B} = 10^{12}$ blocks $\times 1024\text{ bits} = 1024\text{ Tbits} = \mathbf{128\text{ TB}}$ (\texttt{200\% DRAM overhead!} --- completely impossible without sparse/limited directories!).
+
+    \item \textbf{Chapter 6:}
+    (1) $k=4: \tau=7.5, H=133\text{ M/s}$; $k=8: \tau=4.5, H=222\text{ M/s}$; $k=12: \tau=3.5, H=286\text{ M/s}$. Theoretical $k_{\text{opt}} = \sqrt{24/1.5} = \mathbf{4}$.
+    (2) $F = \{2, 4\}$ (\texttt{S1:4, S2:2}), $C_0 = \mathbf{1010_2}$. Cycles: \texttt{(1, 5)} avg 3.0; \texttt{(3)} avg \textbf{3.0}; \texttt{(1, 1, 5)} avg \textbf{2.333}! Wait: $1010 \xrightarrow{1} 1111$ (\texttt{4+} only!), whereas \texttt{1010} $\xrightarrow{3} 1011$ (\texttt{3} self-loop!), \texttt{(1, 4+)} = $2.5$, \textbf{\texttt{MAL = 2.5}} (simple cycle \texttt{(1, 5)}? Wait: $1010 \xrightarrow{1} 1111$ can only take $5^+$, avg $(1+5)/2 = 3.0$; self-loop \texttt{(3) = 3.0}!). Lower bound $= 2$.
+    (3) Delay row $D$ adds at most 1 mark per stage/cycle while shifting second-visit column offsets to eliminate forbidden differences $F$.
+    (4) $n=12: E = 12/17 = \mathbf{70.6\%},\ S = \mathbf{4.24}$; $n=1000: E = 1000/1005 = \mathbf{99.5\%},\ S = \mathbf{5.97}$.
+
+    \item \textbf{Chapter 7:}
+    (1) 8 cycles total (\texttt{1 load-use bubble between LW MEM and ADD EX}, \texttt{SUB} gets forwarded \texttt{r3} via EX/MEM bypass with 0 extra stalls!).
+    (2) Guard \& Round preserve exact LSB rounding precision during normalization left-shifts; Sticky ORs all lower discarded bits detecting exact ties (\texttt{0.500...}) for Round-to-Nearest-Even.
+    (3) Bypass inputs grow as \texttt{(2 reads * W instructions) x (W unit outputs)} $\implies \mathbf{O(W^2)}$ wires/muxes (\texttt{4} sources for 2-issue vs.\ \texttt{64+} wires/muxes for 8-issue!).
+    (4) Clock frequency hit the $f^3$ Power Wall while deep 31-stage branch/load-use penalties crushed real IPC.
+
+    \item \textbf{Chapter 8:}
+    (1) 2D Torus ($N=64$): Degree $4$, Diameter $8$, $B_W = 16$, Links $128$. Hypercube $Q_6$: Degree $6$, Diameter $6$, $B_W = 32$, Links $192$.
+    (2) Dest bit \texttt{1} (\texttt{Stage 0}): \texttt{001} enters \texttt{S\_{0,1}} (\texttt{shuffle=010}), \texttt{101} enters \textbf{\texttt{S\_{0,1}} (\texttt{shuffle=011})} $\implies$ \textbf{BOTH collide on lower output of \texttt{S\_{0,1}}!}
+    (3) $L/B = 4096/16\text{G} = 256\text{ ns}$. Store-and-Forward $= 8(20+256) = \mathbf{2{,}208\text{ ns}}$; Wormhole $= 8(20)+256 = \mathbf{416\text{ ns}}$.
+    (4) Blocking \texttt{Y -> X} removes clockwise/counter-clockwise cycle edges making the CDG a DAG; wraparound torus links reintroduce single-axis cycles requiring 2 VCs (\texttt{VC0 -> VC1} across dateline).
+
+    \item \textbf{Chapter 9:}
+    (1) Fixed 512-bit AVX instructions require new opcodes/recompilation whenever hardware doubles width; RV64V vectors encode runtime \texttt{VLEN} dynamically across any physical lane width!
+    (2) \texttt{s=1}: $\gcd(1,16)=1$ (0 stalls); \texttt{s=4}: $\gcd=4 \implies 16/4=4$ cycle repeat $< 8 \implies$ stalls! \texttt{s=5}: $\gcd(5,16)=1$ (0 stalls); \texttt{s=8}: $\gcd(8,16)=8 \implies$ alternates strictly across 2 banks, hitting 8-cycle busy stall every 2nd element (\texttt{0.25 elems/cyc}!).
+    (3) Zero-overhead hardware Warp scheduler maintains $1{,}000+$ active threads in giant $256\text{ KB}$ Register Files, instantly swapping to a ready warp whenever current warp issues DRAM loads.
+    (4) Big OoO P-core cuts serial section $(1-f)$ quickly under Amdahl's Law while dense E-cores execute scalable parallel phases at peak Performance/Watt.
+
+    \item \textbf{Chapter 10:}
+    (1) \texttt{S1 -> S2} is true RAW (must stay ordered); \texttt{S1} reads \texttt{B} and \texttt{S3} writes \texttt{B} (WAR --- resolved cleanly by renaming \texttt{B} in \texttt{S3} so \texttt{S2} waits only for \texttt{S1} while \texttt{S3} runs parallel!).
+    (2) $\gcd(3, 6) = 3$, $d-b = 5-2 = 3$. Since $3 \mid 3$, \textbf{dependence IS possible} ($3i_1 + 2 = 6i_2 + 5 \implies i_1 = 2i_2 + 1$, valid for e.g.\ $i_2=1, i_1=3$!).
+    (3) Exiting inner loop flips \texttt{11 -> 10} (\texttt{Still Taken!}); re-entering predicts \texttt{Taken} correctly (\texttt{10 -> 11}), avoiding the double-misprediction penalty.
+    (4) $4096 \times 2\text{ bits} = \mathbf{8192\text{ bits} = 1\text{ KB}}$ SRAM. PHT only predicts \texttt{Taken / Not-Taken} direction; \textbf{BTB} supplies target destination PC immediately in \texttt{IF} without waiting for target addition!
+
+    \item \textbf{Chapter 11:}
+    (1) Scoreboard lacks register renaming, so overwriting \texttt{rd} before older reads finishes corrupts values (blocking WAR at Write Result and WAW at Issue). Tomasulo allocates distinct RS/ROB tags per write (\texttt{erasing WAR/WAW 100\%}).
+    (2) CDB broadcasts \texttt{(tag, value)} universally; multiple completing FUs contend for 1–2 CDB buses requiring arbiter priority (slowest/oldest waiter wins!).
+    (3) \texttt{LD}: Iss(1), Ex(2-3), CDB(4), \textbf{Commit(5)}; \texttt{DIVD}: Iss(2), Ex(5-14), CDB(15), \textbf{Commit(16)}; \texttt{ADDD}: Iss(3), Ex(4-5), \textbf{CDB(6)} (\texttt{writes ROB\#3 early!}), yet \textbf{Commits IN-ORDER at Cycle 17}!
+    (4) Because ROB buffers uncommitted results in \texttt{ROB[tag]} without mutating architectural registers or D-cache, flushing all entries younger than the mispredicted branch erases \texttt{ADDD}'s CDB write \& pending exception cleanly!
+
+    \item \textbf{Chapter 12:}
+    (1) Vertical = empty whole clock cycles (all slots idle); Horizontal = partially empty slots inside busy cycles. FGMT switches thread \textit{between} cycles cleanly hiding stalls across time, yet never mixes two threads within the same cycle's idle ports.
+    (2) \textbf{Duplicated:} PC, Architectural Rename Map (RAT), Return Address Stack (RAS), Status/Control Regs. \textbf{Shared:} L1/L2/L3 Caches, Execution Units, Physical Register Pool, BTB/ROB structures.
+    (3) Prioritizing thread with fewest queued ROB/IQ entries prevents one L3-stalled thread from consuming 100\% of shared Issue/ROB queues while starving healthy peer threads.
+    (4) Finite 95--97\% branches cap speculative run length to $\sim 33$ ops, finite alias checks block aggressive memory hoisting, and quadratic bypass delays cap practical widths around 4--8 issues.
+
+    \item \textbf{Chapter 13:}
+    (1) Simple frequent RISC ops need 1-cycle gate decoding, while legacy rare CISC strings (\texttt{CPUID}, \texttt{REP MOVSB}) run cleanly out of compact patchable MSROM.
+    (2) Horizontal: $64 + 4 + 9 = 77\text{ bits} \implies 512 \times 77 = \mathbf{4.81\text{ KB}}$; Vertical: $4 \times 4 + 4 + 9 = 29\text{ bits} \implies 512 \times 29 = \mathbf{1.81\text{ KB}}$.
+    (3) Unknown instruction lengths delay parallel multi-wide fetch alignment; uOp caches store pre-decoded fixed boundaries bypassing raw decode!
+    (4) No---a 4-clique \texttt{{a,b,c,d}} requires at least $K = 4$ distinct colors, forcing 1 spill!
+
+    \item \textbf{Chapter 14:}
+    (1) $4 \times (1024 \times 6.4\text{ G}) / 8 = \mathbf{3.28\text{ TB/s}}$ (\texttt{4,096 interposer micro-bumps vs. 512 long DIMM pins}).
+    (2) SSDs cannot overwrite 4\,KB pages in-place; copying valid neighbors ahead of multi-MB Block Erases drives $\text{WAF} > 1$; Over-Provisioning keeps spare clean blocks ready.
+    (3) Peer core holds dirty stale translation into physical frame now owned by another process (\texttt{security breach / memory corruption!}).
+    (4) Hardware snoops physical addresses across caches, whereas TLBs store OS-managed virtual-to-physical PTE entries!
+
+    \item \textbf{Chapter 15:}
+    (1) $5(\alpha + \beta m)$; chunking overlaps $k$ pipelined tree hops so latency $\approx (4+k)(\alpha + \beta m/k)$.
+    (2) Pre-skew: Row 1 shifts left by 1 (\texttt{j=(2+1)\%3=0}), Col 2 shifts up by 2 (\texttt{i=(1+2)\%3=0}) $\implies (A_{1,0}, B_{0,2})$; Step 1: $(A_{1,1}, B_{1,2})$; Step 2: $(A_{1,2}, B_{2,2})$.
+    (3) Conflicting packets congest root switch buffers (\texttt{tree saturation}); combining switches merge \texttt{Fetch\_and\_Add} requests at $2\times 2$ crossbars in $O(\log N)$ stages.
+    (4) $T = 2(15)(1\,\mu\text{s}) + 2\left(\frac{15}{16}\right)\left(\frac{64\text{ MB}}{50\text{ GB/s}}\right) = 30\,\mu\text{s} + 2.40\text{ ms} = \mathbf{2.43\text{ ms}}$.
+
+    \item \textbf{Chapter 16:}
+    (1) Eliminating associative tag comparisons and coherence directories allocates silicon directly into thousands of MAC ALUs (\texttt{65,536 MACs in TPU}).
+    (2) \texttt{bfloat16} retains FP32's full 8-bit exponent (\texttt{10\textasciicircum{}38} dynamic range) so training gradients avoid underflow without loss-scaling.
+    (3) Monolithic $\$194.32$ vs.\ 4 Chiplets $+\$30$ interposer $= \$141.40$ (\textbf{$27.2\%$ savings!}).
+    (4) Constant 2 non-zero values per 4 weights uses fixed deterministic 4:2 multiplexers without irregular pointer chases!
+
+    \item \textbf{Chapter 17:}
+    (1) Interrupt I/O fires 1,000 IRQs saving/restoring context per 4\,KB; Scatter--Gather DMA links 1,000 descriptors and interrupts \textbf{only once} (\texttt{~99.9\% CPU interrupt overhead saved!}).
+    (2) $8 \times 16\text{ GT/s} \times (128/130) / 8 = \mathbf{15.75\text{ GB/s}}$.
+    (3) $\rho = 90 \times 0.008 = \mathbf{0.72}$; $T_q = 8 \times (0.72/0.28) = \mathbf{20.57\text{ ms}}$; $T_{\text{sys}} = \mathbf{28.57\text{ ms}}$.
+    (4) Eliminating $20\%$ $8\text{b}/10\text{b}$ sync padding ($10 \to 8$ payload bits) yields $(128/130)/0.80 = \mathbf{1.231\times}$ (\texttt{+23.1\% efficiency}) per transition!
+
+    \item \textbf{Chapter 18:}
+    (1) RCA carries 64 sequential full adders ($O(N)$); Kogge--Stone propagates $(G, P)$ across only $\log_2(64) = \mathbf{6\text{ levels}}$ with fan-out 2.
+    (2) \texttt{0011\_1010\_2}: pairs \texttt{[b1,b0,0]=100 (-2)}, \texttt{[b3,b2,b1]=101 (-1 -> -4)}, \texttt{[b5,b4,b3]=111 (0)}, \texttt{[b7,b6,b5]=001 (+1 -> +64)}; Sum $= 64 - 4 - 2 = \mathbf{+58}$!
+    (3) \texttt{0xC1C8\_0000}: Sign=1 (\texttt{-}), Exp=\texttt{10000011\_2 = 131} ($E = 4$), Mantissa=\texttt{1.1001\_2 = 1.5625} $\implies -1.5625 \times 16 = \mathbf{-25.0}$.
+    (4) Subnormals fill the underflow gap near zero gracefully without dropping straight to $0.0$; GPUs turn FTZ on to remove extra normalization shifter hardware.
+
+    \item \textbf{Chapter 19:}
+    (1) $\text{PUE} = \text{Total Power}/\text{IT Power}$; Oversubscription limits cross-rack spine bandwidth, making local rack reads (\texttt{ToR}) $2.5\times\text{--}4\times$ faster.
+    (2) $1 - (1 - 0.005)^{200} = 1 - 0.367 = \mathbf{63.3\%}$ slow requests!
+    (3) Facility $= \$5\text{M/yr}$, Server $= \$20\text{M/yr}$, OpEx $= 5000 \times 0.8 \times 1.1 \times 8760 \times 0.08 = \mathbf{\$3.08\text{M/yr}}$ (\texttt{Servers = 71\% of TCO!}).
+    (4) Sending backup retry ONLY for the slowest $5\%$ lagging tail queries after $p_{95}$ elapsed cuts overall $p_{99.9}$ tail while adding $< 5\%$ work!
+
+    \item \textbf{Chapter 20:}
+    (1) OoO cores overlap cache misses underneath parallel independent ALU instructions; TMAM counts actual lost Rename issue slots!
+    (2) \texttt{Retiring} $= 1.8/6.0 = \mathbf{30\%}$; \texttt{BadSpec} $= (2.4 - 1.8 + 0.6)/6.0 = \mathbf{20\%}$; \texttt{FE} $= 0.9/6.0 = \mathbf{15\%}$; \texttt{Backend} $= 100 - 65 = \mathbf{35\%}$.
+    (3) Dynamic simulation tests random finite slices; Formal Model Checking mathematically explores 100\% reachable states to guarantee zero deadlocks!
+    (4) PGO/BOLT packs hot functions contiguously into fewer 4\,KB pages, slashing L1 I-Cache and ITLB misses!
+
+    \item \textbf{Chapter 21:}
+    (1) \texttt{200x} less wire movement energy per op; OS virtual-to-physical translation and multi-core cache coherence (\texttt{dirty lines held on CPU}) complicate PIM invocation.
+    (2) Silent inactive spiking neurons consume nearly zero dynamic energy (\texttt{no global clock firing every frame!}).
+    (3) $1{,}000 \times 1{,}000 = \mathbf{10^6}$ \textbf{physical qubits}.
+    (4) Classical syndrome decoder must decode surface errors strictly faster than qubit decoherence time ($\sim < 1\,\mu\text{s}$ cycle!).
+
+    \item \textbf{Chapter 22:}
+    (1) Without \texttt{MaxRowHits}, a core streaming sequentially through an open DRAM row locks out peers' closed-row requests indefinitely (\texttt{starvation}).
+    (2) Two consecutive equal strides train \texttt{RPT} from \texttt{Init -> Transient -> Steady} before firing hardware prefetches.
+    (3) Linked lists change stride unpredictably (\texttt{defeating RPT}); Runahead advances past stalled pointer dereferences to prefetch independent peer pointers/nodes!
+    (4) Base \texttt{5000}; signed deltas \texttt{[0, +4, +12, -4, +20, +8, +32, +40]} each fit in \textbf{1 byte} (\texttt{8 + 8 = 16 B} $\implies \mathbf{4.0\times}$ compression ratio!).
+
+    \item \textbf{Chapter 23:}
+    (1) ROB flushes only architectural registers/store buffer at mispredict recovery; speculative L1/LLC cache allocations executed transiently remain cached for \texttt{Flush+Reload} timing recovery!
+    (2) Meltdown bypasses user/kernel PTE faults out-of-order (\texttt{fixed by KPTI}); Spectre v2 poisons shared BTB indirect targets (\texttt{fixed by Retpoline / eIBRS}).
+    (3) Focused Double-Sided Rowhammer can flip $\ge 2$ victim bits inside a single 64-bit ECC word (\texttt{beyond SECDED 1-bit correction!}).
+    (4) Hardware combinational logic executes AES S-box math uniformly in constant cycle count regardless of secret key byte value (\texttt{zero cache-line lookup indices!}).
+
+    \item \textbf{Chapter 24:}
+    (1) Higher $T_j$ elevates thermal voltage $V_T = k_B T / q$, dropping $V_{th}$ and surging subthreshold leakage current exponentially (\texttt{which dissipates extra heat!}).
+    (2) \texttt{C1} stops dynamic clock toggles in $< 1\,\mu\text{s}$ yet leaks statically; \texttt{C6} power-gates $V_{dd}$ via sleep transistors erasing $\sim 99\%$ leakage at $50\text{--}200\,\mu\text{s}$ wakeup + cache refill cost.
+    (3) $T_{\text{BE}} = \frac{2.2 \times 10^{-3}\text{ J}}{4.5 - 0.1\text{ W}} = 0.50\text{ ms} = \mathbf{500\,\mu\text{s}}$.
+    (4) Sleep-gated idle cores donate their unused dynamic/leakage TDP watts, letting PCU boost voltage/frequency ($P \propto f^3$) on the 2 busy active cores inside \texttt{PL1}!
+
+    \item \textbf{Chapter 25:}
+    (1) When static idle leakage is low (\texttt{C6 = 0.05 W}), the $V^2 f$ dynamic power penalty of the big core vastly outweighs saving idle seconds!
+    (2) SPM removes tag comparators and conflict misses completely, saving $\sim 30\%\text{--}40\%$ access energy while locking exact $1\text{-cycle}$ WCET bounds.
+    (3) Hardware \texttt{LC/LE} registers jump to loop head in zero cycles without wasting ALU ops incrementing counters or flushing BTB predictions.
+    (4) AXI4 handles uncached/DMA peripheral burst streams without snooping directories, whereas CHI embeds MESI/MOESI snoop filters across coherent CPU clusters and shared L3 caches!
+\end{itemize}
+
+% ==============================================================================
+\section{Comprehensive Viva Voce \& Architectural Design Defence Bank (20 Questions)}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Why did frequency scaling stall in 2005 even though transistors kept shrinking?} \textit{Ans:} $V_{th}$ hit subthreshold leakage wall, ending Dennard voltage scaling and forcing $P \propto f^3$.
+    \item \textbf{Why is Harmonic Mean used for MFLOPS rates while Geometric Mean is used for SPEC normalized ratios?} \textit{Ans:} Harmonic averages work-per-unit-time uniformly (\texttt{equal work weights}), whereas Geometric preserves reference invariance over dimensionless speedups.
+    \item \textbf{Explain the exact condition making a VIPT L1 cache free of virtual synonym aliasing.} \textit{Ans:} Set Index + Block Offset $\le$ Page Offset ($\text{Cache Size}/\text{Assoc} \le \text{Page Size}$).
+    \item \textbf{How do MESI (\texttt{E}) and MOESI (\texttt{O}) optimize snooping bus traffic?} \textit{Ans:} \texttt{E} suppresses upgrade broadcast on clean private write (\texttt{E->M}), while \texttt{O} supplies dirty lines directly cache-to-cache skipping slow DRAM flush!
+    \item \textbf{Why does TSO allow \texttt{(r1=0, r2=0)} in the classic Store-Buffer litmus test?} \textit{Ans:} Private core store buffers delay write visibility globally while letting younger local reads bypass ahead (\texttt{W -> R} relaxation).
+    \item \textbf{How can inserting a passive delay stage lower a nonlinear pipeline's MAL?} \textit{Ans:} Shifting second-stage visits alters pairwise differences $F$, unlocking smaller periodic cycles (\texttt{e.g. constant k=2}) closer to the row-mark lower bound.
+    \item \textbf{Why cannot hardware forwarding remove the 1-cycle stall following a Load-Use dependency (\texttt{LW -> ADD})?} \textit{Ans:} Load data only emerges at the end of \texttt{MEM} stage (cycle 4), whereas \texttt{ADD} enters \texttt{EX} at cycle 4 (\texttt{cannot travel backward in time without 1 bubble!}).
+    \item \textbf{Why does an $N$-node 2D Torus need 2 Virtual Channels to prevent wormhole deadlock while a 2D Mesh needs 0 under XY routing?} \textit{Ans:} Wraparound ring links re-close cyclic dependency graphs inside single dimensions, which \texttt{VC0 -> VC1} transitions break across a dateline.
+    \item \textbf{Compare Vector Chaining vs.\ GPU Warp Divergence.} \textit{Ans:} Chaining pipelines dependent vector outputs immediately (\texttt{0 convoy gaps}); Warp Divergence serializes branching threads inside 32-thread lockstep masks (\texttt{halving efficiency}).
+    \item \textbf{Prove why Tomasulo's Algorithm eliminates WAR and WAW automatically while Scoreboarding stalls on both.} \textit{Ans:} Reservation Stations + \texttt{Qi} tag renaming bind readers to producer tags/copies at Issue, decoupling architectural register names cleanly.
+    \item \textbf{Why do modern OoO CPUs separate \texttt{Write CDB} from \texttt{Commit} inside a circular Reorder Buffer (\texttt{ROB})?} \textit{Ans:} To guarantee Precise Exceptions and instant rollback recovery on mispredicted speculative branches!
+    \item \textbf{Contrast Vertical vs.\ Horizontal waste, and explain which MT architecture solves both.} \textit{Ans:} Vertical = idle whole cycles; Horizontal = unused slots inside busy cycles. \textbf{SMT} fills both via multi-thread same-cycle OoO dispatch.
+    \item \textbf{When GCD divides $(d-b)$ cleanly, why might a loop still have ZERO carried dependence?} \textit{Ans:} Integer Diophantine solutions might exist mathematically outside finite loop bounds $[L, U]$, exposed cleanly by the Banerjee Inequality test!
+    \item \textbf{Compare PCIe Gen 5 (\texttt{128b/130b}) vs.\ Gen 6 (\texttt{PAM4} + FLIT) signaling.} \textit{Ans:} Gen~6 packs 2 bits per UI symbol via 4 voltage levels + lightweight FEC replacing high-loss $64\text{ GHz}$ NRZ edges.
+    \item \textbf{Explain why a 100-shard cloud query suffers $> 60\%$ SLA violations even if individual nodes are $99\%$ healthy.} \textit{Ans:} Tail Latency Amplification: $1 - (0.99)^{100} = 63.4\%$!
+    \item \textbf{What distinguishes Chaitin Graph-Coloring spills from hardware Register Renaming (\texttt{PRF})?} \textit{Ans:} Chaitin maps infinite program variables onto finite architectural registers statically (\texttt{ISA contract}), while PRF maps architectural names onto $200+$ physical registers dynamically at runtime!
+    \item \textbf{How do Roofline Ridge Points guide chip optimization decisions?} \textit{Ans:} Kernels left of Ridge Point need Bandwidth/Blocking/HBM optimizations; kernels right of Ridge Point need Compute/Vector/Systolic acceleration.
+    \item \textbf{Why does SSD Garbage Collection inflate Write Amplification (\texttt{WAF > 1})?} \textit{Ans:} Multi-MB Erase blocks force relocating surviving valid 4\,KB neighbor pages ahead of every block erase.
+    \item \textbf{Identify the four orthogonal Level-1 buckets of Intel's \texttt{TMAM} PMU methodology.} \textit{Ans:} Frontend Bound, Bad Speculation, Backend Bound (\texttt{Core + Memory}), and Retiring (\texttt{must sum to 100\%}).
+    \item \textbf{Contrast $4\text{-chiplet}$ packaging against a monolithic silicon die of equal total area.} \textit{Ans:} Smaller chiplets dramatically shrink individual wafer defect loss $(1 + DA/\alpha)^{-\alpha}$, cutting silicon cost despite modest interposer assembly expense!
+\end{enumerate}
+
+% ==============================================================================
+\section{25-Question Quick Revision Technical Quiz}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Q:} Why did Dennard Scaling halt near $90\text{ nm}$? \textbf{A:} $V_{th}$ stopped scaling without massive static subthreshold leakage current.
+    \item \textbf{Q:} Formula scaling dynamic power with frequency when $V \propto f$? \textbf{A:} $P_{\text{dyn}} \propto f^3$.
+    \item \textbf{Q:} Parameter $\alpha = 4$ in Die Yield equation models? \textbf{A:} Defect clustering across silicon wafers.
+    \item \textbf{Q:} Benchmark metric invariant to choice of reference machine? \textbf{A:} Geometric Mean (SPEC ratios).
+    \item \textbf{Q:} Limit of speedup under Amdahl if $20\%$ is strictly serial? \textbf{A:} $1 / 0.20 = \mathbf{5\times}$.
+    \item \textbf{Q:} Kernel region left of Roofline Ridge Point is bound by? \textbf{A:} Memory Bandwidth ($\text{Mem BW} \times I$).
+    \item \textbf{Q:} Why does pure VLIW fail on general-purpose irregular C code? \textbf{A:} Static bundles stall globally on unpredicted L1/DRAM cache misses and suffer NOP code bloat.
+    \item \textbf{Q:} Four cache miss classifications (\texttt{3C+1})? \textbf{A:} Compulsory, Capacity, Conflict, Coherence.
+    \item \textbf{Q:} Hardware structure enabling Non-Blocking Hit-Under-Miss caches? \textbf{A:} MSHRs (Miss Status Holding Registers).
+    \item \textbf{Q:} Maximum size of a $A$-way VIPT cache aliasing-free on $P$-byte pages? \textbf{A:} $A \times P$.
+    \item \textbf{Q:} Number of memory walks per TLB miss on $g$-level guest PT over $h$-level EPT? \textbf{A:} $(g+1)(h+1) - 1$.
+    \item \textbf{Q:} Bus advantage of \texttt{E} state in MESI vs.\ MSI? \textbf{A:} Zero bus traffic on silent private \texttt{E -> M} promotion.
+    \item \textbf{Q:} Purpose of \texttt{O} (Owned) state in MOESI? \textbf{A:} Supplies dirty lines cache-to-cache without slow DRAM writeback.
+    \item \textbf{Q:} Consistency model permitting Store Buffer \texttt{W -> R} reordering? \textbf{A:} TSO (Total Store Order, x86).
+    \item \textbf{Q:} Theoretical Lower Bound on MAL of any Reservation Table? \textbf{A:} Max number of \texttt{X} marks in any single row.
+    \item \textbf{Q:} Unavoidable stall penalty of Load-Use hazard in forwarded 5-stage RISC? \textbf{A:} 1 clock cycle.
+    \item \textbf{Q:} Purpose of 3:2 Carry-Save Adders (CSA)? \textbf{A:} O(1)-delay addition reducing 3 operands to 2 without carry propagation.
+    \item \textbf{Q:} Bisection width of $Q_n$ Hypercube ($N=2^n$)? \textbf{A:} $N / 2$ bidirectional links.
+    \item \textbf{Q:} Number of Virtual Channels breaking Torus single-axis wormhole deadlock? \textbf{A:} 2 (\texttt{VC0 -> VC1} across dateline).
+    \item \textbf{Q:} Condition guaranteeing zero Vector memory bank conflicts? \textbf{A:} $\gcd(\text{stride}, M_{\text{banks}}) = 1$.
+    \item \textbf{Q:} What merges dependent vector ops into 1 single convoy? \textbf{A:} Vector Chaining.
+    \item \textbf{Q:} Result of $\gcd(a, c) \nmid (d - b)$ in array loop dependence? \textbf{A:} Zero dependence (100\% parallel!).
+    \item \textbf{Q:} How does GShare reduce aliasing vs.\ simple bimodal BHT? \textbf{A:} XORs lower PC bits with global BHR.
+    \item \textbf{Q:} What eliminates WAR and WAW hazards in Tomasulo? \textbf{A:} Hardware Register Renaming via Reservation Station/ROB tags.
+    \item \textbf{Q:} What hazard does ROB solve that raw Tomasulo cannot? \textbf{A:} Precise Exceptions \& Speculative Branch Misprediction Rollback!
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Mid-Sem \& End-Sem Examinations (With Full Model Solutions)}
+% ==============================================================================
+
+\subsection{Mock Mid-Semester Examination (Units 1--3 --- 30 Marks, 90 Mins)}
+\begin{enumerate}
+    \item \textbf{[6 Marks]} Compare \textbf{Die Yield \& Area Cost} for $1.0\text{ cm}^2$ vs.\ $4.0\text{ cm}^2$ dies ($300\text{ mm}$ wafer, $\$5{,}000$, $D=0.06/\text{cm}^2, \alpha=4, Y_w=1$). Explain why multi-chiplet packaging beats monolithic scaling.
+    \item \textbf{[8 Marks]} Derive Amdahl's Speedup Limit and Roofline attainted GFLOP/s for an accelerator boosting $60\%$ FP kernels ($I=3\text{ FLOP/B}$) on a $1.2\text{ TFLOP/s}, 120\text{ GB/s}$ chip.
+    \item \textbf{[8 Marks]} Compute Tag/Index/Offset bits for a $64\text{ KB}$, 4-way write-back cache ($64\text{ B}$ line, 40-bit PA). Check VIPT safety on $8\text{ KB}$ vs.\ $4\text{ KB}$ pages, and trace a 3-step MESI \texttt{PrRd -> PrWr -> Remote PrRd} sequence.
+    \item \textbf{[8 Marks]} Given Reservation Table $S_1:\{0, 4\}$, $S_2:\{1, 3\}$, $S_3:\{2\}$, find Forbidden Set $F$, Collision Vector $C_0$, full State Diagram, simple cycles, and \textbf{MAL}.
+\end{enumerate}
+
+\textbf{Mid-Sem Model Solutions:}
+\begin{itemize}
+    \item \textbf{Q1:} $A=1$: $\text{DPW}=706.86-66.6=640$, $Y=(1+0.015)^{-4}=0.942 \implies \mathbf{\$8.29}$. $A=4$: $\text{DPW}=176.7-33.3=143$, $Y=(1+0.06)^{-4}=0.792 \implies \mathbf{\$44.15}$ (\textbf{$5.3\times$ cost} for $4\times$ area!).
+    \item \textbf{Q2:} Roofline cap $= \min(1200, 120 \times 3) = \mathbf{360\text{ GFLOP/s}}$ (\texttt{Memory-Bound}). If base FP ran $100\text{ GFLOP/s}$, $S_{\text{enh}}=3.6 \implies S_{\text{Amdahl}} = 1/(0.40 + 0.60/3.6) = \mathbf{1.76\times}$.
+    \item \textbf{Q3:} $b=6$, $S=256 \implies s=8$, $\text{Tag}=26$ bits. \texttt{Index + Offset = 14 bits} $\implies$ unsafe on $4\text{ KB}$ (12b) and unsafe even on $8\text{ KB}$ (13b) without page coloring (\texttt{needs 16 KB pages or 16-way associativity}). MESI: \texttt{I->E (BusRd)}, \texttt{E->M (0 bus)}, \texttt{P1 BusRd -> P0 M->S, P1 S}.
+    \item \textbf{Q4:} $F=\{2, 4\}$, $C_0 = \mathbf{1010_2}$. Transitions: $1010 \xrightarrow{1} 1111$ ($5^+ \to 1010$); $1010 \xrightarrow{3} 1011$ ($3 \to 1011$ self-loop!). Greedy cycle $(3)$ or $(1,5)$ $\implies$ both avg \textbf{$\mathbf{3.0}$ cycles/task} (\texttt{MAL = 3.0})!
+\end{itemize}
+
+\subsection{Mock End-Semester Examination (Units 1--5 --- 60 Marks, 3 Hours)}
+\begin{enumerate}
+    \item \textbf{[12 Marks]} Analyze a 4-level guest VM running over 4-level host EPT: compute cold TLB miss memory refs, explain how $2\text{ MB}$ Huge Pages slash walk overhead, and evaluate AMAT when L1 HT=$1\text{ ns}$ (MR=$3\%$), L2 HT=$8\text{ ns}$ (local MR=$15\%$), DRAM=$90\text{ ns}$.
+    \item \textbf{[12 Marks]} Trace 5-Stage RISC pipeline hazards for \texttt{LW R1,0(R2); ADD R3,R1,R4; SW R3,8(R2)}. Draw CSA 3:2 reduction depth for 12 partial products.
+    \item \textbf{[12 Marks]} Compare Bisection Bandwidth of 64-node 2D Mesh vs.\ Hypercube $Q_6$; prove why Wormhole routing in a Torus needs 2 Virtual Channels; calculate chained vector cycles for $N=64$ (\texttt{LV -> MUL -> ADD -> SV}) on 2 lanes.
+    \item \textbf{[12 Marks]} Apply GCD Test to \texttt{A[6*i+1] = A[9*i+4] + B[i]} (\texttt{0 <= i < 50}). Contrast $(2,2)$ GShare indexing against simple bimodal 2-bit counter accuracy on alternating branches.
+    \item \textbf{[12 Marks]} Complete a full \textbf{Tomasulo + ROB} table (\texttt{Issue, Exec, Write CDB, Commit}) for 4 instructions (\texttt{LD F2}, \texttt{MUL F0,F2,F4}, \texttt{ADD F6,F8,F10}, \texttt{SUB F2,F6,F4}) explaining WAR elimination on \texttt{F2} and Precise Exceptions!
+\end{enumerate}
+
+\textbf{End-Sem Model Solutions:}
+\begin{itemize}
+    \item \textbf{Q1:} $(4+1)(4+1)-1 = \mathbf{24}$ memory refs; 2\,MB huge pages drop guest/host depth from $4 \to 3$, cutting refs to $(3+1)(3+1)-1 = 15$ (or \texttt{24 -> 9} with host huge pages). AMAT $= 1 + 0.03(8 + 0.15\times 90) = 1 + 0.03(21.5) = \mathbf{1.645\text{ ns}}$.
+    \item \textbf{Q2:} 1 Load-Use bubble after \texttt{LW} (\texttt{ADD} gets \texttt{R1} via MEM/WB bypass; \texttt{SW} reads \texttt{R3} via EX/MEM bypass into Store data input \texttt{0 stalls}!). 12 rows CSA: $12 \to 8 \to 6 \to 4 \to 3 \to 2$ (\textbf{5 CSA levels + 1 final CLA}).
+    \item \textbf{Q3:} Mesh $B_W = 8$ vs.\ $Q_6$ $B_W = 32$ ($4\times$ higher!). Dateline VC transition \texttt{VC0 -> VC1} eliminates cyclic wraparound dependency graph. 2-Lane vector ($32\text{ cyc/chime}$): 3 chained convoys $\approx 3 \times 32 + \text{startups} \approx \mathbf{145\text{ cyc}}$.
+    \item \textbf{Q4:} $\gcd(6, 9) = 3$ and $4 - 1 = 3$; $3 \mid 3 \implies$ \textbf{True carried dependence exists!} (\texttt{6*i1 + 1 = 9*i2 + 4 -> 2*i1 = 3*i2 + 1}, e.g.\ $i_2=1, i_1=2$). GShare XORs \texttt{PC \textasciicircum{} BHR} separating same-PC branches entered along distinct global paths.
+    \item \textbf{Q5:} \texttt{SUB} writes \texttt{F2} cleanly via \texttt{ROB\#4} without touching \texttt{MUL}'s \texttt{F2} tag inside \texttt{Mult1.Vj} (eliminates WAR!). \texttt{ADD} completes on CDB early yet stays inside \texttt{ROB\#3} until \texttt{LD} (\texttt{ROB\#1}) and \texttt{MUL} (\texttt{ROB\#2}) commit in exact program order---preserving Precise Exceptions cleanly!
+\end{itemize}
+
+\subsection{Mock Mid-Semester Examination --- Set B (Full Derivations)}
+\begin{enumerate}
+    \item \textbf{[6 Marks]} Compare RAID-5 vs.\ RAID-6 random 4\,KB write IOPS penalty and compute MTTDL for 8 disks ($\text{MTTF}=400{,}000\text{ h}, \text{MTTR}=8\text{ h}$) under RAID-5 vs.\ RAID-0.
+    \item \textbf{[8 Marks]} Encode expression $Z = (A \times B) - (C + E)$ in Load--Store RISC-V vs.\ Accumulator vs.\ Stack assembly, and compare static code byte sizes.
+    \item \textbf{[8 Marks]} Calculate physical bit breakdown, total SRAM bits (including Valid/Dirty/3-bit PLRU), and VIPT aliasing status ($4\text{ KB}$ page) for a $32\text{ KB}$, 8-way cache with $64\text{ B}$ blocks on a 44-bit PA CPU.
+    \item \textbf{[8 Marks]} Find $F, C_0$, State Transition Diagram, and MAL for nonlinear pipeline: $S_1:\{0, 5\},\ S_2:\{1, 3\},\ S_3:\{2, 4\}$. Insert 1 delay stage to cut MAL down to its lower bound!
+\end{enumerate}
+\textbf{Set B Model Solutions:}
+Q1: RAID-5 $= 4$ disk IOs per small write vs.\ RAID-6 $= 6$ IOs; $\text{MTTDL}_0 = 400{,}000/8 = \mathbf{50{,}000\text{ h}}$, $\text{MTTDL}_5 = 4\times 10^5 \times 4\times 10^5 / (8\times 7\times 8) = \mathbf{3.57\times 10^8\text{ h}}$.
+Q2: Stack $8$ ops ($16\text{ B}$), Accumulator $7$ ops ($21\text{ B}$), RISC-V $8$ ops ($32\text{ B}$ fixed width).
+Q3: $b=6$, $S=64 \implies s=6$, $\text{Tag} = 44-12 = 32\text{ bits}$. Metadata/way $= 37\text{ bits}$; SRAM $= 64 \times 8 \times (512 + 37) = \mathbf{281{,}088\text{ bits}}$. Since $32\text{ KB}/8 = 4\text{ KB} \le 4\text{ KB}$ page size, \textbf{VIPT is 100\% aliasing-free!}
+Q4: $F = \{2, 5\}$, $C_0 = \mathbf{10010_2}$; greedy cycle $(1, 3, 3) \implies \text{MAL} = \mathbf{2.33}$; inserting 1 delay before second visits aligns $F' = \{1, 3, 5\}$ so constant $k=2$ achieves $\text{MAL} = \mathbf{2.0}$!
+
+\subsection{Mock End-Semester Examination --- Set B (Full Derivations)}
+\begin{enumerate}
+    \item \textbf{[12 Marks]} Trace 4-way PLRU \texttt{[0,0,0]} under sequence \texttt{W3 -> W1 -> W2 -> Miss}; then compute Roofline GFLOP/s for $I = 6$ on $2.4\text{ TFLOP/s}$, $200\text{ GB/s}$ chip.
+    \item \textbf{[12 Marks]} Execute 4-bit Non-Restoring Binary Division trace (\texttt{13 / 3}) showing all shifts, adds/subtracts, and final remainder.
+    \item \textbf{[12 Marks]} Design a 64-node Clos network from $4 \times m$ switches (\texttt{r = 16}); compute min middle switches $m$ for Strictly Non-Blocking routing and compare crosspoints vs.\ Crossbar.
+    \item \textbf{[12 Marks]} Apply Banerjee Inequality to \texttt{for (i=1; i<=8; i++) A[3*i + 15] = A[2*i];} showing GCD passes yet bounds prove safety (\texttt{0 carried dep})!
+    \item \textbf{[12 Marks]} Compare Hill--Marty Speedup on a $32$-BCE die ($f = 95\%$) between Symmetric ($8 \times 4$-BCE) and Asymmetric (\texttt{1} $16$-BCE P-core + \texttt{16} $1$-BCE E-cores).
+\end{enumerate}
+\textbf{Set B End-Sem Model Solutions:}
+Q1: \texttt{W3 -> [0,0,0]}, \texttt{W1 -> [1,0,0]}, \texttt{W2 -> [0,0,1]}; Miss follows \texttt{b0=0 -> b1=0} evicting \textbf{\texttt{W0}}! Roofline: $\min(2400, 200 \times 6) = \mathbf{1{,}200\text{ GFLOP/s}}$ (\texttt{Memory-Bound}).
+Q2: \texttt{A=0000, Q=1101 (13), M=0011 (3)}: S1 \texttt{0001-0011 = 1110} (\texttt{Q0=0}), S2 \texttt{1101+0011 = 0000} (\texttt{Q0=1}), S3 \texttt{0001-0011 = 1110} (\texttt{Q0=0}), S4 \texttt{1100+0011 = 1111} (\texttt{Q0=0}); final $A < 0$ restores $A+M = -1+3 = \mathbf{1}$ $\implies Q = \mathbf{0100_2 = 4}$, Rem $= \mathbf{1}$!
+Q3: $m \ge 2(4)-1 = \mathbf{7}$ switches; Crosspoints $= 2\times 16(4\times 7) + 7(16\times 16) = 896 + 1792 = \mathbf{2{,}688}$ vs.\ $64^2 = 4{,}096$.
+Q4: $\gcd(3, 2) = 1 \mid (-15)$, passes GCD! Bounds $3i_1 - 2i_2 = -15$ over $i \in [1, 8]$: $\min = 3(1) - 2(8) = \mathbf{-13} > -15 \implies$ \textbf{zero dependence!}
+Q5: Sym ($8$ of size 4, $\sqrt{4}=2$): $1 / (0.05/2 + 0.95/16) = \mathbf{11.85\times}$. Asym ($\sqrt{16}=4$, sum $20$): $1 / (0.05/4 + 0.95/20) = \mathbf{16.67\times}$!
+
+
+% ==============================================================================
+\section{Chapter 26--30 Exercise Solutions Key}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Chapter 26:}
+    (1) Tensor Parallel executes 2 synchronous \texttt{AllReduce} barriers inside \textit{every} Transformer layer on critical path ($\implies$ demands $900\text{ GB/s}$ \texttt{NVLink}), whereas Data Parallel synchronizes once per batch step.
+    (2) $(15)/(m+15) \le 0.05 \implies m \ge \mathbf{285\text{ micro-batches}}$.
+    (3) Prefill multiplies large token matrices simultaneously (high OI right of Ridge Point); Decode loads full weights + KV-Cache for 1 token/request ($\text{OI} \approx 1$). Continuous batching multiplies $B$ simultaneous tokens against shared weights, pushing $\text{OI} \propto B$ cleanly!
+    (4) Standard MHA: $2 \times 32 \times 32 \times 128 \times 16 \times 4096 \times 2 = \mathbf{34.36\text{ GB}}$; GQA-4 ($n_{\text{kv}}=8$): $\mathbf{8.59\text{ GB}}$ ($4\times$ smaller!).
+
+    \item \textbf{Chapter 27:}
+    (1) Sensitive instructions read/alter privileged state; x86 \texttt{POPF} silently failed to update Interrupt Enable without trapping outside Ring-0 ($S \not\subseteq P$).
+    (2) Shadow Page Tables avoid 2D walk latency yet trigger catastrophic \texttt{VM-Exit} storms on every guest \texttt{CR3} switch; EPT runs native guest page edits cleanly at higher cold-TLB 24-access walk cost.
+    (3) ASID separates OS processes inside one VM; VPID separates Guest VM tags from Hypervisor Host tags across \texttt{VM-Exit/Entry} boundaries.
+    (4) \texttt{virtio} uses shared host/guest RAM rings managed by hypervisor backends; SR-IOV partitions real PCIe NIC/NVMe hardware into isolated Guest VFs driven directly via IOMMU.
+
+    \item \textbf{Chapter 28:}
+    (1) \texttt{RV64GC} = \texttt{I + M + A + F + D + Zicsr + Zifencei + C}. \texttt{medeleg} delegates OS page/syscall faults directly to S-mode without paying slow OpenSBI M-mode firmware traps!
+    (2) Rocket is scalar 5-stage in-order ($0.15\text{ mm}^2$); SonicBOOM adds 4-wide TAGE + RAT/PRF + 128-entry ROB + Store-Set predictors ($3\times$ IPC at $10\times$ area).
+    (3) Priority $E > D > C > B > A$ guarantees final completion ACKs (\texttt{E}) and responses (\texttt{D}) drain unconditionally ahead of stalled upstream probes (\texttt{B}) and requests (\texttt{A}).
+    (4) Core~0 \texttt{AcquirePerm(A)} $\to$ Directory \texttt{Probe(B)} $\to$ Core~1 flushes dirty data in \texttt{ProbeAckData(C)} $\to$ Directory \texttt{GrantData(D)} $\to$ Core~0 \texttt{GrantAck(E)}.
+
+    \item \textbf{Chapter 29:}
+    (1) Direct Branch Chaining patches translated block exits directly to the next native target block's cache address, skipping emulator dispatch loops completely.
+    (2) Software ARM \texttt{DMB} fences after translated x86 memory ops cut performance $> 50\%$; toggling Apple's per-thread TSO hardware mode preserves native x86 memory ordering at zero fence penalty!
+    (3) Flag liveness prunes dead flag calculations overwritten before being read, while flag-compatible ALU hardware modes emit exact parity/carry flags without software bit-twiddling!
+    (4) Working speculative registers update freely inside VLIW bundles, committing atomically to the Shadow Register File at clean guest boundaries or rewinding instantaneously on faults!
+
+    \item \textbf{Chapter 30:}
+    (1) For $A = 462.25\text{ cm}^2$, $(1 + DA/4)^{-4} \approx 0\%$ zero-defect probability; Cerebras provisions spare PEs and programmable 2D crossbar detours routing seamlessly past defective tiles!
+    (2) Cryogenic $77\text{ K}$ steepens subthreshold slope ($\sim 20\text{ mV/dec}$), slashing leakage $100\times$ and dropping copper metal RC resistance $3\text{--}5\times$.
+    (3) \texttt{NAND} maps 4 input combinations down into 2 outputs (destroying 1 bit entropy per Landauer); 3-bit Toffoli (\texttt{CCNOT}) provides an invertible 1-to-1 bijection!
+    (4) Recovering $85\%$ of $C V^2$ drops per-switch energy dissipation by $\mathbf{6.67\times}$!
+\end{itemize}
+
+% ==============================================================================
+\section{Honors Systems Examination --- Set C (Chapters 13--30 --- 100 Marks)}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{[20 Marks --- Control, Memory \& Protection]} Calculate bit savings from Two-Level Nanoprogramming on a $2{,}048\times 144$-bit ROM with 96 unique vectors; explain why HBM3 splits 1024-bit channels into 16 Pseudo-Channels; compute effective memory latency for $70\%$ HBM3 ($30\text{ ns}$), $25\%$ DDR5 ($90\text{ ns}$), $5\%$ CXL ($220\text{ ns}$).
+    \item \textbf{[20 Marks --- Collectives, DSAs \& I/O Queueing]} Compare Rabenseifner vs.\ Ring AllReduce at $P = 512$ GPUs; analyze Weight-Stationary vs.\ Row-Stationary systolic arrays; compute $M/G/1$ queue wait at $T_s = 100\,\mu\text{s}, \rho = 80\%$ when SSD GC variance hits $C_v^2 = 3.0$.
+    \item \textbf{[20 Marks --- WSC, TMAM, DRAM \& Compression]} Derive server host capacity \& switch count for a $k = 32$ Fat-Tree; drill down TMAM Level-3 Memory Bound vs.\ Core Bound fixes; execute FR-FCFS bank trace on Row 2 open with arrivals $[9, 2, 14, 2]$ ($t_{RP}=t_{RCD}=t_{CL}=15$); compress 8 integers \texttt{[1000, 1008, 996, 1012, 1004, 1020, 1016, 1024]} using BDI 1-byte deltas.
+    \item \textbf{[20 Marks --- Security, Power/DVFS \& Virtualization]} Contrast Flush+Reload vs.\ Prime+Probe; find Merkle tree height protecting $8\text{ GB}$ Enclave; compute $T_{\text{BE}}$ if $E_{\text{trans}} = 2.4\text{ mJ}$, $P_{C1}=4.0\text{ W}$, $P_{C6}=0.0\text{ W}$; verify Popek--Goldberg $S \subseteq P$ and compute VM-Exit savings with Posted Interrupts.
+    \item \textbf{[20 Marks --- AI Clusters, RISC-V TileLink, DBT \& Wafer-Scale]} Size FP16 GQA-8 KV-Cache ($L=64, n_{\text{kv}}=8, d=128, B=16, S=4096$); rank TileLink channels $E..A$; compute DBT fence loss ($30\%$ memory ops, fence every 4th mem op, 4 cyc, base $\text{IPC}=2.0$); explain Landauer erasure energy at $77\text{ K}$!
+\end{enumerate}
+
+\textbf{Honors Set C Complete Answer Key:}
+\begin{itemize}
+    \item \textbf{Q1:} Flat $= 2048 \times 155 = 317{,}440\text{ b}$ vs.\ Nano $= 2048\times(7+11) + 96\times 144 = 36{,}864 + 13{,}824 = \mathbf{50{,}688\text{ b}}$ ($6.26\times$ reduction). Pseudo-Channels unlock 16 parallel independent row activations per stack. AMAT $= 0.7(30) + 0.25(90) + 0.05(220) = \mathbf{54.5\text{ ns}}$.
+    \item \textbf{Q2:} Rabenseifner uses $18\alpha$ latency vs.\ Ring $1022\alpha$ ($56.8\times$ lower latency!). $T_q = 100 \times (0.8/0.2) \times (1+3)/2 = 400 \times 2 = \mathbf{800\,\mu\text{s}}$.
+    \item \textbf{Q3:} $k=32$: $32^3/4 = \mathbf{8{,}192\text{ hosts}}$, $5(1024)/4 = \mathbf{1{,}280\text{ switches}}$. FR-FCFS runs open Row-2 hits first: $15+15 + 45+45 = \mathbf{120\text{ cyc}}$ vs.\ FCFS $4\times 45 = 180\text{ cyc}$ ($33.3\%$ saved!). BDI Base \texttt{1000}, deltas fit in 1\,B (\texttt{8 + 8 = 16 B}, $4\times$ compression).
+    \item \textbf{Q4:} Merkle $8\text{ GB} = 2^{27}$ lines $\implies h = \lceil 27/3 \rceil = \mathbf{9\text{ levels}}$. $T_{\text{BE}} = 2.4\text{ mJ}/4.0\text{ W} = \mathbf{600\,\mu\text{s}}$.
+    \item \textbf{Q5:} $M_{\text{KV}} = 2\times 64 \times 8 \times 128 \times 16 \times 4096 \times 2 = \mathbf{17.18\text{ GB}}$. DBT: 100 instrs $= 50\text{ cyc}$ native + $(30/4)\times 4 = 30\text{ stall cyc} = 80\text{ cyc} \implies \mathbf{37.5\%}$ slowdown! Landauer $77\text{ K} = 1.38\times 10^{-23} \times 77 \times 0.693 = \mathbf{7.36 \times 10^{-22}\text{ J/bit}}$.
+\end{itemize}
+
+% ==============================================================================
+\section{Advanced Technical Revision Quiz (Questions 26--50, Chapters 13--30)}
+% ==============================================================================
+
+\begin{enumerate}
+    \setcounter{enumi}{25}
+    \item \textbf{Q:} Which hardware CSR bit delegates RISC-V S-mode page faults bypassing M-mode firmware? \textbf{Ans:} \texttt{medeleg}.
+    \item \textbf{Q:} Why do HBM3 stacks cut interposer pins into 16 independent Pseudo-Channels? \textbf{Ans:} Maximize concurrent non-blocking DRAM row banks per stack!
+    \item \textbf{Q:} What differentiates \texttt{CXL.mem} from \texttt{NVMe over PCIe}? \textbf{Ans:} Load/Store byte coherence directly inside CPU memory controllers bypassing block OS drivers.
+    \item \textbf{Q:} State exact Rabenseifner vs.\ Ring AllReduce hop startup counts for $P = 256$ nodes. \textbf{Ans:} Rabenseifner $= 16\alpha$; Ring $= 510\alpha$.
+    \item \textbf{Q:} Why does Google TPU use Weight-Stationary arrays + compiler scratchpads rather than hardware caches? \textbf{Ans:} Eliminates tag CAM power and unpredictable cache eviction variance on static CNN/Transformer loops!
+    \item \textbf{Q:} Which PCIe 6.0 modulation doubles wire throughput without doubling GHz clock edge speed? \textbf{Ans:} \textbf{PAM4} (4 voltage levels encoding 2 bits per unit interval!).
+    \item \textbf{Q:} Why do Intel/AMD FPU dividers pair an 8-bit ROM table with \texttt{FMA} Newton--Raphson? \textbf{Ans:} Quadratic error squaring ($8 \to 16 \to 32 \to 64$ bits) finishes IEEE-64 division in just 3 FMA iterations!
+    \item \textbf{Q:} In a $k = 16$ non-blocking Fat-Tree, how many servers attach cleanly at 1:1 bisection? \textbf{Ans:} $16^3 / 4 = \mathbf{1{,}024\text{ servers}}$.
+    \item \textbf{Q:} Name TMAM Level-2 sub-buckets splitting \textbf{Backend Bound}. \textbf{Ans:} \textbf{Memory Bound} vs.\ \textbf{Core Bound}.
+    \item \textbf{Q:} How does \textbf{Ambit} perform bulk bitwise \texttt{AND} inside DRAM subarrays without moving bits to CPU? \textbf{Ans:} Triple-Row Activation computing $\text{MAJ}(A, B, 0) = A \cdot B$ across 64K sense amplifiers simultaneously!
+    \item \textbf{Q:} What is the QEC ``Backlog Problem''? \textbf{Ans:} Classical syndrome decoders must resolve errors faster than $1\,\mu\text{s}$ surface cycles or syndrome queues grow infinitely!
+    \item \textbf{Q:} Why does \texttt{FR-FCFS} cap open-row streaks via \texttt{MaxRowHits}? \textbf{Ans:} Prevents memory-streaming cores from starving peer threads' closed-row bank requests indefinitely!
+    \item \textbf{Q:} How does \textbf{Runahead Execution} speed up linked-list pointer chasing? \textbf{Ans:} Propagates \texttt{INV} poison bits past stalled DRAM loads to trigger parallel downstream cache prefetches!
+    \item \textbf{Q:} Which Spectre variant is defeated by \textbf{Retpoline / eIBRS} rather than \texttt{LFENCE}? \textbf{Ans:} \textbf{Spectre v2} (Indirect BTB Target Poisoning).
+    \item \textbf{Q:} Contrast \textbf{MLC/TLC/QLC} regarding SSD write endurance and error-correction complexity. \textbf{Ans:} Packs $2 \to 3 \to 4\text{ bits/cell}$, dropping endurance $10\text{K} \to 1\text{K}$ and requiring heavy LDPC error recovery.
+    \item \textbf{Q:} Define ACPI \texttt{C1E} vs.\ \texttt{C6} regarding cache flush and static leakage. \textbf{Ans:} \texttt{C1E} clock-gates in $<1\,\mu\text{s}$ keeping leakage; \texttt{C6} power-gates core $V_{dd}$ flushing SRAM to cut $\sim 99\%$ leakage!
+    \item \textbf{Q:} What ILP formulation enforces formal CFG flow conservation in Static \textbf{WCET}? \textbf{Ans:} Implicit Path Enumeration Technique (\texttt{IPET}).
+    \item \textbf{Q:} Which Transformer inference step sits Memory-BW-Bound left of Roofline Ridge Point? \textbf{Ans:} Autoregressive \textbf{Decode} (streaming weights + full KV-Cache per token!).
+    \item \textbf{Q:} State Popek--Goldberg's formal condition for Trap-and-Emulate ISA virtualization. \textbf{Ans:} $S \subseteq P$ (every Sensitive instruction MUST be Privileged).
+    \item \textbf{Q:} Rank TileLink \texttt{TL-C} channels from highest forward-progress priority down to lowest. \textbf{Ans:} $E > D > C > B > A$.
+    \item \textbf{Q:} How does Apple Silicon solve Weak-ARM vs.\ x86-TSO translation penalty in \textbf{Rosetta 2}? \textbf{Ans:} Configurable per-thread hardware TSO Enable CSR eliminating software \texttt{DMB} fences!
+    \item \textbf{Q:} How does Cerebras achieve nonzero yield across a giant $46{,}225\text{ mm}^2$ unbroken wafer? \textbf{Ans:} Spare redundant cores + programmable 2D crossbar links bypassing isolated wafer defects cleanly!
+    \item \textbf{Q:} How does \textbf{GQA} cut LLM KV-Cache HBM consumption cleanly without dropping model depth $L$? \textbf{Ans:} Multiple Query heads share fewer Key/Value head projections ($n_{\text{kv}} < n_q$).
+    \item \textbf{Q:} Why do \textbf{SR-IOV Virtual Functions} deliver near-bare-metal VM network latency? \textbf{Ans:} Bypass hypervisor software rings entirely via IOMMU DMA remapping + Posted Interrupts!
+    \item \textbf{Q:} Explain why \textbf{Landauer's Principle} imposes a $2.87 \times 10^{-21}\text{ J}$ floor on \texttt{NAND} gates yet zero theoretical floor on Toffoli gates. \textbf{Ans:} Destroying 1 information bit mandates $k_B T \ln 2$ entropy heat; reversible bijections erase zero bits!
+\end{enumerate}
+
+
+% ==============================================================================
+\section{Chapter 31--36 Exercise Solutions \& Gateway Honors Exam (Set D)}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Chapter 31:}
+    (1) One giant crossbar across 128 CUDA ALUs and 64K registers blows up wire delay/area quadratically; 4 small local Sub-Cores run cleanly at $2+\text{ GHz}$!
+    (2) $4096$ FLOPs / $1536\text{ B} \implies 0.375\text{ B/FLOP}$ vs.\ scalar $8\text{ B/FLOP}$ ($21.3\times$ register bandwidth savings!).
+    (3) Column stride 32 hits \texttt{word \% 32 == 0} identically for all 32 warp threads (\textbf{32-way conflict}); padding \texttt{[32][33]} shifts row stride $33 \equiv 1 \pmod{32}$ mapping threads cleanly to 32 distinct banks!
+    (4) Threads: $2048/128 = 16$ blks; Regs: $128\times 48 = 6144 \implies \lfloor 65536/6144 \rfloor = 10$ blks; SRAM: $\lfloor 64/12 \rfloor = \mathbf{5\text{ blks}}$ ($5 \times 4 = 20$ warps $= \mathbf{31.25\%}$ occupancy!).
+
+    \item \textbf{Chapter 32:}
+    (1) Identical parities form linearly dependent equations failing to solve 2 unknowns simultaneously; $g^i$ Galois weights create full-rank Vandermonde $2 \times 2$ equations!
+    (2) Legacy $100\text{ GB}$ DRAM vs.\ ZNS $12.8\text{ GB}$ DRAM ($87.2\text{ GB}$ saved!).
+    (3) CPU writes reside inside volatile L1/L3 SRAM caches unless explicitly pushed into ADR power-fail domains via \texttt{clwb + sfence} ahead of root updates!
+    (4) ADR stops persistence at memory controller WPQ (needs manual \texttt{clwb}); eADR battery-backs CPU L1/L2/L3 caches globally freeing software from flush fences.
+
+    \item \textbf{Chapter 33:}
+    (1) Body/Tail flits rigidly follow the circuit/wormhole virtual channel path already locked in hardware by the leading Head Flit.
+    (2) Router computes hop $i+1$'s output port at hop $i$, stripping \texttt{RC} completely off downstream hop setup latency!
+    (3) Advancing pointers on unaccepted grants creates pathological pointer-lockstep across inputs starving heavily contended crossbar columns.
+    (4) 3-stage router ($4\text{ cyc/hop}$): $10\times 4 + 4 = \mathbf{44\text{ cyc}}$ vs.\ Lookahead ($2\text{ cyc/hop}$): $10\times 2 + 4 = \mathbf{24\text{ cyc}}$.
+
+    \item \textbf{Chapter 34:}
+    (1) Both bind each logical assignment to one unique static/dynamic value identifier removing false anti/output hazards cleanly.
+    (2) Consumes produced $B[i]$ elements directly from L1 registers/cache inside the identical loop nest before DRAM eviction occurs!
+    (3) Sequentializes taken fall-throughs (\texttt{fewer BTB redirects}) and packs hot bytes into fewer 64\,B lines (\texttt{higher I-Cache/ITLB density}).
+    (4) $3 B^2 \times 4\text{ B} \le 0.5 \times 49{,}152 = 24{,}576 \implies B^2 \le 2{,}048 \implies \mathbf{B = 45}$ (or clean SIMD multiple $B = 32$).
+
+    \item \textbf{Chapter 35:}
+    (1) Reconfigurable pass transistors + SRAM configuration mux cells per wire segment occupy $15\text{--}20\times$ more area than hardwired copper metal ASIC traces.
+    (2) CGRAs configure routing switches coarsely at $32\text{-bit}$ word granularity rather than single bits, shrinking overhead $> 5\times$.
+    (3) Unrolling generates simultaneous memory accesses that stall immediately on 2-port BRAM arrays unless banked via \texttt{ARRAY\_PARTITION}!
+    (4) Exactly \textbf{1 single 6-LUT} + 1 paired Flip-Flop inside one CLB slice!
+
+    \item \textbf{Chapter 36:}
+    (1) 4-bit dead $\times 4$ DRAM chip affects solely one single 4-bit RS symbol across an 18-chip rank, repaired transparently by 2 Galois ECC symbols!
+    (2) Background patrol reads refresh and fix isolated single-bit cosmic soft errors continuously before a second particle strike creates uncorrectable 2-bit failures!
+    (3) Tags corrupted words with \texttt{Poison=1} so only the specific user thread touching that corrupted page gets killed cleanly (\texttt{peer VMs survive!}).
+    (4) BTI shifts transistor $V_{th}$ via dielectric traps (\texttt{logic slowdown}); EM carves copper metal voids (\texttt{wire opens}). Razor catches rare late transitions via shadow latches eliminating fixed $15\%$ power guardbands!
+\end{itemize}
+
+\subsection{Gateway Comprehensive Capstone Examination --- Set D (Chapters 1--36 --- 100 Marks)}
+\begin{enumerate}
+    \item \textbf{[25 Marks --- Silicon Economics, Pipelines \& Memory Walls]} Derive Negative Binomial chiplet yield cost comparing one $8\text{ cm}^2$ GPU against 4 chiplets ($D=0.08, \alpha=4, \$12\text{K}$ wafer); formulate $k_{\text{opt}}$ optimal pipeline depth via calculus; prove why a $64\text{ KB}$, 4-way VIPT cache aliases on $4\text{ KB}$ OS pages.
+    \item \textbf{[25 Marks --- Coherence, Dynamic OoO \& Compiler Loop Analysis]} Complete 6-step MOESI + Directory 3-hop race trace; contrast Scoreboard vs.\ Speculative ROB rollback; apply Banerjee Inequality to \texttt{for (i=2..10) A[4i+20] = A[2i+1];} proving zero loop-carried dependency!
+    \item \textbf{[25 Marks --- Networks, Prefetchers, Storage \& Security]} Compare $64$-port Fat-Tree vs.\ $8 \times 8$ 2D Torus Bisection; trace FR-FCFS + Runahead \texttt{INV}; calculate ZNS FTL DRAM savings over $200\text{ TB}$; differentiate Meltdown (\texttt{KPTI}) vs.\ Spectre v2 (\texttt{Retpoline}) vs.\ Rowhammer (\texttt{TRR/RFM}).
+    \item \textbf{[25 Marks --- AI Clusters, Virtualization, Verification \& Future Tech]} Size FP16 GQA-8 KV-Cache ($L=80, n_{\text{kv}}=8, d=128, B=64, S=4096$); evaluate Popek--Goldberg $S \subseteq P$ + 2D EPT 24-ref overhead; verify TileLink \texttt{E > D > C > B > A} deadlock freedom; compute Surface Code physical qubits at $d = 21$!
+\end{enumerate}
+\textbf{Set D Gateway Model Key:}
+Q1: $8\text{ cm}^2$ yield $0.556$ vs.\ $2\text{ cm}^2$ yield $0.855$ (chiplets save $> 30\%$!); $k_{\text{opt}} = \sqrt{TG/dL}$; $64\text{ KB}/4 = 16\text{ KB} > 4\text{ KB}$ aliases across 2 index bits!
+Q2: $4i_1 - 2i_2 = -19$: odd RHS vs.\ even LHS $\implies$ even fails GCD ($\gcd(4,2)=2 \nmid 19$)!
+Q3: 64-Fat-Tree holds $65{,}536$ hosts full bisection; ZNS cuts DRAM $200\text{ GB} \to 25\text{ GB}$.
+Q4: $M_{\text{KV}} = 2\times 80\times 8\times 128\times 64\times 4096\times 2 = \mathbf{85.9\text{ GB}}$; Surface Code $2(21)^2 - 1 = \mathbf{881\text{ physical qubits/logical}}$!
+
+
+% ==============================================================================
+\section{Chapter 37--40 Exercise Solutions Key}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Chapter 37:}
+    (1) Fixed AVX-512 hardcodes 512-bit widths inside instructions (forcing code recompilation for wider registers); ARM SVE2 uses vector-length agnostic \texttt{P0..P15} predicates running one binary unmodified across 128b..2048b silicon!
+    (2) Trailing vector tail chunks overshoot valid allocated array boundaries into unmapped pages; fault suppression prevents false segmentation faults cleanly!
+    (3) Single \texttt{vpdpbusd} feeds 4 MACs per register read amortizing register-port power $4\times$ higher than unpacked float pipelines!
+    (4) Let $t_{\text{AVX2}} = (1-f)/4 + f/32$, $t_{\text{AVX512}} = (1-f)/3.2 + f/51.2$: break-even satisfies $f > \mathbf{81.3\%}$ vectorizable loop time!
+
+    \item \textbf{Chapter 38:}
+    (1) Type~1: \texttt{.io+.cache} (SmartNIC); Type~2: \texttt{.io+.cache+.mem} (coherent GPU); Type~3: \texttt{.io+.mem} (terabyte memory expander).
+    (2) AutoNUMA tracks accessed PTE bits, demoting idle cold pages lazily onto slow CXL pools while promoting active hot sets back into DDR5!
+    (3) Multi-host coherent caching requires the CXL memory pool controller to send Back-Invalidation probes backward toward host caches holding stale copies when peer hosts write!
+    (4) $0.85(35) + 0.10(90) + 0.05(240) = 29.75 + 9.0 + 12.0 = \mathbf{50.75\text{ ns}}$.
+
+    \item \textbf{Chapter 39:}
+    (1) Setup includes $T_{\text{clk}}$ (\texttt{longer clock cures late signals!}); Hold excludes $T_{\text{clk}}$ completely (\texttt{races violate min delay identically at 1 Hz or 5 GHz!}).
+    (2) Gray coding forces strictly 1 bit toggle per adjacent step (\texttt{zero multi-bit CDC skew corruption!}).
+    (3) $T_{\min} - 0.05 = 0.08 + 0.62 + 0.05 = 0.75 \implies T_{\min} = 0.80\text{ ns} \implies f_{\max} = \mathbf{1.25\text{ GHz}}$.
+    (4) Adds $+1$ extra full clock cycle crossing latency while multiplying exponential resolution time $e^{T_r/\tau}$ by decades of orders of magnitude!
+
+    \item \textbf{Chapter 40:}
+    (1) Commodity CPU panics/crashes OS kernel on parity faults; Mainframe freezes commit, rolls back 1 hardware R-Unit checkpoint, and retries silently!
+    (2) Stores verified clean pre-execution architectural snapshots safely isolated from unverified transient execution results until lockstep comparators clear!
+    (3) Offloads descriptor queues, protocol checks, and DMA transfers completely onto autonomous channel cores keeping main compute caches hot!
+    (4) On-die L3 ring reads activation tensors straight from LLC SRAM in $\sim 30\text{ ns}$, skipping PCIe serialization ($+1\text{--}5\,\mu\text{s}$) and OS driver round-trips completely!
+\end{itemize}
+
+
+% ==============================================================================
+\section{Chapter 41--43 Exercise Solutions Key}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Chapter 41:}
+    (1) Lowering $V_{dd}$ deeply into subthreshold extends switching cycle latency exponentially ($e^{(V_{th}-V_{dd})/nV_T}$), causing integrated static leakage energy ($V_{dd} I_{\text{leak}} \cdot t_{\text{cycle}}$) to blow up past quadratic $C V_{dd}^2$ dynamic savings!
+    (2) Analog CIM performs parallel bitline charge summation across 64+ activated Wordlines simultaneously without offloading weights; column SAR ADCs limit dynamic bit precision ($\sim 4\text{--}6\text{ b}$ effective output SNDR).
+    (3) $1/64 + 1/25 = 0.0156 + 0.04 = 0.0556 \implies \mathbf{18.0\times}$ MAC reduction!
+    (4) Separate decoupled read port transistors inside 8T-SRAM cells prevent multi-row parallel analog wordline currents from flipping delicate cross-coupled stored 6T cell states!
+
+    \item \textbf{Chapter 42:}
+    (1) Fixed ALU/Load execution order is 100\% deterministic statically from compiled ELF machine instructions once starting PC and conditional branch outcomes (\texttt{1 bit TNT}) are known!
+    (2) Continuously overwrites oldest trace bytes inside dedicated SRAM so upon fatal hardware hang, JTAG reads back the exact final millisecond leading into deadlock!
+    (3) Traditional interrupts suffer 15--40 instruction timing skid after counter overflow; PEBS latches exact faulting PC + data address synchronously in hardware microcode!
+    (4) Insts/s $= 3.0 \times 10^9$. Cond TNT $= 0.20 \times 3\text{e9} = 600\text{ Mb/s} = 75\text{ MB/s}$; Ind TIP $= 0.01 \times 3\text{e9} \times 2\text{ B} = 60\text{ MB/s} \implies$ total $\mathbf{135\text{ MB/s}}$!
+
+    \item \textbf{Chapter 43:}
+    (1) Optical pulses travel along continuous passive waveguides past all 64 drop-filter receivers simultaneously at $c/n$ without electronic router hop buffering!
+    (2) Temperature gradients shift silicon refractive index ($\sim 0.1\text{ nm}/^{\circ}\text{C}$), detuning fixed-laser WDM resonance peaks unless local micro-heaters stabilize ring temperatures!
+    (3) Avoids wiring million-wire cryo coaxial bottlenecks and thermal dissipation loads while tolerating bad individual QPU dies cleanly via redundant optical entanglement links!
+    (4) $4{,}096 \times 0.25\text{ mW} = \mathbf{1.024\text{ W}}$ total ring thermal tuning draw!
+\end{itemize}

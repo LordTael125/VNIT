@@ -1,0 +1,58 @@
+% ==============================================================================
+% CHAPTER 35: RECONFIGURABLE COMPUTING: FPGAS, LUT/DSP FABRICS & HLS
+% ==============================================================================
+\chapter{Reconfigurable Computing: FPGA Fabrics, CGRAs \& High-Level Synthesis}
+\label{ch:fpga_reconfigurable_hls}
+
+Between software-programmable CPUs/GPUs and permanently masked custom ASICs sit \textbf{Field-Programmable Gate Arrays (\texttt{FPGAs})} and \textbf{Coarse-Grained Reconfigurable Arrays (\texttt{CGRAs})}. Used widely for hardware prototyping (Chapter~20 Palladium emulation) and low-latency NIC SmartNIC packet pipelines, spatial hardware fabrics trade transistor routing flexibility for bit-level customizable parallelism.
+
+% ==============================================================================
+\section{SRAM-Based FPGA Physical Silicon Fabric}
+% ==============================================================================
+
+An island-style FPGA arranges thousands of identical tile columns interconnected by SRAM-programmed \textbf{Switch Boxes (\texttt{SB})}:
+\begin{itemize}
+    \item \textbf{Configurable Logic Block (\texttt{CLB}):} Contains clusters of \textbf{6-Input Lookup Tables (\texttt{6-LUT}, 64-bit SRAM)} realizing \textit{any} arbitrary 6-variable Boolean function in 1 ns, paired with fast Ripple Carry Chains and Edge-Triggered Flip-Flops!
+    \item \textbf{Embedded Memory Blocks (\texttt{BRAM / UltraRAM}):} Distributed dual-port on-chip 36\,Kbit / 288\,Kbit SRAM slices delivering tens of Terabytes/sec internal aggregate memory bandwidth when partitioned across spatial pipelines!
+    \item \textbf{Hardened \texttt{DSP48} Slices:} Fixed silicon $27 \times 18$ hardware multipliers + 48-bit accumulators avoiding slow LUT-emulated arithmetic!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, text width=2.8cm] (clb) at (0,1.8) {\textbf{CLB Logic Tile}\\8$\times$ 6-LUTs + FFs\\+ Carry Chain};
+    \node[blkamber, text width=2.8cm] (sb) at (4.0,1.8) {\textbf{Switch Matrix}\\SRAM Pass Muxes\\(\texttt{80\% Silicon Area!})};
+    \node[blkgreen, text width=2.8cm] (bram) at (8.0,1.8) {\textbf{Dual-Port BRAM}\\36\,Kb On-Chip SRAM\\Custom Bit Width};
+    \node[blkpurple, text width=2.8cm] (dsp) at (4.0,-0.2) {\textbf{Hard DSP48 Slice}\\$27 \times 18$ Mult + 48b Acc\\High-Speed MAC!};
+    \draw[biarr] (clb) -- (sb); \draw[biarr] (sb) -- (bram); \draw[biarr] (sb) -- (dsp);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Island-Style FPGA Tile Architecture Showing Programmable Routing Matrices Surrounding Logic, BRAM, and Hard DSP Tiles.}
+\end{figure}
+
+% ==============================================================================
+\section{Why ASICs Beat FPGAs $20\times$ in Area \& High-Level Synthesis (\texttt{HLS})}
+% ==============================================================================
+
+Because $80\%+$ of FPGA silicon area and capacitance goes to programmable routing SRAM switches rather than actual ALU logic, implementing a CPU core inside an FPGA costs $\sim \mathbf{20\times\text{--}35\times\text{ more die area}}$ and clocks $5\times\text{--}10\times$ slower than a hardened ASIC! To shrink routing overhead on ML/signal workloads, \textbf{Coarse-Grained Reconfigurable Arrays (\texttt{CGRAs})} route whole 32-bit word buses rather than single bit wires! Meanwhile, \textbf{High-Level Synthesis (\texttt{HLS})} compiles C/C++ directly into Verilog RTL using explicit hardware directives:
+\begin{itemize}
+    \item \textbf{\texttt{\#pragma HLS PIPELINE II=1}:} Builds spatial hardware launching one new loop iteration \textit{every clock cycle} (identical to Chapter~6's steady-state reservation pipeline!).
+    \item \textbf{\texttt{\#pragma HLS ARRAY\_PARTITION cyclic factor=8}:} Splits one 2-port BRAM into 8 parallel BRAM banks so an 8-way unrolled loop reads all 8 operands simultaneously without structural port stalls!
+\end{itemize}
+
+\begin{examplebox}{Worked Problem: Sizing HLS Loop Unroll vs.\ BRAM Port Conflict}
+An FIR filter computes $y[i] = \sum_{k=0}^{15} w[k] \cdot x[i-k]$ inside an FPGA storing arrays \texttt{w} and \texttt{x} inside standard \textbf{2-read-port BRAMs}. If a designer applies \texttt{\#pragma HLS UNROLL factor=16} without array partitioning, what Initiation Interval (\texttt{II}) actually synthesizes?\\
+\textbf{Solution:} Because 16 unrolled multiplications simultaneously request $16$ array reads per cycle from a physical BRAM having strictly \textbf{2 ports}, hardware serializes accesses into $\lceil 16 / 2 \rceil = \mathbf{II = 8\text{ cycles}}$! Adding \texttt{\texttt{ARRAY\_PARTITION complete}} splits all 16 weights into 16 independent registers/FFs, dropping latency immediately to true $\mathbf{II = 1}$ ($\mathbf{8\times}$ throughput speedup!).
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why do SRAM routing switch boxes consume nearly $80\%$ of an FPGA's silicon area compared to a fixed custom ASIC?
+    \item Contrast bit-level \textbf{FPGAs} vs.\ word-level \textbf{CGRAs} regarding reconfiguration energy overhead and datapath clock frequency.
+    \item Explain why an HLS directive \texttt{\#pragma HLS UNROLL} fails to improve throughput unless paired with \texttt{\#pragma HLS ARRAY\_PARTITION}.
+    \item How many \textbf{6-input LUTs} are minimally needed to synthesize any arbitrary 1-bit Boolean function of 6 variables alongside 1 pipeline register bit?
+\end{enumerate}

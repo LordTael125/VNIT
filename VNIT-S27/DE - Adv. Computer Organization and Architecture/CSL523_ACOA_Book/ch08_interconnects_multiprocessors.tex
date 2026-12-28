@@ -1,0 +1,258 @@
+% ==============================================================================
+% CHAPTER 8: MULTIPROCESSORS, MULTICOMPUTERS & INTERCONNECTION NETWORKS
+% ==============================================================================
+\chapter{Multiprocessors, Multicomputers \& Interconnection Topologies}
+\label{ch:interconnects}
+
+Scaling compute beyond single-chip core limits requires connecting tens to tens of thousands of processors over low-latency, high-bisection-bandwidth switching fabrics. Covering Unit~4 (CO4, CO5) following Kai Hwang and Culler--Singh, this chapter compares \textbf{Multiprocessors vs.\ Multicomputers}, \textbf{Static \& Dynamic Network Topologies} (Meshes, Tori, Hypercubes, Crossbars, Omega/Benes/Fat-Tree MINs), \textbf{Wormhole Routing}, and \textbf{Virtual Channel Deadlock Avoidance}.
+
+% ==============================================================================
+\section{Multiprocessors vs.\ Multicomputers (Architectural Taxonomy)}
+% ==============================================================================
+
+Within Flynn's \textbf{MIMD} parallel class, systems divide sharply by how nodes access memory:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.2cm} X}
+\toprule
+Feature & Shared-Memory Multiprocessor & Message-Passing Multicomputer (Cluster) \\
+\midrule
+Address Space & Single global virtual/physical address space (UMA / NUMA) & Disjoint private local memory per compute node \\
+Communication & Implicit loads/stores through coherent L1/L2/L3 caches & Explicit explicit \texttt{MPI\_Send} / \texttt{MPI\_Recv} / RDMA packets \\
+Synchronization & Hardware atomics (\texttt{CAS}, \texttt{LL/SC}), locks, barriers & Explicit message arrival / collective synchronization \\
+Programming Ease & High (OpenMP, POSIX threads) & Moderate (explicit data partitioning/halo exchange in MPI) \\
+Scale-Out Ceiling & $2\text{--}1{,}024$ cores (coherence directory \& thermal limit) & $10{,}000\text{--}1{,}000{,}000+$ cores (Top500 Exascale clusters) \\
+\bottomrule
+\end{tabularx}
+\caption{Tightly Coupled Multiprocessors vs.\ Loosely Coupled Message-Passing Multicomputers.}
+\end{table}
+
+% ==============================================================================
+\section{Network Metrics \& Static Interconnection Topologies}
+% ==============================================================================
+
+Architects benchmark any $N$-node interconnection fabric using four invariant metrics:
+\begin{itemize}
+    \item \textbf{Node Degree ($d$):} Number of physical bidirectional ports per switch/node (governs router pin/hardware cost).
+    \item \textbf{Network Diameter ($D$):} Maximum shortest-path hop distance between any pair of nodes (bounds worst-case unloaded latency).
+    \item \textbf{Bisection Width ($B_W$):} Minimum number of links that must be cut to partition the network into two equal halves ($N/2$ nodes each); multiplied by link channel width yields \textbf{Bisection Bandwidth} (governs all-to-all throughput!).
+    \item \textbf{Symmetry \& Path Diversity:} Whether all nodes look topologically identical and possess multiple disjoint minimal paths for fault tolerance.
+\end{itemize}
+
+\subsection{Comparing Ring, 2D Mesh, Torus, Hypercube \& Tree}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c c c X}
+\toprule
+Topology ($N$ nodes) & Degree $d$ & Diameter $D$ & Bisection Width $B_W$ & Total Links & Architectural Notes \\
+\midrule
+Linear Array & $1\text{--}2$ & $N - 1$ & $1$ & $N - 1$ & Trivial $O(N)$ bottleneck \\
+Ring & $2$ & $\lfloor N/2 \rfloor$ & $2$ & $N$ & Used in classic CPU ring-bus L3 interconnects \\
+2D Mesh ($\sqrt{N}\times\sqrt{N}$) & $2\text{--}4$ & $2(\sqrt{N}-1)$ & $\sqrt{N}$ & $2N - 2\sqrt{N}$ & Planar layout; natural for silicon die NoCs \\
+2D Torus & $4$ & $2\lfloor \sqrt{N}/2 \rfloor$ & $2\sqrt{N}$ & $2N$ & Wraparound edge halves diameter \& doubles $B_W$! \\
+Hypercube $Q_n$ ($N=2^n$) & $n = \log_2 N$ & $\log_2 N$ & $N / 2$ & $\frac{N}{2}\log_2 N$ & Exponentially growing degree limits scale $> 4096$ \\
+Completely Connected & $N - 1$ & $1$ & $N^2 / 4$ & $N(N-1)/2$ & Ideal $D=1$; physically impossible for large $N$ \\
+\bottomrule
+\end{tabularx}
+\caption{Topological Metrics of Standard Static Interconnection Networks ($N$ Nodes).}
+\end{table}
+
+\begin{examplebox}{Hypercube $Q_4$ ($N = 16$) E-Cube XOR Routing Trace}
+Each node carries a 4-bit binary address $b_3 b_2 b_1 b_0$, wired directly to the 4 neighbors differing in exactly 1 bit (\texttt{Hamming distance = 1}). Suppose Source \texttt{S = 0101 (5)} routes a packet to Destination \texttt{D = 1110 (14)}:
+\begin{itemize}
+    \item \textbf{XOR Routing Mask:} $S \oplus D = 0101 \oplus 1110 = \mathbf{1011}$ (\texttt{bits 3, 1, 0} differ; distance $= 3$ hops!).
+    \item \textbf{E-Cube Dimension-Order Routing (LSB-to-MSB):}
+    Flip bit 0: \texttt{0101 -> 0100 (4)} $\to$ flip bit 1: \texttt{0100 -> 0110 (6)} $\to$ flip bit 3: \texttt{0110 -> 1110 (14)}! Guaranteed minimal, cycle-free, and deadlock-free!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Dynamic Switching Networks (Crossbar, Omega MIN \& Fat-Tree)}
+\label{sec:mins}
+% ==============================================================================
+
+Instead of embedding routers inside compute nodes, \textbf{Dynamic Networks} arrange configurable $k \times k$ switch crosspoints externally:
+\begin{itemize}
+    \item \textbf{Crossbar Switch ($N \times N$):} Zero internal blocking (any $N$ disjoint permutations route simultaneously in 1 switch hop!), yet hardware complexity explodes as $\mathbf{O(N^2)}$ crosspoints (\texttt{practical only up to ~32--64 ports}).
+    \item \textbf{Multistage Interconnection Networks (MINs --- Omega Network):} Connects $N = 2^n$ inputs to $N$ outputs using $\mathbf{\log_2 N}$ stages of $2 \times 2$ crossbar switches ($N/2$ switches/stage $\implies \mathbf{O(N \log N)}$ cost!) wired via \textbf{Perfect Shuffle} permutations (\texttt{cyclic 1-bit left-rotation of binary index}).
+    \begin{itemize}
+        \item \textit{Self-Routing Tag:} Inspect bit $b_{n-1-s}$ of destination address at stage $s$: \texttt{0} takes upper switch output, \texttt{1} takes lower output!
+        \item \textit{Blocking Characteristic:} Omega is a \textbf{Blocking Network}: two non-conflicting input-output pairs (e.g.\ \texttt{000 -> 100} and \texttt{100 -> 101}) can collide on the exact same internal switch output link!
+    \end{itemize}
+    \item \textbf{Benes Network \& Clos Topology:} Cascading back-to-back stages (\texttt{2 log2 N - 1} stages) yields \textbf{Rearrangeably Non-Blocking} or \textbf{Strictly Non-Blocking} routing (standard inside Datacenter Leaf--Spine Clos networks!).
+    \item \textbf{Fat-Tree (Leiserson / InfiniBand Clusters):} Tree where physical link multiplicity (or link capacity) doubles moving upward at every parent level toward the root, preserving constant bisection bandwidth $O(N)$ without root congestion!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    % Omega 8x8 conceptual diagram (3 stages of 2x2 switches)
+    \foreach \s in {0, 1, 2} {
+        \foreach \y in {0, 1, 2, 3} {
+            \node[blkblue, minimum width=1.1cm, minimum height=0.65cm] (sw\s\y) at (\s*3.4 + 2.0, 3.6 - \y*1.1) {\tiny $S_{\s,\y}$};
+        }
+    }
+    % Inputs & Outputs labels
+    \node[left, font=\scriptsize] at (0.8, 3.8) {\texttt{000, 001}};
+    \node[left, font=\scriptsize] at (0.8, 2.7) {\texttt{010, 011}};
+    \node[left, font=\scriptsize] at (0.8, 1.6) {\texttt{100, 101}};
+    \node[left, font=\scriptsize] at (0.8, 0.5) {\texttt{110, 111}};
+
+    % Stage 0 -> 1 Shuffle edges (representative)
+    \draw[arr, caAccent] (sw00.east) -- (sw10.west);
+    \draw[arr, caSecondary] (sw00.south east) -- (sw12.north west);
+    \draw[arr] (sw01.east) -- (sw10.south west);
+    \draw[arr] (sw01.east) -- (sw12.west);
+    \draw[arr] (sw02.east) -- (sw11.west);
+    \draw[arr] (sw02.east) -- (sw13.west);
+    \draw[arr] (sw03.east) -- (sw11.south west);
+    \draw[arr] (sw03.east) -- (sw13.west);
+
+    % Stage 1 -> 2 edges
+    \draw[arr, caAccent] (sw10.east) -- (sw20.west);
+    \draw[arr, caSecondary] (sw12.east) -- (sw21.west);
+    \draw[arr] (sw11.east) -- (sw22.west);
+    \draw[arr] (sw13.east) -- (sw23.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{$8 \times 8$ Omega Multistage Interconnection Network ($\log_2 8 = 3$ Stages, Perfect Shuffle Topology, $O(N \log N)$ Cost).}
+\end{figure}
+
+% ==============================================================================
+\section{Routing, Wormhole Flow Control \& Deadlock Avoidance}
+\label{sec:wormhole}
+% ==============================================================================
+
+How routers buffer and forward packets across $D$ network hops fundamentally governs end-to-end latency:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.2cm} X}
+\toprule
+Switching Mode & Buffer Per Router & End-to-End Unloaded Packet Latency ($L$ bits, $F$ flit bits, $B$ bw, $D$ hops) \\
+\midrule
+Store-and-Forward & Whole $L$-bit packet & $T_{\text{SF}} = D \cdot \left( t_r + \dfrac{L}{B} \right)$ (huge $D \times L/B$ delay!) \\
+Virtual Cut-Through & Whole packet (ONLY if output busy!) & $T_{\text{VCT}} = D \cdot t_r + \dfrac{L}{B}$ (cuts serialization latency if link free) \\
+Wormhole Routing & Tiny \textbf{1--4 Flit} buffers ($F \ll L$) & $T_{\text{WH}} = D \cdot t_r + \dfrac{L}{B}$ (virtually independent of $D$, tiny router SRAM!) \\
+\bottomrule
+\end{tabularx}
+\caption{Packet Switching Comparison: Why Wormhole Routing Dominates On-Chip NoCs and Supercomputers.}
+\end{table}
+
+\subsection{Wormhole Deadlock \& Dimension-Order (\texttt{XY}) Virtual Channels}
+Because a stalled wormhole packet spans across \textit{multiple} switches simultaneously holding flit buffers like a snake, four streams turning clockwise in a 2D mesh (\texttt{North -> East -> South -> West}) hold-and-wait on each other's tail buffers, creating \textbf{Network-Level Wormhole Deadlock}!
+\begin{itemize}
+    \item \textbf{Dally--Seitz Deadlock-Free Theorem:} Eliminating cycles inside the \textbf{Channel Dependency Graph} renders wormhole routing strictly deadlock-free!
+    \item \textbf{XY Routing in 2D Mesh:} Always route completely along $X$ first, then turn at most once into $Y$. Prohibiting $Y \to X$ turns makes the dependency graph a \textbf{DAG} (acyclic $\implies$ 0 deadlocks!).
+    \item \textbf{Virtual Channels (VCs) in Torus Networks:} Because wraparound ring links create cycles along even a single dimension, adding \textbf{2 Virtual Channels ($VC_0, VC_1$)} sharing 1 physical wire (\texttt{switch from VC\_0 -> VC\_1 strictly after crossing dateline wraparound}) breaks the cyclic dependency without extra physical pins!
+\end{itemize}
+
+% ==============================================================================
+\section{Clos/Benes Networks, Wormhole Router Pipeline \& Glass--Ni Turn Model}
+\label{sec:clos_router_turns}
+% ==============================================================================
+
+\subsection{Clos Strictly Non-Blocking Condition vs.\ Benes Rearrangeable MIN}
+Charles Clos (1953) generalized 3-stage networks connecting $r$ input switches of size $n \times m$, $m$ middle switches ($r \times r$), and $r$ output switches ($m \times n$) for $N = r \cdot n$ terminals:
+\begin{itemize}
+    \item \textbf{Clos Strictly Non-Blocking Theorem:} A new connection from any idle input to any idle output can ALWAYS route without rerouting existing active calls iff the middle stage contains $\mathbf{m \ge 2n - 1}$ switches! (Proof: Worst case leaves $n-1$ busy ports on source switch + $n-1$ busy ports on dest switch blocking $2n-2$ middle paths; the $(2n-1)$-th path is guaranteed free!)
+    \item \textbf{Benes Network (Rearrangeable Non-Blocking):} Reduces middle switches cleanly down to $m = n$ (\texttt{cost O(N log N)}) via $(2\log_2 N - 1)$ stages, allowing all $N!$ permutations concurrently if paths are assigned offline (\texttt{e.g. looping algorithm}).
+\end{itemize}
+
+\subsection{4-Stage Wormhole Router Microarchitecture Pipeline}
+Modern on-chip mesh routers (\texttt{2D NoC}) advance packet flits across four pipelined micro-stages per hop:
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.7cm]
+    \node[blkblue, text width=2.5cm] (rc) {\textbf{1. RC (Route)}\\Compute XY / Turn\\port for Header Flit};
+    \node[blkamber, right=0.6cm of rc, text width=2.6cm] (va) {\textbf{2. VA (VC Alloc)}\\Reserve free output\\Virtual Channel buffer};
+    \node[blkpurple, right=0.6cm of va, text width=2.6cm] (sa) {\textbf{3. SA (Switch Alloc)}\\Arbitrate Crossbar\\input/output grant};
+    \node[blkgreen, right=0.6cm of sa, text width=2.5cm] (st) {\textbf{4. XBAR Traversal}\\Transmit Flit across\\physical link wire};
+
+    \draw[arr] (rc) -- (va); \draw[arr] (va) -- (sa); \draw[arr] (sa) -- (st);
+    \draw[darr] (st.south) -- ++(0,-0.45cm) -| node[pos=0.25, below, font=\scriptsize]{Body Flits bypass RC/VA straight to SA!} (sa.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modern 4-Stage Virtual-Channel Wormhole Router Pipeline Showing Body-Flit Lookahead Bypass.}
+\end{figure}
+
+\subsection{Glass--Ni Adaptive Turn Model (Deadlock-Free Without Extra VCs)}
+Instead of banning all adaptivity (\texttt{like strict XY}), Glass and Ni proved that out of the 8 possible $90^\circ$ turns inside a 2D Mesh (\texttt{4 clockwise, 4 counter-clockwise}), forbidding \textbf{just 2 turns} (1 from each abstract cycle!) makes adaptive minimal/non-minimal routing 100\% deadlock-free using ZERO extra Virtual Channels:
+\begin{itemize}
+    \item \textbf{West-First Routing:} Prohibits turning \textit{into} West from North/South (\texttt{North -> West}, \texttt{South -> West})---always route West first, then adaptively North/South/East!
+    \item \textbf{North-Last / Negative-First:} Prohibits \texttt{North -> East/West} (finish East/West before turning North) or restricts negative-coordinate transitions prior to positive hops!
+\end{itemize}
+
+\section{Wormhole Flit Pipelining Timing \& Glass--Ni Forbidden-Turn Topologies}
+\label{sec:wormhole_turns_diagrams}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    % Panel A: Store-and-Forward vs Wormhole Flit Staircase
+    \node[font=\bfseries\sffamily\small, caPrimary] at (3.0, 3.1) {(a) Wormhole Flit Pipelining (\texttt{H, B1, B2, T})};
+    \foreach \hop/\lbl in {0/Hop 1, 1/Hop 2, 2/Hop 3} {
+        \node[left, font=\scriptsize] at (0.7, 2.3 - \hop*0.75) {\lbl};
+        \node[blkred, minimum width=0.75cm, minimum height=0.5cm] at (1.3+\hop*0.9, 2.3-\hop*0.75) {\tiny H};
+        \node[blkblue, minimum width=0.75cm, minimum height=0.5cm] at (2.15+\hop*0.9, 2.3-\hop*0.75) {\tiny B1};
+        \node[blkblue, minimum width=0.75cm, minimum height=0.5cm] at (3.0+\hop*0.9, 2.3-\hop*0.75) {\tiny B2};
+        \node[blkgreen, minimum width=0.75cm, minimum height=0.5cm] at (3.85+\hop*0.9, 2.3-\hop*0.75) {\tiny T};
+    }
+
+    % Panel B: Glass-Ni West-First Forbidden Turns
+    \node[font=\bfseries\sffamily\small, caAccent] at (10.2, 3.1) {(b) West-First Prohibited Turns};
+    \draw[thick, gray!50] (8.8, 1.5) grid (11.6, 2.7);
+    \draw[arr, caAccent, ultra thick] (10.2, 2.3) -- (10.2, 1.9) -- (9.3, 1.9) node[left, font=\scriptsize]{NO \texttt{S->W}};
+    \draw[arr, caAccent, ultra thick] (10.2, 0.7) -- (10.2, 1.1) -- (9.3, 1.1) node[left, font=\scriptsize]{NO \texttt{N->W}};
+    \node[font=\scriptsize, align=center] at (10.2, 0.2) {Forbidding just 2 turns breaks ALL\\2D Mesh routing cycles!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Flit-Pipelined Wormhole Overlapping Across 3 Router Hops vs.\ Glass--Ni Acyclic West-First Turn Restrictions.}
+\end{figure}
+
+\begin{examplebox}{Benes Rearrangeable Routing Resolving an Omega Collision}
+In Chapter~8 Problem~25, inputs \texttt{000 -> 101} and \texttt{100 -> 100} collided on the lower port of switch \texttt{S\_{0,0}} inside an 8-port Omega network (\texttt{3 stages}). Replacing the topology with a \textbf{5-stage $8 \times 8$ Benes Network} prepends 2 outer routing butterfly stages allowing input \texttt{100} to flip into the \textbf{lower sub-network} while input \texttt{000} routes through the \textbf{upper sub-network} cleanly---routing \textit{any} arbitrary permutation of all 8 ports simultaneously without collisions!
+\end{examplebox}
+
+\subsection{Non-Blocking Clos Theorem ($m \ge 2n - 1$) Formal Proof}
+Consider a 3-stage symmetric Clos network $C(n, m, r)$ where $r$ ingress switches each accept $n$ external inputs, feeding $m$ center switches, feeding $r$ egress switches. Suppose a new call arrives connecting an idle port on ingress switch $I_1$ to an idle port on egress switch $E_1$:
+\begin{itemize}
+    \item $I_1$ can already have at most $(n - 1)$ \textit{other} active inputs routed through $(n - 1)$ center switches.
+    \item $E_1$ can already have at most $(n - 1)$ \textit{other} active outputs originating from another distinct set of $(n - 1)$ center switches.
+    \item Even in the adversarial worst case where those two sets of busy center switches are completely disjoint, at most $(n - 1) + (n - 1) = 2n - 2$ center switches are blocked for $(I_1 \to E_1)$!
+    \item Guaranteeing at least \textbf{1 free center switch} regardless of call arrival order strictly holds iff $m \ge (2n - 2) + 1 = \mathbf{2n - 1}$!
+\end{itemize}
+
+\subsection{Credit-Based Wormhole Flow Control Timing}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkblue, text width=3.4cm] (up) at (0,0) {\textbf{Upstream Router $R_1$}\\Maintains \texttt{Credit\_Cnt} (=4)};
+    \node[blkgreen, text width=3.6cm] (dn) at (6.5,0) {\textbf{Downstream Router $R_2$}\\4-Flit Virtual Channel FIFO};
+    \draw[arr, thick] (up.15) -- node[above,font=\scriptsize]{Send Flit (\texttt{Credit\_Cnt--})} (dn.165);
+    \draw[arr, thick, dashed, caAccent] (dn.195) -- node[below,font=\scriptsize]{Return Credit Token upon Flit Depart (\texttt{Credit\_Cnt++})} (up.345);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Lossless Credit-Based Flow Control Preventing Buffer Overflow Drops Across Asynchronous NoC Links.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compare a \textbf{2D Torus} vs.\ a \textbf{Hypercube} for $N = 64$ processors across Node Degree, Network Diameter, Bisection Width, and Total Bidirectional Links.
+    \item In an $8 \times 8$ Omega MIN, test whether paths \texttt{001 -> 110} and \texttt{101 -> 111} collide internally at Stage~0, Stage~1, or Stage~2.
+    \item Calculate the unloaded transit latency of a $4{,}096$-bit packet traversing $D = 8$ router hops ($t_r = 20\text{ ns}$ routing setup, channel bandwidth $B = 16\text{ Gbps}$) under (a) Store-and-Forward vs.\ (b) Wormhole Routing.
+    \item Prove why forbidding \texttt{Y -> X} turns in a 2D Mesh eliminates deadlocks, and explain why a 2D Torus still needs Virtual Channels to remain deadlock-free.
+\end{enumerate}

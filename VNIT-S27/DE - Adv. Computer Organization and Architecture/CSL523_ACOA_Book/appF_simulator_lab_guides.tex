@@ -1,0 +1,525 @@
+% ==============================================================================
+% APPENDIX F: ARCHITECTURAL SIMULATION, SYSTEMVERILOG RTL & EXTRA PROBLEMS
+% ==============================================================================
+\chapter{Architecture Simulation Blueprints, Verilog RTL \& Synthesis Bank}
+\label{app:sim_rtl}
+
+This practical engineering appendix bridges theoretical concepts from Chapters~1--25 into inspectable \textbf{gem5 simulation scripts}, \textbf{SystemVerilog RTL forwarding/hazard hardware modules}, \textbf{Linux \texttt{perf} TMAM workflows}, a \textbf{C branch predictor simulator (\texttt{branch\_sim.c})}, and \textbf{30 Final Synthesis Worked Problems (Problems 71--100)}.
+
+% ==============================================================================
+\section{SystemVerilog RTL: 5-Stage Forwarding \& Load-Use Hazard Units}
+% ==============================================================================
+
+Inspectable hardware description code proving how combinational comparators implement Chapter~7's Forwarding Multiplexers and Load-Use pipeline stalls cleanly:
+
+\begin{lstlisting}[language=Verilog]
+/* Forwarding Unit (Ch. 7): Drives ALU ForwardA / ForwardB Multiplexers */
+module forwarding_unit (
+    input  logic [4:0] id_ex_rs1, id_ex_rs2,
+    input  logic [4:0] ex_mem_rd, mem_wb_rd,
+    input  logic       ex_mem_regwrite, mem_wb_regwrite,
+    output logic [1:0] forwardA, forwardB
+);
+    always_comb begin
+        forwardA = 2'b00; // Default: Register File
+        if (ex_mem_regwrite && (ex_mem_rd != 5'd0) && (ex_mem_rd == id_ex_rs1))
+            forwardA = 2'b10; // Priority 1: EX/MEM bypass
+        else if (mem_wb_regwrite && (mem_wb_rd != 5'd0) && (mem_wb_rd == id_ex_rs1))
+            forwardA = 2'b01; // Priority 2: MEM/WB bypass
+
+        forwardB = 2'b00;
+        if (ex_mem_regwrite && (ex_mem_rd != 5'd0) && (ex_mem_rd == id_ex_rs2))
+            forwardB = 2'b10;
+        else if (mem_wb_regwrite && (mem_wb_rd != 5'd0) && (mem_wb_rd == id_ex_rs2))
+            forwardB = 2'b01;
+    end
+endmodule
+
+/* Load-Use Hazard Detection Unit: Inserts 1-Cycle Bubble on LW -> ALU */
+module hazard_detection_unit (
+    input  logic       id_ex_memread,
+    input  logic [4:0] id_ex_rd, if_id_rs1, if_id_rs2,
+    output logic       pc_write_en, if_id_write_en, ctrl_bubble_nop
+);
+    always_comb begin
+        if (id_ex_memread && ((id_ex_rd == if_id_rs1) || (id_ex_rd == if_id_rs2))) begin
+            pc_write_en     = 1'b0; // Freeze PC
+            if_id_write_en  = 1'b0; // Freeze IF/ID latch
+            ctrl_bubble_nop = 1'b1; // Inject zeroed NOP into ID/EX!
+        end else begin
+            pc_write_en     = 1'b1;
+            if_id_write_en  = 1'b1;
+            ctrl_bubble_nop = 1'b0;
+        end
+    end
+endmodule
+\end{lstlisting}
+
+% ==============================================================================
+\section{gem5 Cycle-Accurate O3CPU Simulation \& Linux \texttt{perf} Commands}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python]
+# gem5 Configuration Snippet: Sweeping OoO ROB Size & Cache Hierarchy (Ch. 4 & 11)
+import m5
+from m5.objects import *
+
+system = System(clk_domain=SrcClockDomain(clock='3.5GHz', voltage_domain=VoltageDomain()))
+system.mem_mode = 'timing'
+system.cpu = DerivO3CPU(numROBEntries=256, numIQEntries=64,
+                        fetchWidth=4, decodeWidth=4, issueWidth=4, commitWidth=4)
+system.cpu.branchPred = TAGE_SC_L_64KB()
+system.cpu.icache = Cache(size='32kB', assoc=8, tag_latency=1, data_latency=1, mshrs=8)
+system.cpu.dcache = Cache(size='32kB', assoc=8, tag_latency=1, data_latency=1, mshrs=16)
+\end{lstlisting}
+
+\begin{lstlisting}[language=bash]
+# Linux Hardware PMU Top-Down Profiling (Ch. 20 TMAM Workflow)
+$ perf stat --topdown -I 1000 -- ./matrix_bench
+# S27 Output Example:
+# Retiring      Bad Speculation   Frontend Bound   Backend Bound
+#   34.2%             6.1%            11.4%            48.3%   <-- Memory Latency Bound!
+\end{lstlisting}
+
+% ==============================================================================
+\section{Final Quantitative Mastery Problems (Problems 71--85)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 71 (Ch. 17 --- M/M/1 Queueing): SLA Capacity Planning}
+An NVMe server disk takes $T_s = 120\,\mu\text{s}$. What maximum arrival IOPS keeps average total latency $T_{\text{sys}} \le 400\,\mu\text{s}$?\\
+\textbf{Solution:} $T_{\text{sys}} = \frac{120}{1-\rho} \le 400 \implies 1 - \rho \ge 0.30 \implies \rho \le \mathbf{0.70}$. Max $\lambda = 0.70 / 0.00012 = \mathbf{5{,}833\text{ IOPS}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 72 (Ch. 17 --- PCIe Overhead): Effective BW Under Gen 3 vs.\ Gen 2}
+Compare net x4 bandwidth of PCIe Gen~2 ($5\text{ GT/s}, 8\text{b}/10\text{b}$) vs.\ PCIe Gen~3 ($8\text{ GT/s}, 128\text{b}/130\text{b}$).\\
+\textbf{Solution:} Gen~2: $4 \times 5 \times 0.80 / 8 = \mathbf{2.00\text{ GB/s}}$; Gen~3: $4 \times 8 \times (128/130) / 8 = \mathbf{3.94\text{ GB/s}}$ (\texttt{almost double!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 73 (Ch. 18 --- Kogge--Stone vs.\ Ripple Carry)}
+A 2-input gate takes $0.1\text{ ns}$. Compare 64-bit RCA (\texttt{2 gates/bit carry}) vs.\ 64-bit Kogge--Stone (\texttt{~2 gates per log2(64)=6 stages}) delay!\\
+\textbf{Solution:} RCA $= 64 \times 0.2 = \mathbf{12.8\text{ ns}}$; Kogge--Stone $\approx 6 \times 0.25 = \mathbf{1.5\text{ ns}}$ (\textbf{$> 8.5\times$ faster!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 74 (Ch. 18 --- Modified Radix-4 Booth): Recoding \texttt{-22}}
+Recode 8-bit \texttt{-22} (\texttt{1110\_1010\_2}) in Radix-4 Booth (\texttt{append implied 0 right of LSB}).\\
+\textbf{Solution:} Pairs from LSB (\texttt{0} appended): \texttt{100} (\texttt{-2}), \texttt{101} (\texttt{-1}), \texttt{101} (\texttt{-1}), \texttt{111} (\texttt{0})? Let's verify weights carefully (\texttt{pairs bits [1:0,-1]=100=-2}, \texttt{[3:2:1]=101=-1}, \texttt{[5:4:3]=101=-1}, \texttt{[7:6:5]=111=0}): Check! Wait: \texttt{1110\_1010} bits \texttt{7..0}:
+Pair 0 (\texttt{b1, b0, b-1} $= 1, 0, 0$) $= -2 \times 4^0 = -2$;
+Pair 1 (\texttt{b3, b2, b1} $= 1, 0, 1$) $= -1 \times 4^1 = -4$;
+Pair 2 (\texttt{b5, b4, b3} $= 1, 1, 1$! Wait: \texttt{b5=1, b4=0?} Look carefully: \texttt{b7..b0 = 1,1,1,0, 1,0,1,0} $\implies b5=1, b4=0, b3=1$? No, \texttt{b7=1,b6=1,b5=1,b4=0,b3=1,b2=0,b1=1,b0=0}):
+\texttt{[b1,b0,0] = 100 (-2)}, \texttt{[b3,b2,b1] = 101 (-1 -> -4)}, \texttt{[b5,b4,b3] = 101 (-1 -> -16)}, \texttt{[b7,b6,b5] = 111 (0)}. Sum $= -2 - 4 - 16 + 0 = \mathbf{-22}$!!
+\end{examplebox}
+
+\begin{examplebox}{Problem 75 (Ch. 18 --- IEEE-754 Ties-to-Even): Rounding Binary Fraction}
+Round positive mantissa \texttt{1.011\_1000...} (\texttt{Guard=1, Round=0, Sticky=0} after bit \texttt{3}) to 3 fractional bits.\\
+\textbf{Solution:} Exact midpoint \texttt{.5} tie! Bit 3 (\texttt{LSB} of fraction) is currently \texttt{1} (Odd), so Ties-to-Even rounds \textbf{upward} to \texttt{1.100\_2} (\texttt{even LSB!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 76 (Ch. 19 --- WSC Tail Latency): Impact of $p_{99}$ Noise}
+How low must single-server tail error rate $p$ drop so a $500$-shard WSC fanout keeps global request tail misses under $5\%$ (\texttt{1 - (1-p)\textasciicircum{}{500} <= 0.05})?\\
+\textbf{Solution:} $(1-p)^{500} \ge 0.95 \implies p \le 1 - 0.95^{1/500} \approx \mathbf{1.02 \times 10^{-4}}$ (\texttt{single servers MUST maintain 99.99\% p99.99 SLA!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 77 (Ch. 20 --- TMAM Slot Calculation): Diagnosing Memory Wall}
+4-wide CPU runs $2 \times 10^9$ cycles (\texttt{8e9 slots}), retiring $2.4 \times 10^9$ uOps, \texttt{Frontend = 0.8e9}, \texttt{BadSpec = 0.8e9}. Compute exact \textbf{Backend Bound \%} and \textbf{Actual IPC}.\\
+\textbf{Solution:} \texttt{Retiring = 2.4/8 = 30\%}, \texttt{FE = 10\%}, \texttt{BadSpec = 10\%} $\implies$ \texttt{Backend Bound} $= 100 - 50 = \mathbf{50\%}$; $\text{IPC} = 2.4/2.0 = \mathbf{1.20}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 78 (Ch. 14 --- CXL Pooling Latency): Mixed DRAM + CXL AMAT}
+$75\%$ of LLC misses hit local DDR5 (\texttt{80 ns}) and $25\%$ spill to rack CXL~3.0 Memory Pool (\texttt{200 ns}). Compute weighted DRAM-pool access latency!\\
+\textbf{Solution:} $0.75(80) + 0.25(200) = 60 + 50 = \mathbf{110\text{ ns}}$ (\texttt{37.5\% extra miss cost cleanly buys 10x cheaper pooled RAM!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 79 (Ch. 15 --- Bitonic Sort Steps): 256-Core Hypercube}
+How many parallel compare-exchange network stages does Batcher's Bitonic Sort execute on $N = 256 = 2^8$ items across a $Q_8$ Hypercube?\\
+\textbf{Solution:} $\frac{\log_2 N (\log_2 N + 1)}{2} = \frac{8 \times 9}{2} = \mathbf{36\text{ parallel stages}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 80 (Ch. 16 --- Matrix Tensor TPU Cycles): Double Buffering Hide}
+TPU \texttt{256x256} systolic array (\texttt{700 MHz}) computes $256 \times 256$ tile in $256$ cycles ($366\text{ ns}$). Weight FIFO loads next tile across $320\text{ ns}$ HBM burst. Does Double-Buffering completely mask HBM weight loads?\\
+\textbf{Solution:} Yes! Since $320\text{ ns} < 366\text{ ns}$, prefetching next tile into Weight FIFO B while executing Tile A overlaps \textbf{100\% of HBM latency} cleanly!
+\end{examplebox}
+
+\begin{examplebox}{Problem 81 (Ch. 3/4 --- Tiled Cache Miss Scaling): 3-Level Matrix Multiply}
+Naive $N=2048$ matrix multiply triggers $\sim N^3 = 8.59 \times 10^9$ misses. Tiling $B = 64$ cuts DRAM misses proportionally by $B$: estimate remaining misses!\\
+\textbf{Solution:} Tiled misses $\approx 2 N^3 / (B \cdot \text{elements\_per\_line})$: with $8$ doubles/line and $B=64$, factor $64 \times 8 = 512\times$ reduction drops DRAM misses down to $\sim \mathbf{3.3 \times 10^7}$ (\texttt{>99\% bandwidth saved!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 82 (Ch. 5 --- MESI False Sharing Cost): Cache-Line Padding}
+Two cores alternate updating two adjacent 4-byte integers inside a 64-byte line 1M times each (\texttt{60 ns bus miss}). Estimate wasted bus stall time eliminated by 64-byte struct alignment.\\
+\textbf{Solution:} $2 \times 10^6 \times 60\text{ ns} = \mathbf{120\text{ ms}}$ pure invalidation stall drops straight to \textbf{$0\text{ ms}$} with \texttt{alignas(64)}!
+\end{examplebox}
+
+\begin{examplebox}{Problem 83 (Ch. 6 --- Pipeline Efficiency Crossing Threshold): Short vs.\ Long Streams}
+A 10-stage pipeline seeks efficiency $E \ge 90\%$. What minimum stream length $n$ is required?\\
+\textbf{Solution:} $E = \frac{n}{10 + n - 1} \ge 0.90 \implies n \ge 0.9n + 8.1 \implies 0.1n \ge 8.1 \implies \mathbf{n \ge 81\text{ tasks}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 84 (Ch. 11 --- ROB Mispredict Penalty Breakdown)}
+A mispredicted branch sits 45 instructions deep inside an active ROB (\texttt{fetch->execute takes 12 cycles}). Compare ROB recovery speed using Snapshot RAT vs.\ Walking ROB Reverse.\\
+\textbf{Solution:} \textbf{Snapshot RAT} restores exact pre-branch rename table in \textbf{1 clock cycle}; walking 45 ROB entries 4-per-cycle backward takes $\lceil 45/4 \rceil = \mathbf{12\text{ extra recovery cycles}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 85 (Ch. 12 --- Amdahl Asymmetric Power-Performance Capstone)}
+Compare a $16\text{-BCE}$ symmetric 4-core (\texttt{4 BCE/core}) vs.\ asymmetric (\texttt{1} $9\text{-BCE}$ big core + \texttt{7} $1\text{-BCE}$ small cores) on $f = 80\%$ parallel workload ($\text{perf}(r) = \sqrt{r}$).\\
+\textbf{Solution:} Symmetric ($\sqrt{4}=2$): $1 / (0.20/2 + 0.80/8) = 1 / 0.20 = \mathbf{5.00\times}$. Asymmetric ($\sqrt{9}=3$, sum $=3+7=10$): $1 / (0.20/3 + 0.80/10) = 1 / (0.0667 + 0.08) = \mathbf{6.82\times}$ (\texttt{+36.4\% speedup!} cleanly proving asymmetric multi-core dominance under Amdahl!).
+\end{examplebox}
+
+% ==============================================================================
+\section{C Simulator: Comparing 2-Bit Bimodal vs.\ GShare Predictor}
+% ==============================================================================
+
+\begin{lstlisting}[language=C]
+/* branch_sim.c - Quantifies Ch. 10 Bimodal vs. GShare Prediction Accuracy */
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+
+#define TAB_SZ 1024  /* 10-bit index */
+
+int main(void) {
+    uint8_t bimodal[TAB_SZ], gshare[TAB_SZ];
+    for (int i = 0; i < TAB_SZ; i++) { bimodal[i] = 2; gshare[i] = 2; } /* Weakly Taken */
+
+    uint32_t bhr = 0;
+    int bi_hits = 0, gs_hits = 0, total = 4000;
+    uint32_t pc = 0x4005A0;
+
+    /* Alternating Taken/Not-Taken correlation workload (repeats T, NT, T, NT...) */
+    for (int iter = 0; iter < total; iter++) {
+        int actual = (iter % 2 == 0) ? 1 : 0;
+        uint32_t bi_idx = (pc >> 2) & (TAB_SZ - 1);
+        uint32_t gs_idx = ((pc >> 2) ^ bhr) & (TAB_SZ - 1);
+
+        if ((bimodal[bi_idx] >= 2) == actual) bi_hits++;
+        if ((gshare[gs_idx]  >= 2) == actual) gs_hits++;
+
+        if (actual) {
+            if (bimodal[bi_idx] < 3) bimodal[bi_idx]++;
+            if (gshare[gs_idx]  < 3) gshare[gs_idx]++;
+        } else {
+            if (bimodal[bi_idx] > 0) bimodal[bi_idx]--;
+            if (gshare[gs_idx]  > 0) gshare[gs_idx]--;
+        }
+        bhr = ((bhr << 1) | actual) & (TAB_SZ - 1);
+    }
+    printf("Bimodal Accuracy: %.2f%% | GShare Accuracy: %.2f%%\n",
+           100.0 * bi_hits / total, 100.0 * gs_hits / total);
+    return 0;
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Century Milestone Problems (Problems 86--100)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 86 (Ch. 21 --- PIM Offload Threshold): When Near-Bank Saves Energy}
+CPU off-chip memory move burns $10\text{ nJ}$ vs.\ ALU op $0.05\text{ nJ}$. Near-Bank PIM runs 10\% slower clock yet keeps data inside DRAM ($0.4\text{ nJ}$/access). Compute energy reduction on a pure \texttt{Vector Sum} kernel!\\
+\textbf{Solution:} Standard CPU: $(10 + 0.05) = 10.05\text{ nJ/elem}$; Near-Bank PIM: $(0.4 + 0.05) = 0.45\text{ nJ/elem}$ $\implies \mathbf{22.3\times}$ lower energy per vector reduction!
+\end{examplebox}
+
+\begin{examplebox}{Problem 87 (Ch. 22 --- BDI Cache Compression): Exact Effective LLC Increase}
+A $16\text{ MB}$ LLC caches data arrays compressing uniformly by average $1.6\times$ via Base-Delta-Immediate with $2\times$ tag directory ways (\texttt{each 64B line maps 2 sub-slots}). Compute effective cached working set!\\
+\textbf{Solution:} $16\text{ MB} \times 1.6 = \mathbf{25.6\text{ MB}}$ effective SRAM cache without adding 1 byte of SRAM data bitcells!
+\end{examplebox}
+
+\begin{examplebox}{Problem 88 (Ch. 18 --- IEEE-754 Special Value Overflow): Saturate vs.\ Inf}
+What happens in Binary32 when adding $3.0 \times 10^{38} + 3.0 \times 10^{38}$?\\
+\textbf{Solution:} Exact sum exceeds $\text{MaxNormal} \approx 3.4028 \times 10^{38}$, setting \texttt{Exponent = 255} (\texttt{0xFF}) and \texttt{Fraction = 0} $\implies \mathbf{+\infty}$ (\texttt{0x7F80\_0000})!
+\end{examplebox}
+
+\begin{examplebox}{Problem 89 (Ch. 19 --- Server Fleet Replacement): Monthly Expected Drive Replacements}
+A WSC houses $60{,}000$ drives having annualized failure rate $\text{AFR} = 3.0\%$. Estimate expected failed drives replaced \textbf{per day}!\\
+\textbf{Solution:} Annual failures $= 60{,}000 \times 0.03 = 1{,}800\text{ disks/year} \implies 1{,}800 / 365 \approx \mathbf{4.93\text{ failed disks replaced every single day!}}$
+\end{examplebox}
+
+\begin{examplebox}{Problem 90 (Ch. 15 --- All-to-All vs.\ AllReduce): Network Bisection Bottleneck}
+In $P$ nodes exchanging personalized distinct $m$-byte blocks (\texttt{All-to-All}), every node sends $(P-1)m$ bytes across the network. Why is \texttt{AllReduce} far more bisection-scalable than \texttt{All-to-All}?\\
+\textbf{Solution:} \texttt{AllReduce} reduces vectors across links cleanly (\texttt{total O(m) per node via Ring}), whereas \texttt{All-to-All} cannot compress distinct vectors---saturating $B_W$ quadratically ($O(P \cdot m)$)!
+\end{examplebox}
+
+\begin{examplebox}{Problem 91 (Ch. 4 --- TLB Shootdown Amplification vs.\ ASIDs)}
+Compare TLB cold-start misses across 10{,}000 OS context switches/sec if TLB flushes globally vs.\ tags entries with \textbf{12-bit ASID} (\texttt{4096 processes}).\\
+\textbf{Solution:} Global flush throws away all 64 L1 + 1024 L2 TLB entries per switch (\texttt{10M+ forced page walks/s}); \textbf{12-bit ASIDs} isolate concurrent processes cleanly with zero flush!
+\end{examplebox}
+
+\begin{examplebox}{Problem 92 (Ch. 13 --- RISC-V Compressed RVC I-Cache Savings)}
+Suppose $60\%$ of dynamic RISC-V instructions compress cleanly from 32 bits down to 16 bits (\texttt{RVC}). Compute aggregate instruction cache footprint savings!\\
+\textbf{Solution:} Average instruction width $= 0.60(16) + 0.40(32) = 9.6 + 12.8 = \mathbf{22.4\text{ bits}}$ ($30\%$ smaller code footprint inside L1I!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 93 (Ch. 8 --- Mesh vs.\ Ring Latency Scaling): $N = 1{,}024$}
+Compute worst-case hop Diameter ratio between a $1{,}024$-node \textbf{Ring} and a $32 \times 32$ \textbf{2D Mesh}!\\
+\textbf{Solution:} Ring Diameter $= 1024/2 = 512$; 2D Mesh Diameter $= 2(32 - 1) = 62$. Ratio $= 512 / 62 = \mathbf{8.26\times}$ lower hop latency!
+\end{examplebox}
+
+\begin{examplebox}{Problem 94 (Ch. 7 --- Early Branch Resolution): Saving Squashed Cycles}
+Moving branch comparison from Stage~3 (\texttt{EX}) backward into Stage~2 (\texttt{ID}) saves how many wasted clock cycles across 1M taken branches?\\
+\textbf{Solution:} Cuts branch flush penalty from $2 \to 1$ cycle per branch, saving exact $\mathbf{1{,}000{,}000\text{ CPU cycles}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 95 (Ch. 11 --- ROB Age-Ordered Replay vs.\ Flush)}
+Why do modern Store--Load Misprediction detectors flush \textit{selectively} or only starting \textit{after} the violating load instead of nuking the entire pipeline?\\
+\textbf{Solution:} Older instructions preceding the violating load already resolved cleanly; squashing strictly from the mis-speculated load forward preserves upstream work (\texttt{cutting replay CPI penalty in half!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 96 (Ch. 10 --- Software Pipelining Code Size Advantage)}
+Why does Software Pipelining beat $8\times$ Loop Unrolling on tiny L1 I-Caches (\texttt{32 KB})?\\
+\textbf{Solution:} $8\times$ unrolling bloats static binary code $8\times$ (risking L1 I-Cache eviction!), whereas Software Pipelining achieves equal overlapping inside a single \texttt{1x}-size steady loop kernel!
+\end{examplebox}
+
+\begin{examplebox}{Problem 97 (Ch. 1 --- Battery PMD Energy vs.\ Time Delay Product)}
+Mobile chip designers minimize \textbf{EDP} ($\text{Energy} \times \text{Delay}$). Since $E \propto V^2$ and Delay $\propto 1/f \propto 1/V$, show how EDP scales with voltage $V$!\\
+\textbf{Solution:} $\text{EDP} \propto V^2 \cdot V^{-1} = \mathbf{V}$ (dropping voltage reduces both Energy and Energy--Delay Product monotonically!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 98 (Ch. 5 --- MCS Queue Lock vs.\ Test-and-Set Bus Invalidation)}
+16 cores contend simultaneously on 1 spinlock. Compare bus invalidations per unlock handoff.\\
+\textbf{Solution:} Naive \texttt{Test\&Set}: up to 16 \texttt{BusRdX} broadcasts per unlock; \textbf{MCS Queue Lock}: \textbf{1 single write} notifying the next waiter's local line ($O(1)$)!
+\end{examplebox}
+
+\begin{examplebox}{Problem 99 (Ch. 20 --- Formal Murphi Coverage vs.\ RTL Seeds)}
+Why did random simulation miss a 5-step MOESI directory deadlock discovered instantly by Formal Model Checking?\\
+\textbf{Solution:} Simultaneous cross-bank \texttt{WriteBack} + \texttt{FwdReq} + \texttt{InvAck} corner interleavings have probability $< 10^{-12}$ in random seeds, whereas Formal Model Checking exhaustively searches all reachable state tuples deterministically!
+\end{examplebox}
+
+\begin{examplebox}{Problem 100 (Unit 1--5 Capstone): Sizing Complete Balanced Compute Node}
+Design a $200\text{ W}$ server compute socket balancing HBM3 bandwidth (\texttt{3 TB/s}), \texttt{64} OoO+SMT cores, $I_{\text{ridge}}$ target \texttt{20 FLOP/B} (Peak \texttt{60 TFLOP/s}), \texttt{4-way Chiplets}, and \texttt{PCIe 5.0 x16} I/O!\\
+\textbf{Solution:} Four $1.8\text{ cm}^2$ 16-core chiplets connect over a passive 2.5D silicon interposer to 4 HBM3 stacks (\texttt{$3.2\text{ TB/s} > 3\text{ TB/s}$}), feeding a central \texttt{CXL/PCIe 5.0} IO die (\texttt{63 GB/s} per x16). Roofline ridge $= 60{,}000 / 3200 = \mathbf{18.75\text{ FLOP/B}}$, each core running 32\,KB 8-way VIPT caches + MOESI Directory + 2-way SMT + 256-entry ROB --- unifying every Unit 1--5 design law cleanly!
+\end{examplebox}
+
+
+% ==============================================================================
+\section{Synthesizable Hardware RTL: MESI Coherence FSM \& 2-Bit BHT}
+% ==============================================================================
+
+Expanding Chapter~5 and Chapter~10 hardware blueprints, Listing~\ref{lst:mesi_fsm} provides a clean SystemVerilog 4-state snooping MESI cache controller finite-state machine enforcing Write Propagation and Write Serialization (\texttt{SWMR}):
+
+\begin{lstlisting}[language=Verilog, caption={Synthesizable SystemVerilog 4-State Snooping MESI Cache Controller FSM}, label={lst:mesi_fsm}]
+module mesi_controller (
+    input  logic clk, rst_n,
+    // Local Core Processor Request
+    input  logic pr_rd, pr_wr,
+    // Snooped Shared Bus Activity
+    input  logic bus_rd, bus_rdx, bus_upgr,
+    input  logic bus_shared_in, // Shared wire OR'd from peers
+    // Outputs: Cache State & Bus Transactions
+    output logic [1:0] state_out, // 00=I, 01=S, 10=E, 11=M
+    output logic       emit_bus_rd, emit_bus_rdx, emit_bus_upgr, flush_to_bus
+);
+    typedef enum logic [1:0] { I = 2'b00, S = 2'b01, E = 2'b10, M = 2'b11 } state_t;
+    state_t state, next_state;
+
+    assign state_out = state;
+
+    always_comb begin
+        next_state    = state;
+        emit_bus_rd   = 1'b0; emit_bus_rdx = 1'b0;
+        emit_bus_upgr = 1'b0; flush_to_bus = 1'b0;
+
+        case (state)
+            I: begin
+                if (pr_rd) begin
+                    emit_bus_rd = 1'b1;
+                    next_state  = bus_shared_in ? S : E;
+                end else if (pr_wr) begin
+                    emit_bus_rdx = 1'b1;
+                    next_state   = M;
+                end
+            end
+            S: begin
+                if (pr_wr) begin
+                    emit_bus_upgr = 1'b1;
+                    next_state    = M;
+                end else if (bus_rdx || bus_upgr) begin
+                    next_state = I;
+                end
+            end
+            E: begin
+                if (pr_wr)            next_state = M; // Silent E->M (0 bus tx!)
+                else if (bus_rd)      next_state = S;
+                else if (bus_rdx)     next_state = I;
+            end
+            M: begin
+                if (bus_rd) begin
+                    flush_to_bus = 1'b1;
+                    next_state   = S;
+                end else if (bus_rdx) begin
+                    flush_to_bus = 1'b1;
+                    next_state   = I;
+                end
+            end
+        endcase
+    end
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) state <= I;
+        else        state <= next_state;
+    end
+endmodule
+\end{lstlisting}
+
+% ==============================================================================
+\section{Final Grand Mastery Problems (Problems 136--150)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 136 (Ch. 26 --- Tensor Parallelism Communication Latency Ceiling)}
+An 8-GPU Megatron Layer executes two $4\text{ MB}$ \texttt{AllReduce} calls per step over $900\text{ GB/s}$ NVLink ($\alpha = 2\,\mu\text{s}$). Compute pure communication time across 80 layers!\\
+\textbf{Solution:} Per AllReduce ($P=8$ Ring): $2(7)(2\,\mu\text{s}) + 2\left(\frac{7}{8}\right)\left(\frac{4\text{ MB}}{900\text{ GB/s}}\right) = 28\,\mu\text{s} + 7.78\,\mu\text{s} = 35.8\,\mu\text{s}$. Over $160$ calls: $160 \times 35.8\,\mu\text{s} = \mathbf{5.73\text{ ms}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 137 (Ch. 27 --- Hypervisor I/O Trap vs.\ SR-IOV Bandwidth)}
+An emulated NIC handles $150{,}000$ small packets/s costing $1{,}400$ CPU cycles per \texttt{VM-Exit} at $3.5\text{ GHz}$. Compare CPU % wasted vs.\ zero-exit SR-IOV.\\
+\textbf{Solution:} Trap tax $= 150{,}000 \times 1{,}400 / 3.5\times 10^9 = \mathbf{6.0\%}$ core burnt per 1 NIC! SR-IOV Virtual Functions cut interrupt exit CPU tax to nearly $\mathbf{0\%}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 138 (Ch. 28 --- RISC-V Compressed Code Density Cache Gain)}
+Replacing $50\%$ of 32-bit \texttt{RV64I} ops inside an embedded microcontroller with 16-bit \texttt{RVC} shrinks static firmware from $512\text{ KB}$ down to what exact flash size?\\
+\textbf{Solution:} Average width $= 0.5(16) + 0.5(32) = 24\text{ bits}$ ($75\%$ of original) $\implies \mathbf{384\text{ KB}}$ flash footprint!
+\end{examplebox}
+
+\begin{examplebox}{Problem 139 (Ch. 29 --- Transmeta Shadow Commit Recovery Window)}
+If a VLIW code-morphed trace averages 18 native instructions per guest x86 commit point, and 1 out of every 500 guest instructions throws a page fault, what fraction of work ever rolls back?\\
+\textbf{Solution:} Average wasted trace fraction per fault $\approx 9\text{ ops} / (500 \times 18) \approx \mathbf{0.1\%}$---virtually zero exception penalty!
+\end{examplebox}
+
+\begin{examplebox}{Problem 140 (Ch. 30 --- Cryogenic 77K Subthreshold Voltage Reduction)}
+Lowering transistor operating temperature $300\text{ K} \to 77\text{ K}$ permits dropping supply $V_{dd}$ from $0.80\text{ V} \to 0.45\text{ V}$ cleanly at matching leakage. Compute dynamic CMOS energy reduction per switch!\\
+\textbf{Solution:} $E_{\text{cryo}} / E_{300\text{K}} = (0.45 / 0.80)^2 = \mathbf{0.316}$ ($\mathbf{68.4\%}$ dynamic energy cut per switching gate!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 141 (Ch. 4 --- Multi-Level Cache Bandwidth Filtering Effect)}
+L1 misses $5\%$ of loads, L2 filters $80\%$ of L1 misses, and L3 filters $75\%$ of L2 misses. For 100M memory accesses ($64\text{ B}$ line), compute off-chip DRAM bytes read!\\
+\textbf{Solution:} DRAM misses $= 100\text{M} \times 0.05 \times 0.20 \times 0.25 = 250{,}000$ lines $\times 64\text{ B} = \mathbf{16\text{ MB}}$ (\texttt{filtering 99.75\% of raw CPU traffic!}).
+\end{examplebox}
+
+\begin{examplebox}{Problem 142 (Ch. 6 --- Pipeline Upper vs.\ Lower Latency Bound Gap)}
+A Reservation Table has max marks per row $= 3$ and initial collision vector $C_0 = (110110)_2$ (four 1s). State the exact guaranteed theoretical range framing its MAL!\\
+\textbf{Solution:} $3 \le \text{MAL} \le \text{ones}(C_0) + 1 = \mathbf{5}$ cycles/task!
+\end{examplebox}
+
+\begin{examplebox}{Problem 143 (Ch. 8 --- Hypertorus Pin Bisection Bandwidth Check)}
+Why does a 2D Torus deliver $2\times$ the Bisection Bandwidth of an identically sized $N$-node 2D Mesh?\\
+\textbf{Solution:} Wraparound column/row end-to-end links cross the central physical bisection plane directly alongside interior mesh wires, doubling wires cut from $\sqrt{N} \to 2\sqrt{N}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 144 (Ch. 11 --- Scoreboard vs.\ Tomasulo Structural Stall Contrast)}
+On \texttt{MUL F0, F2, F4} followed immediately by \texttt{ADD F2, F6, F8}, explain how both machines handle the WAR dependency on \texttt{F2}.\\
+\textbf{Solution:} Scoreboard forces \texttt{ADD} to stall at \texttt{Write Result} until \texttt{MUL} reads \texttt{F2}; Tomasulo already latched \texttt{MUL}'s operands (or tag) cleanly at Issue, freeing \texttt{ADD} to complete immediately!
+\end{examplebox}
+
+\begin{examplebox}{Problem 145 (Ch. 15 --- Cannon's Matrix Storage Scaling on 64-Core Torus)}
+Multiplying two dense $4096 \times 4096$ FP64 matrices across an $8 \times 8$ Torus consumes how many MB per processor under Cannon's 1-block memory model?\\
+\textbf{Solution:} Each block is $512 \times 512 \times 8\text{ B} = 2\text{ MB}$; storing $A_{ij}, B_{ij}, C_{ij}$ takes exact $\mathbf{6\text{ MB/core}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 146 (Ch. 17 --- NVMe Deep Queueing Concurrency via Little's Law)}
+An enterprise Gen5 NVMe drive delivers $T_s = 70\,\mu\text{s}$ latency and sustains $\lambda = 1.4\text{ M IOPS}$. Compute minimum in-flight queue depth $L$ required!\\
+\textbf{Solution:} $L = \lambda \cdot W = (1.4 \times 10^6) \times (70 \times 10^{-6}) = \mathbf{98\text{ concurrent queued commands}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 147 (Ch. 20 --- Top-Down Core vs.\ Memory Bound Differentiation)}
+An AVX-512 physics loop scores $45\%$ \texttt{Backend Bound}, $40\%$ \texttt{Retiring}, $5\%$ \texttt{BadSpec}, $10\%$ \texttt{FE}. TMAM Level-2 reports $42\%$ \texttt{Core Bound} vs.\ $3\%$ \texttt{Memory Bound}. Should you optimize L2 prefetching or instruction latency?\\
+\textbf{Solution:} \texttt{Core Bound} dominates completely (divider/port saturation or serial RAW dependency chains inside vector FP loops)---unroll accumulators rather than tweaking prefetchers!
+\end{examplebox}
+
+\begin{examplebox}{Problem 148 (Ch. 22 --- Cache Compression Power + Latency Dual Gain)}
+An LLC compresses $50\%$ of lines cleanly $2:1$ using BDI. Even ignoring capacity miss reduction, why do on-die SRAM tag checks still save leakage?\\
+\textbf{Solution:} Halving required physical LLC data bank count slashes bitcell subthreshold leakage and H-tree wire energy dramatically!
+\end{examplebox}
+
+\begin{examplebox}{Problem 149 (Ch. 24 --- Multi-Core Thermal Coupling \& Hotspot Mitigation)}
+Why do Intel/AMD OS schedulers rotate single-thread \texttt{Turbo} workloads periodically across physical silicon cores rather than running Core~0 permanently at $5.8\text{ GHz}$?\\
+\textbf{Solution:} Spatial thermal spreading across cool neighbor dies lowers steady local $T_j = T_a + P \cdot R_{\theta JA}$ hotspots, preserving Turbo voltage margins cleanly!
+\end{examplebox}
+
+\begin{examplebox}{Problem 150 (Grand Architectural Synthesis --- Designing Exascale Heterogeneous Compute Node)}
+Combine all 5 Syllabus Units + Chapters 13--30 to justify a unified Exascale AI/HPC node: modular 5\,nm chiplets over \texttt{UCIe-A} (\texttt{Ch.16}) backed by $4\text{ TB/s}$ \texttt{HBM3} + \texttt{CXL 3.0} (\texttt{Ch.14}), \texttt{FR-FCFS} bank-group controllers (\texttt{Ch.22}), 4-wide OoO + SMT host cores (\texttt{Ch.11/12}) driving Weight-Stationary Systolic FP8/BF16 tiles (\texttt{Ch.16/26}), interconnected via $k$-ary Fat-Tree RDMA (\texttt{Ch.19}) with hardware \texttt{SEV-SNP} AES-XTS memory protection (\texttt{Ch.23}) and FIVR thermal DVFS control (\texttt{Ch.24})---realizing complete quantitative systems balance across Power, Bandwidth, Latency, Security, and Scalability!
+\end{examplebox}
+
+
+% ==============================================================================
+\section{Additional Synthesizable RTL: 2-Bit BHT Predictor \& Async CDC FIFO}
+% ==============================================================================
+
+Completing the textbook hardware RTL suite, Listing~\ref{lst:async_fifo} implements Chapter~39's Gray-coded dual-clock Asynchronous CDC FIFO alongside a 2-bit Saturating Branch History Table update circuit:
+
+\begin{lstlisting}[language=Verilog, caption={Synthesizable Dual-Clock Asynchronous Gray-Coded CDC FIFO (\texttt{Ch. 39})}, label={lst:async_fifo}]
+module async_fifo #(
+    parameter WIDTH = 32,
+    parameter ADDR_W = 4 // 16-entry FIFO
+)(
+    input  logic             wclk, wrst_n, w_en,
+    input  logic [WIDTH-1:0] w_data,
+    output logic             w_full,
+    input  logic             rclk, rrst_n, r_en,
+    output logic [WIDTH-1:0] r_data,
+    output logic             r_empty
+);
+    localparam DEPTH = (1 << ADDR_W);
+    logic [WIDTH-1:0] mem [DEPTH];
+    logic [ADDR_W:0]  w_bin, w_gray, w_gray_next, w_bin_next;
+    logic [ADDR_W:0]  r_bin, r_gray, r_gray_next, r_bin_next;
+    logic [ADDR_W:0]  rq1_wgray, rq2_wgray, wq1_rgray, wq2_rgray;
+
+    // Write Domain Logic + Binary-to-Gray Conversion
+    assign w_bin_next  = w_bin + (w_en && !w_full);
+    assign w_gray_next = (w_bin_next >> 1) ^ w_bin_next;
+    assign w_full      = (w_gray_next == {~wq2_rgray[ADDR_W:ADDR_W-1], wq2_rgray[ADDR_W-2:0]});
+
+    always_ff @(posedge wclk or negedge wrst_n) begin
+        if (!wrst_n) {w_bin, w_gray} <= '0;
+        else begin
+            if (w_en && !w_full) mem[w_bin[ADDR_W-1:0]] <= w_data;
+            w_bin  <= w_bin_next;
+            w_gray <= w_gray_next;
+        end
+    end
+
+    // Read Domain Logic + 2-FF Gray Synchronizer Checks
+    assign r_bin_next  = r_bin + (r_en && !r_empty);
+    assign r_gray_next = (r_bin_next >> 1) ^ r_bin_next;
+    assign r_empty     = (r_gray_next == rq2_wgray);
+    assign r_data      = mem[r_bin[ADDR_W-1:0]];
+
+    always_ff @(posedge rclk or negedge rrst_n) begin
+        if (!rrst_n) {r_bin, r_gray, rq1_wgray, rq2_wgray} <= '0;
+        else begin
+            r_bin <= r_bin_next; r_gray <= r_gray_next;
+            rq1_wgray <= w_gray; rq2_wgray <= rq1_wgray;
+        end
+    end
+
+    always_ff @(posedge wclk or negedge wrst_n) begin
+        if (!wrst_n) {wq1_rgray, wq2_rgray} <= '0;
+        else begin wq1_rgray <= r_gray; wq2_rgray <= wq1_rgray; end
+    end
+endmodule
+\end{lstlisting}
+
+% ==============================================================================
+\section{Final Quantitative Capstone Problems (Problems 181--195)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 181 (Ch. 37 --- AVX-512 vs.\ SVE2 Loop Remainder Efficiency)}
+A vector array has $N = 100$ floats processed on a 16-lane SIMD engine. Compare total loop iterations with zero masking (\texttt{scalar cleanup tail}) vs.\ ARM SVE2 \texttt{WHILELT} single-loop predication!\\
+\textbf{Solution:} Unmasked: $6$ vector iterations ($96$ elems) + $4$ scalar cleanup passes ($10\text{ ops}$). SVE2 \texttt{WHILELT}: exact $\lceil 100 / 16 \rceil = \mathbf{7\text{ unified predicated iterations}}$ with 0 cleanup branch mispredicts!
+\end{examplebox}
+
+\begin{examplebox}{Problem 182 (Ch. 38 --- CXL Multi-Tier Latency Tolerance Ratio)}
+A web service caches $94\%$ of hot dictionary entries in $80\text{ ns}$ local DDR5 and spills $6\%$ onto $220\text{ ns}$ pooled CXL 3.0 DRAM. Compute aggregate latency impact!\\
+\textbf{Solution:} $0.94(80) + 0.06(220) = 75.2 + 13.2 = \mathbf{88.4\text{ ns}}$ (merely $+10.5\%$ latency while pooling $50\%$ of rack DRAM!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 183 (Ch. 39 --- Setup Critical Path Sizing vs.\ Positive Skew)}
+A pipeline stage has $t_{cq} = 0.12\text{ ns}$, $t_{\text{comb}} = 1.40\text{ ns}$, $t_{\text{setup}} = 0.08\text{ ns}$. How fast can clock run safely if useful positive clock skew delays capture $FF_2$ by $+0.20\text{ ns}$?\\
+\textbf{Solution:} $T_{\min} = (0.12 + 1.40 + 0.08) - 0.20 = \mathbf{1.40\text{ ns}} \implies f_{\max} = \mathbf{714\text{ MHz}}$ (verify Hold slack stays positive on fastest min-delay path!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 184 (Ch. 40 --- Mainframe Checkpointed Soft-ErrorMTBF Scaling)}
+If unrecovered hardware soft upsets occur once every 40 days per server, and Hardware Instruction Retry catches $99.8\%$ transparently, compute new Mean Time Between Unrecovered OS Failures!\\
+\textbf{Solution:} Failure rate shrinks $500\times \implies \text{MTBF} = 40 \times 500 = \mathbf{20{,}000\text{ days}} \approx \mathbf{54.8\text{ years}}$ continuous single-node uptime!
+\end{examplebox}
+
+\begin{examplebox}{Problem 185 (Capstone Synthesis --- End-to-End Exascale Server Verification Checklist)}
+Summarize architectural correctness checks across all layers of the 40-chapter stack: (1) Static Setup/Hold \& Gray CDC verification (Ch.~39); (2) Formal \texttt{SVA} SWMR coherence \& TileLink channel ranking $E>D>C>B>A$ (Ch.~20, 28); (3) Chipkill ECC + MCA Poisoning + Hardware Retry (Ch.~36, 40); (4) TMAM Level-1/3 + Roofline empirical sign-off (Ch.~3, 20, 34); (5) Meltdown/Spectre/SEV-SNP timing containment (Ch.~23).
+\end{examplebox}

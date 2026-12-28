@@ -1,0 +1,169 @@
+% ==============================================================================
+% APPENDIX A: MASTER FORMULA, EQUIVALENCE, ISOLATION & STORAGE REFERENCE
+% ==============================================================================
+\chapter{Master Formulas, Equivalence Rules \& Storage Reference}
+\label{app:reference}
+
+This appendix provides a unified quick-reference sheet consolidating all analytical cost models, relational algebra laws, lock/isolation matrices, ARIES recovery tables, and NoSQL/Big Data architectural comparisons across CSL520.
+
+% ==============================================================================
+\section{Master Storage, I/O Cost \& Distributed System Formulas}
+\label{app:formulas}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{3.6cm} p{5.8cm} p{5.2cm}}
+\toprule
+Subsystem / Metric & Core Equation / Formula & Notes \& Variable Meanings \\
+\midrule
+\endfirsthead
+\toprule
+Subsystem / Metric & Core Equation / Formula & Notes \& Variable Meanings \\
+\midrule
+\endhead
+Blocking Factor & $f_r = \lfloor B_{\text{page}} / l_r \rfloor$, \quad $b_r = \lceil n_r / f_r \rceil$ & $B_{\text{page}}$: page bytes, $l_r$: tuple bytes \\
+B+ Tree Fan-Out & $f_{\text{fan}} = \lfloor (P + K) / (K + R) \rfloor$ & $P$: page bytes, $K$: key, $R$: ptr \\
+B+ Tree Capacity & $N_{\text{keys}} \approx (0.69 \cdot f_{\text{fan}})^h$ & $h$: tree height ($\approx 3$--$4$ for $10^9$ rows) \\
+External Merge Sort & $2 B \cdot \big(1 + \lceil \log_{M-1} \lceil B/M \rceil \rceil\big)$ & $B$: data pages, $M$: buffer frames \\
+Simple NLJ & $b_r + n_r \cdot b_s$ & Tuple-by-tuple nested loop \\
+Block NLJ & $b_r + \lceil b_r / (M - 2) \rceil \cdot b_s$ & Always place smaller relation outer \\
+Index NLJ & $b_r + n_r \cdot c_{\text{idx}}$ & $c_{\text{idx}} \approx 1$--$3$ B+ Tree I/Os \\
+Sort-Merge Join & $3(b_r + b_s)$ (when $M > \sqrt{\max(b_r, b_s)}$) & Outputs pre-sorted on join key \\
+Grace Hash Join & $3(b_r + b_s)$ (when $M > \sqrt{b_r}$) & Partition + in-memory bucket probe \\
+Selectivity ($A = c$) & $\mathrm{sel} = 1 / V(A, r)$ & Uniform assumption; else use MCV/hist. \\
+Selectivity ($A > v$) & $\mathrm{sel} = (\max(A) - v) / (\max(A) - \min(A))$ & Range bounds from catalog histogram \\
+Equi-Join Size & $|r \njoin s| \approx \dfrac{n_r \cdot n_s}{\max(V(A,r),\ V(A,s))}$ & Containment of distinct value sets \\
+Semijoin Cost & $|\proj_K(S)| + |R \semijoin \proj_K(S)|$ & Minimizes distributed WAN bytes \\
+Dynamo Quorum & $R + W > N$ & Guarantees read/write overlap $\ge 1$ \\
+Bloom Filter Error & $p \approx (1 - e^{-kn/m})^k$, \ $k_{\text{opt}} = \frac{m}{n}\ln 2$ & $m \approx -n \ln p / (\ln 2)^2$ bits \\
+\bottomrule
+\caption{Master CSL520 Cost-Model, Indexing, and Distributed System Equations.}
+\end{longtable}
+
+% ==============================================================================
+\section{Relational Algebra Equivalence Laws (Query Rewriter Reference)}
+\label{app:ra_laws}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} p{5.8cm} X}
+\toprule
+Equivalence Rule & Mathematical Identity & Optimizer Purpose \\
+\midrule
+Selection Cascade & $\sel_{c_1 \land c_2}(E) \equiv \sel_{c_1}(\sel_{c_2}(E))$ & Allows splitting conjuncts to push selectively. \\
+Selection Commute & $\sel_{c_1}(\sel_{c_2}(E)) \equiv \sel_{c_2}(\sel_{c_1}(E))$ & Reorders most selective filter first. \\
+Projection Cascade & $\proj_{L_1}(\proj_{L_2}(E)) \equiv \proj_{L_1}(E)$ ($L_1 \subseteq L_2$) & Drops redundant intermediate projections. \\
+Join Commutativity & $E_1 \njoin_\theta E_2 \equiv E_2 \njoin_\theta E_1$ & Picks smaller outer relation in BNLJ/Hash. \\
+Join Associativity & $(E_1 \njoin E_2) \njoin E_3 \equiv E_1 \njoin (E_2 \njoin E_3)$ & Enables System R left-deep DP trees. \\
+$\sel$ Push-Down ($\njoin$) & $\sel_c(E_1 \njoin E_2) \equiv \sel_c(E_1) \njoin E_2$ & Reduces join input size drastically ($c$ uses only $E_1$). \\
+$\proj$ Push-Down ($\njoin$) & $\proj_{L_1 \cup L_2}(E_1 \njoin_\theta E_2) \equiv \proj_{L_1}(E_1) \njoin_\theta \proj_{L_2}(E_2)$ & Narrows tuple width when $\theta$ uses only $L_1 \cup L_2$. \\
+$\sel$ over Set Ops & $\sel_c(E_1 \cup E_2) \equiv \sel_c(E_1) \cup \sel_c(E_2)$ & Pushes filters into partitioned union branches. \\
+\bottomrule
+\end{tabularx}
+\caption{Fundamental Relational Algebra Transformation Rules Used in Cost-Based Optimizers.}
+\end{table}
+
+% ==============================================================================
+\section{Isolation, Locking, Recovery \& Storage Paradigm Matrices}
+\label{app:matrices}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X X}
+\toprule
+Paradigm & Primary Storage Engine & Typical Query & Index / Compression Feature \\
+\midrule
+Row RDBMS & Slotted 8KB Pages + B+ Tree / IOT & OLTP point R/W, complex joins & Secondary B+ Trees, Covering, Bitmaps \\
+Columnar DB & DSM Column Blocks + WOS/ROS & Petabyte OLAP aggregations & RLE, Dictionary, Delta, Late Mat. \\
+Document DB & BSON Hierarchical Docs + WiredTiger & Semi-structured apps, microservices & Multikey arrays, Hashed/Ranged Shards \\
+Key-Value / Wide-Col & LSM-Tree (WAL + MemTable + SSTables) & High-velocity writes, time-series & Bloom filters, Fence Pointers, STCS/LCS \\
+Main-Memory DB & RAM Arrays + Group-Commit WAL & Sub-millisecond HFT / real-time & T-Trees, CSB+, ART, Lock-Free Bw-Tree \\
+\bottomrule
+\end{tabularx}
+\caption{Cross-Paradigm Storage Architecture Comparison Across CSL520.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} p{3.6cm} X}
+\toprule
+ARIES Phase & Scan Direction \& Range & Core Actions Performed \\
+\midrule
+1. Analysis & Forward: Last \texttt{CKPT} $\to$ Log End & Rebuilds Transaction Table (identifies active Losers) \& Dirty Page Table (\texttt{recLSN}), finding $\min(\mathrm{recLSN})$. \\
+2. Redo & Forward: $\min(\mathrm{recLSN}) \to$ Log End & Repeats history for \emph{all} updates (winners + losers) unless \texttt{pageLSN >= LSN}. \\
+3. Undo & Backward: Max Loser LSN $\to$ Root & Undoes uncommitted loser updates in reverse LSN order, writing idempotent \texttt{CLR}s with \texttt{UndoNextLSN}. \\
+\bottomrule
+\end{tabularx}
+\caption{ARIES Three-Phase Recovery Quick Reference.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+System & CAP & PACELC & Storage Engine \& Consistency Notes \\
+\midrule
+PostgreSQL (Async) & CP / AP & PC/EC or PA/EL & Slotted Pages + MVCC; Sync replication gives RPO=0; Async gives low latency. \\
+Apache Cassandra & AP & PA/EL & Dynamo ring + LSM-Tree (STCS/LCS); tunable $R+W>N$ quorums. \\
+Apache HBase & CP & PC/EC & RegionServers on HDFS + LSM-Tree + ZooKeeper coordination. \\
+MongoDB (Replica Set) & CP & PC/EC & WiredTiger B+ Tree (default); single Primary handles writes, tunable \texttt{w:"majority"}. \\
+Google Spanner & CP & PC/EC & Paxos groups + TrueTime GPS/atomic clocks + 2PC for external consistency. \\
+Vertica / ClickHouse & AP/CP & -- & Columnar DSM + RLE/Dict compression + WOS/ROS Tuple Mover. \\
+\bottomrule
+\end{tabularx}
+\caption{CAP and PACELC Classification of Modern Database Systems.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.8cm} p{3.2cm} X}
+\toprule
+Tuning Parameter & Engine(s) & Production Guideline \& Impact \\
+\midrule
+\texttt{shared\_buffers} / \texttt{SGA\_TARGET} & PostgreSQL / Oracle & Set to $\sim 25\%$--$40\%$ of host RAM (PostgreSQL relies partly on OS page cache; Oracle \texttt{O\_DIRECT} uses up to $75\%$ RAM). \\
+\texttt{work\_mem} / \texttt{PGA\_AGGREGATE\_TARGET} & PostgreSQL / Oracle & Controls RAM per Sort/Hash operator; eliminates Temp disk spills on \texttt{GROUP BY} and Hash Joins. \\
+\texttt{effective\_cache\_size} & PostgreSQL & Planner hint estimating total RAM (Buffer Pool + OS cache) available for index caching; nudges toward Index Scans. \\
+\texttt{wal\_buffers} / \texttt{LOG\_BUFFER} & PostgreSQL / Oracle & 16--64\,MB sequential ring buffer preventing commit stalls under high concurrent writes. \\
+\texttt{max\_compaction\_threads} & Cassandra / RocksDB & Controls background SSTable merge concurrency so compaction keeps up with writes without starving reads. \\
+\bottomrule
+\end{tabularx}
+\caption{Critical Memory and I/O Tuning Parameters Across RDBMS and NoSQL.}
+\end{table}
+
+% ==============================================================================
+\section{SQL Analytical, Window \& Statistical Functions Cheat Sheet}
+\label{app:sql_cheat}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} p{3.2cm} X}
+\toprule
+Function / Clause & Category & Behavior \& Exam Note \\
+\midrule
+\texttt{ROW\_NUMBER()} & Window Ranking & Assigns strictly unique sequential integers $1, 2, 3, 4$ regardless of ties. \\
+\texttt{RANK()} / \texttt{DENSE\_RANK()} & Window Ranking & Ties share rank; \texttt{RANK} skips gaps ($1,2,2,4$), \texttt{DENSE\_RANK} leaves no gaps ($1,2,2,3$). \\
+\texttt{LAG()} / \texttt{LEAD()} & Window Value & Reads prior/next row in partition without a self-join. \\
+\texttt{NTILE(k)} & Window Bucketing & Splits partition into $k$ approximately equal-sized buckets. \\
+\texttt{STDDEV\_SAMP} / \texttt{VAR\_SAMP} & Statistical & Sample standard deviation and variance across groups or windows. \\
+\texttt{CORR(y, x)} & Statistical & Pearson correlation coefficient in $[-1, +1]$. \\
+\texttt{PERCENTILE\_CONT(p)} & Ordered-Set & Linearly interpolated continuous percentile ($p=0.5$ = median). \\
+\texttt{ROLLUP} / \texttt{CUBE} & Grouping Sets & Generates $k+1$ hierarchical subtotals (\texttt{ROLLUP}) or all $2^k$ combinations (\texttt{CUBE}). \\
+\texttt{MODEL} Clause & Multi-Dim Array & Treats query rows as addressable cells via \texttt{DIMENSION BY}, \texttt{MEASURES}, and \texttt{RULES}. \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Reference of SQL Analytical and Statistical Functions (Labs 1--2).}
+\end{table}

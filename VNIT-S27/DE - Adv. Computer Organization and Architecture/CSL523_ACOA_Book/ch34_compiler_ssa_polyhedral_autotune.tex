@@ -1,0 +1,68 @@
+% ==============================================================================
+% CHAPTER 34: COMPILER-ARCHITECTURE CO-DESIGN: SSA, POLYHEDRAL TILING & PGO
+% ==============================================================================
+\chapter{Compiler--Architecture Co-Design: SSA, Polyhedral Tiling \& PGO}
+\label{ch:compiler_codesign}
+
+Uniting Chapter~4 (Cache Optimization) and Chapter~10 (Dependence Analysis), raw peak GFLOPs silicon remains completely unreachable without modern optimizing compiler middle-ends and back-ends (\texttt{LLVM / MLIR / GCC}). This chapter covers \textbf{Static Single Assignment (\texttt{SSA})}, \textbf{Polyhedral Loop Tiling}, \textbf{Auto-Vectorization}, and \textbf{Profile-Guided Code Layout (\texttt{PGO / BOLT})}.
+
+% ==============================================================================
+\section{Static Single Assignment (\texttt{SSA}) \& Register Renaming Equivalence}
+% ==============================================================================
+
+Before generating machine instructions, modern compilers transform Control-Flow Graphs into \textbf{Static Single Assignment (\texttt{SSA})} form: \textit{every virtual variable is assigned lexically at most ONCE in the entire IR!} At join points where conflicting control edges merge, compilers insert conceptual \textbf{$\phi$ (Phi) selector nodes} (\texttt{x3 = phi(x1, x2)}):
+\begin{itemize}
+    \item \textbf{Compiler Analogy to Tomasulo Renaming:} Just as Chapter~11's RAT renames architectural registers into unique ROB/PRF tags to erase WAR and WAW false dependencies in hardware, \textbf{SSA} statically separates distinct value lifetimes in software IR---allowing instant sparse constant propagation, dead-code removal, and exact Chaitin interference graphs!
+\end{itemize}
+
+% ==============================================================================
+\section{Polyhedral Loop Nest Optimization \& Cache Blocking}
+% ==============================================================================
+
+Affine nested loops (\texttt{for i, for j, for k}) define convex integer polytopes in multi-dimensional iteration space. Compilers (\texttt{MLIR Affine / Polly / Halide}) apply unimodular linear matrix transforms $\mathbf{T} \cdot \mathbf{i}$ representing \textbf{Loop Interchange}, \textbf{Skewing}, and \textbf{Multi-Level Cache Tiling (\texttt{Blocking})} automatically:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.6cm} p{3.3cm} X}
+\toprule
+Compiler Transform & Algebraic Transformation & Hardware Resource Saved & Precondition Verified First \\
+\midrule
+Loop Tiling (Blocking) & Splits $N \times N$ loop into $B \times B$ inner blocks & Caps working set cleanly inside L1/L2 SRAM & Zero cross-tile backward dependence violations! \\
+Loop Skewing & Shifts inner bounds $j' = j + c \cdot i$ & Unlocks diagonal wavefront vector SIMD lanes! & Preserves lexicographic $(<)$ direction vectors \\
+Loop Fusion & Merges sequential \texttt{for i} passes over same array & Keeps hot array lines inside CPU registers / L1! & Zero forward-to-backward loop-carried anti-deps \\
+\bottomrule
+\end{tabularx}
+\caption{Algebraic Loop Transformations Bridging Polyhedral IR Directly to Memory Hierarchy Tiers.}
+\end{table}
+
+% ==============================================================================
+\section{Profile-Guided Optimization (\texttt{PGO}) \& \texttt{BOLT} Binary Layout}
+% ==============================================================================
+
+Massive cloud binaries ($100\text{ MB}$ database / browser executables) spend $> 35\%$ of issue slots stalled on \textbf{TMAM Frontend Bound} (\texttt{L1 I-Cache + ITLB misses}). Because static compilers guess cold exception error paths equally likely as hot inner paths, \textbf{PGO / AutoFDO / Meta BOLT} harness hardware Performance Monitoring Units (\texttt{Intel LBR Last Branch Record}):
+\begin{enumerate}
+    \item Collect hardware branch-taken profiles on live production traffic with $< 1\%$ PMU sampling overhead.
+    \item \textbf{Hot--Cold Basic-Block Splitting:} Pack hot executed paths strictly contiguously into sequential 4\,KB/2\,MB pages so every 64\,B instruction fetch block carries $100\%$ executed code (doubling effective \textbf{DSB Micro-Op Cache} and \textbf{ITLB} reach!).
+    \item \textbf{Fall-Through Branch Ordering:} Arrange conditional jumps so the $95\%$ likely direction falls through sequentially (\texttt{Not-Taken}) eliminating BTB target redirects cleanly!
+\end{enumerate}
+
+\begin{examplebox}{Worked Problem: Multi-Level Polyhedral L1 + L2 Matrix Blocking Calculation}
+You optimize FP64 matrix multiply ($C += A \times B$, $8\text{ B}$/element) on a core with \textbf{$32\text{ KB}$ 8-way L1D} and \textbf{$1\text{ MB}$ L2} caches. Size square tile dimensions $B_1$ (L1) and $B_2$ (L2) keeping all 3 working tiles ($A, B, C$ blocks simultaneously) under $75\%$ of each cache capacity to prevent associativity conflicts!
+\begin{itemize}
+    \item \textbf{L1 Tile ($3 B_1^2 \times 8\text{ B} \le 0.75 \times 32{,}768$):} $24 B_1^2 \le 24{,}576 \implies B_1^2 \le 1{,}024 \implies \mathbf{B_1 = 32}$!
+    \item \textbf{L2 Tile ($3 B_2^2 \times 8\text{ B} \le 0.75 \times 1{,}048{,}576$):} $24 B_2^2 \le 786{,}432 \implies B_2^2 \le 32{,}768 \implies \mathbf{B_2 \approx 160}$ (choose multiple of 32: $\mathbf{B_2 = 160}$!).
+    \item \textbf{Bandwidth Reuse Gain:} Inside L1 alone, $32 \times 32$ tiles perform $2(32)^3 = 65{,}536$ FLOPs across $24\text{ KB}$ loads ($\text{OI}$ rises from $0.16 \to \mathbf{10.67\text{ FLOP/B}}$---over $64\times$ L2 traffic cut!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain the structural equivalence between compiler \textbf{SSA Variable Renaming} in IR and hardware \textbf{Register Alias Table (\texttt{RAT}) Renaming} in Tomasulo's engine.
+    \item Why does \textbf{Loop Fusion} eliminate DRAM bandwidth traffic cleanly between sequential stencil filters $B[i] = f(A[i]);\; C[i] = g(B[i])$?
+    \item How does \textbf{BOLT / PGO} basic-block splitting improve both \textbf{L1 Instruction Cache} hit rate AND \textbf{Branch Predictor BTB} pressure simultaneously?
+    \item Size the maximum square FP32 ($4\text{ B}$) matrix blocking tile $B$ fitting cleanly inside $50\%$ of a $48\text{ KB}$ L1 data cache across 3 concurrent blocks ($A, B, C$).
+\end{enumerate}

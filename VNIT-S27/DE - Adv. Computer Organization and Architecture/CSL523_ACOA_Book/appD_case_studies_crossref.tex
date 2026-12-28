@@ -1,0 +1,235 @@
+% ==============================================================================
+% APPENDIX D: ARCHITECTURAL CASE STUDIES, TEXTBOOK MAPPING & GLOSSARY
+% ==============================================================================
+\chapter{End-to-End Architectural Case Studies, Cross-Reference \& Glossary}
+\label{app:case_studies}
+
+% ==============================================================================
+\section{Case Study 1: Modern 6-Wide Out-of-Order + 2-Way SMT Server Core}
+% ==============================================================================
+
+Contemporary datacenter processors (e.g.\ AMD Zen / Intel Xeon Golden Cove / ARM Neoverse) combine Units~1--5 optimizations seamlessly inside a cohesive pipeline:
+\begin{enumerate}
+    \item \textbf{Front-End (Units 2, 3, 5):} 32\,KB 8-way \textbf{VIPT L1 I-Cache} (\texttt{12-bit page-offset aliasing-free}) runs in lockstep with a multi-level \textbf{TAGE + BTB + RAS} branch predictor feeding 6-wide uOp decode and a Decoded Loop Buffer (\texttt{uOp Cache}).
+    \item \textbf{Out-of-Order Engine (Unit 5):} Register Alias Tables (duplicating 1 per SMT thread using \texttt{ICOUNT} fetch priority!) rename up to 6 instructions/cycle onto 200+ physical registers, dispatching into distributed Reservation Stations feeding 4 Int ALUs, 2 FP/AVX-512 FMA pipes, and 2 Load/Store Address units.
+    \item \textbf{ROB, Store Queue \& Memory Coherence (Units 2, 5):} A 352-entry circular \textbf{ROB} tracks speculative execution while Store-to-Load Forwarding in the Store Queue cuts local read hits to 3 cycles. Hardware Prefetchers + MSHRs hide L2/L3 latency while \textbf{MOESI / MESIF} coherence over an on-die \textbf{2D Mesh NoC} maintains global cache synchronization!
+\end{enumerate}
+
+% ==============================================================================
+\section{Case Study 2: 64-Socket ccNUMA Supercomputer \& Directory Mesh}
+% ==============================================================================
+
+Building a shared-memory $8{,}192$-core scientific supercomputer (\texttt{64} 128-core sockets):
+\begin{itemize}
+    \item \textbf{Interconnect (Unit 4):} A \textbf{2D Torus / 3D Torus} with \textbf{Wormhole Routing} and \textbf{2 Virtual Channels (\texttt{VC0 -> VC1})} yields high bisection bandwidth and zero wraparound routing deadlocks.
+    \item \textbf{Coherence (Unit 2):} Shared-bus snooping saturates instantly past 16 sockets; therefore, each socket integrates a \textbf{Sparse/Limited-Pointer Home Directory} alongside its local DDR5/HBM memory controller, resolving clean hits in 2 hops and dirty remote ownership via 3-hop forwarding!
+    \item \textbf{Consistency \& Synchronization (Unit 2):} Hardware enforces \textbf{Release Consistency (RC)} via explicit memory fences around \textbf{MCS Queue Locks} ($O(1)$ bus invalidation per lock handoff!).
+\end{itemize}
+
+% ==============================================================================
+\section{Case Study 3: Vector vs.\ GPU Accelerator Selection via Roofline}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} p{2.9cm} p{3.4cm} X}
+\toprule
+Kernel Workload & Roofline Regime & Optimal CSL523 Engine & Architectural Rationale \\
+\midrule
+Dense GEMM ($N=4096$) & High $I \gg I_{\text{ridge}}$ (\textbf{Compute-Bound}) & GPU Tensor Core / Systolic Array + Tiled Blocking & $O(N^3)$ MACs per $O(N^2)$ DRAM loads saturates massive 2D MAC density. \\
+Sparse Matrix--Vector (SpMV) & Ultra-Low $I \approx 0.2$ (\textbf{Memory-Bound}) & Vector Engine / HBM3 Interleaved GPU & Needs Gather/Scatter indirect loads, high HBM bank concurrency, zero branch divergence stalls! \\
+Control-Heavy Branching DB & Low ILP + Irregular Pointers (\textbf{Latency-Bound}) & Wide OoO Superscalar + Speculative ROB + Large LLC & Deep branch prediction, Store-to-Load forwarding, and multi-MB caches beat GPU lockstep warps. \\
+\bottomrule
+\end{tabularx}
+\caption{Roofline-Guided Accelerator Selection Mapping Workloads to Systolic, Vector, GPU, and OoO CPU Engines.}
+\end{table}
+
+% ==============================================================================
+\section{Case Study 4: Dark Silicon Asymmetric SoC Optimization}
+% ==============================================================================
+
+Under a fixed $45\text{ W}$ laptop/edge Thermal Design Power (\texttt{Power Wall}), filling $100\%$ die area with giant 6-wide P-cores runs thermally hot (\texttt{exceeds TDP} unless downclocked!). Combining \textbf{2 P-Cores} (running $1-\alpha$ Amdahl critical sections at $4.2\text{ GHz}$) + \textbf{8 Compact E-Cores} (handling parallel background threads at $2.2\text{ GHz}, 0.75\text{ V}$) + \textbf{Power-Gated Dark Silicon NPU Accelerator} boosts both serial responsiveness and multi-thread energy efficiency (\texttt{Perf/Watt}) strictly within identical thermal bounds!
+
+% ==============================================================================
+\section{End-to-End Microarchitectural Design Selection Flowchart}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkblue, text width=4.2cm, align=center] (q1) at (0, 0) {\textbf{1. Primary Parallelism Class?}\\Control-Rich Scalar vs.\ Dense DLP/TLP};
+    \node[blkamber, text width=3.8cm, align=center] (q2) at (-4.1, -1.9) {\textbf{2. Scalar ILP Bottleneck:}\\Dynamic Cache Misses vs.\ Predictable Loops};
+    \node[blkgreen, text width=3.8cm, align=center] (q3) at (4.1, -1.9) {\textbf{2b. Massive DLP / TLP:}\\Shared Memory vs.\ Distributed Cluster};
+
+    \node[blkblue, text width=3.0cm, align=center] (ooo) at (-6.2, -4.0) {\textbf{OoO Superscalar + ROB}\\VIPT Caches + GShare\\+ 2-Way SMT};
+    \node[blkpurple, text width=3.0cm, align=center] (vliw) at (-2.1, -4.0) {\textbf{VLIW / Systolic Array}\\Static Bundles / Delay-Opt\\Deterministic DSP/TPU};
+    \node[blkgreen, text width=3.0cm, align=center] (numa) at (2.1, -4.0) {\textbf{ccNUMA + GPU SIMT}\\MESI/Directory + Vector\\Chaining + Virtual Chan};
+    \node[blkred, text width=3.0cm, align=center] (clu) at (6.2, -4.0) {\textbf{Multicomputer Cluster}\\Fat-Tree / Hypercube\\MPI Message Passing};
+
+    \draw[arr] (q1.south west) -- node[above left, font=\scriptsize]{ILP} (q2.north);
+    \draw[arr] (q1.south east) -- node[above right, font=\scriptsize]{DLP / TLP} (q3.north);
+    \draw[arr] (q2.south west) -- node[above left, font=\scriptsize]{Irregular} (ooo.north);
+    \draw[arr] (q2.south east) -- node[above right, font=\scriptsize]{Static} (vliw.north);
+    \draw[arr] (q3.south west) -- node[above left, font=\scriptsize]{Shared} (numa.north);
+    \draw[arr] (q3.south east) -- node[above right, font=\scriptsize]{Disjoint} (clu.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Master CSL523 Architecture Design Selection Flowchart Synthesizing Units 1--5.}
+\end{figure}
+
+% ==============================================================================
+\section{Syllabus-to-Textbooks Cross-Reference Matrix}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} p{4.0cm} p{4.0cm} X}
+\toprule
+CSL523 Unit & Kai Hwang (Adv.\ Comp.\ Arch.) & Hennessy \& Patterson (QA 5e/6e) & Patterson \& Hennessy (COD) / References \\
+\midrule
+1. Classes, Trends, Costs, Laws, Models & Ch. 1--3 (Computing Models, Metrics, Laws) & Ch. 1 (Trends, Power, Die Yield, Amdahl) & COD Ch. 1; Tanenbaum Ch. 1--2 \\
+2. Scalable, VLIW, Caches, VM, Coherence & Ch. 3, Ch. 5 (Memory, Bus/Directory) & Ch. 2 \& Ch. 5 (10 Cache Opts, VM, MESI/Directory) & Culler--Singh Ch. 5--6, Ch. 8 \\
+3. Pipelines, Reservation Tables, Superscalar & Ch. 6 (Linear/Nonlinear MAL, Arithmetic) & Ch. 3 (5-Stage RISC Hazards, Superscalar) & COD Ch. 4; Morris Mano Ch. 9 \\
+4. SIMD, Vector, MIMD, Networks, CMP & Ch. 2, Ch. 7--8 (OMEGA, Wormhole, Vector) & Ch. 4 (Vector/SIMD/GPU Architecture) & Culler--Singh Ch. 10 (Interconnects) \\
+5. Dependence, BP, Tomasulo, ROB, SMT & Ch. 3 \& Appendix (Dependences, GCD) & Ch. 3 (Branch Pred, Tomasulo, ROB, Limits, SMT) & COD Ch. 4.9; Tullsen SMT Papers \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Chapter Cross-Reference Across All Six Prescribed Textbooks \& Reference Texts.}
+\end{table}
+\FloatBarrier
+
+% ==============================================================================
+\section{Comprehensive Technical Glossary (A--Z)}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{4.1cm} p{11.0cm}}
+\toprule
+Term & Rigorous Computer Architecture Definition \\
+\midrule
+\endhead
+AMAT & Average Memory Access Time: $\text{Hit Time} + \text{Miss Rate} \times \text{Miss Penalty}$. \\
+Amdahl's Law & Maximum achievable speedup bounded strictly by unenhanced fraction: $1 / ((1-f) + f/S)$. \\
+Anti-Dependence (WAR) & Name dependence where older instruction reads register overwritten by younger instruction; resolved via renaming. \\
+Banerjee Test & Linear bounds inequality checking if Diophantine array dependence solutions fall within loop iteration bounds $[L, U]$. \\
+Branch Target Buffer (BTB) & Direct-mapped/set-associative cache indexed in \texttt{IF} supplying predicted branch target PC without waiting for execution. \\
+Carry-Save Adder (CSA) & 3:2 parallel adder reducing three operands into Sum and Carry vectors in $O(1)$ gate delay without carry ripple. \\
+Cache Coherence & Invariant enforcing Write Propagation and Write Serialization (SWMR) for any single physical memory address. \\
+Collision Vector ($C_0$) & Binary bitvector marking forbidden ($1$) and permissible ($0$) pipeline initiation latencies derived from Reservation Tables. \\
+Common Data Bus (CDB) & Broadcast data/tag bus in Tomasulo's engine updating waiting Reservation Stations and ROB entries simultaneously. \\
+Dark Silicon & Fraction of chip transistors forced to remain powered off simultaneously due to thermal TDP limits after Dennard scaling ended. \\
+Dennard Scaling & Historic rule keeping transistor power density constant as voltage/capacitance scaled proportionally with lithography shrinkage. \\
+Director-Based Coherence & Scalable ccNUMA coherence tracking cache block sharer bitvectors or pointers at the Home DRAM node instead of broadcasting. \\
+GCD Dependence Test & Sufficient test proving zero loop-carried array dependence whenever $\gcd(a, c)$ fails to divide $(d - b)$. \\
+GShare Predictor & Correlating branch predictor XORing lower PC bits with Global Branch History Register to reduce aliasing inside one PHT. \\
+Gustafson's Law & Fixed-time scaled speedup showing large parallel problem sizes scale cleanly as $P - \alpha(P - 1)$. \\
+Horizontal Waste & Idle functional issue slots inside clock cycles where an executing thread has fewer ready ops than hardware width. \\
+Hypercube ($Q_n$) & Logarithmic static network of $N=2^n$ nodes where every node has degree $n$, diameter $n$, and bisection width $N/2$. \\
+Isoefficiency ($W=f_E(P)$) & Growth rate required in problem workload $W$ to hold parallel efficiency constant as processor count $P$ increases. \\
+Karp--Flatt Metric ($e$) & Empirical serial + parallel overhead fraction measured directly from observed speedup $S(P)$. \\
+MAL (Min Avg Latency) & Smallest sustainable average initiation interval (cycles/task) found via simple cycles in a collision state diagram. \\
+Memory Consistency & Contract defining legal cross-address visibility orders of concurrent loads/stores (\texttt{SC}, \texttt{TSO}, \texttt{Weak}, \texttt{RC}). \\
+MOESI Protocol & 5-state snooping protocol adding Exclusive (silent writes) and Owned (dirty sharing without DRAM writeback). \\
+MSHR & Miss Status Holding Register enabling nonblocking hit-under-miss execution while multiple L1/L2 misses remain in flight. \\
+Omega MIN Network & $N \times N$ multistage switch fabric built from $\log_2 N$ stages of $2\times 2$ crossbars wired via Perfect Shuffle permutations. \\
+Precise Exception & Guarantee that traps take effect cleanly in exact sequential program order while squashing all younger speculative instructions. \\
+Reorder Buffer (ROB) & Circular FIFO hardware queue committing out-of-order speculative execution strictly in original program order. \\
+Reservation Table (RT) & Stage-vs-Cycle occupancy grid modeling multifunction or feedback execution paths inside nonlinear pipelines. \\
+Roofline Model & Performance ceiling plotting Operational Intensity ($I$) against $\min(\text{Peak Compute}, \text{Mem BW} \times I)$. \\
+SMT (Hyper-Threading) & Simultaneous Multithreading issuing instructions from multiple hardware thread contexts inside the exact same clock cycle. \\
+Structural Hazard & Hardware resource conflict arising when two in-flight operations demand the identical physical pipeline unit simultaneously. \\
+Vector Chaining & Forwarding elements directly from one vector pipeline output into a dependent vector pipeline input without stalling convoys. \\
+Vertical Waste & Whole clock cycles where zero operations issue because the active thread stalls on DRAM misses or long latencies. \\
+VIPT Cache & Virtually Indexed Physically Tagged cache running TLB and SRAM lookup in parallel cleanly when $C/A \le \text{Page Size}$. \\
+VLIW & Very Long Instruction Word relying strictly on static compiler scheduling of fixed multi-operation bundles without dynamic CAMs. \\
+Wormhole Routing & Switching strategy advancing tiny 1--4 flit slices immediately across hops, keeping packet latency independent of router count $D$. \\
+\bottomrule
+\caption{Master 35-Term Glossary of CSL523 Advanced Computer Architecture.}
+\end{longtable}
+
+% ==============================================================================
+\section{Case Study 5: Open-Source RISC-V Chip Synthesis (Rocket vs.\ SonicBOOM)}
+% ==============================================================================
+
+UC Berkeley's open-source RISC-V silicon ecosystem demonstrates every CSL523 design trade-off in inspectable RTL (\texttt{Chisel}):
+\begin{itemize}
+    \item \textbf{Rocket Core (Scalar 5-Stage In-Order):} Implements the classic 5-stage pipeline (\texttt{IF/ID/EX/MEM/WB} from Chapter~7) with hardware forwarding paths, 1-cycle load-use interlock, non-blocking MSHRs, and compact area ($\sim 0.15\text{ mm}^2$ in $28\text{ nm}$), serving ultra-efficient E-cores and controller accelerators (\texttt{Unit 1 Power/Area Optimum}).
+    \item \textbf{SonicBOOM Core (4-Wide Superscalar OoO):} Instantiates a \textbf{TAGE + BTB + RAS} branch predictor (Chapter~10), \textbf{Register Rename RAT + Unified Physical Register File + ROB} (Chapter~11), \textbf{VIPT L1 Caches}, and 4 execution pipes (\texttt{~2.5x--3.5x IPC} at higher energy/mm$^2$ cost).
+    \item \textbf{TileLink Coherent Bus / NoC:} Connects mixed Rocket + BOOM chiplets across a shared L2/L3 inclusive directory enforcing \textbf{MESI-compatible TileLink Cached Coherence} (Chapter~5), proving how Units 1--5 concepts compose cleanly on real silicon!
+\end{itemize}
+
+
+% ==============================================================================
+\section{Extended Flagship Case Studies (Case Studies 6--8)}
+% ==============================================================================
+
+\subsection*{Case Study 6: NVIDIA Hopper H100 Tensor-Core GPU \& NVLink Fabric}
+Bridging Chapters~9, 16, and 26, NVIDIA's H100 packs 132 Streaming Multiprocessors (\texttt{814 mm$^2$ TSMC 4N}) fed by $3.35\text{ TB/s}$ HBM3 ($80\text{ GB}$ across 5 stacks). Dedicated \textbf{FP8 Transformer Engines} monitor per-layer activation dynamic range continuously at runtime, casting tensors transparently between FP16 and 8-bit E4M3/E5M2 inside $4\text{th}$-generation Tensor Cores (delivering nearly $2\text{ PFLOP/s}$ dense / $4\text{ PFLOP/s}$ with 2:4 Structured Sparsity!). Across 8 GPUs per HGX baseboard, non-blocking \textbf{NVSwitch} ASICs establish a unified $900\text{ GB/s}$-per-GPU load/store coherent fabric eliminating PCIe bottlenecks cleanly during Megatron Tensor Parallel training!
+
+\subsection*{Case Study 7: AMD EPYC Genoa 12-Chiplet ccNUMA Server Processor}
+Directly illustrating Chapters~5, 16, and 24, AMD's EPYC 9654 separates bleeding-edge \textbf{5\,nm compute chiplets} (twelve 8-core Zen~4 CCDs, $32\text{ MB}$ shared L3 each) from one mature \textbf{6\,nm centralized I/O Die (\texttt{cIOD})} housing 12 DDR5 memory controllers, 128 PCIe Gen~5/CXL~1.1 lanes, and the global Directory Snoop Filter! Keeping memory controllers on mature I/O silicon prevents costly $O(A^4)$ monolithic defect loss while supporting flexible core-count SKUs (\texttt{16 to 96 cores}) using uniform high-yield CCD silicon modules!
+
+\subsection*{Case Study 8: Google TPU v5p Ironwood Pod \& 3D Optical Torus Mesh}
+Synthesizing Chapters~8, 15, and 16, TPU v5p abandons general caches and hardware thread schedulers completely in favor of two giant $128 \times 128$ Weight-Stationary Matrix Multiply Units (\texttt{MXUs}) coupled to \textbf{SparseCores} accelerating recommendation embedding tables. Instead of complex external fat-tree Ethernet switches, TPU pods wire thousands of chips directly into a dedicated \textbf{3D Torus Inter-Chip Interconnect (\texttt{ICI})} ($4{,}800\text{ Gbps/chip}$) equipped with programmable Optical Circuit Switches (\texttt{OCS}) that route cleanly around failed server racks dynamically in milliseconds!
+
+% ==============================================================================
+\section{Extended Frontier Technical Glossary (Terms 36--75)}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{4.3cm} p{10.8cm}}
+\toprule
+Term & Rigorous Computer Architecture Definition \\
+\midrule
+\endhead
+AES-XTS MEE & Inline memory controller engine encrypting every off-chip DRAM cache line tweaked by physical address. \\
+Ambit (PUM) & Processing-Using-Memory technique triggering Triple-Row Activation in DRAM sense amps for bulk bitwise logic. \\
+Best-Offset Prefetcher & Spatial cache prefetcher scoring candidate offsets dynamically to align prefetch arrival cleanly with DRAM delay. \\
+bfloat16 & Brain Floating-Point 16-bit format preserving FP32's 8-bit exponent range with 7 mantissa bits for ML stability. \\
+Branch Chaining & Dynamic Binary Translation optimization patching translated exit jumps directly to target native code blocks. \\
+C6 Power-Gating & Deep ACPI sleep state disconnecting core $V_{dd}$ supply rails and flushing L1/L2 to cut $>99\%$ leakage power. \\
+Chaitin Coloring & Compiler register allocation modeling live variable conflicts as graph nodes $K$-colored into physical registers. \\
+Chiplet (2.5D Packaging) & Modular silicon decomposition replacing large low-yield dies with small interconnected compute/IO chiplets. \\
+Co-Packaged Optics (CPO) & Integrating silicon photonics laser modulators directly alongside switch ASICs using WDM multi-wavelength fibers. \\
+Compute Express Link (CXL) & PCIe-based cache-coherent interconnect unifying host memory pools (\texttt{CXL.mem}) and accelerator caches (\texttt{CXL.cache}). \\
+Dual-Core Lockstep (DCLS) & Automotive ASIL-D architecture running twin CPU cores staggered by clock cycles into a hardware fault comparator. \\
+Dynamic Binary Trans. & Runtime JIT engine converting guest ISA basic blocks into cached native instructions dynamically. \\
+Extended Page Tables (EPT) & Intel hardware 2-dimensional MMU translating Guest Physical $\to$ Host Physical addresses without VMM traps. \\
+Fat-Tree Topology & Multi-tier folded Clos tree built from uniform switches sustaining 1:1 non-blocking bisection bandwidth. \\
+FlashAttention & Hardware-aware kernel fusing Transformer softmax accumulation purely inside on-chip GPU SRAM without HBM spills. \\
+Flush+Reload & Cache timing side-channel flushing shared probe arrays via \texttt{clflush} and timing victim-induced LLC hits. \\
+FR-FCFS Scheduler & Out-of-order DRAM memory controller prioritizing open-row buffer hits ahead of oldest waiting misses. \\
+Fused Multiply-Add (FMA) & Arithmetic datapath computing $A \times B + C$ with single final IEEE rounding, boosting Newton--Raphson speed. \\
+Grouped-Query Attn (GQA) & Sharing each KV-Cache head projection across multiple Query heads, slashing LLM Decode DRAM traffic linearly. \\
+Hardware Transactional Mem & Cache-coherence speculation wrapping shared-memory critical blocks cleanly without coarse locks (\texttt{TSX}). \\
+IOMMU (VT-d / AMD-Vi) & Hardware MMU protecting host DRAM by translating peripheral DMA addresses via isolated Device Page Tables. \\
+IPET (WCET Analysis) & Static Worst-Case Execution Time verifier modeling basic-block execution bounds via Integer Linear Programming. \\
+Kogge--Stone Adder & Minimal logarithmic-depth ($\log_2 N$) parallel-prefix adder tree balancing low fanout against dense wires. \\
+KV-Cache & Stored transformer Key/Value history tensors dominating HBM bandwidth during autoregressive LLM decode. \\
+Landauer's Principle & Thermodynamic law stating irreversible erasure of 1 bit dissipates at least $k_B T \ln 2$ heat energy. \\
+Load-Store Aliasing / Sets & Memory-dependence predictor (\texttt{SSIT/LFST}) tracking dynamic load-store collisions to skip conservative stalls. \\
+Merkle Integrity Tree & Cryptographic hash hierarchy guarding off-chip TEE memory against physical DRAM tampering/replay attacks. \\
+Neuromorphic Computing & Clockless event-driven spiking processors (\texttt{Loihi}) routing asynchronous AER packets with zero idle compute. \\
+NVLink / NVSwitch & High-speed load/store coherent scale-up fabric interconnecting GPU clusters inside rack domains. \\
+Prime+Probe & Non-shared cache side channel using crafted eviction-set link lists to measure victim set occupancy via timing. \\
+Rabenseifner AllReduce & Recursive halving + recursive doubling collective algorithm minimizing both latency and bandwidth cost. \\
+RDMA (RoCEv2) & Kernel-bypass NIC architecture writing directly across PCIe into remote pinned application buffers cleanly. \\
+Rowhammer / TRR & Physical DRAM wordline crosstalk flipping neighbor bits; mitigated via Target Row Refresh \& DDR5 RFM. \\
+Runahead Execution & Checkpoint mechanism advancing past stalled DRAM pointer loads using \texttt{INV} poison bits to prefetch misses. \\
+Scratchpad Memory (SPM) & Software-addressed on-chip SRAM eliminating cache tag energy and providing 100\% deterministic WCET latency. \\
+Spectre / Meltdown & Speculative transient execution flaws leaking privileged data via cache fingerprints before ROB squash. \\
+SR-IOV & PCIe hardware virtualization partitioning physical NIC/NVMe chips into isolated Guest Virtual Functions (\texttt{VFs}). \\
+STDP Plasticity & Bio-inspired local neuromorphic weight update rule driven strictly by relative pre/post spike timestamps. \\
+Surface Code QEC & 2D nearest-neighbor quantum error correction lattice encoding 1 logical qubit across $2d^2 - 1$ physical qubits. \\
+Tail Latency Amplification & Fanout probability $1 - (1-p)^N$ turning $99\%$ node SLAs into frequent cloud query timeouts. \\
+Thermal RC Network & Duality mapping heat flow/capacitance inside silicon stacks into electrical $R_{\theta}, C_{\theta}$ circuits. \\
+TileLink (\texttt{TL-C}) & Open-source 5-channel ($E > D > C > B > A$) directory-coherent bus standard used in Chipyard/RISC-V SoCs. \\
+TMAM Analysis & Intel's 4-bucket orthogonal PMU bottleneck decomposition (\texttt{Frontend}, \texttt{BadSpec}, \texttt{Backend}, \texttt{Retiring}). \\
+UCIe Standard & Open die-to-die physical/protocol standard maximizing chiplet shoreline density ($\text{Gbps/mm}$) at ultra-low energy. \\
+VM-Exit / VMCS & Hardware trap from Non-Root Guest OS into Root Hypervisor using silicon VM Control Structures. \\
+\bottomrule
+\caption{Extended Frontier Technical Glossary Spanning Chapters 13--30 Domains (45 Added Definitions).}
+\end{longtable}

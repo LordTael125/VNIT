@@ -1,0 +1,243 @@
+% ==============================================================================
+% CHAPTER 12: LIMITS ON ILP & THREAD-LEVEL PARALLELISM (FGMT, CGMT, SMT)
+% ==============================================================================
+\chapter{Limits on ILP \& Thread-Level Parallelism (TLP / SMT)}
+\label{ch:ilp_tlp}
+
+Having built wide superscalar predictors, Tomasulo reservation stations, and speculative ROB pipelines, an existential architectural question remains: *if we throw 1{,}000 reservation stations and 32-wide issue at a sequential C program, do we get $32\times$ IPC?* This final chapter of Unit~5 (CO4, CO5) answers rigorously via \textbf{Wall's ILP Limit Studies} and develops \textbf{Thread-Level Parallelism (TLP)} (\textbf{Fine-Grained MT}, \textbf{Coarse-Grained MT}, and \textbf{Simultaneous Multithreading SMT}).
+
+% ==============================================================================
+\section{Limits on Instruction-Level Parallelism (Wall's Studies)}
+% ==============================================================================
+
+David Wall (1991) and Hennessy--Patterson (Ch.~3.10) progressively relaxed idealized "Oracle Hardware" down to realizable silicon to measure how much ILP actually exists inside real integer and floating-point programs (\texttt{SPEC CPU}):
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=0.88\textwidth, height=5.8cm,
+    ylabel={Harmonic Mean IPC (SPEC Integer)},
+    symbolic x coords={Oracle Ideal, 2000-Win Real BP, 256-Win + 256 Regs, 64-Win + Alias Disambig, Practical 4-Issue},
+    xtick=data,
+    x tick label style={rotate=15, anchor=east, font=\scriptsize},
+    ymin=0, ymax=65,
+    nodes near coords,
+    nodes near coords align={vertical},
+    bar width=22pt,
+    fill=caSecondary!70, draw=caPrimary
+]
+\addplot coordinates {
+    (Oracle Ideal, 54.0)
+    (2000-Win Real BP, 18.2)
+    (256-Win + 256 Regs, 9.8)
+    (64-Win + Alias Disambig, 5.1)
+    (Practical 4-Issue, 2.4)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Sharp Collapse of Extracted Integer IPC as Idealized Window, Branch Oracle, and Aliasing Assumptions Become Realistic Silicon Constraints.}
+\end{figure}
+
+\subsection{The Five Hardware Walls Capping Practical Single-Thread ILP}
+\begin{enumerate}
+    \item \textbf{Finite Branch Prediction Accuracy:} Even a $97\%$ branch predictor limits the effective independent lookahead span to $\sim 33$ instructions ($\approx 5\text{--}6$ basic blocks) between flushes!
+    \item \textbf{Finite Reorder Buffer (ROB) Window Size:} Discovering independent ops far downstream requires large associative Issue Queues and CAMs (\texttt{practical cap: 256--600 ROB entries}, beyond which clock speed collapses).
+    \item \textbf{Finite Physical Rename Registers:} Renaming every in-flight WAR/WAW requires huge multi-ported register files (\texttt{180--320} physical registers); too few ports/registers stalls dispatch.
+    \item \textbf{Imperfect Memory Alias Disambiguation:} Pointer-heavy C code (\texttt{*p = *q + 1}) prevents static/dynamic engines from hoisting loads recklessly when aliasing might exist.
+    \item \textbf{Quadratic Wire Delay \& Power Wall:} Expanding issue width $W$ grows bypass mux networks quadratically ($O(W^2)$) and multi-port CAM power super-linearly (\texttt{diminishing returns beyond W = 6--8}).
+\end{enumerate}
+
+% ==============================================================================
+\section{Exploiting Thread-Level Parallelism (TLP): Vertical vs.\ Horizontal Waste}
+% ==============================================================================
+
+Because single-thread ILP plateaus around $2\text{--}4\text{ IPC}$ on an 8-wide superscalar pipeline, execution slots remain largely empty due to two distinct inefficiencies:
+\begin{itemize}
+    \item \textbf{Vertical Waste:} \textit{All} issue slots stay idle across entire clock cycles when a thread stalls waiting on a 250-cycle DRAM cache miss or long dependency chain!
+    \item \textbf{Horizontal Waste:} Inside cycles where the thread \textit{is} running, data dependencies leave only 2 of 6 available ALU/FPU slots filled!
+\end{itemize}
+
+\textbf{Thread-Level Parallelism (TLP)} feeds multiple independent hardware thread contexts (from OS processes or parallel OpenMP/POSIX threads) into shared core execution hardware to convert empty waste slots into throughput!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    % Draw 4 horizontal panels showing Issue Width x Time Cycles for Superscalar, Coarse MT, Fine MT, SMT
+    \node[font=\bfseries\sffamily\small, caPrimary] at (1.5, 4.4) {(a) Superscalar};
+    \node[font=\bfseries\sffamily\small, caPrimary] at (4.8, 4.4) {(b) Coarse-Grained MT};
+    \node[font=\bfseries\sffamily\small, caPrimary] at (8.2, 4.4) {(c) Fine-Grained MT};
+    \node[font=\bfseries\sffamily\small, caGreen] at (11.6, 4.4) {(d) Simultaneous MT (SMT)};
+
+    \foreach \x in {0.4, 3.7, 7.1, 10.5} {
+        \draw[thick, caPrimary] (\x, 0.2) rectangle (\x+2.2, 3.8);
+        \foreach \y in {0.8, 1.4, 2.0, 2.6, 3.2} {
+            \draw[thin, gray!40] (\x, \y) -- (\x+2.2, \y);
+        }
+        \foreach \dx in {0.55, 1.1, 1.65} {
+            \draw[thin, gray!40] (\x+\dx, 0.2) -- (\x+\dx, 3.8);
+        }
+    }
+    % Fill representative slots
+    % (a) Superscalar: Thread 1 partial + stall gap
+    \fill[caSecondary!80] (0.4, 3.2) rectangle (1.5, 3.8);
+    \fill[caSecondary!80] (0.4, 2.6) rectangle (0.95, 3.2);
+    \node[font=\tiny\color{caAccent}, align=center] at (1.5, 1.7) {L2 Miss\\(Vertical Waste)};
+    \fill[caSecondary!80] (0.4, 0.2) rectangle (2.05, 0.8);
+
+    % (b) CGMT: Thread 1 runs, switches on L2 miss to Thread 2
+    \fill[caSecondary!80] (3.7, 3.2) rectangle (4.8, 3.8);
+    \fill[caSecondary!80] (3.7, 2.6) rectangle (4.25, 3.2);
+    \fill[caGreen!75] (3.7, 1.4) rectangle (5.35, 2.0);
+    \fill[caGreen!75] (3.7, 0.8) rectangle (4.8, 1.4);
+    \fill[caAmber!80] (3.7, 0.2) rectangle (5.35, 0.8);
+
+    % (c) FGMT: Alternates Thread 1, 2, 3, 4 per row!
+    \fill[caSecondary!80] (7.1, 3.2) rectangle (8.2, 3.8);
+    \fill[caGreen!75] (7.1, 2.6) rectangle (8.75, 3.2);
+    \fill[caAmber!80] (7.1, 2.0) rectangle (8.2, 2.6);
+    \fill[caPurple!75] (7.1, 1.4) rectangle (9.3, 2.0);
+    \fill[caSecondary!80] (7.1, 0.8) rectangle (8.2, 1.4);
+    \fill[caGreen!75] (7.1, 0.2) rectangle (8.75, 0.8);
+
+    % (d) SMT: Mixes threads horizontally inside identical row!
+    \fill[caSecondary!80] (10.5, 3.2) rectangle (11.6, 3.8); \fill[caGreen!75] (11.6, 3.2) rectangle (12.7, 3.8);
+    \fill[caSecondary!80] (10.5, 2.6) rectangle (11.05, 3.2); \fill[caAmber!80] (11.05, 2.6) rectangle (12.15, 3.2); \fill[caPurple!75] (12.15, 2.6) rectangle (12.7, 3.2);
+    \fill[caGreen!75] (10.5, 2.0) rectangle (11.6, 2.6); \fill[caPurple!75] (11.6, 2.0) rectangle (12.7, 2.6);
+    \fill[caSecondary!80] (10.5, 1.4) rectangle (11.6, 2.0); \fill[caAmber!80] (11.6, 1.4) rectangle (12.7, 2.0);
+    \fill[caGreen!75] (10.5, 0.8) rectangle (12.15, 1.4); \fill[caSecondary!80] (12.15, 0.8) rectangle (12.7, 0.8); \fill[caSecondary!80] (12.15, 0.8) rectangle (12.7, 1.4);
+    \fill[caAmber!80] (10.5, 0.2) rectangle (11.6, 0.8); \fill[caPurple!75] (11.6, 0.2) rectangle (12.7, 0.8);
+
+    \node[below, font=\scriptsize] at (6.6, -0.1) {Each row = 1 Clock Cycle; 4 Horizontal Columns = 4 Issue Slots (Colors = Distinct Threads $T_1..T_4$)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Eliminating Both Vertical and Horizontal Pipeline Waste Across Coarse-Grained, Fine-Grained, and Simultaneous Multithreading (SMT).}
+\end{figure}
+
+% ==============================================================================
+\section{Comparing FGMT, CGMT \& Simultaneous Multithreading (SMT)}
+\label{sec:smt_design}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} p{2.8cm} p{3.1cm} X}
+\toprule
+Strategy & Vertical Waste Removed? & Horizontal Waste Removed? & Hardware Mechanism \& Classic Systems \\
+\midrule
+Coarse-Grained MT (CGMT) & Partial (switches only on long stalls) & No & Zero-overhead stall on single-thread fast path; pipeline refill stall on switch (IBM PowerPC RS64 / SGI) \\
+Fine-Grained MT (FGMT) & Yes (switches thread every cycle) & No & Eliminates short data/branch stalls completely (\texttt{barrel processor}, Sun UltraSPARC T1 Niagara, GPUs!); slows single thread \\
+Simultaneous MT (SMT) & \textbf{Yes} & \textbf{Yes!} & Combines dynamic OoO Superscalar issue with multi-thread PCs/Rename maps (\texttt{Intel Hyper-Threading}, AMD Zen 2-way SMT, POWER 8-way SMT) \\
+\bottomrule
+\end{tabularx}
+\caption{Microarchitectural Comparison of Hardware Multithreading Approaches.}
+\end{table}
+
+\subsection{SMT Microarchitectural Resources: Shared vs.\ Replicated}
+Adding 2-way \textbf{SMT} to an existing Out-of-Order Superscalar costs only $\sim 5\%\text{--}10\%$ extra silicon die area while boosting parallel multi-threaded throughput by $\sim 20\%\text{--}40\%$!
+\begin{itemize}
+    \item \textbf{Replicated Per Hardware Thread:} Program Counter (\texttt{PC}), Architectural Register Map (\texttt{RAT}), Return Address Stack (\texttt{RAS}), ITLB/Page Table Base (\texttt{CR3}), and Interrupt/Control registers.
+    \item \textbf{Shared Across Concurrent Threads:} L1/L2/L3 Caches (threaded \texttt{ThreadID} tags), Execution ALUs/FPUs, Physical Register File Pool, Reorder Buffer entries (or partitioned half/dynamic), and Branch Target Buffer!
+    \item \textbf{SMT Fetch Policy (\texttt{ICOUNT} Heuristic --- Tullsen et al.):} Give highest fetch priority in each cycle to the thread having the \textbf{fewest instructions currently waiting inside Decode/Rename/Issue queues}---preventing a slow cache-stalled thread from monopolizing shared ROB entries (\texttt{clogging})!
+\end{itemize}
+
+\begin{examplebox}{SMT vs.\ Multi-Core Throughput Under Fixed Silicon Budget}
+Suppose a 4-issue superscalar core fills $1.8\text{ IPC}$ single-threaded (leaving $55\%$ of issue slots idle!). Adding 2-way SMT increases die area by $8\%$ and brings thread-2 throughput up to $2.4\text{ IPC}$ combined (\texttt{+33\% throughput for +8\% area!}), whereas stamping two full independent cores doubles die area ($+100\%$) for $3.6\text{ IPC}$. Thus modern server CPUs deploy \textbf{both}: $64\text{--}128$ physical OoO cores each running 2-way SMT ($128\text{--}256$ OS logical CPUs!).
+\end{examplebox}
+
+% ==============================================================================
+\section{SMT Microarchitecture Diagram \& Hill--Marty Multicore Scaling}
+\label{sec:smt_hill_marty}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, text width=2.8cm] (pc0) at (0, 2.4) {\textbf{Thread 0 Context}\\ \texttt{PC\_0}, \texttt{RAT\_0}, \texttt{RAS\_0}};
+    \node[blkgreen, text width=2.8cm] (pc1) at (0, 0.2) {\textbf{Thread 1 Context}\\ \texttt{PC\_1}, \texttt{RAT\_1}, \texttt{RAS\_1}};
+    \node[blkamber, text width=3.1cm] (fet) at (4.4, 1.3) {\textbf{Shared Front-End}\\ \texttt{ICOUNT} Fetch Policy\\Shared I-Cache \& BTB};
+    \node[blkpurple, text width=3.6cm] (ooo) at (9.0, 1.3) {\textbf{Shared OoO Execution Pool}\\Unified ROB, Physical Regs,\\ALUs/FPUs, L1/L2/L3 Caches};
+
+    \draw[arr] (pc0.east) -- (fet.north west);
+    \draw[arr] (pc1.east) -- (fet.south west);
+    \draw[arr] (fet) -- node[above, font=\scriptsize]{Mixed Ops} (ooo);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{2-Way Simultaneous Multithreading (SMT) Hardware Partitioning: Replicated Architectural State Feeding Shared OoO Resources.}
+\end{figure}
+
+\subsection{Hill \& Marty (2008): Multicore Amdahl Law Under Fixed Silicon Area}
+Mark Hill and Michael Marty extended Amdahl's Law to a fixed chip die budget of $N$ Base Core Equivalents (\textbf{BCEs}), where allocating $r$ BCEs to one fat asymmetric core achieves sequential performance $\text{perf}(r) = \sqrt{r}$ (Pollack's Empirical Rule!):
+\begin{itemize}
+    \item \textbf{Symmetric Chip ($N/r$ equal $r$-BCE cores):} $S_{\text{sym}} = \dfrac{1}{\dfrac{1-f}{\sqrt{r}} + \dfrac{f}{\sqrt{r} \cdot (N/r)}}$.
+    \item \textbf{Asymmetric Chip (\texttt{1} fat $r$-BCE P-core + \texttt{N - r} thin 1-BCE E-cores):} Serial code runs at $\sqrt{r}$ while parallel code harnesses $\sqrt{r} + (N - r)$ total core equivalents---delivering significantly higher speedup across realistic $f \in [0.80, 0.98]$ workloads!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.4cm,
+    xlabel={Fat Core Area Size ($r$ BCEs out of $N = 64$ Total Die Budget, $f = 0.90$ Parallel)},
+    ylabel={Hill--Marty System Speedup},
+    xmin=1, xmax=32, ymin=4, ymax=26,
+    grid=major,
+    legend pos=north east,
+    legend style={font=\scriptsize}
+]
+% Symmetric: 1 / ( (0.1/sqrt(r)) + (0.9 * sqrt(r) / 64) )
+\addplot[domain=1:32, samples=40, thick, caAccent, dashed] {1 / (0.1/sqrt(x) + 0.9*sqrt(x)/64)};
+\addlegendentry{Symmetric ($64/r$ Equal Cores)}
+% Asymmetric: 1 / ( (0.1/sqrt(r)) + (0.9 / (sqrt(r) + 64 - r)) )
+\addplot[domain=1:32, samples=40, ultra thick, caGreen] {1 / (0.1/sqrt(x) + 0.9/(sqrt(x) + 64 - x))};
+\addlegendentry{Asymmetric (1 Big $r$-BCE Core + $(64-r)$ Thin E-Cores)}
+\end{axis}
+\end{tikzpicture}
+\caption{Hill--Marty Fixed-Area ($64$-BCE) Speedup Advantage of Asymmetric (\texttt{big + LITTLE}) Multi-Core Chips at $f = 90\%$.}
+\end{figure}
+
+\section{Speculation Security Side-Channels \& Partitioning Fairness in SMT}
+\label{sec:spectre_smt_fairness}
+Aggressive speculative execution and shared hardware multithreading introduce architectural security and QoS hazards:
+\begin{itemize}
+    \item \textbf{Transient Execution Side-Channels (Spectre / Meltdown):} Even though a mispredicted branch inside the ROB is \textbf{100\% squashed architecturally} (\texttt{registers + memory stay clean!}), instructions executed speculatively inside the transient window \textit{already touched} the \textbf{L1 Data Cache}! An attacker recovers secret bits cleanly via \texttt{Flush+Reload} timing measurements on L1 cache sets---driving modern hardware defenses (\texttt{IBRS}, \texttt{STIBP}, \texttt{Speculative Store Bypass Disable}, L1D flushing on VM exits).
+    \item \textbf{SMT Cache \& ROB Partitioning:} To block cache-thrashing denial-of-service or noisy-neighbor stalls between co-scheduled SMT threads, processors statically or adaptively watermark max ROB entries (\texttt{50\% cap per thread}), split Load/Store Queues, and allocate LLC Cache Ways via Intel Cache Allocation Technology (\texttt{CAT}).
+\end{itemize}
+
+\subsection{David Wall's ILP Limit Studies: Progressive Reality Constraints}
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar, bar width=16pt,
+    width=0.90\textwidth, height=5.4cm,
+    ylabel={Sustained Parallelism (IPC on SPEC Integer)},
+    symbolic x coords={Oracle, Alias-Check, GShare-Pred, 64-Window, Real-CPU},
+    xtick=data, ymin=0, ymax=65,
+    nodes near coords, nodes near coords align={vertical},
+    grid=major
+]
+\addplot[fill=caPrimary!80] coordinates {(Oracle, 56.0) (Alias-Check, 18.2) (GShare-Pred, 7.1) (64-Window, 3.8) (Real-CPU, 2.4)};
+\end{axis}
+\end{tikzpicture}
+\caption{Representative Constraint Funnel Showing How Alias Checks, Imperfect Branches, and Finite Instruction Windows Collapse Ideal ILP Down to Realistic Superscalar IPC.}
+\end{figure}
+
+\subsection{Frontend Bottleneck Relief: Micro-Op Cache (\texttt{DSB}) \& Loop Stream Detector}
+On variable-length CISC ISAs (\texttt{x86-64}), legacy parallel fetch-and-decode stages burn $> 20\%$ of core energy locating instruction byte boundaries before translating into RISC-like micro-ops (\texttt{uOps}). Modern Intel/AMD architectures integrate an \textbf{Decoded Stream Buffer (\texttt{DSB} / Micro-Op Cache)} storing $1.5\text{K}\text{--}4\text{K}$ already-decoded uOps post-decode: on DSB hit ($80\%+$ in server loops), hardware powers down front-end I-Cache \& CISC decoders entirely and streams $6\text{--}8$ uOps/cycle directly to Rename!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Distinguish \textbf{Vertical Waste} vs.\ \textbf{Horizontal Waste} clearly. Why does Fine-Grained MT solve Vertical Waste yet fail to eliminate Horizontal Waste?
+    \item List three hardware structures that \textbf{must be duplicated} per thread in a 2-way SMT core and four structures that remain \textbf{shared} dynamically.
+    \item Explain Tullsen's \textbf{\texttt{ICOUNT}} fetch priority rule in SMT. What starvation pathology occurs if an SMT front-end uses naive Round-Robin fetch when Thread~0 repeatedly misses L3 DRAM?
+    \item Why did David Wall's ILP studies reveal that realistic integer IPC drops from $> 50$ down to $\sim 2.4$ once finite branch prediction and memory alias checks are modeled?
+\end{enumerate}

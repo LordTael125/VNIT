@@ -1,0 +1,383 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[
+    colorlinks=true,
+    linkcolor=dsPrimary,
+    urlcolor=dsSecondary,
+    citecolor=dsPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{dsPrimary}{RGB}{18, 52, 86}
+\definecolor{dsSecondary}{RGB}{0, 118, 168}
+\definecolor{dsAccent}{RGB}{185, 45, 50}
+\definecolor{dsGreen}{RGB}{24, 128, 76}
+\definecolor{dsAmber}{RGB}{190, 115, 15}
+\definecolor{dsPurple}{RGB}{102, 52, 136}
+\definecolor{dsLightGray}{RGB}{245, 247, 251}
+\definecolor{dsDarkText}{RGB}{32, 38, 46}
+
+\color{dsDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{dsPrimary}\textbf{CSL519: Distributed Systems}}
+\fancyhead[R]{\footnotesize\sffamily\color{dsDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{dsDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{dsPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{dsSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% --- tcolorbox Environments ---
+\newtcolorbox{algobox}[1]{
+    enhanced, breakable,
+    colback=dsLightGray, colframe=dsPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={DISTRIBUTED ALGORITHM INSIGHT: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{faultbox}[1]{
+    enhanced, breakable,
+    colback=dsAccent!5!white, colframe=dsAccent,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={FAULT TOLERANCE \& CONSENSUS: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=dsPrimary, fill=dsLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=dsSecondary, fill=dsSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=dsGreen, fill=dsGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=dsAmber, fill=dsAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=dsPurple, fill=dsPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=dsAccent, fill=dsAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=dsPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=dsSecondary}
+}
+
+\hypersetup{
+    pdftitle={CSL519: Distributed Systems - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=dsPrimary, colframe=dsPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{dsAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (2nd Sem / S27)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSL519: Distributed Systems}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Syllabus Content Compilation with Space-Time Diagrams, Algorithm Taxonomies \& Reference Tables}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Outcomes \& Evaluation Matrix}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.2cm} X >{\bfseries}p{3.0cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSL519: Distributed Systems} & Credits & \textbf{4} (L--T--P: 3--0--2) \\
+\midrule
+Course Type & DC (Department Core) & Programme & 2nd Sem M.Tech. CSE \\
+Prerequisites & None (OS \& Sequential Design assumed) & Textbooks & Singhal \& Shivaratri \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSL519 (Annexure-IV, S27 Session).}
+\end{table}
+
+\textbf{Course Objective:} Given the knowledge of operating systems and sequential program design, students will design and develop fault-tolerant and efficient distributed algorithms to solve large problems where data and control are distributed over different nodes.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.0cm} X c c c c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 & Mid & Assign & Final \\
+\midrule
+CO1 & Identify motivation and key challenges in designing distributed systems. & 1 & 1 & -- & -- & 60\% & 20\% & 30\% \\
+CO2 & Develop distributed programs using sockets and RPC/RMI. & -- & 1 & 2 & 2 & 40\% & 30\% & 30\% \\
+CO3 & Implement and analyze termination detection, leader election, mutual exclusion, etc. & 1 & 1 & 2 & 1 & 0\% & 20\% & 10\% \\
+CO4 & Differentiate fault types and fault handling techniques for fault-tolerant systems. & 1 & -- & 2 & 2 & 0\% & 10\% & 10\% \\
+\bottomrule
+\end{tabularx}
+\caption{COs, PO Mapping, and CO-wise Evaluation Breakdown from Official Syllabus.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c X p{2.2cm} c}
+\toprule
+\textbf{Module} & \textbf{Syllabus Topics} & \textbf{CO(s)} & \textbf{Weeks} \\
+\midrule
+1 & Introduction, motivation, characteristics, applications, challenges, architecture types, fundamental models & CO1 & 2 \\
+2 & Inter-process/inter-node communication: Sockets (TCP/UDP), RPC, RMI & CO2 & 1 \\
+3 & Distributed File System design: NFS, AFS, HDFS; Distributed Resource Management & CO1, CO2 & 1 \\
+4 & Clock Synchronization, NTP, Logical Clocks, Vector Clocks & CO1, CO3 & 1 \\
+5 & Causally ordered broadcast/unicast; Termination detection (Ring, Dijkstra-Scholten); Leader election (Ring, Franklin, Bully) & CO1, CO3 & 2 \\
+6 & Distributed Mutual Exclusion (Lamport, Ricart-Agarwala, Maekawa; Suzuki-Kasami, Raymond) & CO1, CO3 & 2 \\
+7 & Distributed Deadlock Detection (Centralized, Edge-chasing, Path-pushing, Hierarchical) \& Recovery & CO1, CO3 & 1 \\
+8 & Fault Tolerance \& Crash faults: 2PC, Non-blocking 3PC, Birman-Joseph Atomic Broadcast, Voting & CO4 & 2 \\
+9 & Recovery: Forward/backward recovery, undo-redo logs, Coordinated \& Uncoordinated Checkpointing & CO4 & 1 \\
+10 & Agreement Protocols: Lamport-Shostak-Pease (LSP) Oral Messages, Signed Messages & CO4 & 1 \\
+\bottomrule
+\end{tabularx}
+\caption{10-Module Syllabus Breakdown (Total: 14 Weeks).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Foundations, IPC (Sockets, RPC/RMI) \& Distributed File Systems}
+\label{sec:foundations}
+% ==============================================================================
+
+\subsection{Characteristics, Models \& Communication Stack}
+Distributed systems coordinate autonomous nodes via message passing (no shared physical memory or global clock), facing partial failures, concurrency, heterogeneity, and scalability challenges.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkblue, minimum width=2.4cm] (capp) {Client Process};
+    \node[blk, below=0.45cm of capp, minimum width=2.4cm] (cstub) {Client Stub / Proxy\\(Marshalling)};
+    \node[blkamber, below=0.45cm of cstub, minimum width=2.4cm] (csock) {OS Socket Layer\\(TCP / UDP)};
+
+    \node[blkgreen, right=3.4cm of capp, minimum width=2.4cm] (sapp) {Server Procedure};
+    \node[blk, below=0.45cm of sapp, minimum width=2.4cm] (sstub) {Server Skeleton\\(Unmarshalling)};
+    \node[blkamber, below=0.45cm of sstub, minimum width=2.4cm] (ssock) {OS Socket Layer\\(TCP / UDP)};
+
+    \draw[arr] (capp) -- (cstub);
+    \draw[arr] (cstub) -- (csock);
+    \draw[arr] (csock.east) -- (ssock.west) node[midway, above=2pt, font=\scriptsize] {Network Packet};
+    \draw[arr] (ssock) -- (sstub);
+    \draw[arr] (sstub) -- (sapp);
+    \draw[darr] (capp.east) -- (sapp.west) node[midway, above=2pt, font=\scriptsize] {Logical RPC / RMI Call};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{RPC / RMI Request-Reply Architecture Over OS Sockets.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.5cm} p{2.9cm} p{2.7cm} p{3.1cm} X}
+\toprule
+DFS & Architecture & Caching & Consistency Semantics & Primary Use Case \\
+\midrule
+NFS & Stateless server (v3), RPC-based & Client block cache, timed validation & Close-to-open / weak & LAN POSIX file sharing \\
+AFS & Stateful server (Vice/Venus), callbacks & Whole-file local disk cache & Session semantics (close $\to$ update) & Campus-wide scalable file access \\
+HDFS & Master NameNode + DataNodes & Write-once, read-many streaming & Append-only, rack-aware replication & Petabyte batch analytics \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Distributed File Systems (NFS, AFS, HDFS).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Logical Clocks, Causal Ordering, Election \& Termination}
+\label{sec:clocks_coordination}
+% ==============================================================================
+
+\subsection{Lamport Logical Clocks vs. Vector Clocks}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    % Process timelines
+    \draw[thick, color=dsPrimary] (0,2.4) -- (10.5,2.4);
+    \draw[thick, color=dsPrimary] (0,1.2) -- (10.5,1.2);
+    \draw[thick, color=dsPrimary] (0,0.0) -- (10.5,0.0);
+    \node[left, font=\footnotesize\bfseries] at (0,2.4) {$P_1$};
+    \node[left, font=\footnotesize\bfseries] at (0,1.2) {$P_2$};
+    \node[left, font=\footnotesize\bfseries] at (0,0.0) {$P_3$};
+
+    % Events
+    \filldraw[dsSecondary] (1.2,2.4) circle (2.2pt) node[above=2pt, font=\scriptsize] {$e_{11}\ (1,0,0)$};
+    \filldraw[dsSecondary] (3.2,1.2) circle (2.2pt) node[above=2pt, font=\scriptsize] {$e_{21}\ (1,1,0)$};
+    \filldraw[dsSecondary] (5.5,1.2) circle (2.2pt) node[above=2pt, font=\scriptsize] {$e_{22}\ (1,2,0)$};
+    \filldraw[dsSecondary] (7.5,0.0) circle (2.2pt) node[below=2pt, font=\scriptsize] {$e_{31}\ (1,2,1)$};
+    \filldraw[dsAccent] (8.8,2.4) circle (2.2pt) node[above=2pt, font=\scriptsize] {$e_{12}\ (2,0,0)$};
+
+    % Causal arrows
+    \draw[arr, color=dsAccent] (1.2,2.4) -- (3.2,1.2) node[midway, right, font=\scriptsize] {$m_1$};
+    \draw[arr, color=dsAccent] (5.5,1.2) -- (7.5,0.0) node[midway, right, font=\scriptsize] {$m_2$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Space-Time Diagram of Vector Clocks: $e_{11} \to e_{31}$ iff $V(e_{11}) < V(e_{31})$, whereas $e_{12} \parallel e_{31}$ are concurrent.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Physical Clock Synchronization \& NTP:} Synchronizes UTC via stratum servers measuring round-trip offset $\theta$ and delay $\delta$.
+    \item \textbf{Termination Detection:} \textit{Ring-based} tokens track node states (active/idle) and coloring; \textit{Dijkstra-Scholten} builds a dynamic spanning tree of deficit counters from an initiator.
+    \item \textbf{Leader Election:} \textit{Ring-based} (Chang-Roberts) passes IDs around a logical ring ($O(n^2)$ worst case); \textit{Franklin's algorithm} compares two neighbors per round ($O(n \log n)$); \textit{Bully algorithm} elects highest-ID alive node via \texttt{ELECTION}/\texttt{OK}/\texttt{COORDINATOR} messages.
+\end{itemize}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Distributed Mutual Exclusion \& Deadlock Detection}
+\label{sec:mutex_deadlock}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.3cm} c c X}
+\toprule
+Algorithm & Class & Messages / CS & Sync Delay & Core Mechanism \\
+\midrule
+Lamport & Non-Token & $3(N-1)$ & $T$ & Total-order timestamped \texttt{REQUEST}, \texttt{REPLY}, \texttt{RELEASE} queues. \\
+Ricart-Agarwala & Non-Token & $2(N-1)$ & $T$ & Optimizes Lamport by deferring \texttt{REPLY} to lower-priority requests. \\
+Maekawa & Non-Token (Quorum) & $3\sqrt{N}$ to $5\sqrt{N}$ & $2T$ & Requests permission only from intersecting quorum $R_i$ ($|R_i| \approx \sqrt{N}$); deadlock-prone without \texttt{INQUIRE}/\texttt{YIELD}. \\
+\midrule
+Suzuki-Kasami & Token-Based & $0$ or $N$ & $0$ or $T$ & Single privilege token + sequence number array $LN[]$ \& request queue $Q$. \\
+Raymond & Token-Based (Tree) & $O(\log N)$ avg & $O(\log N)T$ & Static spanning tree with \texttt{HOLDER} pointers oriented toward token holder. \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy and Complexity Comparison of Distributed Mutual Exclusion Algorithms.}
+\end{table}
+
+\begin{algobox}{Note on Syllabus Grouping \& Deadlock Detection}
+\textit{Note:} The official syllabus lists Lamport, Ricart-Agarwala, and Maekawa alongside Suzuki-Kasami and Raymond; classically, the first three are \textbf{permission/non-token-based} and the latter two are \textbf{token-based}.\\
+\textbf{Distributed Deadlock Detection} covers both \textit{Resource} and \textit{Communication} deadlocks using:
+\begin{enumerate}
+    \item \textbf{Centralized:} Global coordinator maintains Wait-For Graph (WFG) --- simple, single point of failure, phantom deadlocks possible.
+    \item \textbf{Distributed:} \textit{Edge-Chasing} (Chandy-Misra-Haas probes $(i,j,k)$ forwarded along blocked edges) and \textit{Path-Pushing} (sites exchange local WFG paths).
+    \item \textbf{Hierarchical:} Tree of controllers detects cycles localized to lowest common ancestor.
+\end{enumerate}
+\end{algobox}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Fault Tolerance, Checkpointing \& Agreement Protocols (CO4)}
+\label{sec:fault_tolerance}
+% ==============================================================================
+
+\subsection{Atomic Commit Protocols: 2PC vs. Non-Blocking 3PC}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    % 2PC
+    \node[blkblue, minimum width=2.4cm] (p1) {Phase 1 (Prepare)\\Coord $\to$ \texttt{VOTE\_REQ}\\Cohorts $\to$ \texttt{YES/NO}};
+    \node[blkamber, right=0.8cm of p1, minimum width=2.6cm] (p2) {Phase 2 (Commit)\\Coord logs \& sends\\\texttt{GLOBAL\_COMMIT/ABORT}};
+    \node[blkred, below=0.55cm of $(p1)!0.5!(p2)$, minimum width=5.6cm] (block) {Blocking Window: If Coordinator crashes after sending \texttt{YES},\\cohorts in \textit{Uncertain} state cannot commit or abort!};
+    \draw[arr] (p1) -- (p2);
+
+    % 3PC
+    \node[blkpurple, right=1.3cm of p2, minimum width=2.3cm] (3p1) {Phase 1: CanCommit?\\(\texttt{YES/NO})};
+    \node[blkamber, right=0.7cm of 3p1, minimum width=2.4cm] (3p2) {Phase 2: PreCommit\\(\texttt{ACK} $\to$ Safe state)};
+    \node[blkgreen, right=0.7cm of 3p2, minimum width=2.2cm] (3p3) {Phase 3: DoCommit\\(Non-blocking)};
+    \draw[arr] (3p1) -- (3p2);
+    \draw[arr] (3p2) -- (3p3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Phase Commit (Blocking on Coordinator Crash) vs. Three-Phase Commit (Adds PreCommit).}
+\end{figure}
+
+\subsection{Recovery, Checkpointing \& Byzantine Agreement}
+
+\begin{faultbox}{Checkpointing, Recovery, and Agreement Protocols}
+\begin{itemize}
+    \item \textbf{Forward vs. Backward Recovery:} Forward repair (error-correcting codes, TMR) vs. rolling back to a consistent global checkpoint using undo-redo WAL logs.
+    \item \textbf{Coordinated vs. Uncoordinated Checkpointing:} Coordinated (Chandy-Lamport) avoids the \textit{domino effect} via consistent cuts; uncoordinated risks cascading rollbacks.
+    \item \textbf{Birman-Joseph Atomic Broadcast \& Voting:} Ensures all non-faulty replicas deliver messages in identical total order; quorum voting ($V_R + V_W > N,\ V_W > N/2$) tolerates partitions.
+    \item \textbf{Byzantine Agreement (LSP):} With $m$ arbitrary (Byzantine) traitors, \textbf{Oral Messages} require $n \ge 3m + 1$ nodes across $m+1$ rounds; \textbf{Signed Messages} (unforgeable cryptographic signatures) reduce requirement to $n \ge m + 2$.
+\end{itemize}
+\end{faultbox}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Laboratory Experiments \& Textbooks}
+\label{sec:labs}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c p{3.6cm} X}
+\toprule
+\textbf{Exp.} & \textbf{Topic} & \textbf{Indicative Implementation Requirements} \\
+\midrule
+1 & Readers-Writers (Variant I) & Reader-priority synchronization using Linux semaphores \& POSIX threads over a shared array/file. \\
+2 & Producer-Consumer & Bounded-buffer synchronization using threads and semaphores over a shared array. \\
+3 & Multi-Threaded TCP Server & Socket-based file server accepting \texttt{(filename, offset, count)}; spawns/destroys per-client threads. \\
+4 & Block-Oriented UDP Server & Client queries file length, transfers 1\,KB blocks via UDP, modifies locally, and uploads new size/blocks. \\
+5 & Ricart-Agarwala Mutex & Non-token mutual exclusion using OS processes simulating nodes accessing a shared file. \\
+6 & Suzuki-Kasami Mutex & Token-based mutual exclusion for $\ge 3$ nodes; each node runs dedicated listener and algorithm threads. \\
+\bottomrule
+\end{tabularx}
+\caption{Indicative Laboratory Experiments for CSL519.}
+\end{table}
+
+\textbf{Textbooks \& References:} (1) Singhal \& Shivaratri, \textit{Advanced Concepts in Operating Systems}, McGraw-Hill (Text); (2) Coulouris, \textit{Distributed Systems}, Pearson; (3) Tanenbaum, \textit{Modern Operating Systems}, PH.
+
+\end{document}

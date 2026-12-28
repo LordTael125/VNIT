@@ -1,0 +1,301 @@
+% ==============================================================================
+% APPENDIX B: COMPLETE LABORATORY MANUAL (INDICATIVE EXPERIMENTS 1--6)
+% ==============================================================================
+\chapter{Complete CSL520 Laboratory Manual (Experiments 1--6)}
+\label{app:labs}
+
+This appendix provides complete, runnable scripts, schemas, and architectural explanations for all six Indicative Laboratory Experiments specified in Section 8 of the official CSL520 syllabus.
+
+% ==============================================================================
+\section{Lab 1: Joins, \texttt{IN}, \texttt{EXISTS}, Functions, \texttt{GROUP BY} \& \texttt{ORDER BY}}
+\label{app:lab1}
+% ==============================================================================
+
+\begin{lstlisting}[language=SQL]
+-- Base Schema for Labs 1, 2, 3, 5, 6
+CREATE TABLE Departments (
+    dept_id   INT PRIMARY KEY,
+    dept_name VARCHAR(50) NOT NULL,
+    location  VARCHAR(50),
+    budget    NUMERIC(12,2)
+);
+CREATE TABLE Employees (
+    emp_id    INT PRIMARY KEY,
+    emp_name  VARCHAR(60) NOT NULL,
+    dept_id   INT REFERENCES Departments(dept_id),
+    hire_date DATE NOT NULL,
+    salary    NUMERIC(10,2) CHECK (salary > 0)
+);
+
+-- Q1: Multi-table LEFT JOIN + GROUP BY + HAVING + Multi-Column ORDER BY
+SELECT d.dept_name,
+       COUNT(e.emp_id)              AS headcount,
+       COALESCE(ROUND(AVG(e.salary), 2), 0) AS avg_sal,
+       MAX(e.salary)                AS max_sal
+FROM Departments d
+LEFT JOIN Employees e ON d.dept_id = e.dept_id
+GROUP BY d.dept_id, d.dept_name
+HAVING COUNT(e.emp_id) >= 2
+ORDER BY avg_sal DESC, d.dept_name ASC;
+
+-- Q2: Safe Correlated EXISTS vs. IN (Avoiding NULL trap in NOT IN)
+SELECT e.emp_name, e.salary
+FROM Employees e
+WHERE EXISTS (
+    SELECT 1 FROM Departments d
+    WHERE d.dept_id = e.dept_id AND d.location IN ('Nagpur', 'Pune')
+);
+
+-- Q3: Set Operations (Employees in CSE earning > 90k OR hired after 2024)
+SELECT emp_id, emp_name FROM Employees WHERE salary > 90000
+UNION ALL
+SELECT emp_id, emp_name FROM Employees WHERE hire_date >= DATE '2024-01-01';
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 2: Analytical Functions, Statistical Functions \& \texttt{MODEL} Clause}
+\label{app:lab2}
+% ==============================================================================
+
+\begin{lstlisting}[language=SQL]
+-- Q1: Ranking & Peer Comparison (Window Functions without Collapsing Rows)
+SELECT emp_name, dept_id, salary,
+       RANK()       OVER (PARTITION BY dept_id ORDER BY salary DESC) AS dept_rank,
+       DENSE_RANK() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS dense_rnk,
+       salary - LAG(salary, 1, salary) OVER (PARTITION BY dept_id ORDER BY salary DESC) AS gap_prev
+FROM Employees;
+
+-- Q2: Statistical Functions (Dispersion, Median, Correlation)
+SELECT dept_id,
+       ROUND(STDDEV_SAMP(salary), 2) AS sal_stddev,
+       ROUND(VAR_SAMP(salary), 2)    AS sal_variance,
+       PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY salary) AS median_sal,
+       CORR(EXTRACT(YEAR FROM AGE(CURRENT_DATE, hire_date)), salary) AS tenure_sal_corr
+FROM Employees
+GROUP BY dept_id;
+
+-- Q3: Oracle SQL MODEL Clause (Multi-Year Department Budget Projection)
+SELECT dept_id, yr, projected_budget
+FROM (SELECT dept_id, 2026 AS yr, budget FROM Departments)
+MODEL
+  PARTITION BY (dept_id)
+  DIMENSION BY (yr)
+  MEASURES (budget AS projected_budget)
+  RULES SEQUENTIAL ORDER (
+    projected_budget[2027] = projected_budget[2026] * 1.08,
+    projected_budget[2028] = projected_budget[2027] * 1.08,
+    projected_budget[2029] = projected_budget[2028] * 1.08
+  )
+ORDER BY dept_id, yr;
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 3: Database Programs for Validation, Security \& Replication}
+\label{app:lab3}
+% ==============================================================================
+
+\begin{lstlisting}[language=SQL]
+-- 1. Validation & Salary Cap Trigger (PL/pgSQL)
+CREATE OR REPLACE FUNCTION validate_salary_update() RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.salary > OLD.salary * 1.50 THEN
+        RAISE EXCEPTION 'Salary hike > 50%% requires VP approval (Emp %)', OLD.emp_id;
+    END IF;
+    RETURN NEW;
+END; $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_validate_sal BEFORE UPDATE OF salary ON Employees
+FOR EACH ROW EXECUTE FUNCTION validate_salary_update();
+
+-- 2. Security: Role-Based Access Control (RBAC) + Row-Level Security (RLS/VPD)
+CREATE ROLE hr_analyst;
+GRANT SELECT ON Employees TO hr_analyst;
+ALTER TABLE Employees ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY dept_isolation_policy ON Employees
+FOR SELECT TO hr_analyst
+USING (dept_id = current_setting('app.current_dept_id')::INT);
+
+-- 3. Logical Replication Setup (Publisher -> Subscriber WAL Streaming)
+-- On Primary (Publisher):
+CREATE PUBLICATION emp_pub FOR TABLE Departments, Employees;
+-- On Replica (Subscriber):
+-- CREATE SUBSCRIPTION emp_sub CONNECTION 'host=primary_ip dbname=vnit user=rep' PUBLICATION emp_pub;
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 4: Database Programs for Analytics in NoSQL (MongoDB)}
+\label{app:lab4}
+% ==============================================================================
+
+\begin{lstlisting}
+// Sample Document Insertion
+db.sales.insertMany([
+  { orderId: "ORD-101", region: "West", cust: { id: 1, tier: "GOLD" },
+    items: [{ sku: "SSD-1TB", cat: "Storage", qty: 2, price: 6500 },
+            { sku: "RAM-32G", cat: "Memory",  qty: 4, price: 4200 }],
+    orderDate: ISODate("2026-03-15") },
+  { orderId: "ORD-102", region: "South", cust: { id: 2, tier: "SILVER" },
+    items: [{ sku: "SSD-1TB", cat: "Storage", qty: 1, price: 6500 }],
+    orderDate: ISODate("2026-03-18") }
+]);
+
+// Multi-Stage Aggregation Analytics ($match -> $unwind -> $group -> $facet)
+db.sales.aggregate([
+  { $match: { orderDate: { $gte: ISODate("2026-01-01") } } },
+  { $unwind: "$items" },
+  { $facet: {
+      byCategory: [
+        { $group: {
+            _id: "$items.cat",
+            revenue: { $sum: { $multiply: ["$items.qty", "$items.price"] } },
+            units:   { $sum: "$items.qty" }
+        }},
+        { $sort: { revenue: -1 } }
+      ],
+      byRegionTier: [
+        { $group: {
+            _id: { region: "$region", tier: "$cust.tier" },
+            orders: { $addToSet: "$orderId" },
+            spend:  { $sum: { $multiply: ["$items.qty", "$items.price"] } }
+        }},
+        { $project: { orderCount: { $size: "$orders" }, spend: 1 } }
+      ]
+  }}
+]);
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 5: Storage Management (IOT, Clusters, Partitioning)}
+\label{app:lab5}
+% ==============================================================================
+
+\begin{lstlisting}[language=SQL]
+-- 1. Oracle Index-Organized Table (IOT) with Overflow Segment
+CREATE TABLE OrderLookup (
+    order_id   NUMBER PRIMARY KEY,
+    cust_id    NUMBER NOT NULL,
+    order_note VARCHAR2(500)
+) ORGANIZATION INDEX INCLUDING cust_id OVERFLOW TABLESPACE users;
+
+-- 2. Oracle Indexed Cluster (Co-locating Dept + Emp on same physical block)
+CREATE CLUSTER emp_dept_cluster (dept_id NUMBER(4)) SIZE 8192;
+CREATE INDEX idx_emp_dept_cluster ON CLUSTER emp_dept_cluster;
+CREATE TABLE DeptClust (dept_id NUMBER(4) PRIMARY KEY, dname VARCHAR2(30)) CLUSTER emp_dept_cluster(dept_id);
+CREATE TABLE EmpClust  (emp_id NUMBER PRIMARY KEY, dept_id NUMBER(4), ename VARCHAR2(40)) CLUSTER emp_dept_cluster(dept_id);
+
+-- 3. Composite Range-Hash Partitioning (PostgreSQL / Oracle)
+CREATE TABLE FactOrders (
+    order_id   BIGINT,
+    order_date DATE NOT NULL,
+    cust_id    INT NOT NULL,
+    amount     NUMERIC(10,2)
+) PARTITION BY RANGE (order_date);
+
+CREATE TABLE FactOrders_2026 PARTITION OF FactOrders
+    FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')
+    PARTITION BY HASH (cust_id);
+CREATE TABLE FactOrders_2026_h0 PARTITION OF FactOrders_2026 FOR VALUES WITH (MODULUS 2, REMAINDER 0);
+CREATE TABLE FactOrders_2026_h1 PARTITION OF FactOrders_2026 FOR VALUES WITH (MODULUS 2, REMAINDER 1);
+\end{lstlisting}
+\begin{lstlisting}
+// 4. MongoDB Hashed Sharding Configuration
+sh.enableSharding("analyticsDB");
+db.events.createIndex({ userId: "hashed" });
+sh.shardCollection("analyticsDB.events", { userId: "hashed" });
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 6: Optimizing Joins, \texttt{GROUP BY}, \texttt{ORDER BY} \& Set Operations}
+\label{app:lab6}
+% ==============================================================================
+
+\begin{lstlisting}[language=SQL]
+-- A. Join + Non-SARGable Predicate Optimization
+-- SLOW (Forces full Seq Scan due to function on column):
+EXPLAIN ANALYZE SELECT e.emp_name, d.dept_name
+FROM Employees e JOIN Departments d ON e.dept_id = d.dept_id
+WHERE EXTRACT(YEAR FROM e.hire_date) = 2026;
+
+-- FAST (SARGable date range + Covering Index on Employees):
+CREATE INDEX idx_emp_hire_cov ON Employees(hire_date, dept_id) INCLUDE (emp_name);
+EXPLAIN ANALYZE SELECT e.emp_name, d.dept_name
+FROM Employees e JOIN Departments d ON e.dept_id = d.dept_id
+WHERE e.hire_date >= DATE '2026-01-01' AND e.hire_date < DATE '2027-01-01';
+
+-- B. GROUP BY + ORDER BY Sort-Avoidance via Composite Index
+CREATE INDEX idx_emp_dept_sal ON Employees(dept_id, salary DESC);
+EXPLAIN ANALYZE
+SELECT dept_id, MAX(salary) FROM Employees GROUP BY dept_id ORDER BY dept_id;
+
+-- C. Set Operation Tuning: Replace UNION with UNION ALL where disjoint
+EXPLAIN ANALYZE
+SELECT emp_id FROM Employees WHERE dept_id = 10
+UNION ALL
+SELECT emp_id FROM Employees WHERE dept_id = 20;
+\end{lstlisting}
+\begin{lstlisting}
+// D. NoSQL Optimization: MongoDB ESR (Equality -> Sort -> Range) Index
+db.sales.createIndex({ region: 1, orderDate: -1, "cust.tier": 1 });
+// Uses IXSCAN with zero in-memory blocking SORT (totalKeysExamined == nReturned):
+db.sales.find({ region: "West", "cust.tier": { $in: ["GOLD", "PLATINUM"] } })
+        .sort({ orderDate: -1 }).limit(20).explain("executionStats");
+\end{lstlisting}
+
+\subsection*{Expected Execution Plan Comparison (Lab 6 Verification)}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Metric & Unoptimized Query & Optimized Query (Index + SARGable) \\
+\midrule
+RDBMS Plan Node & \texttt{Seq Scan on Employees} + \texttt{Sort (Disk)} & \texttt{Index Only Scan using idx\_emp\_hire\_cov} \\
+MongoDB Stage & \texttt{COLLSCAN} $\to$ \texttt{SORT (in-memory 32MB cap)} & \texttt{IXSCAN} (ESR Index) $\to$ \texttt{LIMIT} \\
+Keys Examined : Returned & $1{,}000{,}000 : 20$ ($50{,}000\times$ wasted scan) & $20 : 20$ ($1:1$ optimal ratio!) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Sample Lab 1--4 Verification Output Tables}
+\begin{center}
+\small
+\begin{tabular}{cccc|ccc}
+\toprule
+\multicolumn{4}{c|}{\textbf{Lab 2: Window Ranking Output}} & \multicolumn{3}{c}{\textbf{Lab 4: MongoDB \texttt{byCategory} Output}} \\
+\textbf{emp\_name} & \textbf{salary} & \textbf{dense\_rnk} & \textbf{gap\_prev} & \textbf{\_id (cat)} & \textbf{revenue} & \textbf{units} \\
+\midrule
+Aarav & 120000 & 1 & 0 & Memory & 16800 & 4 \\
+Diya & 110000 & 2 & -10000 & Storage & 19500 & 3 \\
+Rohan & 110000 & 2 & 0 & -- & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection*{Lab 3 \& Lab 5 Execution Verification}
+\begin{lstlisting}[language=SQL]
+-- Lab 3 Trigger Test (Blocked >50% Hike):
+UPDATE Employees SET salary = 200000 WHERE emp_id = 101;
+-- ERROR: Salary hike > 50% requires VP approval (Emp 101)
+
+-- Lab 5 Partition Pruning Verification (EXPLAIN):
+EXPLAIN SELECT SUM(amount) FROM FactOrders
+WHERE order_date >= DATE '2026-04-01' AND order_date < DATE '2026-05-01';
+-- Plan: Append -> Parallel Seq Scan on FactOrders_2026_h0, FactOrders_2026_h1
+-- (Note: FactOrders_2025 completely pruned!)
+\end{lstlisting}
+
+\subsection*{Sample Input Dataset for Labs 1--3}
+\begin{center}
+\small
+\begin{tabular}{cccc|cccc}
+\toprule
+\multicolumn{4}{c|}{\textbf{Departments}} & \multicolumn{4}{c}{\textbf{Employees}} \\
+\textbf{dept\_id} & \textbf{dept\_name} & \textbf{location} & \textbf{budget} & \textbf{emp\_id} & \textbf{emp\_name} & \textbf{dept\_id} & \textbf{salary} \\
+\midrule
+10 & CSE & Nagpur & 5000000 & 101 & Aarav & 10 & 120000 \\
+20 & ECE & Pune & 3500000 & 102 & Diya & 10 & 110000 \\
+30 & MECH & Nagpur & 2800000 & 103 & Rohan & 10 & 110000 \\
+-- & -- & -- & -- & 104 & Meera & 20 & 95000 \\
+\bottomrule
+\end{tabular}
+\end{center}

@@ -1,0 +1,74 @@
+% ==============================================================================
+% CHAPTER 37: VECTOR ISAs, AVX-512 OPMASKS, ARM SVE2 & SIMD FREQUENCY DROOP
+% ==============================================================================
+\chapter{Vector ISAs: AVX-512 Predication, ARM SVE2 \& SIMD Power Droop}
+\label{ch:vector_avx_sve2}
+
+Expanding Chapter~9's SIMD vs.\ Vector taxonomy, real-world processor ISA designers grapple with three orthogonal engineering challenges when scaling vector execution widths from 128 bits to 512+ bits: \textbf{Predicated Lane Masking}, \textbf{Vector-Length Agnostic (\texttt{VLA}) Binary Compatibility}, and \textbf{Power-Delivery Voltage-Droop Throttling}.
+
+% ==============================================================================
+\section{Packed Fixed-Width (\texttt{AVX-512}) vs.\ Vector-Length Agnostic (\texttt{SVE2})}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.5cm} p{3.3cm} X}
+\toprule
+SIMD Architecture & Vector Width Model & Predication Hardware & Primary ISA Compatibility Benefit \\
+\midrule
+Intel \texttt{AVX-512} & Fixed 512-bit (\texttt{ZMM0--31}) & 8 Dedicated Opmask Regs (\texttt{K0--K7}, 64-bit) & Explicit zeroing/merging masking without branch code! \\
+ARM \texttt{SVE2} & Agnostic (\texttt{128b--2048b} steps) & 16 Predicate Regs (\texttt{P0--P15}) + \texttt{WHILELT} & Single compiled ELF binary scales seamlessly across wider future chips! \\
+RISC-V \texttt{RV64V} & Agnostic (\texttt{vsetvli} dynamic VL) & Vector Mask Reg \texttt{v0} + \texttt{LMUL} grouping & Hardware strip-mining handles loop remainder tails automatically! \\
+\bottomrule
+\end{tabularx}
+\caption{Predication and Binary Scalability Comparison Across Modern Vector Instruction Extensions.}
+\end{table}
+
+\subsection{Eliminating Scalar Tail Loops via Hardware Predication (\texttt{K-Masks / WHILELT})}
+Notice why legacy SIMD loops required messy scalar pre-alignment prologues and remainder epilogue loops whenever array length $N$ was not divisible by vector lane width $W$: under \textbf{ARM SVE2} and \textbf{AVX-512}, the instruction \texttt{WHILELT P0.S, i, N} populates a bitmask disabling out-of-bounds lanes (\texttt{mask[lane] = (i + lane < N) ? 1 : 0}) cleanly in hardware---suppressing page faults on masked memory lanes while collapsing entire loop tails seamlessly!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkpurple, text width=2.9cm] (msk) at (0,0) {\textbf{Mask Gen (\texttt{K1 / P0})}\\ \texttt{1 1 1 1 1 0 0 0}\\Disables Upper Lanes};
+    \node[blkblue, text width=3.1cm] (ld) at (4.1,0) {\textbf{Masked Vector Load}\\Suppresses Segfaults\\On Lanes 5--7!};
+    \node[blkgreen, text width=3.1cm] (fma) at (8.3,0) {\textbf{8-Lane Vector FMA}\\Executes Lanes 0--4;\\Zeroes/Merges 5--7};
+    \node[blkamber, text width=2.7cm] (st) at (12.3,0) {\textbf{Masked Store}\\Writes Only\\Active Bytes};
+    \draw[arr] (msk) -- (ld); \draw[arr] (ld) -- (fma); \draw[arr] (fma) -- (st);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Fault-Suppressing Masked Vector Pipeline Executing Arbitrary Non-Aligned Loop Tails Without Branch Penalties.}
+\end{figure}
+
+% ==============================================================================
+\section{High-Current SIMD Frequency Throttling (\texttt{AVX-512 License States})}
+% ==============================================================================
+
+Executing back-to-back 512-bit fused multiply-adds flips tens of thousands of carry/multiplier wires simultaneously every clock edge (\texttt{heavy instantaneous dI/dt power spike!}). To avoid crashing package supply rails under massive current droop, Intel/AMD power controllers dynamically classify workloads into three thermal/current \textbf{Power Licenses}:
+\begin{itemize}
+    \item \textbf{License 0 (Scalar/128b):} Full maximum multi-core Turbo clock ($4.5\text{ GHz}$).
+    \item \textbf{License 1 (Light 512b Integer/Shuffle):} Moderate $\sim 5\%\text{--}10\%$ clock reduction ($4.1\text{ GHz}$).
+    \item \textbf{License 2 (Heavy 512b FP FMA):} Steep $\sim 15\%\text{--}25\%$ core clock drop ($3.5\text{ GHz}$!) + warm-up transition guardband---explaining why short sporadic 512-bit \texttt{memcpy} bursts can paradoxically \textit{slow down} surrounding scalar OS threads if they trip License~2 downclocking!
+\end{itemize}
+
+\begin{examplebox}{Worked Problem: AVX-512 Heavy Frequency Droop Break-Even Speedup}
+An AVX2 ($256\text{-bit}$, $8\text{ FP32 lanes}$) loop achieves peak throughput at $4.0\text{ GHz}$ (\texttt{License 0/1}). Switching to AVX-512 ($512\text{-bit}$, $16\text{ FP32 lanes}$) doubles vector lane width ($2\times$), yet drops the entire core's clock to $3.2\text{ GHz}$ (\texttt{License 2}) AND causes a surrounding $30\%$ scalar phase to also run slower at $3.2\text{ GHz}$ during warm cooldown! Compute net speedup assuming $70\%$ vectorizable workload:
+\begin{itemize}
+    \item \textbf{Baseline AVX2 Time:} $0.30 / 4.0 + 0.70 / (4.0 \times 8) = 0.0750 + 0.0219 = 0.0969\text{ units}$.
+    \item \textbf{AVX-512 Heavy Time:} $0.30 / 3.2 + 0.70 / (3.2 \times 16) = 0.0938 + 0.0137 = 0.1075\text{ units}$ ($\mathbf{10\%\text{ SLOWER}}$ than AVX2 because serial scalar slowdown outweighed 512-bit vector gain!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast fixed-width \textbf{AVX-512} vs.\ \textbf{ARM SVE2} regarding binary portability when hardware manufacturers double SIMD execution width from 256 bits to 512 bits.
+    \item Why must masked vector loads suppress virtual memory page-fault traps on disabled lanes ($mask_i = 0$)?
+    \item Explain why modern INT8 AI dot-product instructions (\texttt{AVX-VNNI vpdpbusd}) saturate memory-register efficiency far higher than separate unpack + multiply + add instructions.
+    \item Under what Amdahl vectorizable fraction $f_{\text{vec}}$ does switching to $2\times$ wider AVX-512 become net profitable despite a $20\%$ core frequency droop ($4.0 \to 3.2\text{ GHz}$)?
+\end{enumerate}

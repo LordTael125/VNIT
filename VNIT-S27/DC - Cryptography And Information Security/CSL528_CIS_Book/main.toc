@@ -1,0 +1,123 @@
+\contentsline {chapter}{Preface \& Complete Syllabus Coverage Map}{ii}{chapter*.1}%
+\contentsline {chapter}{\numberline {1}Introduction to Information Security \& Classical Ciphers}{1}{chapter.1}%
+\contentsline {section}{\numberline {1.1}Information Security Concepts \& OSI Security Architecture (X.800)}{1}{section.1.1}%
+\contentsline {subsection}{\numberline {1.1.1}The CIA Triad and Extended Security Services}{1}{subsection.1.1.1}%
+\contentsline {subsection}{\numberline {1.1.2}Taxonomy of Security Attacks: Passive vs. Active}{1}{subsection.1.1.2}%
+\contentsline {subsection}{\numberline {1.1.3}X.800 Security Mechanisms \& Network Security Model}{3}{subsection.1.1.3}%
+\contentsline {section}{\numberline {1.2}Symmetric Cipher Model, Kerckhoffs's Principle \& Cryptanalysis}{3}{section.1.2}%
+\contentsline {subsection}{\numberline {1.2.1}Cryptanalytic Attack Models}{4}{subsection.1.2.1}%
+\contentsline {section}{\numberline {1.3}Classical Substitution Techniques}{4}{section.1.3}%
+\contentsline {subsection}{\numberline {1.3.1}Caesar and Affine Ciphers: Mathematics \& Known-Plaintext Attack}{4}{subsection.1.3.1}%
+\contentsline {subsection}{\numberline {1.3.2}Monoalphabetic Substitution Cipher \& Frequency Analysis}{5}{subsection.1.3.2}%
+\contentsline {subsection}{\numberline {1.3.3}Playfair Cipher (Digram Substitution)}{5}{subsection.1.3.3}%
+\contentsline {subsection}{\numberline {1.3.4}Hill Cipher (Polygraphic Linear Algebra Cipher)}{6}{subsection.1.3.4}%
+\contentsline {subsection}{\numberline {1.3.5}Polyalphabetic Ciphers: Vigen\`ere, Autokey \& One-Time Pad (Vernam)}{7}{subsection.1.3.5}%
+\contentsline {section}{\numberline {1.4}Classical Transposition Techniques, Rotor Machines \& Steganography}{8}{section.1.4}%
+\contentsline {subsection}{\numberline {1.4.1}Rail Fence and Double Columnar Transposition}{9}{subsection.1.4.1}%
+\contentsline {subsection}{\numberline {1.4.2}Rotor Machines \& Steganography}{9}{subsection.1.4.2}%
+\contentsline {chapter}{\numberline {2}Block Ciphers \& The Data Encryption Standard (DES)}{11}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Stream vs. Block Ciphers, Ideal Block Ciphers \& Feistel Design}{11}{section.2.1}%
+\contentsline {subsection}{\numberline {2.1.1}Why an ``Ideal'' Block Cipher Cannot Be Stored Directly}{11}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {2.1.2}The Feistel Network Structure}{11}{subsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.1.3}Feistel Design Parameters}{12}{subsection.2.1.3}%
+\contentsline {section}{\numberline {2.2}Data Encryption Standard (DES): Complete Architecture}{12}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Inside the DES Round Function $F(R_{i-1}, K_i)$}{12}{subsection.2.2.1}%
+\contentsline {subsection}{\numberline {2.2.2}DES Key Schedule ($PC\text {-}1$, Rotations, $PC\text {-}2$) \& Decryption Schedule}{14}{subsection.2.2.2}%
+\contentsline {subsection}{\numberline {2.2.3}DES Design Principles \& Weak/Semi-Weak Key Table}{15}{subsection.2.2.3}%
+\contentsline {section}{\numberline {2.3}Avalanche Effect, Weak Keys \& Cryptanalysis of DES}{15}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Differential vs. Linear Cryptanalysis Methodology}{16}{subsection.2.3.1}%
+\contentsline {chapter}{\numberline {3}Algebraic Structures: Groups, Rings \& Galois Fields}{18}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Divisibility, Euclidean \& Extended Euclidean Algorithms}{18}{section.3.1}%
+\contentsline {section}{\numberline {3.2}Groups, Rings, Integral Domains \& Fields}{19}{section.3.2}%
+\contentsline {section}{\numberline {3.3}Finite Fields $\mathrm {GF}(p)$ and Galois Fields $\mathrm {GF}(2^n)$}{20}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}Polynomial Arithmetic in $\mathrm {GF}(2^n)$}{21}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}Finding Multiplicative Inverses \& Generator Tables in $\mathrm {GF}(2^n)$}{22}{subsection.3.3.2}%
+\contentsline {subsection}{\numberline {3.3.3}Generator-Based Multiplication (Zech's Logarithms) \& Quotient Rings}{22}{subsection.3.3.3}%
+\contentsline {subsection}{\numberline {3.3.4}Irreducible Polynomials Over $\mathrm {GF}(2)$ \& Extended Euclid in $\mathrm {GF}(2^8)$}{23}{subsection.3.3.4}%
+\contentsline {chapter}{\numberline {4}Multiple Encryption (2DES, 3DES) \& Advanced Encryption Standard (AES)}{25}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Multiple Encryption: 2DES \& The Meet-in-the-Middle Attack}{25}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}Why DES Is Not a Group (Campbell--Wiener Proof)}{25}{subsection.4.1.1}%
+\contentsline {section}{\numberline {4.2}Triple DES (3DES): 2-Key and 3-Key EDE}{26}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Advanced Encryption Standard (AES / Rijndael)}{26}{section.4.3}%
+\contentsline {subsection}{\numberline {4.3.1}The Four AES Round Transformations}{28}{subsection.4.3.1}%
+\contentsline {subsection}{\numberline {4.3.2}Complete AES S-Box Lookup Table \& Worked \texttt {SubBytes} Proof}{28}{subsection.4.3.2}%
+\contentsline {subsection}{\numberline {4.3.3}AES Key Expansion Algorithm \& Worked Round-1 Trace}{29}{subsection.4.3.3}%
+\contentsline {subsection}{\numberline {4.3.4}AES Decryption \& Equivalent Inverse Cipher}{30}{subsection.4.3.4}%
+\contentsline {subsection}{\numberline {4.3.5}AES-192, AES-256 Key Schedule \& Side-Channel Considerations}{31}{subsection.4.3.5}%
+\contentsline {chapter}{\numberline {5}Block Cipher Modes of Operation: ECB, CBC \& Stream Modes}{33}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Padding Schemes: PKCS\#7}{33}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Electronic Codebook (ECB) Mode}{33}{section.5.2}%
+\contentsline {section}{\numberline {5.3}Cipher Block Chaining (CBC) Mode}{34}{section.5.3}%
+\contentsline {subsection}{\numberline {5.3.1}CBC Properties, Error Propagation \& Padding Oracle Attacks}{34}{subsection.5.3.1}%
+\contentsline {section}{\numberline {5.4}Stream-Converting Modes: CFB, OFB \& CTR}{35}{section.5.4}%
+\contentsline {subsection}{\numberline {5.4.1}Authenticated Encryption (AES-GCM) \& Disk Encryption (XTS)}{35}{subsection.5.4.1}%
+\contentsline {subsection}{\numberline {5.4.2}Ciphertext Stealing (CTS) \& IND-CPA Security Model}{37}{subsection.5.4.2}%
+\contentsline {chapter}{\numberline {6}Number Theory: Primes, Congruences, CRT \& Modular Exponentiation}{39}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Primes, Congruences, Fermat's \& Euler's Theorems}{39}{section.6.1}%
+\contentsline {subsection}{\numberline {6.1.1}Prime Numbers, Sieve of Eratosthenes \& Factorization}{39}{subsection.6.1.1}%
+\contentsline {subsection}{\numberline {6.1.2}Linear Congruences \& Complete Proofs of Fermat / Euler}{39}{subsection.6.1.2}%
+\contentsline {subsection}{\numberline {6.1.3}Fermat's Little Theorem \& Euler's Totient Function $\phi (n)$}{40}{subsection.6.1.3}%
+\contentsline {section}{\numberline {6.2}Primality Testing: Fermat Test vs. Miller-Rabin Algorithm}{40}{section.6.2}%
+\contentsline {subsection}{\numberline {6.2.1}Carmichael Numbers \& Korselt's Criterion}{41}{subsection.6.2.1}%
+\contentsline {section}{\numberline {6.3}Chinese Remainder Theorem (CRT)}{42}{section.6.3}%
+\contentsline {section}{\numberline {6.4}Modular Exponentiation: Square-and-Multiply}{43}{section.6.4}%
+\contentsline {section}{\numberline {6.5}Primitive Roots \& Discrete Logarithms}{43}{section.6.5}%
+\contentsline {subsection}{\numberline {6.5.1}Constant-Time Montgomery Ladder \& Pohlig--Hellman Warning}{44}{subsection.6.5.1}%
+\contentsline {chapter}{\numberline {7}Asymmetric Key Cryptosystems: RSA \& ElGamal}{46}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Public-Key Principles: Confidentiality vs. Authentication}{46}{section.7.1}%
+\contentsline {section}{\numberline {7.2}The RSA Cryptosystem (Rivest--Shamir--Adleman, 1977)}{46}{section.7.2}%
+\contentsline {subsection}{\numberline {7.2.1}RSA Attacks, Timing Side-Channels \& RSA-OAEP Padding}{47}{subsection.7.2.1}%
+\contentsline {subsection}{\numberline {7.2.2}Factorization Attacks on Poorly Chosen RSA Primes}{48}{subsection.7.2.2}%
+\contentsline {section}{\numberline {7.3}The ElGamal Cryptosystem (1985)}{49}{section.7.3}%
+\contentsline {subsection}{\numberline {7.3.1}Hardness Hierarchy \& Bridge to Elliptic Curve Cryptography (ECC)}{50}{subsection.7.3.1}%
+\contentsline {chapter}{\numberline {8}Cryptographic Hash Functions, SHA-512 \& MACs}{52}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Hash Properties, Birthday Paradox \& Merkle--Damg\r ard}{52}{section.8.1}%
+\contentsline {subsection}{\numberline {8.1.1}Implication Hierarchy \& Davies--Meyer Compression}{52}{subsection.8.1.1}%
+\contentsline {section}{\numberline {8.2}SHA-512 Architecture (FIPS 180-4)}{53}{section.8.2}%
+\contentsline {subsection}{\numberline {8.2.1}Step-by-Step SHA-512 Processing Pipeline}{53}{subsection.8.2.1}%
+\contentsline {subsection}{\numberline {8.2.2}Beyond Merkle--Damg\r ard: Davies--Meyer \& SHA-3 (Keccak Sponge)}{55}{subsection.8.2.2}%
+\contentsline {section}{\numberline {8.3}Message Authentication Codes: CBC-MAC \& HMAC}{55}{section.8.3}%
+\contentsline {subsection}{\numberline {8.3.1}Block-Cipher MACs: CBC-MAC, CMAC \& Comparison}{56}{subsection.8.3.1}%
+\contentsline {chapter}{\numberline {9}Digital Signatures: RSA, ElGamal, Schnorr \& DSS}{58}{chapter.9}%
+\contentsline {section}{\numberline {9.1}Generic Digital Signature Model \& Forgery Taxonomy}{58}{section.9.1}%
+\contentsline {section}{\numberline {9.2}RSA Digital Signature \& PSS}{58}{section.9.2}%
+\contentsline {section}{\numberline {9.3}ElGamal Digital Signature Scheme}{59}{section.9.3}%
+\contentsline {section}{\numberline {9.4}Schnorr Digital Signature Scheme}{60}{section.9.4}%
+\contentsline {subsection}{\numberline {9.4.1}From Zero-Knowledge Identification to Schnorr Signatures}{61}{subsection.9.4.1}%
+\contentsline {section}{\numberline {9.5}Digital Signature Standard (DSS / DSA)}{61}{section.9.5}%
+\contentsline {subsection}{\numberline {9.5.1}DSA Domain Parameter Generation \& Deterministic RFC 6979}{62}{subsection.9.5.1}%
+\contentsline {chapter}{\numberline {10}Key Management: Diffie--Hellman, Kerberos \& Digital Certificates}{64}{chapter.10}%
+\contentsline {section}{\numberline {10.1}Symmetric Key Distribution Hierarchy \& Needham--Schroeder}{64}{section.10.1}%
+\contentsline {section}{\numberline {10.2}Diffie--Hellman Key Exchange (1976)}{64}{section.10.2}%
+\contentsline {subsection}{\numberline {10.2.1}Authenticated Diffie--Hellman: Station-to-Station (STS) \& Safe Primes}{65}{subsection.10.2.1}%
+\contentsline {section}{\numberline {10.3}Kerberos Authentication Protocol (MIT, v4 \& v5)}{66}{section.10.3}%
+\contentsline {subsection}{\numberline {10.3.1}Cross-Realm Kerberos Authentication}{66}{subsection.10.3.1}%
+\contentsline {section}{\numberline {10.4}Digital Certificates \& Public Key Infrastructure (X.509)}{67}{section.10.4}%
+\contentsline {subsection}{\numberline {10.4.1}PKI Trust Models, Public-Key Distribution Spectrum \& Validation}{68}{subsection.10.4.1}%
+\contentsline {chapter}{\numberline {11}Applications: PGP Email Security, Malware \& Firewalls}{70}{chapter.11}%
+\contentsline {section}{\numberline {11.1}Email Security: Pretty Good Privacy (PGP)}{70}{section.11.1}%
+\contentsline {subsection}{\numberline {11.1.1}PGP Packet Format \& Radix-64 Worked Encoding}{71}{subsection.11.1.1}%
+\contentsline {subsection}{\numberline {11.1.2}PGP Key Rings \& The Web of Trust}{71}{subsection.11.1.2}%
+\contentsline {section}{\numberline {11.2}Viruses, Worms, and Other Malware}{71}{section.11.2}%
+\contentsline {subsection}{\numberline {11.2.1}Virus Lifecycle Phases \& Worm Epidemic Model}{72}{subsection.11.2.1}%
+\contentsline {subsection}{\numberline {11.2.2}Advanced Virus Evasion, Worm Scanning \& Ransomware Architecture}{73}{subsection.11.2.2}%
+\contentsline {section}{\numberline {11.3}Firewalls \& Perimeter Network Defense}{73}{section.11.3}%
+\contentsline {subsection}{\numberline {11.3.1}Screened Subnet (DMZ) Firewall Architecture}{73}{subsection.11.3.1}%
+\contentsline {subsection}{\numberline {11.3.2}Packet-Filter ACL Rules, Stateful Tables \& IDS/IPS}{74}{subsection.11.3.2}%
+\contentsline {chapter}{\numberline {A}Master Formula, Constants \& Protocol Reference}{76}{appendix.A}%
+\contentsline {section}{\numberline {A.1}Complete Cryptographic Equation Summary}{76}{section.A.1}%
+\contentsline {section}{\numberline {A.2}Complete FIPS 46-3 DES S-Boxes ($S_1$--$S_8$) \& $IP^{-1}$}{77}{section.A.2}%
+\contentsline {section}{\numberline {A.3}Complete FIPS-197 AES Inverse S-Box \& $\mathrm {GF}(2^8)$ Guide}{78}{section.A.3}%
+\contentsline {section}{\numberline {A.4}Complete SHA-512 80 Round Constants ($K_0$--$K_{79}$)}{78}{section.A.4}%
+\contentsline {section}{\numberline {A.5}Alphabet Mapping, Small Primes \& Network Ports}{79}{section.A.5}%
+\contentsline {chapter}{\numberline {B}Comprehensive Worked Problem Bank \& Exercise Solutions}{81}{appendix.B}%
+\contentsline {section}{\numberline {B.1}Unit I: Classical Ciphers, DES, Algebra, AES \& Modes (CO1)}{81}{section.B.1}%
+\contentsline {section}{\numberline {B.2}Unit II: Number Theory, RSA \& ElGamal Encryption (CO2)}{83}{section.B.2}%
+\contentsline {section}{\numberline {B.3}Unit III: Hash Functions, MACs \& Digital Signatures (CO3)}{84}{section.B.3}%
+\contentsline {section}{\numberline {B.4}Unit IV: Key Management, PGP, Malware \& Firewalls (CO4)}{85}{section.B.4}%
+\contentsline {section}{\numberline {B.5}Answer Key to End-of-Chapter Practice Exercises}{85}{section.B.5}%
+\contentsline {chapter}{\numberline {C}CSL528 Assessment Bank \& End-to-End TLS Integration}{89}{appendix.C}%
+\contentsline {section}{\numberline {C.1}Comprehensive 20-Question Quiz Bank (With Explanations)}{89}{section.C.1}%
+\contentsline {section}{\numberline {C.2}Mock Mid-Semester Examination (CO1 --- 20\% Weightage)}{90}{section.C.2}%
+\contentsline {section}{\numberline {C.3}Mock End-Semester Examination (CO1--CO4 --- 60\% Weightage)}{92}{section.C.3}%
+\contentsline {section}{\numberline {C.4}Capstone Integration: How TLS 1.3 Combines All Four Course Outcomes}{93}{section.C.4}%

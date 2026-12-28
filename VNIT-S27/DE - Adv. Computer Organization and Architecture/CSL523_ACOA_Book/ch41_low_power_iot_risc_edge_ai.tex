@@ -1,0 +1,70 @@
+% ==============================================================================
+% CHAPTER 41: ULTRA-LOW-POWER EDGE AI, SUB-THRESHOLD CMOS & SRAM-CIM
+% ==============================================================================
+\chapter{Ultra-Low-Power Edge AI: Sub-Threshold CMOS \& SRAM-CIM}
+\label{ch:edge_ai_subthreshold}
+
+Closing the gap between Chapter~24's DVFS power scaling and Chapter~25's embedded microcontrollers, battery-less IoT wearables, smart hearing aids, and always-on wake-word sensors operate under milliwatt or microwatt envelopes. This chapter analyzes \textbf{Sub-Threshold Minimum-Energy Operating Points}, \textbf{Digital/Analog SRAM Compute-in-Memory (\texttt{SRAM-CIM})}, and \textbf{Depthwise Separable TinyML Hardware Acceleration}.
+
+% ==============================================================================
+\section{Sub-Threshold Minimum-Energy Voltage (\texorpdfstring{$V_{\min,E}$}{Vmin,E})}
+% ==============================================================================
+
+Because Chapter~24 showed dynamic switching energy per cycle scales as $E_{\text{dyn}} \propto C V_{dd}^2$, one might naively expect reducing $V_{dd} \to 0$ minimizes total energy. However, below transistor threshold $V_{dd} < V_{th}$ (\textbf{Sub-Threshold Region}), switching delay stretches exponentially as $t_d \propto e^{(V_{th} - V_{dd}) / n V_T}$, allowing continuous subthreshold leakage power ($V_{dd} I_{\text{leak}}$) to integrate across ever-longer clock periods!
+\begin{lawbox}{Total Energy-per-Operation Minimum in Sub-Threshold Logic}
+\begin{equation}
+    E_{\text{op}}(V_{dd}) = E_{\text{dyn}}(V_{dd}) + E_{\text{leak}}(V_{dd}) = \alpha C V_{dd}^2 + \big(V_{dd} I_0 e^{-V_{th}/nV_T}\big) \cdot t_{\text{cycle}}(V_{dd}).
+\end{equation}
+Taking derivative $\frac{dE_{\text{op}}}{dV_{dd}} = 0$ locates a sharp convex \textbf{Minimum Energy Point ($V_{\min, E} \approx 0.35\text{--}0.45\text{ V}$)}, cutting energy per operation $10\times$ below nominal $0.9\text{ V}$ logic at kilohertz-to-megahertz sensor clock rates!
+\end{lawbox}
+
+% ==============================================================================
+\section{Analog \& Digital SRAM Compute-in-Memory (\texttt{SRAM-CIM})}
+% ==============================================================================
+
+Rather than fetching every INT4/INT8 weight word sequentially out of SRAM banks across bus wires toward an external systolic MAC array, \textbf{SRAM Compute-in-Memory (\texttt{SRAM-CIM})} turns the 6T/8T SRAM bitcell array \textit{itself} into a massively parallel matrix-vector dot-product engine:
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, text width=2.9cm] (dac) at (0,0) {\textbf{Input Wordline DAC}\\Drives $x_0..x_{63}$ Onto\\64 SRAM Wordlines};
+    \node[blkgreen, text width=3.4cm] (arr) at (4.4,0) {\textbf{64$\times$64 8T-SRAM CIM}\\Weights $W_{ij}$ Stored In-Place\\Bitline Current Sums $\sum x_i W_{ij}$};
+    \node[blkamber, text width=3.0cm] (adc) at (9.0,0) {\textbf{Column SAR ADC}\\Converts Analog Sum $\to$\\Digital Partial Output!};
+    \draw[arr] (dac) -- node[above,font=\scriptsize]{Parallel Activate} (arr);
+    \draw[arr] (arr) -- node[above,font=\scriptsize]{Charge Sum} (adc);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SRAM Compute-in-Memory (\texttt{SRAM-CIM}) Performing 4,096 Parallel MACs in One Cycle Without Weight Movement.}
+\end{figure}
+
+Activating all 64 Wordlines simultaneously accumulates proportional charge/current directly along shared vertical bitlines (\texttt{Kirchhoff's Current Law implements free analog addition!}), achieving $\mathbf{50\text{--}150\text{ TOPS/W}}$ efficiency on quantized edge CNNs!
+
+% ==============================================================================
+\section{Algorithm--Hardware Co-Design: Depthwise Separable Convolutions}
+% ==============================================================================
+
+Standard 2D convolution across $M$ input channels, $N$ output channels, and $D_K \times D_K$ kernel over $D_F \times D_F$ spatial pixels costs $D_K^2 \cdot M \cdot N \cdot D_F^2$ MACs. \textbf{MobileNet Depthwise Separable Convolutions} split filtering into 1 spatial $D_K \times D_K$ pass followed by $1 \times 1$ pointwise channel mixing:
+\[
+    \text{MAC Compression Ratio} = \frac{1}{N} + \frac{1}{D_K^2}.
+\]
+For standard $3 \times 3$ kernels ($D_K = 3$) and $N = 128$ channels, total compute shrinks by $\approx \mathbf{8.3\times}$, fitting live image classification comfortably inside $256\text{ KB}$ MCU SRAM!
+
+\begin{examplebox}{Worked Problem: Quantifying TinyML Edge Efficiency Savings}
+Compare executing $10^7$ CNN MACs per camera frame at $30\text{ fps}$ on (a) Standard Cortex-M7 scalar CPU ($0.9\text{ V}, 10\text{ pJ/op}$) vs.\ (b) Quantized INT4 Depthwise SRAM-CIM Accelerator ($8\times$ fewer MACs via depthwise split at $0.02\text{ pJ/op}$)!\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{Scalar Cortex-M7:} $30 \times 10^7 \times 10\text{ pJ} = \mathbf{3.0\text{ mW}}$ pure MAC energy (plus SRAM fetch burn $\sim 10\text{ mW}$!).
+    \item \textbf{Depthwise SRAM-CIM:} $30 \times (1.25 \times 10^6) \times 0.02\text{ pJ} = \mathbf{0.75\,\mu\text{W}}$ ($\mathbf{4{,}000\times}$ lower compute power, running years on coin-cell batteries!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain mathematically why lowering CMOS supply $V_{dd}$ strictly below $V_{\min,E}$ actually \textit{increases} total energy per operation.
+    \item How does \textbf{Analog SRAM-CIM} avoid reading synaptic weights row-by-row across buses, and what precision bottleneck limits ADC bit resolution?
+    \item Compute exact theoretical MAC reduction achieved by splitting a $5 \times 5$ standard 2D convolution ($N = 64$ output channels) into Depthwise Separable layers.
+    \item Why do ultra-low-power keyword spotting accelerators prefer \textbf{8T-SRAM} bitcells over dense \textbf{6T-SRAM} during multi-wordline analog CIM reads?
+\end{enumerate}

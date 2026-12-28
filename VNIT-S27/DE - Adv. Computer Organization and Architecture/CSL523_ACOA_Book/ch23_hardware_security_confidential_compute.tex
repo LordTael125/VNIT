@@ -1,0 +1,108 @@
+% ==============================================================================
+% CHAPTER 23: HARDWARE SECURITY, SIDE CHANNELS & CONFIDENTIAL COMPUTING
+% ==============================================================================
+\chapter{Hardware Security, Side Channels \& Confidential Computing}
+\label{ch:hardware_security}
+
+Modern out-of-order speculative processors, shared multi-level caches, and high-density DRAM arrays created devastating security flaws where hardware microarchitectural state leaks protected secrets across OS privilege rings and VM boundaries. This chapter bridges Unit~2 (Protection \& Virtual Memory) and Unit~5 (Speculation) to cover \textbf{Transient Execution Attacks}, \textbf{Physical DRAM Rowhammer Faults}, and \textbf{Hardware Confidential Computing (\texttt{SGX/TDX/SEV})}.
+
+% ==============================================================================
+\section{Microarchitectural Cache Timing Channels (\texttt{Flush+Reload})}
+% ==============================================================================
+
+Even when OS page tables forbid user code from reading kernel addresses directly, shared hardware resources (L1/L3 cache sets, Branch Target Buffers, DRAM row buffers) encode measurable timing side channels:
+\begin{algobox}{\texttt{Flush+Reload} Cache Timing Side Channel}
+Assume Attacker and Victim share a read-only library array \texttt{Probe[256 * 4096]} (spaced by $4\text{ KB}$ to bypass hardware stride prefetchers):
+\begin{enumerate}
+    \item \textbf{Flush:} Attacker executes \texttt{clflush(\&Probe[k * 4096])} for all $k \in [0, 255]$, evicting every page out of the entire LLC to DRAM.
+    \item \textbf{Wait:} Victim runs briefly, executing secret-dependent read \texttt{tmp = Probe[secret * 4096]}, pulling \textbf{line $k = \text{secret}$} back into LLC/L1.
+    \item \textbf{Reload \& Time:} Attacker times reading every $k \in [0, 255]$ via \texttt{rdtsc}. While misses cost $\sim 220\text{ cycles}$ (DRAM), index $k = \text{secret}$ responds in $\sim 35\text{ cycles}$ (\textbf{LLC Hit}), leaking the secret byte deterministically!
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Transient Execution Attacks: Meltdown \& Spectre}
+% ==============================================================================
+
+In Chapter~11, Reorder Buffers (\texttt{ROB}) defer architectural exceptions and branch rollbacks until instruction \textit{Commit}, while permitting downstream instructions to execute speculatively out of order. \textbf{Transient Execution Attacks} exploit this gap: instructions that \textit{never commit} still leave persistent fingerprints inside the L1/LLC caches!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkamber, text width=3.4cm] (b1) at (0,0) {\textbf{1. Mispredicted Branch}\\ \texttt{if (x < array1\_size)}\\ (\texttt{x} out-of-bounds!)};
+    \node[blkred, text width=3.6cm] (b2) at (4.5,0) {\textbf{2. Speculative Secret Read}\\ \texttt{s = array1[x]}\\ (Bypasses bounds transiently)};
+    \node[blkpurple, text width=3.8cm] (b3) at (9.2,0) {\textbf{3. Cache Side-Channel Encode}\\ \texttt{y = array2[s * 4096]}\\ (Allocates Cache Line \texttt{s}!)};
+    \node[blkgreen, text width=12.6cm] (b4) at (4.6,-2.5) {\textbf{4. ROB Flush vs.\ Persistent Microarchitectural Trace:} CPU detects branch misprediction $\implies$ discards register \texttt{s, y} cleanly at Commit (zero ISA violation!), \textbf{but cache line \texttt{array2[s * 4096]} stays cached} for \texttt{Flush+Reload} recovery!};
+    \draw[arr] (b1) -- (b2); \draw[arr] (b2) -- (b3); \draw[arr] (b3.south) -- ++(0,-0.45) -| (b4.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Anatomy of a Spectre v1 Transient Execution Leak Exploiting Speculative ROB Deferral.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{3.3cm} p{3.2cm} X}
+\toprule
+Vulnerability & Root Microarchitectural Bug & Impact Scope & Hardware / OS Mitigation \\
+\midrule
+Meltdown (CVE-2017-5754) & Out-of-order CPU reads kernel page data \textit{before} \texttt{PTE.U=0} fault triggers at ROB commit & Unprivileged user reads 100\% of physical OS RAM & \textbf{KPTI} (unmaps kernel pages in user page tables) \& silicon fault zeroing \\
+Spectre v1 (Bounds Bypass) & Branch Predictor predicts bounds check true; transient load reads OOB secret & Cross-sandbox JS/eBPF/syscall memory leakage & Serializing \textbf{\texttt{LFENCE}} fences or compiler pointer masking (\texttt{SLH}) \\
+Spectre v2 (BTB Poisoning) & Indirect branch target buffer (\texttt{BTB}) shared across privilege modes/VMs & Attacker trains BTB to hijack kernel gadgets & \textbf{Retpoline} (return-stack trampoline), \texttt{IBRS}, \texttt{eIBRS}, \texttt{STIBP} \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Major Speculative Side-Channel Vulnerabilities and Defensive Architecture Fixes.}
+\end{table}
+
+% ==============================================================================
+\section{Physical DRAM Fault Attacks: Rowhammer \& Mitigations}
+% ==============================================================================
+
+Because sub-$20\text{ nm}$ DRAM cells pack access wordlines nanometers apart, repeatedly activating (\texttt{ACT}/\texttt{PRE}) an aggressor row $> 100{,}000$ times inside a single $64\text{ ms}$ refresh window induces parasitic electromagnetic coupling---bleeding charge from adjacent victim capacitor rows until bits silently flip ($1 \leftrightarrow 0$) across kernel page tables without ever reading victim addresses!
+\begin{itemize}
+    \item \textbf{Double-Sided Rowhammer:} Sandwiches a single victim row $R_v$ between two adjacent aggressor rows $R_{v-1}$ and $R_{v+1}$, cutting threshold activation count in half ($\sim 20{,}000\text{--}50{,}000$ toggles per $64\text{ ms}$).
+    \item \textbf{Defenses:} ECC stops single-bit flips (\texttt{vulnerable to multi-bit flips in one 64-bit word!}); \textbf{Target Row Refresh (\texttt{TRR})} tracks per-bank aggressor counts inside DRAM chips and refreshes adjacent neighbor rows, while DDR5 introduces explicit controller \textbf{Refresh Management (\texttt{RFM})} commands.
+\end{itemize}
+
+% ==============================================================================
+\section{Confidential Computing, Memory Encryption \& Crypto ISA}
+% ==============================================================================
+
+Cloud multi-tenancy forces hardware \textbf{Trusted Execution Environments (\texttt{TEEs})} (\texttt{Intel SGX/TDX}, \texttt{AMD SEV-SNP}, \texttt{ARM CCA}) protecting guest VM memory even against a compromised hypervisor or physical cold-boot DRAM probe:
+\begin{enumerate}
+    \item \textbf{AES-XTS Memory Encryption Engine (\texttt{MEE}):} Hardware inline encrypts every cache line crossing off-chip DDR controllers using physical-address tweaks ($K_{\text{VM}}$ + physical line address), defeating passive bus probing at $< 2\text{--}5\text{ ns}$ added latency.
+    \item \textbf{Merkle Hash Integrity Trees (\texttt{SGX MEE}):} Guards against physical DRAM replay/tampering attacks by storing a tree of cryptographic HMAC hashes up to an on-die SRAM root, though tree verification adds extra LLC metadata pressure.
+    \item \textbf{Constant-Time ISA Extensions:} Dedicated instructions (\texttt{AES-NI}, \texttt{CLMUL}, RISC-V \texttt{Zkn/Zks}) execute cryptographic S-box substitutions in hardware combinational logic rather than table lookups, guaranteeing \textbf{zero secret-dependent cache/branch timing variations}.
+\end{enumerate}
+
+\begin{examplebox}{Worked Problem: Cache Timing Leak Bandwidth vs.\ KPTI Overhead}
+(a) If a \texttt{Flush+Reload} channel leaks $1\text{ byte}$ per probe consuming $2{,}000\text{ CPU cycles}$ at $4.0\text{ GHz}$, calculate theoretical secret exfiltration bandwidth. (b) If \textbf{KPTI} flushes a non-PCID TLB on every syscall (forcing $300\text{ extra cycles}$ per syscall) for a syscall-heavy server running $500{,}000\text{ syscalls/s}$ per $4.0\text{ GHz}$ core, compute CPU utilization overhead.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item (a) Time per leaked byte $= 2{,}000 / (4 \times 10^9) = 0.5\,\mu\text{s} \implies \text{Rate} = \mathbf{2.0\text{ MB/s}}$!
+    \item (b) Extra cycles/sec $= 500{,}000 \times 300 = 1.5 \times 10^8\text{ cyc/s} \implies \text{Overhead} = \frac{1.5 \times 10^8}{4.0 \times 10^9} = \mathbf{3.75\%}$ loss (proving why hardware \texttt{PCID} tags cut KPTI overhead dramatically!).
+\end{itemize}
+\end{examplebox}
+
+\subsection{Prime+Probe Eviction Sets \& Microarchitectural Data Sampling (\texttt{MDS})}
+Whereas \texttt{Flush+Reload} requires read-only shared memory pages, \textbf{\texttt{Prime+Probe}} breaks strict cross-VM isolation across \textit{zero} shared pages: the attacker builds a linked-list \textbf{Eviction Set} of $W$ addresses mapping to identical $W$-way LLC Set $S$, fills Set $S$ completely (\texttt{Prime}), yields CPU briefly, and times traversing its eviction set again (\texttt{Probe})---any single victim access to Set $S$ evicted one attacker line, creating a measurable DRAM stall spike! Even worse, \textbf{MDS attacks (\texttt{ZombieLoad / RIDL})} read stale cross-hyperthread operands leaking directly inside CPU \textbf{Line-Fill Buffers (\texttt{LFBs})}, fixed strictly via hardware \texttt{VERW} buffer clearing on context switches and disabling SMT for untrusted multi-tenant VMs!
+
+\subsection{Merkle Hash Integrity Tree Overhead Derivation (\texttt{SGX MEE})}
+To detect physical off-chip DRAM tampering or cold-boot replay inside Confidential Computing Enclaves, every 64\,B memory block is protected by an $8\text{-ary}$ Merkle Integrity Tree rooted inside unforgeable on-die SRAM:
+\begin{equation}
+    \text{Tree Height } h = \left\lceil \log_{8}\left(\frac{\text{Protected RAM } M}{64\text{ B}}\right) \right\rceil.
+\end{equation}
+For $M = 256\text{ MB} = 2^{28}\text{ B}$ ($4{,}194{,}304$ blocks $= 2^{22}$ leaves): $h = \lceil 22 / 3 \rceil = \mathbf{8\text{ Merkle tree levels}}$! Each off-chip DRAM miss touching uncached leaves potentially triggers up to 8 metadata checks unless intermediate tree nodes cache heavily in LLC---explaining why legacy SGX suffered $\sim 2\times$ memory latency penalty on giant sparse workloads while \textbf{Intel TDX / AMD SEV-SNP} drop expensive Merkle trees for enterprise cloud scalability!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can a speculative load inside an \texttt{if}-block leak secrets via L1 data caches even though the Reorder Buffer squashes its result cleanly before architectural Commit?
+    \item Contrast \textbf{Meltdown} vs.\ \textbf{Spectre v2}, identifying which vulnerability requires \textbf{KPTI} vs.\ \textbf{Retpoline} / \texttt{eIBRS}.
+    \item Explain why simple \textbf{SECDED} ECC DRAM does not provide an absolute guarantee against targeted Double-Sided Rowhammer attacks.
+    \item How do hardware \textbf{AES-NI} instructions eliminate software S-box cache timing side channels during TLS encryption?
+\end{enumerate}

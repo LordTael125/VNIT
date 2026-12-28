@@ -1,0 +1,36 @@
+\documentclass[11pt,a4paper,openany]{book}
+
+\input{preamble}
+
+\begin{document}
+
+% Frontmatter: Title Page, Syllabus Alignment, Notation & Study Roadmap
+\frontmatter
+\input{frontmatter}
+
+\clearpage
+\tableofcontents
+\clearpage
+
+% Mainmatter: Complete 11-Chapter Syllabus Coverage
+\mainmatter
+
+\input{ch01_classical_ciphers}
+\input{ch02_block_ciphers_des}
+\input{ch03_algebraic_structures}
+\input{ch04_aes_2des_3des}
+\input{ch05_modes_of_operation}
+\input{ch06_number_theory}
+\input{ch07_asymmetric_rsa_elgamal}
+\input{ch08_hash_mac_sha512}
+\input{ch09_digital_signatures}
+\input{ch10_key_management}
+\input{ch11_email_malware_firewalls}
+
+% Appendices: Master Formula Sheet & Comprehensive Worked Problem Bank
+\appendix
+\input{appA_reference_sheets}
+\input{appB_worked_problems}
+\input{appC_exam_papers}
+
+\end{document}

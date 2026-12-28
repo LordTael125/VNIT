@@ -1,0 +1,349 @@
+% ==============================================================================
+% CHAPTER 5: BLOCK CIPHER MODES OF OPERATION
+% ==============================================================================
+\chapter{Block Cipher Modes of Operation: ECB, CBC \& Stream Modes}
+\label{ch:modes}
+
+\begin{corebox}{Why Modes of Operation Are Necessary}
+A block cipher like DES (64-bit) or AES (128-bit) only defines how to encrypt a \emph{single} fixed-size block. Real messages are arbitrary-length byte streams (kilobytes to terabytes). A \textbf{Mode of Operation} defines how to apply a block cipher securely across multi-block plaintexts so that identical plaintext blocks do not leak structural patterns and transmission errors are bounded.
+\end{corebox}
+
+% ==============================================================================
+\section{Padding Schemes: PKCS\#7}
+\label{sec:padding}
+% ==============================================================================
+
+Block-oriented modes (ECB and CBC) require the total plaintext length to be an exact multiple of the cipher block size $B$ (8 bytes for DES/3DES, 16 bytes for AES). Under \textbf{PKCS\#7} padding, if the final block lacks $k \in \{1, 2, \dots, B\}$ bytes, we append $k$ bytes each having integer value $k$. Notice that if the plaintext is already an exact multiple of $B$, a \emph{full dummy block} of $B$ bytes with value $B$ is appended so unpadding is unambiguous!
+
+\begin{examplebox}{PKCS\#7 Padding for AES ($B = 16$ Bytes)}
+\begin{itemize}
+    \item 13-byte message (\texttt{HELLO WORLD!!}): Needs $k = 3$ bytes $\implies$ append \texttt{0x03 0x03 0x03}.
+    \item 16-byte message: Needs a full padding block $\implies$ append 16 bytes of \texttt{0x10}.
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Electronic Codebook (ECB) Mode}
+\label{sec:ecb}
+% ==============================================================================
+
+In \textbf{ECB} mode, each $b$-bit plaintext block $P_i$ is encrypted completely independently using the same key $K$:
+\[
+    C_i = E_K(P_i), \qquad P_i = D_K(C_i), \qquad i = 1, 2, \dots, N.
+\]
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    % Encryption
+    \node[blk, minimum width=1.6cm] (p1) {$P_1$};
+    \node[blkblue, below=0.5cm of p1, minimum width=1.6cm] (e1) {$E_K$};
+    \node[blkgreen, below=0.5cm of e1, minimum width=1.6cm] (c1) {$C_1$};
+
+    \node[blk, right=0.6cm of p1, minimum width=1.6cm] (p2) {$P_2$};
+    \node[blkblue, below=0.5cm of p2, minimum width=1.6cm] (e2) {$E_K$};
+    \node[blkgreen, below=0.5cm of e2, minimum width=1.6cm] (c2) {$C_2$};
+
+    \node[blk, right=0.6cm of p2, minimum width=1.6cm] (pn) {$P_N$};
+    \node[blkblue, below=0.5cm of pn, minimum width=1.6cm] (en) {$E_K$};
+    \node[blkgreen, below=0.5cm of en, minimum width=1.6cm] (cn) {$C_N$};
+
+    \draw[arr] (p1)--(e1); \draw[arr] (e1)--(c1);
+    \draw[arr] (p2)--(e2); \draw[arr] (e2)--(c2);
+    \draw[arr] (pn)--(en); \draw[arr] (en)--(cn);
+    \node[above=0.2cm of p2, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {ECB Encryption (Fully Parallel)};
+
+    % Decryption
+    \node[blkgreen, right=2.0cm of pn, minimum width=1.6cm] (dc1) {$C_1$};
+    \node[blkamber, below=0.5cm of dc1, minimum width=1.6cm] (d1) {$D_K$};
+    \node[blk, below=0.5cm of d1, minimum width=1.6cm] (dp1) {$P_1$};
+
+    \node[blkgreen, right=0.6cm of dc1, minimum width=1.6cm] (dc2) {$C_2$};
+    \node[blkamber, below=0.5cm of dc2, minimum width=1.6cm] (d2) {$D_K$};
+    \node[blk, below=0.5cm of d2, minimum width=1.6cm] (dp2) {$P_2$};
+
+    \draw[arr] (dc1)--(d1); \draw[arr] (d1)--(dp1);
+    \draw[arr] (dc2)--(d2); \draw[arr] (d2)--(dp2);
+    \node[above=0.35cm of {$(dc1)!0.5!(dc2)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {ECB Decryption};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Electronic Codebook (ECB) Encryption and Decryption Block Diagrams.}
+\end{figure}
+
+\begin{securitybox}{Why ECB Fails for Multi-Block Data (``ECB Penguin'')}
+ECB is deterministic: whenever $P_i = P_j$, it guarantees $C_i = C_j$.
+\begin{enumerate}
+    \item \textbf{Pattern Leakage:} Repetitive plaintext regions (uncompressed bitmaps, structured JSON headers, zero-padded database columns) remain visually recognizable in the ciphertext.
+    \item \textbf{Block Replay \& Cut-and-Paste Attacks:} An active attacker can reorder, duplicate, or delete ciphertext blocks $C_i$ without knowing $K$, splicing records between different encrypted messages.
+\end{enumerate}
+\textbf{Valid Use Case:} Encrypting a single random cryptographic key (key wrapping) of size $\le b$ bits.
+\end{securitybox}
+
+% ==============================================================================
+\section{Cipher Block Chaining (CBC) Mode}
+\label{sec:cbc}
+% ==============================================================================
+
+To eliminate identical-block leakage, \textbf{CBC} XORs each plaintext block $P_i$ with the preceding ciphertext block $C_{i-1}$ before block encryption. An unpredictable, random $b$-bit \textbf{Initialization Vector ($\mathrm{IV}$)} acts as $C_0$:
+\[
+    C_i = E_K(P_i \oplus C_{i-1}), \qquad P_i = D_K(C_i) \oplus C_{i-1}, \qquad C_0 = \mathrm{IV}.
+\]
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.85cm]
+    % Encryption
+    \node[blkamber, minimum width=1.1cm] (iv) {$\mathrm{IV}$};
+    \node[blk, right=0.7cm of iv, minimum width=1.4cm] (p1) {$P_1$};
+    \node[op, below=0.4cm of p1] (x1) {$\oplus$};
+    \node[blkblue, below=0.45cm of x1, minimum width=1.4cm] (e1) {$E_K$};
+    \node[blkgreen, below=0.45cm of e1, minimum width=1.4cm] (c1) {$C_1$};
+
+    \node[blk, right=1.1cm of p1, minimum width=1.4cm] (p2) {$P_2$};
+    \node[op, below=0.4cm of p2] (x2) {$\oplus$};
+    \node[blkblue, below=0.45cm of x2, minimum width=1.4cm] (e2) {$E_K$};
+    \node[blkgreen, below=0.45cm of e2, minimum width=1.4cm] (c2) {$C_2$};
+
+    \draw[arr] (iv.south) |- (x1.west);
+    \draw[arr] (p1)--(x1); \draw[arr] (x1)--(e1); \draw[arr] (e1)--(c1);
+    \draw[arr] (p2)--(x2); \draw[arr] (x2)--(e2); \draw[arr] (e2)--(c2);
+    \draw[arr] (c1.east) -- ++(0.45,0) |- (x2.west);
+    \node[above=0.35cm of {$(p1)!0.5!(p2)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {CBC Encryption (Sequential)};
+
+    % Decryption
+    \node[blkamber, right=1.8cm of p2, minimum width=1.1cm] (div) {$\mathrm{IV}$};
+    \node[blkgreen, right=0.7cm of div, minimum width=1.4cm] (dc1) {$C_1$};
+    \node[blkpurple, below=0.45cm of dc1, minimum width=1.4cm] (d1) {$D_K$};
+    \node[op, below=0.45cm of d1] (dx1) {$\oplus$};
+    \node[blk, below=0.4cm of dx1, minimum width=1.4cm] (dp1) {$P_1$};
+
+    \node[blkgreen, right=1.1cm of dc1, minimum width=1.4cm] (dc2) {$C_2$};
+    \node[blkpurple, below=0.45cm of dc2, minimum width=1.4cm] (d2) {$D_K$};
+    \node[op, below=0.45cm of d2] (dx2) {$\oplus$};
+    \node[blk, below=0.4cm of dx2, minimum width=1.4cm] (dp2) {$P_2$};
+
+    \draw[arr] (div.south) |- (dx1.west);
+    \draw[arr] (dc1)--(d1); \draw[arr] (d1)--(dx1); \draw[arr] (dx1)--(dp1);
+    \draw[arr] (dc2)--(d2); \draw[arr] (d2)--(dx2); \draw[arr] (dx2)--(dp2);
+    \draw[arr] (dc1.east) -- ++(0.45,0) |- (dx2.west);
+    \node[above=0.35cm of {$(dc1)!0.5!(dc2)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {CBC Decryption (Parallelizable!)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cipher Block Chaining (CBC): Sequential Encryption vs. Parallel Decryption.}
+\end{figure}
+
+\subsection{CBC Properties, Error Propagation \& Padding Oracle Attacks}
+\begin{itemize}
+    \item \textbf{Asymmetric Parallelism:} CBC encryption is strictly sequential ($C_1$ must finish before $C_2$ starts), whereas CBC \emph{decryption} is fully parallelizable because $C_{i-1}$ and $C_i$ are both available simultaneously.
+    \item \textbf{Self-Synchronizing Error Propagation:} Suppose 1 bit of ciphertext block $C_j$ is flipped in transit:
+    \begin{enumerate}
+        \item $P_j = D_K(C_j') \oplus C_{j-1}$ becomes completely garbled ($\approx 50\%$ bit flips via avalanche).
+        \item $P_{j+1} = D_K(C_{j+1}) \oplus C_j'$ has \textbf{only the single corresponding bit} flipped!
+        \item All subsequent blocks $P_{j+2}, P_{j+3}, \dots$ decrypt completely intact.
+    \end{enumerate}
+    \item \textbf{IV Requirements:} The $\mathrm{IV}$ does not need secrecy (it is sent in plaintext), but it \textbf{must be cryptographically unpredictable} (never a predictable counter!) to guarantee IND-CPA semantic security.
+\end{itemize}
+
+\begin{securitybox}{CBC Padding Oracle Attack (Vaudenay, 2002)}
+If a server decrypts CBC ciphertext and reveals (via distinct error messages or timing differences) whether the PKCS\#7 padding of the decrypted plaintext is valid or invalid, an attacker can decrypt any ciphertext block \emph{without knowing the key} in at most $128 \times B$ queries by tweaking byte $j$ of $C_{i-1}$ and watching when $P_i$ ends in valid padding (\texttt{0x01}, \texttt{0x02 0x02}, etc.). \textbf{Defense:} Always authenticate ciphertext with a MAC (\textit{Encrypt-then-MAC}) before attempting decryption!
+\end{securitybox}
+
+% ==============================================================================
+\section{Stream-Converting Modes: CFB, OFB \& CTR}
+\label{sec:stream_modes}
+% ==============================================================================
+
+For completeness alongside ECB and CBC, block ciphers can also emulate stream ciphers without requiring message padding:
+\begin{itemize}
+    \item \textbf{Cipher Feedback (CFB-$s$):} Uses a $b$-bit shift register initialized to $\mathrm{IV}$. Encrypting the register produces $b$ pseudorandom bits; the leftmost $s$ bits are XORed with the $s$-bit plaintext segment $P_i$ to form $C_i = P_i \oplus \mathrm{MSB}_s(E_K(\text{ShiftReg}))$. The shift register shifts left by $s$ bits and loads $C_i$ into the rightmost $s$ bits. Self-synchronizes after $\lceil b/s \rceil$ segments; encryption is sequential while decryption is parallelizable.
+    \item \textbf{Output Feedback (OFB):} Encrypts the previous \emph{cipher output} ($O_i = E_K(O_{i-1}),\ C_i = P_i \oplus O_i$). Zero error propagation (1-bit ciphertext flip flips only 1 plaintext bit), but vulnerable to active bit-flipping if unauthenticated.
+    \item \textbf{Counter Mode (CTR):} Encrypts incrementing counter blocks ($\mathrm{Nonce} \parallel \mathrm{Counter}_i$):
+    \[
+        C_i = P_i \oplus E_K(\mathrm{Nonce} \parallel i).
+    \]
+    \textbf{Both encryption and decryption are 100\% parallelizable}, random-access seeking to block $i$ takes $O(1)$ time, and only the forward cipher $E_K$ is ever needed. Never reuse $(\mathrm{Key}, \mathrm{Nonce})$!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.85cm]
+    \node[blkamber, minimum width=2.4cm] (sr1) {Shift Reg $R_1 = \mathrm{IV}$};
+    \node[blkblue, below=0.4cm of sr1, minimum width=2.0cm] (e1) {$E_K$};
+    \node[blkpurple, below=0.4cm of e1, minimum width=2.2cm] (msb1) {Select $\mathrm{MSB}_s$};
+    \node[op, below=0.45cm of msb1] (x1) {$\oplus$};
+    \node[blk, left=0.55cm of x1, minimum width=1.1cm] (p1) {$P_1$ ($s$b)};
+    \node[blkgreen, below=0.45cm of x1, minimum width=1.4cm] (c1) {$C_1$ ($s$b)};
+
+    \node[blkamber, right=1.4cm of sr1, minimum width=2.8cm] (sr2) {Shift Left $s$ \& Load $C_1$};
+    \node[blkblue, below=0.4cm of sr2, minimum width=2.0cm] (e2) {$E_K$};
+    \node[blkpurple, below=0.4cm of e2, minimum width=2.2cm] (msb2) {Select $\mathrm{MSB}_s$};
+    \node[op, below=0.45cm of msb2] (x2) {$\oplus$};
+    \node[blk, left=0.55cm of x2, minimum width=1.1cm] (p2) {$P_2$ ($s$b)};
+    \node[blkgreen, below=0.45cm of x2, minimum width=1.4cm] (c2) {$C_2$ ($s$b)};
+
+    \draw[arr] (sr1)--(e1); \draw[arr] (e1)--(msb1); \draw[arr] (msb1)--(x1);
+    \draw[arr] (p1)--(x1); \draw[arr] (x1)--(c1);
+    \draw[arr] (c1.east) -- ++(0.6,0) |- (sr2.west);
+    \draw[arr] (sr2)--(e2); \draw[arr] (e2)--(msb2); \draw[arr] (msb2)--(x2);
+    \draw[arr] (p2)--(x2); \draw[arr] (x2)--(c2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cipher Feedback (CFB-$s$) Mode Using a Shift Register and $\mathrm{MSB}_s$ Selection.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    % OFB
+    \node[blkamber, minimum width=1.6cm] (oiv) {$\mathrm{Nonce}$};
+    \node[blkblue, below=0.45cm of oiv, minimum width=1.6cm] (oe1) {$E_K$};
+    \node[op, below=0.45cm of oe1] (ox1) {$\oplus$};
+    \node[blk, left=0.6cm of ox1, minimum width=1.1cm] (op1) {$P_1$};
+    \node[blkgreen, below=0.45cm of ox1, minimum width=1.6cm] (oc1) {$C_1$};
+
+    \node[blkblue, right=1.3cm of oe1, minimum width=1.6cm] (oe2) {$E_K$};
+    \node[op, below=0.45cm of oe2] (ox2) {$\oplus$};
+    \node[blk, left=0.45cm of ox2, minimum width=1.0cm] (op2) {$P_2$};
+    \node[blkgreen, below=0.45cm of ox2, minimum width=1.6cm] (oc2) {$C_2$};
+
+    \draw[arr] (oiv)--(oe1); \draw[arr] (oe1)--(ox1); \draw[arr] (op1)--(ox1); \draw[arr] (ox1)--(oc1);
+    \draw[arr] (oe1.east) -- ++(0.35,0) |- (oe2.west);
+    \draw[arr] (oe2)--(ox2); \draw[arr] (op2)--(ox2); \draw[arr] (ox2)--(oc2);
+    \node[above=0.35cm of {$(oiv)+(1.2,0)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {OFB Mode (Keystream Feedback)};
+
+    % CTR
+    \node[blkpurple, right=4.6cm of oiv, minimum width=1.9cm] (ctr1) {$\mathrm{Nonce} \parallel 1$};
+    \node[blkblue, below=0.45cm of ctr1, minimum width=1.9cm] (ce1) {$E_K$};
+    \node[op, below=0.45cm of ce1] (cx1) {$\oplus$};
+    \node[blk, left=0.5cm of cx1, minimum width=1.0cm] (cp1) {$P_1$};
+    \node[blkgreen, below=0.45cm of cx1, minimum width=1.9cm] (cc1) {$C_1$};
+
+    \node[blkpurple, right=1.0cm of ctr1, minimum width=1.9cm] (ctr2) {$\mathrm{Nonce} \parallel 2$};
+    \node[blkblue, below=0.45cm of ctr2, minimum width=1.9cm] (ce2) {$E_K$};
+    \node[op, below=0.45cm of ce2] (cx2) {$\oplus$};
+    \node[blk, left=0.4cm of cx2, minimum width=1.0cm] (cp2) {$P_2$};
+    \node[blkgreen, below=0.45cm of cx2, minimum width=1.9cm] (cc2) {$C_2$};
+
+    \draw[arr] (ctr1)--(ce1); \draw[arr] (ce1)--(cx1); \draw[arr] (cp1)--(cx1); \draw[arr] (cx1)--(cc1);
+    \draw[arr] (ctr2)--(ce2); \draw[arr] (ce2)--(cx2); \draw[arr] (cp2)--(cx2); \draw[arr] (cx2)--(cc2);
+    \node[above=0.35cm of {$(ctr1)!0.5!(ctr2)$}, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {CTR Mode (100\% Parallel \& Seekable)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Output Feedback (OFB) vs. Counter (CTR) Stream-Converting Block Modes.}
+\end{figure}
+
+\subsection{Authenticated Encryption (AES-GCM) \& Disk Encryption (XTS)}
+Modern protocols (TLS 1.3, IPsec, SSH) replace standalone CBC with \textbf{Authenticated Encryption with Associated Data (AEAD)}, most notably \textbf{AES-GCM (Galois/Counter Mode)}:
+\begin{itemize}
+    \item \textbf{Confidentiality:} Uses parallel CTR mode starting at counter $J_0 + 1$.
+    \item \textbf{Integrity/Authentication:} Computes a polynomial MAC (\textbf{GHASH}) over Additional Authenticated Data (AAD, e.g., packet headers) and ciphertext blocks using multiplication in $\GF(2^{128})$ modulo $x^{128} + x^7 + x^2 + x + 1$, masked by $E_K(J_0)$.
+    \item \textbf{XTS-AES (IEEE 1619):} Used for full-disk encryption where no extra space exists for an IV or authentication tag per 512-byte/4KB sector; tweaks AES using $\GF(2^{128})$ modular multiplication by $x^j$ indexed by sector and block number.
+\end{itemize}
+
+\begin{examplebox}{Step-by-Step CBC Padding Oracle Byte Recovery}
+Suppose an adversary holds two ciphertext blocks $(C_{i-1}, C_i)$ and wants the final byte $P_i[15]$ without knowing $K$:
+\begin{enumerate}
+    \item Construct a forged predecessor block $C'_{i-1}$ identical to $C_{i-1}$ except guess byte $g \in \{0,\dots,255\}$ at position 15: $C'_{i-1}[15] = g$.
+    \item Submit $(C'_{i-1}, C_i)$ to the server. When the server decrypts $P'_i = D_K(C_i) \oplus C'_{i-1}$ and does \emph{not} return a ``Padding Error,'' then $P'_i[15] = \texttt{0x01}$ (valid 1-byte PKCS\#7 padding!).
+    \item Immediately deduce the intermediate byte $I_i[15] = D_K(C_i)[15] = g \oplus \texttt{0x01}$, and hence recover the true plaintext byte $P_i[15] = I_i[15] \oplus C_{i-1}[15]$! Repeating backwards for bytes $14, 13, \dots, 0$ decrypts the entire block in at most $16 \times 256 = 4096$ queries.
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.8cm} c c c c X}
+\toprule
+Mode & Padding? & Enc. Parallel? & Dec. Parallel? & Error Prop. & Key Security Constraint \\
+\midrule
+ECB & Yes & Yes & Yes & 1 block & Never use for $>1$ block (leaks patterns). \\
+CBC & Yes & No & Yes & 2 blocks & Requires unpredictable random IV; pair with MAC. \\
+CFB & No & No & Yes & $\lceil b/s \rceil + 1$ & Unique IV required; sequential encryption. \\
+OFB & No & No & No & 1 bit & Unique IV required; precomputable keystream. \\
+CTR & No & Yes & Yes & 1 bit & Strict unique $(\text{Key}, \text{Nonce})$; underpins AES-GCM. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Standard Block Cipher Modes of Operation.}
+\end{table}
+
+\begin{examplebox}{Worked CBC Bit-Flipping Attack (Modifying Plaintext Without Key $K$)}
+Suppose Alice sends a single-block encrypted transfer $P_1 = \texttt{"PAY=\$100"}$ (8 bytes under DES-CBC) with initialization vector $\mathrm{IV}$ and ciphertext $C_1 = E_K(P_1 \oplus \mathrm{IV})$. Eve intercepts $(\mathrm{IV}, C_1)$ and wants Bob to decrypt $P'_1 = \texttt{"PAY=\$900"}$ (changing byte index 5 from `\texttt{1}` = \texttt{0x31} to `\texttt{9}` = \texttt{0x39})!
+\begin{enumerate}
+    \item Recall CBC decryption computes $P'_1 = D_K(C_1) \oplus \mathrm{IV}'$.
+    \item Eve sets $\Delta = \texttt{0x31} \oplus \texttt{0x39} = \texttt{0x08}$ and modifies only byte 5 of the plaintext $\mathrm{IV}$: $\mathrm{IV}'[5] = \mathrm{IV}[5] \oplus \texttt{0x08}$.
+    \item Bob decrypts: $P'_1[5] = D_K(C_1)[5] \oplus \mathrm{IV}[5] \oplus \texttt{0x08} = P_1[5] \oplus \texttt{0x08} = \texttt{0x31} \oplus \texttt{0x08} = \texttt{0x39} = \texttt{'9'}$!
+\end{enumerate}
+Without knowing $K$, Eve silently alters the amount from \$100 to \$900! This proves why CBC confidentiality alone is insufficient without integrity protection (HMAC or AES-GCM).
+\end{examplebox}
+
+\subsection{Ciphertext Stealing (CTS) \& IND-CPA Security Model}
+\begin{itemize}
+    \item \textbf{IND-CPA (Indistinguishability under Chosen-Plaintext Attack):} A mode is semantically secure iff an adversary submitting two equal-length plaintexts $(M_0, M_1)$ to an encryption oracle cannot distinguish whether the returned ciphertext encrypts $M_0$ or $M_1$ with probability significantly better than $1/2$. ECB fails immediately by submitting $M_0 = A \parallel A$ and $M_1 = A \parallel B$; CBC passes iff $\mathrm{IV}$ is uniformly random and unpredictable.
+    \item \textbf{Ciphertext Stealing (CBC-CTS):} Allows CBC encryption of arbitrary-length messages $> 1$ block \emph{without} any padding size expansion by borrowing bits from the penultimate ciphertext block into the final partial block.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.92\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.2cm]
+    \node[blkred, minimum width=2.8cm] (adv) {\textbf{Adversary $\mathcal{A}$}\\Picks $M_0, M_1$ ($|M_0|=|M_1|$)};
+    \node[blkblue, right=4.6cm of adv, minimum width=3.4cm] (chal) {\textbf{IND-CPA Challenger}\\Picks $K$ and random $b \in \{0,1\}$};
+
+    \draw[arr] ($(adv.east)+(0,0.28)$) -- node[above, font=\scriptsize] {1. Challenge pair $(M_0, M_1)$} ($(chal.west)+(0,0.28)$);
+    \draw[arr, color=cisSecondary] ($(chal.west)+(0,0.0)$) -- node[above, font=\scriptsize] {2. Return $C^* = \mathrm{Enc}_K(M_b)$} ($(adv.east)+(0,0.0)$);
+    \draw[arr] ($(adv.east)+(0,-0.28)$) -- node[below, font=\scriptsize] {3. Output guess $b' \in \{0,1\}$ (Win if $|\Pr[b'=b]-\tfrac{1}{2}|$ large)} ($(chal.west)+(0,-0.28)$);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The IND-CPA Semantic Security Game Separating Deterministic ECB from Randomized CBC/CTR.}
+\end{figure}
+
+\begin{securitybox}{AES-GCM ``Forbidden Attack'' on Nonce Reuse}
+In AES-GCM, the 128-bit authentication tag is a polynomial evaluated at the secret hash key $H = E_K(0^{128})$ over $\GF(2^{128})$: $T = g_H(A, C) \oplus E_K(\mathrm{Nonce}\parallel 0)$. If the same $(\mathrm{Key}, \mathrm{Nonce})$ is ever reused for two messages $(C_1, T_1)$ and $(C_2, T_2)$, the secret mask $E_K(\mathrm{Nonce}\parallel 0)$ cancels out in $T_1 \oplus T_2 = g_H(A_1, C_1) \oplus g_H(A_2, C_2)$! Solving that low-degree polynomial over $\GF(2^{128})$ immediately recovers $H$, letting the attacker forge valid GCM tags on arbitrary ciphertexts forever.
+\end{securitybox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.75cm]
+    \node[blkamber, minimum width=2.2cm] (iv) {$\mathrm{Nonce} \parallel \mathrm{Ctr}_1$};
+    \node[blkblue, below=0.45cm of iv, minimum width=2.2cm] (e1) {$E_K$};
+    \node[op, below=0.4cm of e1] (x1) {$\oplus$};
+    \node[blk, left=0.5cm of x1, minimum width=1.1cm] (p1) {$P_1$};
+    \node[blkgreen, below=0.45cm of x1, minimum width=1.4cm] (c1) {$C_1$};
+
+    \node[blkpurple, right=1.4cm of x1, minimum width=2.6cm] (g1) {$\otimes H$ in $\GF(2^{128})$\\($H = E_K(0^{128})$)};
+    \node[blk, above=0.45cm of g1, minimum width=2.0cm] (aad) {AAD (Headers)};
+    \node[op, right=0.8cm of g1] (gx) {$\oplus$};
+    \node[blkpurple, right=0.8cm of gx, minimum width=2.6cm] (g2) {$\otimes H$ + Length Block};
+    \node[op, below=0.5cm of g2] (tx) {$\oplus$};
+    \node[blkamber, left=0.9cm of tx, minimum width=2.2cm] (j0) {$E_K(\mathrm{Nonce} \parallel 0)$};
+    \node[blkred, below=0.45cm of tx, minimum width=2.4cm] (tag) {128-bit Auth Tag $T$};
+
+    \draw[arr] (iv)--(e1); \draw[arr] (e1)--(x1); \draw[arr] (p1)--(x1); \draw[arr] (x1)--(c1);
+    \draw[arr] (aad)--(g1); \draw[arr] (c1.east) -| (gx.south); \draw[arr] (g1)--(gx);
+    \draw[arr] (gx)--(g2); \draw[arr] (g2)--(tx); \draw[arr] (j0)--(tx); \draw[arr] (tx)--(tag);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{AES-GCM (Galois/Counter Mode) Parallel Authenticated Encryption (GCTR + GHASH).}
+\end{figure}
+
+\section*{Chapter 5 Practice Exercises}
+\begin{enumerate}
+    \item Apply PKCS\#7 padding (AES block size $16$ bytes) to a 32-byte message and a 29-byte message.
+    \item Suppose a 1-bit transmission error occurs in ciphertext block $C_3$ of a 6-block CBC-encrypted message. Which decrypted plaintext blocks are corrupted, and to what extent?
+    \item Why is predicting the next CBC $\mathrm{IV}$ (e.g., $\mathrm{IV}_{t+1} = \mathrm{IV}_t + 1$) fatal against a chosen-plaintext attacker? (Hint: think of the BEAST TLS 1.0 attack!)
+    \item Explain why reusing a $(\mathrm{Key}, \mathrm{Nonce})$ pair in CTR mode or AES-GCM breaks both confidentiality and authentication.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 5 Key Takeaways}
+\begin{itemize}
+    \item ECB encrypts blocks independently; CBC chains $C_{i-1}$ into $P_i$ via XOR with a random unpredictable IV.
+    \item Understand CBC's 2-block error propagation (current block garbled, next block 1-bit flipped) and why Encrypt-then-MAC stops padding oracle attacks.
+    \item CTR converts a block cipher into a parallel, random-access stream cipher requiring unique nonces.
+\end{itemize}
+\end{summarybox}

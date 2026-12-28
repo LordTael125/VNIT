@@ -1,0 +1,242 @@
+% ==============================================================================
+% CHAPTER 7: DISTRIBUTED DEADLOCK DETECTION & RECOVERY
+% ==============================================================================
+\chapter{Distributed Deadlock Detection \& Recovery}
+\label{ch:deadlock}
+
+When processes request mutually exclusive locks or wait for incoming messages across hosts without centralized memory, circular dependencies form \textbf{distributed deadlocks}. This chapter develops Module 7 (CO1, CO3): Resource vs.\ Communication Deadlock models, Phantom Deadlocks, Centralized (Ho--Ramamoorthy), Distributed Edge-Chasing (Chandy--Misra--Haas), Distributed Path-Pushing (Obermarck), Hierarchical detection, and Deadlock Recovery.
+
+% ==============================================================================
+\section{Wait-For Graphs: Resource vs.\ Communication Deadlocks}
+% ==============================================================================
+
+A system state is modeled by a directed \textbf{Wait-For Graph (WFG)} $G = (V, E)$, where vertices $V$ denote transactions/processes and a directed edge $P_i \to P_j$ indicates that $P_i$ is blocked waiting for $P_j$. Deadlocks split fundamentally into two semantic classes:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Feature & Resource Deadlock (AND Model) & Communication Deadlock (OR / Message Model) \\
+\midrule
+Blocking Cause & Waiting for exclusive hardware/data resources (locks, files, buffers) held by others & Waiting to receive a message along incoming communication channels when all channels are empty \\
+Wakeup Condition & Must acquire \textbf{ALL} requested resources before unblocking (\textbf{AND} logic) & Unblocks upon receiving \textbf{ANY ONE} expected message from its dependent set (\textbf{OR} logic) \\
+Topological Signature & Existence of a \textbf{Directed Cycle} in the WFG & Existence of a \textbf{Knot} in the WFG (every node reachable from $u$ can only reach nodes within the knot) \\
+$P$-out-of-$Q$ Model & Hybrid generalization: process needs $P$ of $Q$ requested items to unblock & Captures quorum reads, threshold barriers, and replicated locks \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Resource Deadlocks (AND), Communication Deadlocks (OR), and Generalized Models.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm]
+    % Panel A: AND Cycle (not necessarily a knot!)
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (1.8, 2.4) {(a) Cycle Only (AND Deadlock)};
+    \node[proc] (a1) at (0.6, 1.4) {$P_1$};
+    \node[proc] (a2) at (3.0, 1.4) {$P_2$};
+    \node[proc, fill=dsGreen!20] (a3) at (3.0, 0.0) {$P_3$};
+    \draw[arr] (a1) to[bend left=18] (a2);
+    \draw[arr] (a2) to[bend left=18] (a1);
+    \draw[arr, dsSecondary] (a2) -- node[right, font=\scriptsize]{also waits} (a3);
+    \node[font=\scriptsize\sffamily, align=center] at (1.8, -0.7) {If OR model: $P_3$ wakes $P_2 \to P_1$!\\(Not a deadlock in OR!)};
+
+    % Panel B: Knot (OR Deadlock)
+    \node[font=\bfseries\sffamily\small, dsAccent] at (9.0, 2.4) {(b) Knot (OR Comm.\ Deadlock)};
+    \node[proc, fill=dsAccent!18] (b1) at (7.5, 1.4) {$P_1$};
+    \node[proc, fill=dsAccent!18] (b2) at (10.5, 1.4) {$P_2$};
+    \node[proc, fill=dsAccent!18] (b3) at (9.0, 0.0) {$P_3$};
+    \draw[arr] (b1) -- (b2);
+    \draw[arr] (b2) -- (b1);
+    \draw[arr] (b2) -- (b3);
+    \draw[arr] (b3) -- (b1);
+    \node[font=\scriptsize\sffamily, align=center] at (9.0, -0.7) {Out-set equals reachable set:\\Zero escape paths to active nodes!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Necessary vs.\ Sufficient Topological Conditions: Directed Cycle (AND Model) vs.\ Knot (OR Model).}
+\end{figure}
+
+\begin{corebox}{Why Asynchronous Snapshots Create Phantom Deadlocks}
+Suppose Site 1 records edge $P_1 \to P_2$ at $t=1$, and $P_2$ releases its lock on $R_2$ at $t=2$, transferring it to Site 2 where $P_2$ next requests $R_1$ ($P_2 \to P_1$) at $t=3$. If the detector asynchronously merges Site 1's snapshot from $t=1$ with Site 2's snapshot from $t=3$, it sees false cycle $P_1 \to P_2 \to P_1$ even though both edges \textbf{never existed simultaneously}! This false positive is a \textbf{Phantom Deadlock}.
+\end{corebox}
+
+% ==============================================================================
+\section{Centralized Deadlock Detection (Ho--Ramamoorthy)}
+% ==============================================================================
+
+A single \textbf{Control Site} periodically gathers local WFGs from every host to check for global cycles:
+\begin{itemize}
+    \item \textbf{True vs.\ Phantom Detection Problem:} Unsynchronized periodic status dumps suffer phantom deadlocks!
+    \item \textbf{Ho--Ramamoorthy Two-Phase Protocol:} To eliminate phantom deadlocks without global clock synchronization:
+    \begin{enumerate}
+        \item Coordinator collects Phase 1 process/resource status tables from all sites and detects candidate cycles.
+        \item Coordinator immediately requests a \textbf{second consecutive status report} from only the sites in the candidate cycle.
+        \item A deadlock is confirmed \textbf{ONLY IF} the exact same edges and blocking transactions persist identically across both consecutive snapshots! (Single-phase uses double-stored resource + process tables at each site and verifies consistency.)
+    \end{enumerate}
+\end{itemize}
+
+% ==============================================================================
+\section{Distributed Edge-Chasing (Chandy--Misra--Haas)}
+% ==============================================================================
+
+\textbf{Edge-Chasing} detects distributed cycles using zero global WFG construction by flooding tiny fixed-size \textbf{\texttt{probe(initiator, sender, receiver)}} messages along blocked WFG edges!
+
+\subsection{CMH Algorithm for the AND (Resource) Model}
+Let blocked process $P_i$ await resource held by $P_j$ at another site:
+\begin{algobox}{Chandy--Misra--Haas (CMH) Probe Protocol (AND Model)}
+Each site $S_m$ stores boolean array \texttt{dependent\_k[1..N]} indicating whether $P_k$ knows $P_i$ depends on it (all initially \texttt{false}):
+\begin{enumerate}
+    \item \textbf{Probe Initiation:} When $P_i$ begins waiting on one or more local/remote processes, if it is blocked on remote process $P_j$, $P_i$'s controller dispatches \textbf{\texttt{probe(i, i, j)}}.
+    \item \textbf{Probe Forwarding at Receiver Site (holding $P_k$ receiving \texttt{probe(i, j, k)}):}
+    Discard the probe immediately if $P_k$ is NOT currently idle/blocked, OR if \texttt{dependent\_k[i] == true} (already seen this probe!). Otherwise:
+    \begin{itemize}
+        \item Set \texttt{dependent\_k[i] = true}.
+        \item If $k == i$: \textbf{DEADLOCK DETECTED!} (The probe looped completely around the cycle back to initiator $P_i$!)
+        \item Else for every process $P_m$ that $P_k$ is currently waiting on remotely (or local->remote chain), send \textbf{\texttt{probe(i, k, m)}}.
+    \end{itemize}
+\end{enumerate}
+\textbf{Complexity:} A single probe visits each edge at most once $\implies$ at most $m(n-1)/2$ tiny 3-integer probes for a $m$-edge subgraph across $n$ sites; zero phantom deadlocks (because active/unblocked nodes drop probes!).
+\end{algobox}
+
+\begin{examplebox}{CMH Edge-Chasing Probe Trace Across 3 Sites}
+Suppose $P_1$ (Site $S_1$) $\to P_2$ ($S_2$) $\to P_3$ ($S_3$) $\to P_4$ ($S_3$) $\to P_1$ ($S_1$):
+\begin{enumerate}
+    \item $P_1$ blocks on $P_2$ and sends \texttt{probe(1, 1, 2)} across $S_1 \to S_2$.
+    \item $P_2$ (blocked on $P_3$) sets \texttt{dep\_2[1] = true} and forwards \texttt{probe(1, 2, 3)} to $S_3$.
+    \item $P_3$ (blocked locally on $P_4$) follows local edge inside $S_3$; $P_4$ sets \texttt{dep\_4[1] = true} and forwards \texttt{probe(1, 4, 1)} back to $S_1$.
+    \item $S_1$ receives \texttt{probe(1, 4, 1)} while $P_1$ is still blocked: $k = 1 == i \implies$ \textbf{Deadlock Confirmed!}
+\end{enumerate}
+\end{examplebox}
+
+\subsection{CMH Edge-Chasing for the OR (Communication) Model}
+Because a cycle alone is insufficient under OR semantics (a node might receive a message from outside the cycle), CMH uses a \textbf{two-phase diffusing computation} (\texttt{query(i, j, k)} $\to$ \texttt{reply(i, k, j)}) identical to Dijkstra--Scholten: initiator $P_i$ floods \texttt{query} across its OR dependent set (\texttt{num\_k[i]} counts replies awaited, \texttt{wait\_k[i] = true}). Replies flow back only after a node receives replies from all its outgoing OR neighbors (meaning every outgoing branch is also stuck in the knot). If $P_i$ receives all \texttt{reply} messages while continuously idle, a \textbf{Knot (Communication Deadlock)} exists!
+
+% ==============================================================================
+\section{Distributed Path-Pushing (Obermarck's Algorithm)}
+% ==============================================================================
+
+Unlike forwarding empty 3-tuples, \textbf{Path-Pushing} sends actual WFG paths between sites so downstream sites combine them with their own local WFGs:
+
+\begin{algobox}{Obermarck's Path-Pushing Algorithm (\texttt{Ex} \& Lexical Pruning)}
+Represent all inter-site waits using an external node placeholder \textbf{\texttt{Ex}} inside local WFGs:
+\begin{enumerate}
+    \item Every site scans its local WFG: purely local cycles ($T_a \to T_b \to T_a$ without \texttt{Ex}) resolve locally.
+    \item For every string path traversing external endpoints (\texttt{Ex -> T\_1 -> T\_2 -> ... -> T\_k -> Ex}), the site forwards that partial path to the site where \texttt{T\_k} waits \textbf{ONLY IF} the transaction IDs satisfy lexical pruning rule $\mathbf{T_k > T_1}$ (guarantees any cycle of length $L$ is assembled cleanly and reported at most once by its highest-ID transition!).
+    \item Receiving sites substitute \texttt{Ex} transitions matching incoming \texttt{T\_1 ... T\_k} into their local graph and check for closed global loops.
+\end{enumerate}
+\textbf{Complexity:} $O(n(n-1)/2)$ messages worst case, string length $O(n)$. Suffers potential phantom deadlocks unless synchronized via timestamps!
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkblue, text width=3.5cm] (s1) {\textbf{Site 1}\\Local: $\texttt{Ex} \to T_1 \to T_2 \to \texttt{Ex}$\\($T_2 > T_1$: forwards!)};
+    \node[blkgreen, right=1.8cm of s1, text width=3.7cm] (s2) {\textbf{Site 2}\\Local: $T_2 \to T_3 \to \texttt{Ex}$\\Combined: $\texttt{Ex} \to T_1 \to T_2 \to T_3 \to \texttt{Ex}$};
+    \node[blkred, right=1.8cm of s2, text width=3.4cm] (s3) {\textbf{Site 3}\\Local: $T_3 \to T_1$\\Resolves cycle: $T_1 \to T_2 \to T_3 \to T_1$!};
+
+    \draw[arr] (s1) -- node[above, font=\scriptsize]{Pushes path} (s2);
+    \draw[arr] (s2) -- node[above, font=\scriptsize]{Since $T_3 > T_1$} (s3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Obermarck's Path-Pushing Trace Across 3 Sites Using Lexical Ordering ($T_3 > T_1$) and External Node \texttt{Ex}.}
+\end{figure}
+
+% ==============================================================================
+\section{Hierarchical Deadlock Detection \& Deadlock Recovery}
+% ==============================================================================
+
+\subsection{Hierarchical Controllers (Menasce--Muntz / Ho--Ramamoorthy)}
+Nodes are grouped into clusters/regions arranged as a tree of \textbf{Controllers}: leaf controllers detect cycles inside a single host; intermediate regional controllers maintain union WFGs for subtrees and detect cross-host cycles localized within their region; only waits escaping a subtree bubble up to parent controllers, balancing centralized simplicity with distributed scalability.
+
+\subsection{Deadlock Recovery Mechanisms}
+Once a cycle or knot is confirmed, recovery breaks it cleanly:
+\begin{enumerate}
+    \item \textbf{Victim Selection:} Select the lowest-cost participant based on (i) minimal work/CPU invested so far (youngest transaction), (ii) fewest resources/locks held, (iii) lowest priority, and (iv) minimal cascade aborts to siblings.
+    \item \textbf{Rollback \& State Cleanup:} Abort victim, release its locks, write Compensation Log Records (CLRs), notify peer sites holding sub-transactions of the victim, and \textbf{discard stale probes} (\texttt{probe(victim, ...)}) so phantom re-detections vanish.
+    \item \textbf{Starvation Prevention:} Retain the victim's \textbf{original arrival timestamp} across retries so repeated aborts elevate its priority under Wait-Die / Wound-Wait or Obermarck selection!
+\end{enumerate}
+
+% ==============================================================================
+\section{Hierarchical Tree Topology \& Comprehensive Comparison}
+\label{sec:deadlock_comparison}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    \node[blkpurple, text width=3.5cm] (root) at (0, 2.0) {\textbf{Root Global Controller}\\Detects cross-region cycles};
+    \node[blkblue, text width=3.0cm] (r1) at (-3.2, 0.5) {\textbf{Region 1 Controller}\\Merges $S_1, S_2$ WFGs};
+    \node[blkblue, text width=3.0cm] (r2) at (3.2, 0.5) {\textbf{Region 2 Controller}\\Merges $S_3, S_4$ WFGs};
+    \node[blkgreen, text width=1.8cm] (s1) at (-4.4, -1.0) {Site $S_1$};
+    \node[blkgreen, text width=1.8cm] (s2) at (-2.0, -1.0) {Site $S_2$};
+    \node[blkgreen, text width=1.8cm] (s3) at (2.0, -1.0) {Site $S_3$};
+    \node[blkgreen, text width=1.8cm] (s4) at (4.4, -1.0) {Site $S_4$};
+
+    \draw[arr] (s1) -- (r1); \draw[arr] (s2) -- (r1);
+    \draw[arr] (s3) -- (r2); \draw[arr] (s4) -- (r2);
+    \draw[arr] (r1) -- (root); \draw[arr] (r2) -- (root);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Menasc\'e--Muntz Hierarchical Controller Tree Localizing Deadlock Detection Below the Nearest Common Ancestor.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.3cm} p{2.5cm} c X}
+\toprule
+Detection Technique & Model & Topology & Phantom-Free? & Key Operational Trade-Off \\
+\midrule
+Ho--Ramamoorthy (2-Ph) & Centralized & Star to Controller & \textbf{Yes} & Double table verification avoids phantoms; single-point bottleneck \\
+CMH Edge-Chasing & Distributed AND & Probe along WFG & \textbf{Yes} & Tiny 3-int probes; handles cycles cleanly; zero phantom risk \\
+CMH Diffusing OR & Distributed OR & Query / Reply tree & \textbf{Yes} & Detects arbitrary knots in communication-wait graphs \\
+Obermarck Path-Push & Distributed Path & Local WFG strings & No (needs TS) & Pushes \texttt{Ex} strings only when $T_k > T_1$; fewer total msgs for short cycles \\
+Menasc\'e--Muntz & Hierarchical & Tree of Controllers & Requires sync & Keeps intra-cluster waits away from global coordinator \\
+\bottomrule
+\end{tabularx}
+\caption{Summary Matrix of Centralized, Distributed, and Hierarchical Deadlock Detection Algorithms.}
+\end{table}
+
+\begin{examplebox}{Complete Ho--Ramamoorthy Two-Phase Verification Trace}
+Suppose Coordinator collects Phase 1 tables from Sites $S_1, S_2$: $S_1$ shows $T_1$ holds $R_1$ and waits on $R_2$ at $S_2$; $S_2$ shows $T_2$ holds $R_2$ and waits on $R_1$ at $S_1$. Coordinator runs Phase 2 querying ONLY $\{S_1, S_2\}$ again:
+\begin{itemize}
+    \item If \textit{True Deadlock}: both edges reappear identically $\implies$ Coordinator aborts lower-priority victim!
+    \item If \textit{Phantom Deadlock} (e.g.\ $T_2$ actually released $R_2$ right before Phase 1 read $S_2$): Phase 2 reveals missing edge $T_2 \to R_1$, suppressing false abort cleanly!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{CMH Diffusing OR-Model Knot Trace}
+Process $P_1$ waits on OR-set $\{P_2, P_3\}$. $P_2$ waits only on $P_1$, while $P_3$ actively computes locally and never blocks! Initiator $P_1$ broadcasts \texttt{query(1, 1, 2)} and \texttt{query(1, 1, 3)} with \texttt{num\_1[1] = 2}:
+\begin{itemize}
+    \item Branch $P_2$ sees cycle back to $P_1$ (\texttt{wait\_1 = true}), immediately returning \texttt{reply(1, 2, 1)} (decrementing \texttt{num\_1[1]} from $2 \to 1$).
+    \item Branch $P_3$ is \textbf{active (non-blocked)}, so $P_3$ drops the query without returning a reply! Thus \texttt{num\_1[1]} stays at $1 > 0$ indefinitely $\implies$ $P_1$ cleanly certifies \textbf{no deadlock exists} even though cycle $P_1 \leftrightarrow P_2$ exists!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Deadlock Victim Selection Numerical Cost Scoring}
+Suppose a 3-transaction cycle $T_1 \to T_2 \to T_3 \to T_1$ is detected: $T_1$ (age $90\text{ s}$, 12 locks held, 80\% completed), $T_2$ (age $3\text{ s}$, 2 locks held, 10\% completed), $T_3$ (age $45\text{ s}$, 5 locks held, 55\% completed). Minimizing rollback cost $\text{Cost}(T) = 2 \cdot \text{Progress\%} + 5 \cdot \text{LocksHeld} + 0.5 \cdot \text{Age}$ selects \textbf{$T_2$} ($\text{Cost} = 31.5$) instead of nearly finished $T_1$ ($\text{Cost} = 265$), cutting cascading undo I/O by $> 88\%$.
+\end{examplebox}
+
+\begin{examplebox}{CMH Diffusing OR-Model Knot Trace}
+Process $P_1$ waits on OR-set $\{P_2, P_3\}$. $P_2$ waits only on $P_1$, while $P_3$ actively computes locally and never blocks! Initiator $P_1$ broadcasts \texttt{query(1, 1, 2)} and \texttt{query(1, 1, 3)} with \texttt{num\_1[1] = 2}:
+\begin{itemize}
+    \item Branch $P_2$ sees cycle back to $P_1$ (\texttt{wait\_1 = true}), immediately returning \texttt{reply(1, 2, 1)} (decrementing \texttt{num\_1[1]} from $2 \to 1$).
+    \item Branch $P_3$ is \textbf{active (non-blocked)}, so $P_3$ drops the query without returning a reply! Thus \texttt{num\_1[1]} stays at $1 > 0$ indefinitely $\implies$ $P_1$ cleanly certifies \textbf{no deadlock exists} even though cycle $P_1 \leftrightarrow P_2$ exists!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain clearly why a cycle in the WFG is \textit{sufficient} for an AND-model deadlock but \textit{insufficient} for an OR-model communication deadlock. Draw a counterexample WFG.
+    \item Trace the exact set of CMH probes (\texttt{probe(i, j, k)}) sent when $P_1 \to P_2 \to P_3 \to P_1$ across three distinct hosts ($S_1, S_2, S_3$) and both $P_1$ and $P_2$ initiate probes simultaneously.
+    \item Under Obermarck's algorithm with cyclic chain $T_5 \to T_2 \to T_8 \to T_5$ spanning Sites 1, 2, and 3 respectively, which site forwards its string and why do others stay silent?
+    \item How does the Ho--Ramamoorthy Two-Phase centralized algorithm avoid reporting a phantom deadlock?
+\end{enumerate}

@@ -1,0 +1,205 @@
+% ==============================================================================
+% CHAPTER 10: BYZANTINE AGREEMENT PROTOCOLS (ORAL & SIGNED MESSAGES)
+% ==============================================================================
+\chapter{Agreement Protocols: Byzantine Generals (Oral \& Signed)}
+\label{ch:agreement}
+
+Unlike crash faults where nodes simply halt, \textbf{Byzantine (Arbitrary) Faults} allow corrupted or malicious nodes to lie selectively to different peers, corrupt messages, or collude arbitrarily. This chapter covers Module 10 (CO4) in complete mathematical detail: the \textbf{Lamport--Shostak--Pease (LSP) Byzantine Generals Problem}, the \textbf{$N \le 3m$ Impossibility Proof}, the \textbf{Oral Messages Algorithm $\text{OM}(m)$}, and \textbf{Signed Messages Agreement $\text{SM}(m)$} reducing the bound to $N \ge m + 2$.
+
+% ==============================================================================
+\section{The Byzantine Generals Problem \& Consensus Conditions}
+% ==============================================================================
+
+A commanding general must send a binary order (\texttt{ATTACK} or \texttt{RETREAT}) to $N - 1$ lieutenant generals over point-to-point reliable channels, where up to $m$ participants (possibly including the Commander!) may be traitors attempting to divide loyal lieutenants.
+
+\begin{corebox}{Interactive Consistency / Byzantine Agreement Conditions (IC1 \& IC2)}
+Every loyal lieutenant must decide on the Commander's order satisfying two non-negotiable axioms:
+\begin{enumerate}
+    \item \textbf{IC1 (Agreement):} All loyal lieutenants obey the \textbf{exact same order}.
+    \item \textbf{IC2 (Validity):} If the Commanding General is loyal, then every loyal lieutenant obeys the exact order the Commander sent!
+\end{enumerate}
+\emph{Note:} If the Commander is a traitor, loyal lieutenants need not obey the Commander---they only must agree unanimously with one another (\texttt{ATTACK} or \texttt{RETREAT})!
+\end{corebox}
+
+% ==============================================================================
+\section{Why Three Generals Cannot Tolerate One Traitor (Oral Proof)}
+% ==============================================================================
+
+Under \textbf{Oral Messages} (unauthenticated messages where an intermediary can fabricate what a third party told it):
+\begin{theorem}[LSP Lower Bound]
+No algorithm using oral messages can solve Byzantine Agreement for $N \le 3m$ processes when up to $m$ processes are traitors. Specifically, $N = 3$ processes cannot survive $m = 1$ traitor!
+\end{theorem}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.2cm]
+    % Scenario 1: Traitor L2
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (2.2, 2.7) {Scenario A: Traitor $L_2$ Lies to $L_1$};
+    \node[proc, fill=dsGreen!20] (c1) at (2.2, 1.9) {C};
+    \node[proc, fill=dsGreen!20] (l1a) at (0.6, 0.2) {$L_1$};
+    \node[proc, fill=dsAccent!25] (l2a) at (3.8, 0.2) {$L_2^*$};
+    \draw[arr] (c1) -- node[left, font=\scriptsize]{\texttt{ATTACK}} (l1a);
+    \draw[arr] (c1) -- node[right, font=\scriptsize]{\texttt{ATTACK}} (l2a);
+    \draw[arr, dsAccent] (l2a) -- node[below, font=\scriptsize]{``C said \texttt{RETREAT}''} (l1a);
+
+    % Scenario 2: Traitor C
+    \node[font=\bfseries\sffamily\small, dsAccent] at (9.4, 2.7) {Scenario B: Traitor $C^*$ Sends Split Orders};
+    \node[proc, fill=dsAccent!25] (c2) at (9.4, 1.9) {$C^*$};
+    \node[proc, fill=dsGreen!20] (l1b) at (7.8, 0.2) {$L_1$};
+    \node[proc, fill=dsGreen!20] (l2b) at (11.0, 0.2) {$L_2$};
+    \draw[arr, dsAccent] (c2) -- node[left, font=\scriptsize]{\texttt{ATTACK}} (l1b);
+    \draw[arr, dsAccent] (c2) -- node[right, font=\scriptsize]{\texttt{RETREAT}} (l2b);
+    \draw[arr] (l2b) -- node[below, font=\scriptsize]{``C said \texttt{RETREAT}''} (l1b);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Indistinguishability Proof for $N = 3, m = 1$: Loyal $L_1$ Sees Identical Inputs (\texttt{ATTACK} from $C$, \texttt{RETREAT} from $L_2$) in Both Worlds!}
+\end{figure}
+
+\textbf{Proof by Indistinguishability:} In Scenario A ($C$ loyal, $L_2^*$ traitor), \textbf{IC2 forces loyal $L_1$ to obey $C$ and decide \texttt{ATTACK}}. Yet to loyal $L_1$, Scenario B ($C^*$ traitor, $L_2$ loyal) produces the \textbf{exact same incoming messages} (\texttt{ATTACK} from $C$, \texttt{RETREAT} reported by $L_2$)! Thus any deterministic algorithm forces $L_1$ to decide \texttt{ATTACK} in Scenario B as well. By symmetric mirroring for $L_2$, $L_2$ must obey \texttt{RETREAT} in Scenario B, \textbf{violating IC1} (\texttt{ATTACK} $\ne$ \texttt{RETREAT})! Expanding each general into $k$ processes proves general impossibility for all $N \le 3m$.
+
+% ==============================================================================
+\section{Lamport--Shostak--Pease Oral Messages Algorithm ($\text{OM}(m)$)}
+\label{sec:om}
+% ==============================================================================
+
+When $N \ge 3m + 1$ processes exchange reliable oral messages (A1: every sent message is delivered correctly; A2: receiver knows who sent the message; A3: missing message triggers default \texttt{RETREAT}), recursive algorithm \textbf{$\text{OM}(m)$} achieves both IC1 and IC2 in \textbf{$m + 1$ communication rounds}:
+
+\begin{algobox}{LSP Oral Messages Recursive Algorithm $\text{OM}(m)$, for $N \ge 3m + 1$}
+\begin{itemize}
+    \item \textbf{Base Case $\text{OM}(0)$ (0 Traitors):}
+    \begin{enumerate}
+        \item Commander sends its order value $v$ to every lieutenant.
+        \item Each lieutenant uses the exact value $v$ received from the Commander (or \texttt{RETREAT} if missing).
+    \end{enumerate}
+    \item \textbf{Recursive Case $\text{OM}(m)$, $m > 0$ ($m$ Max Traitors):}
+    \begin{enumerate}
+        \item \textit{Round 1 (Commander Broadcast):} Commander sends its value $v$ to all $N - 1$ lieutenants.
+        \item \textit{Rounds $2 \dots m+1$ (Recursive Relay):} For each lieutenant $i$, let $v_i$ be the value received directly from the Commander (default \texttt{RETREAT}). Lieutenant $i$ acts as the \textbf{sub-commander in $\text{OM}(m-1)$} sending $v_i$ to all other $N - 2$ lieutenants (excluding original Commander!).
+        \item \textit{Decision (\texttt{majority} Rule):} For each peer $j \ne i$, let $v_j$ be the agreed value lieutenant $i$ obtained from instance $\text{OM}(m-1)$ initiated by $j$. Lieutenant $i$ decides \textbf{\texttt{majority(v\_1, v\_2, ..., v\_{N-1})}} (defaulting to \texttt{RETREAT} on ties).
+    \end{enumerate}
+\end{itemize}
+\textbf{Message Complexity:} Round 1 sends $N-1$ messages; Round 2 sends $(N-1)(N-2)$; across $m+1$ rounds total messages = $\Theta(N^{m+1})$!
+\end{algobox}
+
+\begin{examplebox}{Complete Worked Trace of $\text{OM}(1)$ with $N = 4, m = 1$}
+Let participants be Commander $C$ and Lieutenants $L_1, L_2, L_3$ ($N = 4 \ge 3(1)+1 = 4$, 2 rounds).
+\begin{itemize}
+    \item \textbf{Case 1: Loyal Commander ($v=1$, \texttt{ATTACK}), Traitor $L_3^*$:}
+    \begin{itemize}
+        \item \textit{Round 1:} $C$ sends $1$ to $L_1, L_2, L_3^*$.
+        \item \textit{Round 2 ($\text{OM}(0)$ relays):} $L_1$ forwards $1$ to $L_2, L_3$; $L_2$ forwards $1$ to $L_1, L_3$; Traitor $L_3^*$ maliciously sends $0$ (\texttt{RETREAT}) to $L_1$ and $x$ to $L_2$.
+        \item \textit{Decision:} Loyal $L_1$ holds vector $(v_1=1, v_2=1, v_3=0) \implies \text{majority}(1,1,0) = \mathbf{1}$. Loyal $L_2$ holds $(v_1=1, v_2=1, v_3=x) \implies \text{majority}(1,1,x) = \mathbf{1}$. \textbf{Both IC1 and IC2 hold!}
+    \end{itemize}
+    \item \textbf{Case 2: Traitor Commander $C^*$, Loyal Lieutenants $L_1, L_2, L_3$:}
+    \begin{itemize}
+        \item \textit{Round 1:} $C^*$ equivocates, sending $1$ to $L_1$, $0$ to $L_2$, and $1$ to $L_3$.
+        \item \textit{Round 2:} Loyal lieutenants honestly echo what $C^*$ sent them! Thus \textbf{every} loyal lieutenant observes the \textbf{exact identical multiset} $(v_1=1, v_2=0, v_3=1)$.
+        \item \textit{Decision:} All three evaluate $\text{majority}(1, 0, 1) = \mathbf{1}$ (\texttt{ATTACK})! \textbf{IC1 satisfied unanimously!}
+    \end{itemize}
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Agreement Using Signed Messages ($\text{SM}(m)$ for $N \ge m + 2$)}
+\label{sec:sm}
+% ==============================================================================
+
+Oral impossibility arose purely because $L_2^*$ could \textit{forge} what $C$ allegedly said. Adding unforgeable cryptographic signatures (Assumption \textbf{A4}: loyal general's signature cannot be forged, alteration is instantly detected, and anyone can verify authenticity along a relay chain) drops the threshold from $N \ge 3m+1$ down to $\mathbf{N \ge m + 2}$!
+
+\begin{algobox}{LSP Signed Messages Algorithm $\text{SM}(m)$}
+Each lieutenant $i$ keeps a set $V_i$ of valid signed orders seen so far (initially $V_i = \emptyset$), and uses deterministic choice rule \texttt{choice(V)} (\texttt{RETREAT} if $|V| \ne 1$ or empty; the unique element $v$ if $V = \{v\}$ --- or min/median over ties):
+\begin{enumerate}
+    \item \textbf{Round 1:} Commander signs order $v$ (\texttt{v : 0}) and sends it to every lieutenant.
+    \item \textbf{Rounds $r = 1 \dots m+1$ (Receive \& Relay):} Whenever lieutenant $i$ receives a valid properly signed message chain \textbf{\texttt{v : 0 : j\_1 : ... : j\_k}} (with no duplicate signatures and order $v \notin V_i$):
+    \begin{itemize}
+        \item Insert $v$ into $V_i \leftarrow V_i \cup \{v\}$.
+        \item If chain length $k < m$, append $i$'s own signature (\texttt{v : 0 : j\_1 : ... : j\_k : i}) and forward to every lieutenant \textbf{not yet in the chain}!
+    \end{itemize}
+    \item \textbf{Termination (After $m+1$ Rounds):} Lieutenant $i$ decides \textbf{\texttt{choice(V\_i)}}.
+\end{enumerate}
+\textbf{Why $m+1$ Rounds Guarantee Agreement for $N \ge m+2$:} Since there are at most $m$ traitors, any message observed by a loyal lieutenant $L_a$ has either chain length $< m$ (so $L_a$ forwards it with its own signature directly to all peers!) or length $= m$, meaning at least one honest general signed it inside rounds $1 \dots m$ and \textbf{already broadcast it directly to all other honest lieutenants}! Hence $V_a = V_b$ for all loyal peers!
+\end{algobox}
+
+\begin{examplebox}{$\text{SM}(1)$ Solving $N = 3, m = 1$ (Impossible Under Oral Messages!)}
+Recall $C, L_1, L_2$ with $m=1$ failed completely under Oral Messages. Now run $\text{SM}(1)$ (2 rounds):
+\begin{itemize}
+    \item \textbf{If $L_2^*$ is traitor:} $C$ sends \texttt{ATTACK:0} to $L_1$ and $L_2^*$. $L_2^*$ \textbf{cannot forge} \texttt{RETREAT:0}! Thus $L_1$ sees only $V_1 = \{\text{ATTACK}\}$ and decides \texttt{ATTACK} cleanly!
+    \item \textbf{If $C^*$ is traitor:} $C^*$ sends \texttt{ATTACK:0} to $L_1$ and \texttt{RETREAT:0} to $L_2$. In Round 2, $L_1$ signs and forwards \texttt{ATTACK:0:1} to $L_2$, and $L_2$ signs and forwards \texttt{RETREAT:0:2} to $L_1$. Both loyal lieutenants verify $C^*$'s dual signatures, collect identical set $V_1 = V_2 = \{\text{ATTACK}, \text{RETREAT}\}$, and apply deterministic \texttt{choice(V)} $\implies$ both decide \textbf{\texttt{RETREAT} unanimously!}
+\end{itemize}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} p{3.6cm} X}
+\toprule
+Dimension & Oral Messages $\text{OM}(m)$ & Signed Messages $\text{SM}(m)$ \\
+\midrule
+Minimum Total Nodes & $N \ge 3m + 1$ & $N \ge m + 2$ \\
+Rounds Required & $m + 1$ rounds & $m + 1$ rounds \\
+Crypto Requirement & None (authenticated point links only) & Public-key unforgeable digital signatures \\
+Forgery Immunity & None (traitor can lie about $C$'s msg) & Any forged/altered chain rejected immediately \\
+Modern Context & Classical consensus foundations & PBFT, HotStuff, Permissioned Blockchains ($3f+1$ for async BFT) \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Lamport--Shostak--Pease Oral vs.\ Signed Byzantine Agreement.}
+\end{table}
+
+% ==============================================================================
+\section{Formal Inductive Proof of $\text{OM}(m)$ \& Bridge to Modern PBFT}
+\label{sec:om_proof_pbft}
+% ==============================================================================
+
+\begin{theorem}[Correctness of LSP Oral Messages $\text{OM}(m)$]
+For every $m \ge 0$, if $N \ge 3m + 1$ with at most $m$ traitors, algorithm $\text{OM}(m)$ satisfies both \textbf{IC1} and \textbf{IC2}.
+\end{theorem}
+\begin{proof}[Proof Sketch by Induction on $m$]
+\textbf{Step 1 (Lemma --- Unanimous Validity when $N > 2k + m$):} Notice $\text{OM}(m)$ satisfies IC2 for all $m \ge 0$ when Commander is loyal as long as $N > 2k + m$ (where $k$ traitors remain among lieutenants). Because $N \ge 3m + 1$ implies $> 2m + m$ initially, at least $N - 1 - m \ge 2m$ lieutenants are honest! Every honest lieutenant forwards the loyal Commander's true value $v$ across recursive $\text{OM}(m-1)$ calls, forming an honest strict majority ($\ge 2m > m$) inside every peer's \texttt{majority()} vector $\implies$ \textbf{IC2 holds!}\\[2pt]
+\textbf{Step 2 (Induction on $m$ for IC1):} Base $m = 0$ holds trivially ($0$ traitors $\implies$ everyone receives Commander's single order). Suppose $\text{OM}(m-1)$ satisfies IC1 \& IC2 for all $N' \ge 3(m-1)+1$. In $\text{OM}(m)$ ($N \ge 3m+1$):
+\begin{itemize}
+    \item If Commander is \textit{loyal}, Step 1 gives IC2 directly, and IC2 trivially implies IC1 (everyone obeys the same value $v$).
+    \item If Commander is a \textit{traitor}, then among the $N - 1 \ge 3m$ lieutenants there are at most $m - 1$ traitors! Since $(N-1) \ge 3(m-1)+1$, every recursive sub-instance $\text{OM}(m-1)$ satisfies IC1 by the inductive hypothesis: \textbf{every honest lieutenant obtains the exact identical scalar vector $(v_1, \dots, v_{N-1})$} and computes identical \texttt{majority()}, enforcing IC1!
+\end{itemize}
+\end{proof}
+
+\subsection{Modern Evolution: Practical Byzantine Fault Tolerance (PBFT)}
+While $\text{OM}(m)$ assumes synchronous rounds and $\Theta(N^{m+1})$ exponential message blowup, Castro and Liskov (1999) bridged LSP theory to asynchronous networks via \textbf{PBFT}: retaining $N \ge 3f + 1$ replicas while using unforgeable MACs/signatures in a flat \textbf{$O(N^2)$ 3-phase protocol} (\texttt{PRE-PREPARE} $\to$ \texttt{PREPARE} [$2f$ quorum] $\to$ \texttt{COMMIT} [$2f+1$ quorum]) paired with a View-Change election if the primary equivocates or stalls!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, text width=2.2cm] (c) {\textbf{Client}\\Sends Request $m$};
+    \node[blkpurple, right=0.8cm of c, text width=2.6cm] (pp) {\textbf{1. PRE-PREPARE}\\Primary assigns seq $n$};
+    \node[blkamber, right=0.8cm of pp, text width=2.8cm] (pr) {\textbf{2. PREPARE}\\All-to-all broadcast ($2f$)\\Fixes total order in view};
+    \node[blkgreen, right=0.8cm of pr, text width=2.8cm] (cm) {\textbf{3. COMMIT}\\All-to-all ($2f+1$)\\Survives View Changes!};
+
+    \draw[arr] (c) -- (pp);
+    \draw[arr] (pp) -- (pr);
+    \draw[arr] (pr) -- (cm);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Normal-Case PBFT 3-Phase Commit Pipeline Achieving $O(N^2)$ Asynchronous Byzantine Consensus ($N \ge 3f + 1$).}
+\end{figure}
+
+\begin{examplebox}{Step-by-Step $\text{SM}(2)$ Trace for $N = 4$ With 2 Traitors ($C^*$ and $L_3^*$)}
+With $N = 4 \ge m + 2 = 4$, algorithm $\text{SM}(2)$ runs $m+1 = 3$ rounds tolerating both traitor Commander $C^*$ and traitor $L_3^*$:
+\begin{enumerate}
+    \item \textbf{Round 1:} $C^*$ signs \texttt{ATTACK:0} to $L_1$, \texttt{RETREAT:0} to $L_2$, and \texttt{ATTACK:0} to $L_3^*$.
+    \item \textbf{Round 2 ($k < 2$ relays):} Loyal $L_1$ inserts \texttt{ATTACK}, signs \texttt{ATTACK:0:1}, sends to $\{L_2, L_3^*\}$. Loyal $L_2$ inserts \texttt{RETREAT}, signs \texttt{RETREAT:0:2}, sends to $\{L_1, L_3^*\}$. Both $L_1$ and $L_2$ now hold $V_1 = V_2 = \{\texttt{ATTACK}, \texttt{RETREAT}\}$.
+    \item \textbf{Round 3:} Wait---even if $L_3^*$ relays or drops \texttt{ATTACK:0:3}, $L_1$ and $L_2$ already possess identical sets $\{\texttt{ATTACK}, \texttt{RETREAT}\}$ from Round 2 and apply \texttt{choice()} $\implies$ unanimous agreement! (And if $C^*$ had sent \texttt{RETREAT:0} ONLY to $L_3^*$, $L_3^*$ either stays silent so loyal peers agree on \texttt{ATTACK}, OR signs \texttt{RETREAT:0:3} with length $k=1 < 2$, which reaches at least one loyal peer who relays it in Round 3!)
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item A system needs to tolerate $m = 3$ arbitrary Byzantine faults. What is the minimum number of processes required under (a) Oral Messages $\text{OM}(3)$ vs.\ (b) Signed Messages $\text{SM}(3)$?
+    \item Trace all rounds and decision vectors of $\text{OM}(1)$ for $N = 4$ (\texttt{C, L\_1, L\_2, L\_3}) when Lieutenant $L_2^*$ is a traitor who tells $L_1$ ``C sent 0'' and tells $L_3$ ``C sent 1'' while loyal $C$ sent $1$ to everyone.
+    \item Prove why adding a 4th loyal peer does NOT make $\text{OM}(1)$ solvable if there are $m = 2$ traitors ($N = 5 \le 3(2)$).
+    \item In $\text{SM}(m)$, why must a loyal lieutenant forward chains only up to length $k < m$ (i.e.\ $m+1$ rounds)? What happens if a chain of $m$ traitor signatures arrives in the final round?
+\end{enumerate}

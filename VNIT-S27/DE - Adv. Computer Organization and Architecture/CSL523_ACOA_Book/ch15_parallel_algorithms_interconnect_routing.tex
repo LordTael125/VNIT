@@ -1,0 +1,119 @@
+% ==============================================================================
+% CHAPTER 15: PARALLEL ALGORITHMS, COLLECTIVE COMMUNICATION & BARRIERS
+% ==============================================================================
+\chapter{Parallel Algorithms on Topologies, Collectives \& Synchronization}
+\label{ch:parallel_algos}
+
+Complementing Unit~4 (\textbf{Multiprocessors, Multicomputers \& Networks}, Kai Hwang Ch.~7--8 \& Culler--Singh Ch.~8--10), designing fast parallel machines requires co-designing \textbf{collective communication primitives}, \textbf{hardware combining synchronization networks}, and \textbf{topology-aware algorithm mappings} (\texttt{Cannon Matrix Multiply}, \texttt{Bitonic Sort}, and \texttt{Ring AllReduce}).
+
+% ==============================================================================
+\section{Hockney Communication Cost Model \& Collective Primitives}
+% ==============================================================================
+
+Every point-to-point message of $m$ bytes crossing a multicomputer network incurs startup latency $\alpha$ (\texttt{software MPI + DMA setup}) plus inverse bandwidth transmission time $\beta m$ (\texttt{1/Bandwidth} per byte):
+\[
+    T_{\text{msg}}(m) = \alpha + \beta \cdot m.
+\]
+Using the Hockney model, collective communication across $P$ nodes avoids naive $O(P)$ root serialization bottlenecks via tree and ring schedules:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.8cm} p{3.6cm} X}
+\toprule
+Collective Op & Naive Linear Algorithm & Optimal Tree / Butterfly / Ring & Complexity Improvement \\
+\midrule
+Broadcast ($1 \to P$) & $P \cdot (\alpha + \beta m)$ (root choked!) & Binomial Tree / Pipelined Ring & $\lceil \log_2 P \rceil (\alpha + \beta m)$ (\texttt{or Van de Geijn Scatter+Allgather}) \\
+Barrier / Global Sync & Central counter lock (\texttt{\$O(P)\$ storm}) & \textbf{Butterfly / Dissemination Barrier} & $\log_2 P$ peer rounds with zero hot-spot contention! \\
+AllReduce (Sum $m$ B) & Gather to root ($P\beta m$) + Broadcast & \textbf{Ring AllReduce} (\texttt{Scatter-Reduce + Allgather}) & $2(P-1)\alpha + 2 \frac{P-1}{P} \beta m$ (\textbf{Bandwidth-optimal $\approx 2\beta m$ independent of $P$!}) \\
+\bottomrule
+\end{tabularx}
+\caption{Latency and Bandwidth Optimality of Distributed Collective Communication Schedules.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[proc, fill=caSecondary!15] (p0) at (0, 2.0) {$P_0$};
+    \node[proc, fill=caGreen!15] (p1) at (3.2, 2.0) {$P_1$};
+    \node[proc, fill=caAmber!15] (p2) at (3.2, 0.0) {$P_2$};
+    \node[proc, fill=caPurple!15] (p3) at (0, 0.0) {$P_3$};
+
+    \draw[arr, ultra thick, caSecondary] (p0) -- node[above, font=\scriptsize]{Chunk 0} (p1);
+    \draw[arr, ultra thick, caGreen] (p1) -- node[right, font=\scriptsize]{Chunk 1} (p2);
+    \draw[arr, ultra thick, caAmber] (p2) -- node[below, font=\scriptsize]{Chunk 2} (p3);
+    \draw[arr, ultra thick, caPurple] (p3) -- node[left, font=\scriptsize]{Chunk 3} (p0);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Bandwidth-Optimal Ring \texttt{AllReduce} Pipeline ($P = 4$): Every Link Transfers Only $2 \frac{P-1}{P} m$ Total Bytes Regardless of Cluster Scale.}
+\end{figure}
+
+% ==============================================================================
+\section{Mapping Dense Computation onto 2D Meshes \& Hypercubes}
+% ==============================================================================
+
+\subsection{Cannon's 2D Matrix Multiplication Algorithm ($C = A \cdot B$ on $\sqrt{P} \times \sqrt{P}$ Torus)}
+Assume $P$ processors arranged in an $q \times q$ 2D Torus (\texttt{q = sqrt(P)}), each owning one $(N/q) \times (N/q)$ sub-block of $A, B, C$:
+\begin{algobox}{Cannon's Memory-Optimal Systolic-Block Matrix Multiply}
+\begin{enumerate}
+    \item \textbf{Initial Pre-Skew Alignment:} Shift block $A_{i,j}$ left circularly by $i$ steps along Row $i$ (\texttt{A\_{i, (j-i) mod q}}); shift block $B_{i,j}$ upward circularly by $j$ steps along Column $j$ (\texttt{B\_{(i-j) mod q, j}}).
+    \item \textbf{Compute--Shift Main Loop (Repeat $q$ steps):}
+    \begin{itemize}
+        \item Local block multiply-accumulate: $C_{i,j} \mathrel{+}= A_{i,j} \times B_{i,j}$.
+        \item Nearest-neighbor wraparound shift: transfer $A_{i,j}$ \textbf{1 hop left}, transfer $B_{i,j}$ \textbf{1 hop up}!
+    \end{itemize}
+\end{enumerate}
+\textbf{Efficiency:} Stores only \textbf{1 block each} of $A, B, C$ per node (\texttt{minimal O(N\textasciicircum{}2 / P) memory!}) with zero global broadcasts (\texttt{all transfers are 1-hop nearest-neighbor!} $\implies$ Isoefficiency $W = \Theta(P^{3/2})$!).
+\end{algobox}
+
+\subsection{Bitonic Sorting on a Binary Hypercube ($Q_n$)}
+Batcher's \textbf{Bitonic Sort} converts arbitrary unordered arrays into monotonically sorted output over $O(\log^2 N)$ network steps cleanly matching Hypercube dimension wires! Every step compares pairs differing in exact bit position $k$ (\texttt{along physical Q\_n cube link k!}), routing \texttt{min} and \texttt{max} along the link simultaneously without central switches (\texttt{O(N \textbackslash{}log\textasciicircum{}2 N)} total comparisons).
+
+% ==============================================================================
+\section{Hardware Combining Trees \& Barrier Networks}
+\label{sec:combining_trees}
+% ==============================================================================
+
+When $1{,}000$ processors simultaneously execute \texttt{Fetch\_and\_Add(shared\_counter, 1)} across an Omega MIN or Fat-Tree, all $1{,}000$ packets converge onto one memory module creating catastrophic \textbf{Hot-Spot Tree Saturation}. The \textbf{NYU Ultracomputer} introduced \textbf{Hardware Combining Switches}:
+\begin{itemize}
+    \item Inside any $2\times 2$ internal switch, if two \texttt{Fetch\_and\_Add(addr=X, v1)} and \texttt{Fetch\_and\_Add(addr=X, v2)} targeting identical address \texttt{X} arrive simultaneously in the same switch wait buffer, the switch \textbf{combines both into ONE packet \texttt{Fetch\_and\_Add(addr=X, v1+v2)}} moving upward while storing \texttt{v1} locally!
+    \item When global memory returns original value \texttt{S} downstream, the combining switch forwards \texttt{S} down left branch and \texttt{S + v1} down right branch---serving $N$ atomic increments in \textbf{$O(\log N)$ latency with $O(1)$ DRAM traffic!}
+\end{itemize}
+
+\begin{examplebox}{Ring AllReduce vs.\ Naive Central Gather Latency Comparison}
+Cluster of $P = 64$ GPUs runs gradient synchronization of size $m = 160\text{ MB}$ across $100\text{ Gb/s}$ (\texttt{12.5 GB/s}, $\beta = 0.08\text{ ns/B}$) links with $\alpha = 2\,\mu\text{s}$:
+\begin{itemize}
+    \item \textbf{Naive Parameter Server (Gather + Broadcast at GPU~0):} GPU~0 receives 63 streams + sends 63 streams $= 126 \times (2\,\mu\text{s} + 160\text{ MB} / 12.5\text{ GB/s}) = 126 \times 12.802\text{ ms} \approx \mathbf{1.613\text{ seconds}}$!
+    \item \textbf{Ring AllReduce:} Time $= 2(63)(2\,\mu\text{s}) + 2\left(\frac{63}{64}\right)\left(\frac{160\text{ MB}}{12.5\text{ GB/s}}\right) = 0.252\text{ ms} + 25.2\text{ ms} \approx \mathbf{25.45\text{ ms}}$ (\textbf{$63.4\times$ faster} collective gradient sync!).
+\end{itemize}
+\end{examplebox}
+
+\subsection{Rabenseifner Butterfly AllReduce vs.\ Ring AllReduce Crossover}
+Whereas Ring AllReduce incurs $O(P \cdot \alpha)$ startup hops ($252\,\mu\text{s}$ at $P = 64$ and devastating at $P = 4{,}096$ nodes!), \textbf{Rabenseifner's Algorithm} uses recursive halving (\texttt{Reduce-Scatter} across $\log_2 P$ power-of-2 hypercube hops) followed by recursive doubling (\texttt{Allgather}), delivering optimal latency and bandwidth simultaneously:
+\begin{equation}
+    T_{\text{Rab}} = 2\alpha \log_2 P \;+\; 2\left(\frac{P-1}{P}\right) m \beta.
+\end{equation}
+At $P = 4{,}096$, Ring wastes $8{,}190\alpha$ ($8.2\text{ ms}$ pure latency!), whereas Rabenseifner sends identical total $2m$ bytes in just $\mathbf{24\alpha}$ ($341\times$ lower small-message collective latency!).
+
+\subsection{Herlihy Consensus Hierarchy \& Sense-Reversing Synchronization Barrier}
+In shared-memory synchronization theory (Herlihy 1991), atomic primitives differ fundamentally in synchronization power measured by \textbf{Consensus Number} (maximum threads guaranteed wait-free agreement): atomic Read/Write registers achieve \textbf{1}, \texttt{Test\&Set} / \texttt{Fetch\&Add} / Queue achieve \textbf{2}, whereas hardware \textbf{\texttt{Compare-and-Swap (CAS)} and \texttt{LL/SC}} achieve \textbf{$\infty$}!
+\begin{algobox}{Reusable Sense-Reversing Shared Barrier ($P$ Threads)}
+\begin{enumerate}
+    \item Allocate shared \texttt{count = P}, global \texttt{sense = 0}, and per-thread private \texttt{local\_sense = 1}.
+    \item Entering barrier, each thread flips \texttt{local\_sense = !local\_sense} and atomically executes \texttt{prev = Fetch\_and\_Add(\&count, -1)}.
+    \item If \texttt{prev == 1} (last thread arrived!): reset \texttt{count = P}, issue memory fence, and toggle global \texttt{sense = local\_sense} waking all waiting peers; otherwise spin purely on cached read \texttt{while(sense != local\_sense);} (\texttt{zero back-to-back barrier race bugs!}).
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Derive exact Hockney latency + bandwidth expressions for a \textbf{Binomial Tree Broadcast} over $P = 32$ nodes (\texttt{5 steps}), and explain why pipelining chunks into $k$ slices outperforms non-pipelined trees for huge $m$.
+    \item Trace the exact submatrix distribution inside node $(1, 2)$ of a $3 \times 3$ Torus ($q = 3$) during Step~0 (pre-skew), Step~1, and Step~2 of \textbf{Cannon's Algorithm}.
+    \item Why do standard Omega networks suffer severe back-pressure saturation during a global \texttt{Fetch\_and\_Add} hot-spot, and how does NYU Ultracomputer's hardware switch combining eliminate it?
+    \item Compute Ring \texttt{AllReduce} communication time for $P = 16$ AI accelerators syncing $m = 64\text{ MB}$ across $400\text{ Gbps}$ ($50\text{ GB/s}$) links with $\alpha = 1\,\mu\text{s}$.
+\end{enumerate}

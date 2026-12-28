@@ -1,0 +1,302 @@
+% ==============================================================================
+% CHAPTER 2: ANATOMY OF A DBMS: PROCESS, MEMORY & DISK ARCHITECTURE
+% ==============================================================================
+\chapter{Anatomy of a DBMS: Process, Memory \& Disk Structure}
+\label{ch:dbms_anatomy}
+
+\begin{corebox}{Why a DBMS Acts Like a Specialized Operating System}
+One might ask why a DBMS does not simply rely on the operating system's \texttt{malloc()}, file-system page cache, and \texttt{fsync()}. The reason is control: an OS page cache evicts blocks blindly without understanding transaction commit order (breaking WAL durability), duplicates memory copies (\textit{double buffering}), and lacks relational awareness for sequential scan vs. index pinning. Therefore, enterprise DBMSs (Oracle, PostgreSQL, SQL Server) allocate their own \textbf{Shared Memory Pools}, run dedicated \textbf{Background Daemon Processes}, and manage raw/direct disk structures.
+\end{corebox}
+
+\subsection{Why DBMSs Bypass the OS Page Cache (\texttt{O\_DIRECT})}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Issue & OS File-System Cache Behavior & DBMS Buffer Manager Solution \\
+\midrule
+Double Buffering & Same 8\,KB block sits in both OS Page Cache and DBMS Buffer Pool, wasting $50\%$ of RAM. & Open datafiles with \texttt{O\_DIRECT} (or raw partitions) to bypass OS page cache completely. \\
+Write Ordering & OS \texttt{pdflush} writes dirty pages in arbitrary order, risking torn pages or datafile flush before WAL! & DBMS enforces strict WAL rule ($\mathrm{flushedLSN} \ge \mathrm{pageLSN}$) and checksums/full-page writes. \\
+Eviction Policy & Blind OS LRU suffers from sequential table-scan flooding. & Domain-aware Clock-Sweep / LRU-2 + scan ring buffers preserve hot B+ Tree roots. \\
+\bottomrule
+\end{tabularx}
+\caption{Why DBMSs Implement Custom Memory and I/O Subsystems Instead of Relying on OS Caches.}
+\end{table}
+
+% ==============================================================================
+\section{End-to-End DBMS Architecture Overview}
+\label{sec:dbms_overview}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.75cm and 0.9cm]
+    \node[blkblue, minimum width=2.4cm] (cli) {Client App\\(JDBC / CLI)};
+    \node[blk, right=1.3cm of cli, minimum width=2.8cm] (srv) {Server / Worker\\(Parser, Optimizer,\\Executor)};
+
+    % Shared Memory
+    \node[blkamber, right=1.3cm of srv, yshift=1.2cm, minimum width=3.4cm] (lib) {Library \& Dictionary Cache\\(Parsed Plans, Metadata)};
+    \node[blkgreen, below=0.35cm of lib, minimum width=3.4cm] (buf) {Database Buffer Pool\\(8KB Clean \& Dirty Frames)};
+    \node[blkpurple, below=0.35cm of buf, minimum width=3.4cm] (walbuf) {Redo / WAL Log Buffer\\(Sequential Log Records)};
+
+    \begin{scope}[on background layer]
+        \node[draw=dbSecondary, dashed, thick, rounded corners=4pt, fill=dbSecondary!4, fit=(lib)(buf)(walbuf), inner sep=8pt, label=above:{\footnotesize\sffamily\bfseries\color{dbSecondary}Shared Memory (SGA / Shared Buffers)}] (sga) {};
+    \end{scope}
+
+    % Background Writers
+    \node[blk, right=1.2cm of buf, minimum width=2.7cm] (dbwr) {DBWR / BgWriter\\\& Checkpointer (CKPT)};
+    \node[blk, right=1.2cm of walbuf, minimum width=2.7cm] (lgwr) {LGWR / WAL Writer\\(Flush on Commit)};
+
+    % Disk Layer
+    \node[blkred, below=1.4cm of sga, xshift=-1.6cm, minimum width=3.0cm] (df) {Datafiles \& Tablespaces\\(Heap, B+ Trees, Undo)};
+    \node[blkred, right=0.5cm of df, minimum width=3.0cm] (redo) {Online Redo / WAL Files\\(Append-Only Crash Log)};
+    \node[blkred, right=0.5cm of redo, minimum width=2.6cm] (ctrl) {Control Files \&\\Archived Logs};
+
+    \begin{scope}[on background layer]
+        \node[draw=dbAccent, dashed, thick, rounded corners=4pt, fill=dbAccent!4, fit=(df)(redo)(ctrl), inner sep=8pt, label=below:{\footnotesize\sffamily\bfseries\color{dbAccent}Persistent Disk Storage Subsystem}] (dsk) {};
+    \end{scope}
+
+    \draw[biarr] (cli)--(srv) node[midway, above=2pt, font=\scriptsize] {SQL / Rows};
+    \draw[arr] (srv.east) |- (lib.west);
+    \draw[biarr] (srv.east) -- (buf.west);
+    \draw[arr] (srv.east) |- (walbuf.west);
+    \draw[arr] (buf)--(dbwr);
+    \draw[arr] (walbuf)--(lgwr);
+    \draw[arr] (dbwr.east) -- ++(0.35,0) |- (ctrl.east);
+    \draw[arr] (lgwr.south) -- ++(0,-0.45) -| (redo.north);
+    \draw[arr] (buf.south) ++(-1.1,0) |- ($(df.north)+(0,0.45)$) -- (df.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Complete Process, Shared Memory, and Persistent Disk Architecture of an Enterprise DBMS.}
+\end{figure}
+
+% ==============================================================================
+\section{Process Architecture: Client Connections \& Background Daemons}
+\label{sec:process_arch}
+% ==============================================================================
+
+\subsection{Three Concurrency Process Models}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} p{3.2cm} X}
+\toprule
+Process Model & Representative Engines & Trade-Offs (Isolation vs. Scalability) \\
+\midrule
+Process-per-Worker & PostgreSQL, Oracle (Dedicated) & Each client spawns a dedicated OS process sharing IPC memory. Strong fault isolation; higher memory \& context-switch cost at $> 2000$ connections (mitigated by PgBouncer). \\
+Thread-per-Worker & MySQL (InnoDB), SQL Server & Single multi-threaded process; cheap thread context switches and shared heap; a memory bug in one thread can crash the server. \\
+Dispatcher / Pooled & Oracle Shared Server & Small pool of worker processes multiplexes thousands of idle client sockets via request/response queues. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of DBMS Worker Process Architectures.}
+\end{table}
+
+\subsection{Essential Background Daemons (Oracle / Enterprise Model)}
+\begin{enumerate}
+    \item \textbf{Database Writer (\texttt{DBWR} / Background Writer):} Lazily writes modified (\textit{dirty}) data blocks from the Buffer Pool back to disk datafiles asynchronously, keeping free frames available without stalling foreground transactions.
+    \item \textbf{Log Writer (\texttt{LGWR} / WAL Writer):} Flushes sequential records from the Redo Log Buffer to Online Redo Log files synchronously upon \texttt{COMMIT}, or whenever the log buffer reaches $1/3$ full or every 3 seconds (\textit{group commit}).
+    \item \textbf{Checkpoint Process (\texttt{CKPT}):} Periodically signals \texttt{DBWR} to flush dirty pages up to a target LSN and updates datafile headers and control files, bounding crash recovery redo time.
+    \item \textbf{System Monitor (\texttt{SMON}) \& Process Monitor (\texttt{PMON}):} \texttt{SMON} performs crash instance recovery at startup and coalesces free extents; \texttt{PMON} cleans up crashed client sessions, releasing their held locks and rolling back uncommitted work.
+    \item \textbf{Archiver (\texttt{ARCn}):} Copies filled online redo logs to offline archive storage before they are overwritten, enabling Point-in-Time Recovery (PITR).
+\end{enumerate}
+
+% ==============================================================================
+\section{Memory Architecture: SGA, Buffer Pool \& Replacement Algorithms}
+\label{sec:memory_arch}
+% ==============================================================================
+
+DBMS memory divides into \textbf{Shared Global Memory} (visible to all workers, e.g., Oracle SGA / PostgreSQL \texttt{shared\_buffers}) and \textbf{Private Session Memory} (per-worker PGA / \texttt{work\_mem} holding sort buffers, hash-join tables, and bind variables).
+
+\subsection{Shared Pool: Hard Parse vs. Soft Parse}
+When SQL arrives, the engine checks the \textbf{Library Cache} by hashing the SQL string:
+\begin{itemize}
+    \item \textbf{Hard Parse (Cache Miss):} Performs syntax check, semantic privilege lookup against the \textbf{Data Dictionary Cache}, relational algebra generation, and expensive cost-based plan search.
+    \item \textbf{Soft Parse (Cache Hit):} Reuses the cached execution plan directly! Using \textbf{bind variables} (\texttt{WHERE id = :1}) instead of string literals (\texttt{WHERE id = 101}) prevents Library Cache thrashing and stops SQL injection.
+\end{itemize}
+
+\subsection{Database Buffer Pool \& Frame Metadata}
+The Buffer Pool is an array of fixed-size frames (typically 8\,KB or 16\,KB) tracked by a hash table mapping $(\text{TablespaceID}, \text{FileID}, \text{BlockNum}) \to \text{FrameID}$. Each frame descriptor stores:
+\begin{itemize}
+    \item \textbf{Pin Count:} Number of active queries currently reading/modifying the frame (pinned frames \emph{cannot} be evicted!).
+    \item \textbf{Dirty Flag:} Set to \texttt{1} when modified in RAM; must be flushed to disk by \texttt{DBWR} (after its WAL record is flushed!) before eviction.
+    \item \textbf{Usage / Reference Bit:} Tracks recent access for page-replacement algorithms.
+\end{itemize}
+
+\begin{pitfallbox}{Why Naive LRU Fails in Databases: Sequential Flooding}
+Suppose a Buffer Pool holds $M = 100$ frames containing hot B+ Tree index pages, and one user runs a full table scan over a $10{,}000$-page cold table! Under standard \textbf{LRU (Least Recently Used)}, every scanned page gets pushed to the MRU end, evicting \emph{all} 100 hot index pages (\textbf{Sequential Flooding}) even though the cold table pages will never be read again!
+\end{pitfallbox}
+
+\begin{algobox}{Clock-Sweep (Second Chance) \& LRU-K Buffer Replacement}
+To avoid LRU's global mutex contention and sequential flooding:
+\begin{enumerate}
+    \item \textbf{Clock-Sweep (PostgreSQL / DB2):} Arranges frames in a circular buffer with a sweeping clock hand and per-frame \texttt{usage\_count} ($0 \dots 5$). On eviction scan:
+    \begin{itemize}
+        \item Skip any frame with \texttt{pin\_count > 0}.
+        \item If \texttt{usage\_count > 0}, decrement \texttt{usage\_count} by 1 and advance the clock hand.
+        \item If \texttt{usage\_count == 0}, evict this frame (flushing first if \texttt{dirty == 1})!
+    \end{itemize}
+    \item \textbf{LRU-K (O'Neil et al.) \& 2Q:} Tracks the timestamps of the last $K$ accesses (typically $K = 2$), prioritizing pages accessed \emph{multiple} times over one-hit sequential scan pages. PostgreSQL additionally isolates large sequential scans inside a tiny 256\,KB \textbf{Ring Buffer} so they never evict hot shared frames!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked Comparison: Naive LRU vs. LRU-2 Under Sequential Scan}
+Suppose a 3-frame buffer pool currently holds hot index pages $[I_1, I_2, I_3]$ (each accessed twice at $t=1, 2$ and $t=3, 4, 5$). At $t=6, 7, 8$, a full table scan reads cold pages $S_1, S_2, S_3$ once each:
+\begin{itemize}
+    \item \textbf{Naive LRU:} $S_1$ evicts $I_1$, $S_2$ evicts $I_2$, $S_3$ evicts $I_3$! All 3 hot index pages are wiped out (\textbf{0\% hot retention}), forcing 3 disk misses on the very next OLTP query!
+    \item \textbf{LRU-2 (K=2):} Because $S_1, S_2, S_3$ have only \emph{one} recorded access (backward 2-distance $= \infty$), they sit at lower priority than $I_1, I_2, I_3$ (whose second-most-recent access timestamps are finite). Thus $S_2$ and $S_3$ overwrite $S_1$'s single frame, keeping $I_1$ and $I_2$ pinned in RAM!
+\end{itemize}
+\textbf{Buffer Pool Hit Ratio Formula:} $\text{BCHR} = \frac{\text{Logical Reads} - \text{Physical Disk Reads}}{\text{Logical Reads}} \times 100\%$ (OLTP target $> 98\%$).
+\end{examplebox}
+
+\subsection{Private Worker Memory (PGA / \texttt{work\_mem}) \& Spill Mechanics}
+While the Buffer Pool is shared globally across all connections, relational operators like \texttt{ORDER BY}, \texttt{GROUP BY}, \texttt{DISTINCT}, and \texttt{Hash Join} allocate private memory in each worker's \textbf{PGA / \texttt{work\_mem}}:
+\begin{itemize}
+    \item If a sort or hash table fits within \texttt{work\_mem}, it finishes in RAM in microseconds.
+    \item If it exceeds \texttt{work\_mem}, the operator spills intermediate runs/buckets to the \textbf{Temp Tablespace} on disk (turning an $O(N)$ RAM hash into an $O(N \log N)$ disk external merge!), which is why sizing \texttt{work\_mem} carefully (high enough to avoid spills, low enough that \texttt{max\_connections * work\_mem} never OOMs the host) is critical.
+\end{itemize}
+
+\begin{examplebox}{Worked Buffer Pool \& \texttt{work\_mem} Sizing Calculation}
+A dedicated PostgreSQL server has $64\text{ GB}$ RAM and supports $200$ active worker connections, each running up to $2$ concurrent sort/hash operators:
+\begin{itemize}
+    \item \textbf{Shared Buffer Pool (\texttt{shared\_buffers}):} Allocate $25\%$ of RAM $= \mathbf{16\text{ GB}}$ ($2{,}097{,}152$ frames of $8\text{ KB}$ each), leaving $32\text{ GB}$+ for OS filesystem cache and kernel.
+    \item \textbf{Max Safe \texttt{work\_mem}:} Reserve $10\text{ GB}$ total for private sort/hash areas across $200 \times 2 = 400$ active operations: $10{,}240\text{ MB} / 400 \approx \mathbf{25\text{ MB}}$ per operator (using \texttt{16--24 MB} safely prevents OOM!).
+\end{itemize}
+\end{examplebox}
+
+\subsection{Locks vs. Latches in DBMS Memory}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Dimension & Database Locks (\texttt{S}, \texttt{X}) & Internal Latches / Spinlocks \\
+\midrule
+Protects & Logical user data (rows, tables, extents). & In-memory data structures (Buffer Pool hash chains, B+ tree pages, WAL tail). \\
+Duration & Entire transaction (until \texttt{COMMIT}/\texttt{ROLLBACK}). & Nanoseconds to microseconds (single operation). \\
+Deadlock Handling & Wait-For Graph detection or Wait-Die/Wound-Wait. & Strict hierarchical acquisition order (zero deadlock detection). \\
+\bottomrule
+\end{tabularx}
+\caption{Locks vs. Latches in DBMS Concurrency Architecture.}
+\end{table}
+
+\subsection{Oracle vs. PostgreSQL Architecture Mapping \& Checkpoints}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{4.8cm} X}
+\toprule
+Architectural Component & Oracle Database Term & PostgreSQL Equivalent \\
+\midrule
+Shared Memory Region & System Global Area (SGA) & \texttt{shared\_buffers} + \texttt{wal\_buffers} + Lock Tables \\
+Private Worker Memory & Program Global Area (PGA) & \texttt{work\_mem} + \texttt{maintenance\_work\_mem} \\
+Dirty Page Writer & \texttt{DBWR} (Database Writer) & \texttt{bgwriter} + \texttt{checkpointer} \\
+Log Flush Writer & \texttt{LGWR} (Log Writer) & \texttt{walwriter} \\
+Log Files & Online Redo Logs + Archive Logs & Write-Ahead Log (WAL) Segments + Archive \\
+\bottomrule
+\end{tabularx}
+\caption{Cross-Engine Mapping of Enterprise DBMS Memory and Process Terms.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \draw[arr, thick] (0,0) -- (11.5,0) node[right, font=\scriptsize\bfseries] {Time / LSN};
+    \node[blkamber, minimum width=2.0cm] (b) at (2.2, 0.9) {\texttt{BEGIN\_CKPT}\\(Snapshot TT, DPT)};
+    \node[blkblue, minimum width=3.4cm] (act) at (5.7, 0.9) {Active Txs Continue R/W\\(\texttt{DBWR} flushes dirty pages)};
+    \node[blkgreen, minimum width=2.2cm] (e) at (9.4, 0.9) {\texttt{END\_CKPT}\\(Update Master LSN)};
+    \draw[darr] (b.south)--(2.2,0); \draw[darr] (e.south)--(9.4,0);
+    \node[below=0.2cm of {(5.7,0)}, font=\scriptsize\sffamily\color{dbSecondary}] {Zero transaction freeze during Fuzzy Checkpointing (used in ARIES / PostgreSQL / Oracle)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Fuzzy Checkpoint Timeline Allowing Non-Blocking Concurrent Transactions.}
+\end{figure}
+
+\begin{examplebox}{Tracing Buffer Pool Clock-Sweep Eviction ($M = 4$ Frames)}
+Suppose 4 unpinned frames sit in the clock ring with current $(\text{PageID}, \text{usage\_count}, \text{dirty})$ states, and the clock hand points at Frame 0:
+\begin{align*}
+    \text{F0: }(P_{12},\ u=1,\ d=0), &\qquad \text{F1: }(P_{45},\ u=2,\ d=1), \\
+    \text{F2: }(P_{08},\ u=0,\ d=1), &\qquad \text{F3: }(P_{19},\ u=1,\ d=0).
+\end{align*}
+A miss requests $P_{99}$:
+\begin{enumerate}
+    \item Check F0 ($P_{12}$): $u = 1 > 0 \implies$ decrement to $u = 0$, advance hand to F1.
+    \item Check F1 ($P_{45}$): $u = 2 > 0 \implies$ decrement to $u = 1$, advance hand to F2.
+    \item Check F2 ($P_{08}$): $u = 0$! Frame F2 is selected as victim. Since $d = 1$ (dirty), ensure WAL record up to $\mathrm{pageLSN}(P_{08})$ is flushed, write $P_{08}$ to disk, load $P_{99}$ into F2 ($u=1, d=0$), and advance hand to F3.
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Disk Storage Architecture \& Write-Ahead Logging (WAL)}
+\label{sec:disk_arch}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Disk File Type & I/O Access Pattern & Structural Purpose \\
+\midrule
+Datafiles & Random 8\,KB block I/O & Persistent storage for tablespaces (user tables, B+ tree indexes, LOBs). \\
+Online Redo / WAL Logs & Fast sequential append I/O & Circular group of log files recording every page change before datafiles are written. \\
+Control Files & Small critical metadata & Stores DB name, tablespace/datafile paths, current checkpoint SCN/LSN, and redo log sequence. \\
+Temp Tablespaces & Sequential spill I/O & Holds external merge-sort runs, hash-join partitions, and global temporary tables when PGA overflows. \\
+Undo / Rollback Segments & Random + sequential & Stores pre-update (\textit{before-image}) values for transaction rollback and MVCC snapshot reads. \\
+\bottomrule
+\end{tabularx}
+\caption{Physical Disk Files Managed by a Relational DBMS.}
+\end{table}
+
+\begin{corebox}{The Golden Rule of Write-Ahead Logging (WAL)}
+Random disk I/O to scattered datafiles is $10\times$--$50\times$ slower on HDDs (and adds wear/latency on SSDs) than a single sequential append to the Redo Log. Under \textbf{WAL}:
+\begin{enumerate}
+    \item Before a dirty page in the Buffer Pool can be written to a datafile, all log records describing its modifications ($\le \mathrm{pageLSN}$) \emph{must} first be flushed to the Redo Log on disk.
+    \item Before a transaction is acknowledged as \texttt{COMMIT}ted, its commit log record must be flushed synchronously by \texttt{LGWR} (even if dirty data pages remain only in RAM!).
+\end{enumerate}
+\end{corebox}
+
+\begin{pitfallbox}{The Torn-Page Problem \& Full-Page Writes}
+A DBMS page is typically 8\,KB or 16\,KB, whereas underlying HDD/SSD hardware sectors and OS writes are 4\,KB or 512\,B! If power fails mid-flush while \texttt{DBWR} is writing an 8\,KB page, the first 4\,KB may reflect the new state while the second 4\,KB holds old bytes (\textbf{Torn Page}). Because WAL redo records only store byte-level deltas, applying a redo record onto a torn page corrupts it!\\
+\textbf{Fix:} PostgreSQL (\texttt{full\_page\_writes = on}) logs the \emph{entire 8\,KB page image} in WAL the first time a page is dirtied after every checkpoint; Oracle writes block checksums and uses double-write / redo full-block images during hot backups (MySQL InnoDB uses a dedicated \textbf{Doublewrite Buffer}).
+\end{pitfallbox}
+
+\subsection{DBMS Instance Startup, Recovery \& Shutdown Lifecycle}
+Enterprise DBMSs transition through staged initialization states (Oracle \texttt{NOMOUNT} $\to$ \texttt{MOUNT} $\to$ \texttt{OPEN}) so administrators can repair control files or run media recovery before users connect:
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blk, minimum width=2.2cm] (off) {Instance\\Stopped};
+    \node[blkamber, right=0.8cm of off, minimum width=2.6cm] (nom) {\textbf{NOMOUNT}\\Allocate SGA +\\Start Daemons};
+    \node[blkblue, right=0.8cm of nom, minimum width=2.6cm] (mnt) {\textbf{MOUNT}\\Open Control File\\Verify Datafile Paths};
+    \node[blkgreen, right=0.8cm of mnt, minimum width=2.8cm] (opn) {\textbf{OPEN}\\SMON Crash Recovery\\Accept Client SQL};
+    \draw[arr] (off)--(nom); \draw[arr] (nom)--(mnt); \draw[arr] (mnt)--(opn);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Staged Enterprise DBMS Startup Lifecycle Ensuring Safe Recovery Before Accepting Queries.}
+\end{figure}
+On shutdown: \texttt{SHUTDOWN NORMAL} waits for users to log off; \texttt{IMMEDIATE} rolls back active transactions and checkpoints cleanly; \texttt{ABORT} kills the instance immediately without flushing buffers, forcing \texttt{SMON} / ARIES crash recovery on next startup.
+
+\section*{Chapter 2 Practice Exercises}
+\begin{enumerate}
+    \item Compare the PostgreSQL process-per-connection model with MySQL InnoDB's thread-per-connection model regarding memory overhead and fault isolation.
+    \item Distinguish a Hard Parse from a Soft Parse in the Shared Pool and explain why bind variables are critical for OLTP throughput.
+    \item What is Sequential Flooding in a Buffer Pool, and how do Clock-Sweep and Ring Buffers prevent it?
+    \item Explain why \texttt{LGWR} performs synchronous sequential writes at \texttt{COMMIT} while \texttt{DBWR} writes dirty datafile pages lazily in the background.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 2 Key Takeaways}
+\begin{itemize}
+    \item Enterprise DBMSs manage dedicated Worker Processes, Background Daemons (\texttt{DBWR}, \texttt{LGWR}, \texttt{CKPT}, \texttt{SMON}, \texttt{PMON}), Shared Memory (Library Cache, Buffer Pool, Log Buffer), and Disk Files.
+    \item Clock-Sweep and LRU-K avoid sequential flooding and global lock bottlenecks in large buffer pools.
+    \item Write-Ahead Logging (WAL) converts slow random commit writes into fast sequential log appends without sacrificing durability.
+\end{itemize}
+\end{summarybox}

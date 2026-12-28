@@ -1,0 +1,117 @@
+% ==============================================================================
+% CHAPTER 22: HARDWARE PREFETCHING, DRAM SCHEDULERS & CACHE COMPRESSION
+% ==============================================================================
+\chapter{Memory Controller Scheduling, Hardware Prefetchers \& Cache Compression}
+\label{ch:prefetch_dram_sched}
+
+Closing Unit~2's memory system engineering, real-world processor memory walls are conquered not merely by passive set-associative caches, but via \textbf{intelligent Out-of-Order DRAM Controllers (\texttt{FR-FCFS})}, \textbf{Hardware Prefetching Engines}, \textbf{Runahead Execution}, and \textbf{Hardware Cache Compression (\texttt{BDI} / \texttt{FPC})}.
+
+% ==============================================================================
+\section{DRAM Memory Controller Scheduling (\texttt{FR-FCFS} \& \texttt{PAR-BS})}
+% ==============================================================================
+
+When multiple cores and MSHRs inject dozens of concurrent memory misses into a shared DRAM controller (8--16 banks per channel), serving requests strictly First-Come-First-Served (\texttt{FCFS}) thrashes DRAM row buffers ($t_{RP}+t_{RCD}+t_{CL} \approx 46\text{ ns}$ row conflict instead of $t_{CL} \approx 18\text{ ns}$ row hit!).
+
+\begin{algobox}{First-Ready First-Come-First-Served (\texttt{FR-FCFS}) DRAM Scheduler}
+The memory controller maintains separate per-bank queues sorting pending requests by a two-level hardware priority rule (Rixner et al.):
+\begin{enumerate}
+    \item \textbf{Priority 1 --- Row-Buffer Hit First:} Immediately issue any pending \texttt{READ}/\texttt{WRITE} targeting the \textbf{currently open row} inside its DRAM bank (paying only \texttt{tCL}).
+    \item \textbf{Priority 2 --- Ready Bank / Oldest Age (\texttt{FCFS}):} Among conflicting closed-row misses, pick the oldest ready column/row command (enforcing finite starvation caps \texttt{MaxRowHits = 4--16} so streaming cores cannot lock out peer threads!).
+\end{enumerate}
+\textbf{Multi-Core QoS Extension (\texttt{PAR-BS} Parallelism-Aware Batch Scheduling):} Groups bounded batches of outstanding requests per thread and prioritizes threads with fewer in-flight bank requests, preserving bank-level parallelism (\texttt{BLP}) across competing cores!
+\end{algobox}
+
+\begin{examplebox}{Worked Cycle Trace: \texttt{FCFS} vs.\ \texttt{FR-FCFS} Over One Bank ($t_{RP}=14, t_{RCD}=14, t_{CL}=14$ cyc)}
+Suppose Bank~0 initially has \textbf{Row 5 open}, and four reads arrive at Cycle~0 targeting Rows $[12, 5, 19, 5]$ in order $R_1(12), R_2(5), R_3(19), R_4(5)$ (ignoring data burst overlap):
+\begin{itemize}
+    \item \textbf{Strict \texttt{FCFS} Schedule:} $R_1$ closes Row~5 \& opens Row~12 ($14+14+14=42$ cyc); $R_2$ closes Row~12 \& re-opens Row~5 ($42$ cyc); $R_3$ closes Row~5 \& opens Row~19 ($42$ cyc); $R_4$ re-opens Row~5 ($42$ cyc). Total $= 4 \times 42 = \mathbf{168\text{ cycles}}$ (\textbf{4 row misses!}).
+    \item \textbf{\texttt{FR-FCFS} Schedule:} Services open-row hits $R_2(5)$ and $R_4(5)$ first ($14 + 14 = 28$ cyc total!), then services $R_1(12)$ ($42$ cyc) and $R_3(19)$ ($42$ cyc). Total $= 28 + 42 + 42 = \mathbf{112\text{ cycles}}$ (\textbf{33.3\% latency savings} from zero extra DRAM silicon!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Hardware Cache Prefetching \& Runahead Execution}
+% ==============================================================================
+
+Hardware prefetchers speculate future miss addresses ahead of demand loads, streaming cache lines into prefetch buffers or L1/L2 caches before the core requests them. Prefetchers are judged across three metrics: \textbf{Coverage} (fraction of demand misses eliminated), \textbf{Accuracy} (fraction of prefetched lines actually used), and \textbf{Timeliness} (whether the line arrives \textit{before} the demand instruction issues without causing cache pollution).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} p{3.4cm} p{3.1cm} X}
+\toprule
+Prefetcher Class & Prediction Hardware & Target Pattern & Timeliness / Accuracy Risk \\
+\midrule
+Next-Line Sequential & Increment \texttt{addr + 64} on miss/access & Dense sequential array/code streams & High accuracy on streaming; wastes BW on random pointers \\
+Stride \texttt{RPT} (Baer--Chen) & \textbf{Reference Prediction Table} \texttt{(PC -> LastAddr, Stride, State)} & Fixed-stride matrix columns (\texttt{+k}) & Needs 2-bit FSM (\texttt{Init -> Transient -> Steady}) to stop false triggers \\
+Stream Buffers (Jouppi) & FIFO buffers pulling sequential lines ahead of L1 & Multi-stream interleaved loops (\texttt{4--8 streams}) & Shields L1 cache from pollution by staging lines externally \\
+Spatial / Temporal (\texttt{SMS}) & Associates PC + Offset bitmasks per 4\,KB region & Complex fixed-offset struct/object layouts & Higher metadata cost; excels on enterprise database workloads \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Hardware Cache Prefetchers Across Pattern Coverage and Metadata Trade-Offs.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.6cm and 2.2cm]
+    \node[blkblue, text width=2.4cm] (init) at (0,0) {\textbf{Init (00)}\\No Stride Yet};
+    \node[blkamber, text width=2.6cm] (trans) at (5.2,0) {\textbf{Transient (01)}\\Candidate Stride $S_1$};
+    \node[blkgreen, text width=2.6cm] (steady) at (10.4,0) {\textbf{Steady (10)}\\Issue Prefetch!};
+    \node[blkred, text width=2.6cm] (nopred) at (5.2,-2.3) {\textbf{No-Pred (11)}\\Irregular Pointer};
+
+    \draw[arr] (init) -- node[above=2pt,font=\scriptsize]{Mismatch ($S_1$)} (trans);
+    \draw[arr] (trans) -- node[above=2pt,font=\scriptsize]{Match ($S_2 = S_1$)} (steady);
+    \draw[arr] (trans) -- node[right,font=\scriptsize]{Mismatch} (nopred);
+    \draw[arr] (steady.south) |- node[below,pos=0.75,font=\scriptsize]{Mismatch $\to$ Re-train} (nopred.east);
+    \draw[arr] (nopred.west) -| node[below,pos=0.25,font=\scriptsize]{2 Matches} (init.south);
+    \draw[arr] (steady) to[loop above] node[above,font=\scriptsize]{Match} (steady);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Baer--Chen Stride Reference Prediction Table (\texttt{RPT}) 4-State Confidence Machine Eliminating Pointer Thrashing.}
+\end{figure}
+
+\subsection{Runahead Execution (Mutlu et al.)}
+When a pointer-chasing load (\texttt{Node* p = p->next}) misses DRAM ($250\text{ cycles}$) and stalls at \texttt{ROB\_head}, \textbf{Runahead Execution} checkpoints the architectural register file and store buffer, marks the missing load's destination register with a hardware \textbf{\texttt{INV} (Invalid)} poison bit, and allows the core to continue fetching and executing downstream instructions! Any arithmetic instruction consuming an \texttt{INV} source simply propagates \texttt{INV} without corrupting real memory or raising false exceptions, while every \textit{independent} downstream load computes valid addresses and launches parallel L2/DRAM prefetches---converting serialized pointer stalls into high-MLP overlapping DRAM requests ($20\%\text{--}40\%$ IPC boost on graph/database workloads).
+
+% ==============================================================================
+\section{Hardware Cache Compression (\texttt{BDI} \& \texttt{FPC})}
+% ==============================================================================
+
+Because Last-Level Cache (\texttt{LLC}) SRAM consumes $30\%\text{--}50\%$ of processor die area, \textbf{Hardware Cache Compression} doubles effective cache capacity without growing chip area or static leakage power, slotting $2\times$ tag sets over segmented variable-length data blocks:
+\begin{itemize}
+    \item \textbf{Base-Delta-Immediate (\texttt{BDI} --- Pekhimenko et al.):} Observes that 64-bit or 32-bit words inside a $64\text{ B}$ cache line (\texttt{pointers, small integers, zero arrays}) cluster closely around one common \texttt{Base} word! Storing \texttt{[Base (8B) + eight 1B/2B/4B Deltas]} compresses $64\text{ B} \to 16\text{ B}\text{--}24\text{ B}$ in \textbf{1 clock cycle} via trivial parallel integer subtractors.
+    \item \textbf{Frequent Pattern Compression (\texttt{FPC}):} Matches 32-bit word motifs (\texttt{All-Zeros}, \texttt{Sign-Extended 4b/8b/16b}, \texttt{Zero-Padded Halfword}) storing compact 3-bit pattern tags + payloads inside segmented LLC data arrays (\texttt{2x tag entries per 64B data way}).
+\end{itemize}
+
+\begin{examplebox}{Base-Delta-Immediate (\texttt{BDI}) Cache Line Compression Trace}
+A $64\text{ B}$ cache line stores eight 64-bit array pointers:
+\texttt{[0x7FFF00001000, 0x7FFF00001040, 0x7FFF00001080, ..., 0x7FFF000011C0]}.
+\begin{enumerate}
+    \item Pick Base $= \texttt{0x7FFF00001000}$ ($8\text{ bytes}$).
+    \item Compute 8 signed integer deltas in parallel: \texttt{[0x00, 0x40, 0x80, 0xC0, 0x100, 0x140, 0x180, 0x1C0]}---max delta \texttt{0x1C0} ($448$) exceeds 1 signed byte ($[-128, +127]$) yet fits cleanly inside \textbf{2 bytes (\texttt{16 bits})}!
+    \item Compressed line size $= 8\text{ B (Base)} + 8 \times 2\text{ B (Deltas)} + 1\text{ B (Encoding Meta)} \approx \mathbf{24\text{ bytes}}$ ($\mathbf{2.67\times}$ compression ratio, enabling two $24\text{ B}$ lines to share a single $64\text{ B}$ physical SRAM frame!).
+\end{enumerate}
+\end{examplebox}
+
+\subsection{DDR5 Physical Constraints: Bank Groups (\texttt{tRRD\_S/L}) \& Four-Activate Window (\texttt{tFAW})}
+Modern high-speed DDR5 DIMMs partition 32 banks across \textbf{8 Bank Groups} (\texttt{4 banks per group}) to mitigate internal I/O sense-amp crowding and current surge limits:
+\begin{itemize}
+    \item \textbf{\texttt{tRRD\_S} vs.\ \texttt{tRRD\_L}:} Activating rows in \textit{different} bank groups pays short latency \texttt{tRRD\_S} ($\sim 4\text{ cycles}$), whereas activating consecutive rows within the \textit{same} bank group stalls for \texttt{tRRD\_L} ($\sim 8\text{--}12\text{ cycles}$)! Advanced memory controllers exploit address bit hashing (\texttt{XOR-permutation of upper row bits with Bank-Group index!}) to scatter sequential strides cleanly across distinct bank groups!
+    \item \textbf{\texttt{tFAW} (Four-Activate Window):} To limit instantaneous die $dI/dt$ power-supply droop, JEDEC caps DRAM chips to \textbf{at most 4 row activations inside any rolling \texttt{tFAW} nanosecond window}.
+\end{itemize}
+
+\subsection{Best-Offset (\texttt{BO}) Prefetcher \& Segmented Compressed Tag Array}
+Rather than hardwiring stride $+1$, Michaud's \textbf{Best-Offset (\texttt{BO}) Prefetcher} maintains a small list of candidate spatial offsets $d \in \{1..256\}$ and scores them dynamically during a learning round against a Tiny Recent-Requests (\texttt{RR}) table: selecting whichever offset $d^*$ matches delayed DRAM fill times ensures optimal \textbf{Prefetch Timeliness} automatically across arbitrary CPU clock/DRAM ratios! Meanwhile, \textbf{Decoupled Compressed LLC Arrays} provision \textbf{$2\times$ Tag Entries per Data Way} storing a 3-bit segment-pointer so two $\le 32\text{ B}$ BDI-compressed lines co-reside safely inside one $64\text{ B}$ SRAM way!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why an \textbf{FR-FCFS} DRAM memory controller must enforce a finite \texttt{MaxRowHits} fairness cap on open-row hits when serving multi-core server workloads.
+    \item How does a \textbf{Stride Reference Prediction Table (\texttt{RPT})} state machine prevent spurious garbage prefetches on irregular conditional pointer traversals?
+    \item Contrast \textbf{Runahead Execution} against hardware \textbf{Stride Prefetching} when traversing an unbalanced linked list in memory.
+    \item Compress a $64\text{ B}$ cache line storing eight 64-bit integers \texttt{[5000, 5004, 5012, 4996, 5020, 5008, 5032, 5040]} using \textbf{Base-Delta-Immediate (\texttt{BDI})} (\texttt{1-byte deltas}) and compute exact compression ratio!
+\end{enumerate}

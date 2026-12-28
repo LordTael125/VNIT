@@ -1,0 +1,188 @@
+% ==============================================================================
+% CHAPTER 9: RECOVERY TECHNIQUES, UNDO-REDO LOGS & CHECKPOINTING ALGORITHMS
+% ==============================================================================
+\chapter{Fault Recovery, Undo--Redo Logs \& Distributed Checkpointing}
+\label{ch:recovery}
+
+While concurrency and atomic commit protocols tolerate transient faults at runtime, crash recovery restores a consistent global computation state after nodes fail or lose volatile memory. This chapter covers Module 9 (CO4): \textbf{Forward vs.\ Backward Error Recovery}, \textbf{Undo--Redo Write-Ahead Logging}, \textbf{Uncoordinated Checkpointing (Domino Effect)}, \textbf{Coordinated Checkpointing (Koo--Toueg / Chandy--Lamport)}, and \textbf{Communication-Induced Checkpointing (CIC)}.
+
+% ==============================================================================
+\section{Forward vs.\ Backward Error Recovery}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Dimension & Forward Error Recovery & Backward Error Recovery \\
+\midrule
+Core Mechanism & Repairs damaged state \textit{on the spot} without rolling execution backward & Restores process state to a previously saved error-free \textbf{Checkpoint} in stable storage \\
+Representative Techniques & Triple Modular Redundancy (TMR + voter), Hamming SECDED ECC memory, Exception Handlers & Checkpointing + Write-Ahead Logging (WAL) + Message Logging (Rollback Recovery) \\
+Fault Assumption & Requires accurate \textbf{a-priori prediction} of every anticipated fault mode & General purpose: handles arbitrary unanticipated crash/transient errors seamlessly \\
+Time vs.\ Space Cost & Zero rollback latency (real-time hard deadlines); high spatial redundancy overhead & Low runtime hardware overhead; incurs rollback/replay delay and \textbf{Domino Effect} risk \\
+\bottomrule
+\end{tabularx}
+\caption{Systematic Comparison of Forward vs.\ Backward Error Recovery.}
+\end{table}
+
+% ==============================================================================
+\section{Stable Storage, Global Cuts \& Message Anomalies}
+% ==============================================================================
+
+Because local RAM disappears upon power loss, recovery state relies on \textbf{Stable Storage} (modeled theoretically via dual mirrored non-volatile sectors with checksum comparison, surviving single-sector crashes during writes). A global distributed state combining process checkpoints $\{C_1, \dots, C_N\}$ must form a \textbf{Consistent Global State (Recovery Line)}:
+\begin{itemize}
+    \item \textbf{Orphan Message:} Message $m$ whose \textit{receipt} is recorded inside $C_j$, yet its \textit{sending} happened \textit{after} $P_i$'s recorded checkpoint $C_i$ (violates causality: $P_i$ loses record of ever sending $m$ if $P_i$ rolls back to $C_i$!).
+    \item \textbf{Lost / In-Transit Message:} Message $m$ recorded as \textit{sent} before $C_i$, yet received \textit{after} $C_j$ (safe if logged or retransmitted by reliable sender).
+    \item \textbf{Consistent Recovery Line:} A cut containing \textbf{zero orphan messages}.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.2) -- (10.8, 2.2);
+    \draw[thick, dsPrimary] (0, 0.4) -- (10.8, 0.4);
+    \node[left, font=\small\bfseries] at (0, 2.2) {$P_1$};
+    \node[left, font=\small\bfseries] at (0, 0.4) {$P_2$};
+
+    % Checkpoints
+    \draw[ultra thick, dsGreen] (2.0, 2.55) -- (2.0, 1.85) node[below=6pt, font=\scriptsize]{$C_{1,1}$};
+    \draw[ultra thick, dsGreen] (5.5, 2.55) -- (5.5, 1.85) node[below=6pt, font=\scriptsize]{$C_{1,2}$};
+    \draw[ultra thick, dsGreen] (3.5, 0.75) -- (3.5, 0.05) node[below=6pt, font=\scriptsize]{$C_{2,1}$};
+    \draw[ultra thick, dsGreen] (7.6, 0.75) -- (7.6, 0.05) node[below=6pt, font=\scriptsize]{$C_{2,2}$};
+
+    % Crash at P1
+    \node[font=\bfseries\Large, dsAccent] at (9.6, 2.2) {$\times$};
+    \node[above=4pt, font=\scriptsize, dsAccent] at (9.6, 2.2) {Crash};
+
+    % Messages causing domino cascade
+    \draw[arr, dsAccent] (6.2, 2.2) -- (7.1, 0.4) node[midway, right, font=\scriptsize]{$m_2$ (Orphan if $P_1 \to C_{1,2}$)};
+    \draw[arr, dsSecondary] (4.3, 0.4) -- (4.9, 2.2) node[midway, left, font=\scriptsize]{$m_1$ (Orphan if $P_2 \to C_{2,1}$!)};
+
+    % Domino rollbacks
+    \draw[darr, dsAccent] (8.8, 2.75) -- (5.5, 2.75) node[midway, above, font=\tiny]{1. $P_1$ rolls to $C_{1,2}$};
+    \draw[darr, dsAccent] (7.6, -0.35) -- (3.5, -0.35) node[midway, below, font=\tiny]{2. Invalidates $m_2 \implies P_2 \to C_{2,1}$};
+    \draw[darr, dsAccent] (5.5, 3.2) -- (2.0, 3.2) node[midway, above, font=\tiny]{3. Invalidates $m_1 \implies P_1 \to C_{1,1}$!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The Domino Effect Under Uncoordinated Checkpointing: Rolling $P_1$ Back to $C_{1,2}$ Forces Cascading Rollbacks Through $C_{2,1}$ and $C_{1,1}$.}
+\end{figure}
+
+% ==============================================================================
+\section{Undo--Redo Logs \& Message Logging Protocols}
+\label{sec:logs}
+% ==============================================================================
+
+Within single-host transaction managers and distributed WAL engines, every state mutation writes a log record before modifying durable pages:
+\[
+    \text{Log Record} = (\texttt{LSN},\ \texttt{prevLSN},\ \texttt{TxID},\ \texttt{Type},\ \texttt{PageID},\ \texttt{BeforeImage},\ \texttt{AfterImage}).
+\]
+\begin{itemize}
+    \item \textbf{Undo Log (BeforeImage):} Reverts uncommitted / orphan state modifications backward along \texttt{prevLSN}. Requires \textit{No-Steal} flushing optimization if used alone.
+    \item \textbf{Redo Log (AfterImage):} Replays committed modifications forward from last checkpoint (\texttt{recLSN}), tolerating \textit{No-Force} lazy buffer pool flushes.
+    \item \textbf{Combined Undo--Redo WAL (ARIES / Standard DBMS):} Logs both \texttt{BeforeImage} and \texttt{AfterImage} synchronously on commit/eviction (\textbf{Steal + No-Force}), enabling fast memory execution with universal recovery!
+\end{itemize}
+
+\subsection{Log-Based Rollback Recovery in Message-Passing Systems}
+Assuming processes execute \textbf{Piecewise Deterministically} (state intervals between non-deterministic message arrivals are deterministic), logging received messages allows a single crashed node to replay alone \textbf{without forcing peers to roll back}:
+\begin{enumerate}
+    \item \textbf{Pessimistic Logging:} Synchronous stable-storage flush of every incoming message \textit{before} delivering it to the application. Zero orphans ever form; recovery uses only the newest local checkpoint + local message log; hurts normal-case latency.
+    \item \textbf{Optimistic Logging:} Buffers message logs in fast RAM and flushes asynchronously; fastest normal execution, yet crashes can leave \textbf{orphan processes} requiring peer dependency tracking (\texttt{Johnson--Zwaenepoel}) and multi-node rollback.
+    \item \textbf{Causal Logging (Family-Based / Alvisi--Marzullo):} Piggybacks volatile dependency determinants onto outgoing application messages so any peer observing an effect carries its determinant, eliminating orphans \textit{without} synchronous disk flushes on receive!
+\end{enumerate}
+
+% ==============================================================================
+\section{Uncoordinated vs.\ Coordinated Checkpointing Algorithms}
+\label{sec:checkpointing}
+% ==============================================================================
+
+\subsection{Uncoordinated (Independent) Checkpointing}
+Each process writes checkpoints autonomously whenever convenient. Because zero coordination messages exchange at checkpoint time, runtime overhead is minimal---yet finding a consistent global recovery line requires tracing a \textbf{Rollback-Dependency Graph} backward upon failure. In the worst case (Figure~9.1), every pair of checkpoints spans orphan messages, inducing the \textbf{Domino Effect} that rolls all processes all the way back to initial startup ($C_0$)! Furthermore, determining which old checkpoints are safe to garbage-collect is non-trivial.
+
+\subsection{Coordinated Checkpointing (Koo--Toueg Blocking \& Non-Blocking)}
+Processes explicitly synchronize via control messages so their set of checkpoints \textbf{always forms a guaranteed Consistent Cut}, completely \textbf{eliminating the Domino Effect} and storing at most 1--2 checkpoints per node!
+
+\begin{algobox}{Koo--Toueg Selective Two-Phase Coordinated Checkpointing}
+Unlike Chandy--Lamport (which forces \textit{all} nodes to snapshot), Koo--Toueg forces checkpoints \textbf{only at nodes causally dependent} on the initiator since its previous checkpoint!
+\begin{enumerate}
+    \item \textbf{Phase 1 (Tentative Checkpoint Request):} Initiator $P_i$ saves a \textit{tentative} checkpoint and sends \texttt{TAKE\_CKPT(ts)} to every process $P_j$ from which it received a message since its last permanent checkpoint. Upon receiving \texttt{TAKE\_CKPT}, $P_j$ saves a tentative checkpoint (suspending further application sends until Phase 2 resolves) and propagates recursively to its own recent senders; peers already holding a tentative checkpoint reply \texttt{YES} immediately.
+    \item \textbf{Phase 2 (Make Permanent):} Once all contacted nodes reply \texttt{YES}, $P_i$ broadcasts \texttt{MAKE\_PERMANENT} down the spanning tree. Nodes convert tentative snapshots to permanent checkpoints, discard older checkpoints cleanly, and resume execution!
+\end{enumerate}
+\textbf{Non-Blocking Variant (Chandy--Lamport Sequence Number / Piggyback):} Instead of freezing outgoing application sends during Phase 1, nodes piggyback a 1-bit \texttt{ckpt\_epoch} (or checkpoint sequence number \texttt{csn}) on every application message: receiving \texttt{msg} with a higher \texttt{csn} forces the receiver to snap its own checkpoint \textit{before} processing \texttt{msg}!
+\end{algobox}
+
+\subsection{Communication-Induced Checkpointing (CIC)}
+Avoids both uncoordinated Domino cascades and explicit 2-phase coordination traffic by piggbacking causal checkpoint metadata (\texttt{Z-path} trackers) onto regular messages (Briatico--Ciuffoletti algorithm). Each node tracks monotonically increasing local checkpoint counter $lc_i$; if message $m$ arrives carrying sender counter $m.lc > lc_j$, receiver $P_j$ \textbf{is forced to take a checkpoint immediately before delivering $m$}, guaranteeing every local checkpoint belongs to at least one useful consistent global cut!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c c X}
+\toprule
+Strategy & Domino-Free? & Checkpoints Needed & Extra Control Traffic & Core Trade-Off \\
+\midrule
+Uncoordinated & \textbf{No} & Unbounded history & Zero & Lowest normal overhead; catastrophic cascading rollback \\
+Coordinated (Koo--Toueg) & \textbf{Yes} & $1\text{--}2$ per node & $O(N^2)$ / tree & Simple recovery (1 hop); minor checkpoint sync delay \\
+Comm.-Induced (CIC) & \textbf{Yes} & Moderate + forced & Zero (piggyback only) & Zero coordination msgs; unpredictable forced disk I/O bursts \\
+Pessimistic Msg Log & \textbf{Yes} & $1$ + message WAL & Zero cross-node & Single failed node recovers solo; disk flush per message \\
+\bottomrule
+\end{tabularx}
+\caption{Trade-Off Comparison of Distributed Recovery and Checkpointing Paradigms.}
+\end{table}
+
+% ==============================================================================
+\section{Stable Storage Implementation \& Checkpointing Worked Trace}
+\label{sec:stable_storage_trace}
+% ==============================================================================
+
+\begin{algobox}{Dual-Disk Mirrored Stable Storage (\texttt{CAREFUL\textbackslash{}\_PUT} \& \texttt{RECOVERY})}
+To guarantee atomic page durability even if power fails mid-disk-sector write:
+\begin{enumerate}
+    \item Allocate paired mirrored blocks $B_A, B_B$ on independent disk platters.
+    \item \textbf{\texttt{CAREFUL\_PUT(block)}:} Write sector + CRC-32 to $B_A$, verify read-back CRC; ONLY after $B_A$ succeeds, write identical sector + CRC to $B_B$.
+    \item \textbf{Power-Loss Recovery:} On reboot, read both $(B_A, B_B)$:
+    \begin{itemize}
+        \item If both pass CRC and match: valid clean data!
+        \item If one passes CRC and the other fails: copy the valid sector onto the torn sector!
+        \item If both pass CRC yet differ (crash between step 1 and step 2): choose $B_A$ (the newer completed write) and overwrite $B_B$!
+    \end{itemize}
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Koo--Toueg Selective Coordinated Checkpointing Trace}
+Suppose $P_1$ received messages from $P_2$ since last checkpoint, $P_2$ received from $P_3$, and $P_4$ had \textbf{zero communication} with $\{P_1, P_2, P_3\}$. When $P_1$ initiates checkpointing:
+\begin{itemize}
+    \item $P_1$ snapshots tentatively and sends \texttt{TAKE\_CKPT} ONLY to \textbf{$P_2$} (ignoring $P_3, P_4$!).
+    \item $P_2$ snapshots tentatively and propagates \texttt{TAKE\_CKPT} ONLY to \textbf{$P_3$} ($P_4$ stays completely undisturbed!).
+    \item Once $P_3 \to P_2 \to P_1$ confirms \texttt{YES}, Phase 2 broadcasts \texttt{MAKE\_PERMANENT}, updating consistent cut across $\{P_1, P_2, P_3\}$ with zero messages wasted on isolated $P_4$!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Briatico--Ciuffoletti Communication-Induced Checkpointing (CIC) Trace}
+Processes $P_1, P_2$ track monotonic checkpoint counters $lc_1 = 2,\ lc_2 = 1$. Suppose $P_1$ sends message $m$ carrying piggybacked counter \texttt{m.lc = 2}. Upon receiving $m$ at $P_2$, $P_2$ evaluates $m.lc = 2 > lc_2 = 1$! Therefore, \textbf{before delivering $m$ to application logic}, $P_2$ takes a forced communication-induced checkpoint updating $lc_2 \leftarrow 2$---guaranteeing $(C_{1,2}, C_{2,2})$ forms an orphan-free cut with zero extra protocol messages!
+\end{examplebox}
+
+\begin{examplebox}{Undo vs.\ Redo Recovery Action Matrix on Crash}
+Suppose checkpoint \texttt{CHK(T1)} completes, then $T_1$ updates $A: 10 \to 20$ and commits, while $T_2$ updates $B: 50 \to 90$ and crashes *before* committing:
+\begin{itemize}
+    \item \textbf{Combined Undo--Redo WAL:} Undo $T_2$ backward using \texttt{BeforeImage=50} ($B \leftarrow 50$); Redo $T_1$ forward using \texttt{AfterImage=20} ($A \leftarrow 20$). Final stable result: $A=20, B=50$.
+\end{itemize}
+\end{examplebox}
+
+\section{Garbage Collection of Obsolete Checkpoints \& Recovery Line Tracking}
+\label{sec:ckpt_gc}
+With bounded stable disk storage, old uncoordinated checkpoints cannot accumulate forever. Using a directed \textbf{Rollback-Dependency Graph} (or Chandy--Lamport Matrix Clock bound $t_{\min} = \min_{i,j} M_k[i][j]$), any checkpoint strictly preceding the \textbf{Maximum Recoverable Global Recovery Line} can never participate in a future consistent cut and is reclaimed autonomously in background threads. Under Koo--Toueg Coordinated Checkpointing, garbage collection is trivial: every permanent checkpoint immediately supersedes all earlier generations!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Define \textit{Orphan Message} and \textit{Domino Effect}. Draw a 3-process space-time timeline with uncoordinated checkpoints where a crash at $P_3$ leaves $P_1, P_2, P_3$ rolling back to their initial states.
+    \item Contrast \textit{Undo-Only}, \textit{Redo-Only}, and \textit{Combined Undo-Redo WAL} recovery semantics. Which buffer pool replacement policies (\texttt{Steal}/\texttt{No-Force}) require Undo-Redo?
+    \item Why does Pessimistic Message Logging allow a crashed process to recover independently without forcing healthy peers to roll back, whereas Uncoordinated Checkpointing without logs cannot?
+    \item In Koo--Toueg Coordinated Checkpointing, why can nodes safely discard every previous permanent checkpoint immediately after Phase 2 (\texttt{MAKE\_PERMANENT}) finishes?
+\end{enumerate}

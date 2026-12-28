@@ -1,0 +1,106 @@
+% ==============================================================================
+% FRONTMATTER: COVER PAGE, PREFACE, COURSE OUTCOMES & 15-WEEK SYLLABUS MAP
+% ==============================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{0.4cm}
+
+\begin{tcolorbox}[
+    enhanced, colback=caPrimary, colframe=caPrimary,
+    arc=6pt, left=16pt, right=16pt, top=22pt, bottom=22pt,
+    width=\textwidth
+]
+\centering
+{\large\sffamily\bfseries\color{white!90!caAmber} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[5pt]
+{\normalsize\sffamily\color{white!85!black} Department of Computer Science \& Engineering --- M.Tech. / B.Tech. CSE (S27 Session)}\\[14pt]
+\rule{0.82\textwidth}{0.8pt}\\[16pt]
+{\Huge\sffamily\bfseries\color{white} ADVANCED COMPUTER\\ORGANIZATION \& ARCHITECTURE}\\[10pt]
+{\large\sffamily\color{caAmber!55!white} CSL523 --- Comprehensive Quantitative \& Microarchitectural Textbook}\\[16pt]
+\rule{0.82\textwidth}{0.8pt}\\[12pt]
+{\small\sffamily\color{white!90!black}
+Quantitative Design Laws $\bullet$ Memory Hierarchy \& Cache Coherence $\bullet$ Pipeline Scheduling\\
+Superscalar/VLIW \& Arithmetic Pipelines $\bullet$ Multiprocessors \& SIMD $\bullet$ Tomasulo/ROB \& TLP}
+\end{tcolorbox}
+
+\vfill
+
+\begin{tcolorbox}[
+    enhanced, colback=caLightGray, colframe=caSecondary,
+    arc=4pt, boxrule=1pt, left=12pt, right=12pt, top=10pt, bottom=10pt,
+    width=\textwidth
+]
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.3cm} X}
+Course Code \& Title & CSL523: Advanced Computer Architecture (Annexure-IV) \\
+Course Type \& Credits & DE (Department Elective) $\mid$ L--T--P: 3--0--0 $\mid$ 3 Credits \\
+Programme & B.Tech. / 2nd Sem M.Tech. in Computer Science \& Engineering \\
+Pre-requisites & CSLA2XX: Computer Architecture \& Organization (CAO) \\
+Lab Component & NA (Theory + Quantitative Analytical Problem Solving) \\
+Prescribed Textbooks & (1) Kai Hwang, \textit{Advanced Computer Architecture}, McGraw-Hill \\
+ & (2) John L. Hennessy \& David A. Patterson, \textit{Computer Architecture: A Quantitative Approach} \\
+ & (3) David A. Patterson \& John L. Hennessy, \textit{Computer Organization and Design} \\
+Reference Books & Morris Mano (\textit{CSA}); Culler \& Singh (\textit{Parallel Computer Architecture}); Tanenbaum \& Austin (\textit{Structured Computer Organization}) \\
+\end{tabularx}
+\end{tcolorbox}
+
+\vspace{0.8cm}
+{\small\sffamily\color{caDarkText} Compiled for the S27 Academic Session --- 100\% Coverage of Syllabus Units 1--5, Proofs, Traces \& Exam Bank.}
+\end{titlepage}
+
+% --- Preface ---
+\chapter*{Preface \& Complete Syllabus Coverage Map}
+\addcontentsline{toc}{chapter}{Preface \& Complete Syllabus Coverage Map}
+
+This textbook delivers an exhaustive, quantitative, systems- and microarchitecture-level treatment of \textbf{CSL523: Advanced Computer Architecture} as prescribed in Annexure-IV of the Department of Computer Science \& Engineering, VNIT Nagpur. Synthesizing Kai Hwang's formal pipeline and multiprocessor theory with Hennessy--Patterson's quantitative methodology and Culler--Singh's shared-memory engineering, every single syllabus module is developed from first principles:
+\begin{itemize}
+    \item \textbf{Core Architectural Principles \& Physics:} Why Dennard scaling ended, how CMOS dynamic/static power and die yield govern modern chips, and how memory/ILP/power walls shaped modern multi-core design.
+    \item \textbf{Rigorous Algorithms \& Formal Methodologies:} Wafer yield equations, Amdahl/Gustafson/Sun--Ni speedup laws, Roofline operational intensity, 3C+1 cache optimizations, VIPT page-table math, MSI/MESI/MOESI \& directory state machines, nonlinear reservation tables \& delay-insertion MAL optimization, IEEE-754/CSA/Wallace arithmetic pipelines, Omega/Hypercube/Wormhole turn routing, GCD/Banerjee loop dependence tests, GShare/Tournament branch prediction, Scoreboarding, Tomasulo renaming, and speculative ROB execution.
+    \item \textbf{Detailed TikZ Block Diagrams, State Machines \& Pipeline Space-Time Charts:} Custom architectural schematics illuminating memory buses, reservation transitions, forwarding multiplexers, interconnection networks, and vector chaining.
+    \item \textbf{Quantitative Problem Bank \& Complete Examination Preparation:} 220 fully worked numerical derivations (spanning Appendix~B, Appendix~F, Appendix~G, and Appendix~H), 5 semester RTL/gem5 design projects, formal proof derivations, complete solutions to all Chapter 1--43 exercises, quick-reference cheat sheets, Viva Defence questions, 50-Q technical quiz, and Mock Mid-Sem/End-Sem/Honors/Gateway question papers with solutions.
+\end{itemize}
+
+\section*{Course Objective \& Course Outcomes (CO--PO Alignment)}
+\textbf{Course Objective:} Expose the ideas and techniques that define the art of computer architecture, organization, and design, providing students with the architectural framework and foundation needed to understand future design trends.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.0cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Understand the evolution, trends, and cost-performance analysis in computer architecture. & 1 & 2 & 1 & 1 \\
+CO2 & Apply quantitative design principles and evaluate performance of advanced processors and memory systems. & 1 & 2 & 1 & 1 \\
+CO3 & Analyze the memory subsystem including cache and virtual memory mechanisms. & 1 & 2 & 1 & 1 \\
+CO4 & Design and optimize pipelined processors and superscalar architectures. & -- & -- & -- & -- \\
+CO5 & Analyze and apply instruction-level and thread-level parallelism techniques in modern architectures. & -- & -- & -- & -- \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and PO Mapping (Official PDF Section 7 specifies PO scores explicitly for CO-1 through CO-3).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c X c p{3.2cm}}
+\toprule
+\textbf{Unit} & \textbf{Official Syllabus Topics (15 Weeks Total)} & \textbf{CO(s)} & \textbf{Book Chapters} \\
+\midrule
+1 & Classes of computers, Trends in technology, power and costs, dependability, quantitative principles of computer design, Introduction to computing models (1 wk) & CO1 & Chapters 1--2 \\
+2 & Principles of scalable performance, performance metrics/measures, speedup laws, advanced processor tech, superscalar \& VLIW, verified memory, cache \& shared memory orgs, memory hierarchy, cache performance, protection, virtual memory, cache coherence (4 wks) & CO2 (CO3) & Chapters 3--5 \\
+3 & Pipeline \& superscalar techniques, linear pipelines, reservation \& latency analysis, collision-free scheduling, schedule optimization, instruction \& arithmetic pipelines, superscalar \& superpipeline design (4 wks) & CO2, CO4 & Chapters 6--7 \\
+4 & Multiprocessors and multi-computers, Brief overview of SIMD, MIMD, vector architectures and multi-core architectures (3 wks) & CO4, CO5 & Chapters 8--9 \\
+5 & Dependence analysis, parallelism extraction, branch prediction, dynamic scheduling, multiple issue \& speculation, limits on ILP, Thread-level parallelism (3 wks) & CO4, CO5 & Chapters 10--12 \\
+\midrule
+\textbf{Ext.} & Advanced Computer Organization, Memory Technologies (HBM3/CXL/Flash), Parallel Collectives, DSAs/TPUs, I/O/PCIe, Prefix Arithmetic, WSCs, Verification, PIM/Neuromorphic/Quantum, DRAM Schedulers/Prefetchers, Hardware Security, Thermal/DVFS, Embedded SoCs, AI Clusters/KV-Cache, Virtualization, Open-Source RISC-V/TileLink, Dynamic Binary Translation, Wafer-Scale/Cryo, GPU Tensor/RT Engines, RAID-6/ZNS/PMEM, NoC Routers, Polyhedral Compilers, FPGAs/HLS, Chipkill/RAS, AVX-512/SVE2, CXL 3.0 Pooling, CDC Timing Closure, Fault-Tolerant Mainframes, Edge AI SRAM-CIM, JTAG/PT Debug \& Optical NoCs & CO1--CO5 & Chapters 13--43 \\
+\bottomrule
+\end{tabularx}
+\caption{100\% Syllabus-to-Book Mapping Across CSL523 Units 1--5.}
+\end{table}
+
+% --- Table of Contents ---
+\tableofcontents
+\clearpage

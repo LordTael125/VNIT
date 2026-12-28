@@ -1,0 +1,1116 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Arch Linux) (preloaded format=pdflatex)
+ restricted \write18 enabled.
+entering extended mode
+(./main.tex
+LaTeX2e <2025-11-01>
+L3 programming layer <2026-01-19>
+(/usr/share/texmf-dist/tex/latex/base/book.cls
+Document Class: book 2025/01/22 v1.4n Standard LaTeX document class
+(/usr/share/texmf-dist/tex/latex/base/bk11.clo)) (./preamble.tex
+(/usr/share/texmf-dist/tex/latex/base/inputenc.sty)
+(/usr/share/texmf-dist/tex/latex/base/fontenc.sty)
+(/usr/share/texmf-dist/tex/latex/lm/lmodern.sty)
+(/usr/share/texmf-dist/tex/latex/geometry/geometry.sty
+(/usr/share/texmf-dist/tex/latex/graphics/keyval.sty)
+(/usr/share/texmf-dist/tex/generic/iftex/ifvtex.sty
+(/usr/share/texmf-dist/tex/generic/iftex/iftex.sty)))
+(/usr/share/texmf-dist/tex/latex/amsmath/amsmath.sty
+For additional information on amsmath, use the `?' option.
+(/usr/share/texmf-dist/tex/latex/amsmath/amstext.sty
+(/usr/share/texmf-dist/tex/latex/amsmath/amsgen.sty))
+(/usr/share/texmf-dist/tex/latex/amsmath/amsbsy.sty)
+(/usr/share/texmf-dist/tex/latex/amsmath/amsopn.sty))
+(/usr/share/texmf-dist/tex/latex/amsfonts/amssymb.sty
+(/usr/share/texmf-dist/tex/latex/amsfonts/amsfonts.sty))
+(/usr/share/texmf-dist/tex/latex/amscls/amsthm.sty)
+(/usr/share/texmf-dist/tex/latex/mathtools/mathtools.sty
+(/usr/share/texmf-dist/tex/latex/tools/calc.sty)
+(/usr/share/texmf-dist/tex/latex/mathtools/mhsetup.sty))
+(/usr/share/texmf-dist/tex/latex/tools/bm.sty)
+(/usr/share/texmf-dist/tex/latex/booktabs/booktabs.sty)
+(/usr/share/texmf-dist/tex/latex/tools/tabularx.sty
+(/usr/share/texmf-dist/tex/latex/tools/array.sty))
+(/usr/share/texmf-dist/tex/latex/tools/longtable.sty)
+(/usr/share/texmf-dist/tex/latex/multirow/multirow.sty)
+(/usr/share/texmf-dist/tex/latex/enumitem/enumitem.sty)
+(/usr/share/texmf-dist/tex/latex/placeins/placeins.sty)
+(/usr/share/texmf-dist/tex/latex/adjustbox/adjustbox.sty
+(/usr/share/texmf-dist/tex/latex/xkeyval/xkeyval.sty
+(/usr/share/texmf-dist/tex/generic/xkeyval/xkeyval.tex
+(/usr/share/texmf-dist/tex/generic/xkeyval/xkvutils.tex)))
+(/usr/share/texmf-dist/tex/latex/adjustbox/adjcalc.sty)
+(/usr/share/texmf-dist/tex/latex/adjustbox/trimclip.sty
+(/usr/share/texmf-dist/tex/latex/graphics/graphicx.sty
+(/usr/share/texmf-dist/tex/latex/graphics/graphics.sty
+(/usr/share/texmf-dist/tex/latex/graphics/trig.sty)
+(/usr/share/texmf-dist/tex/latex/graphics-cfg/graphics.cfg)
+(/usr/share/texmf-dist/tex/latex/graphics-def/pdftex.def)))
+(/usr/share/texmf-dist/tex/latex/collectbox/collectbox.sty)
+(/usr/share/texmf-dist/tex/latex/adjustbox/tc-pdftex.def))
+(/usr/share/texmf-dist/tex/latex/ifoddpage/ifoddpage.sty)
+(/usr/share/texmf-dist/tex/latex/varwidth/varwidth.sty)
+==> First Aid for varwidth.sty applied!
+) (/usr/share/texmf-dist/tex/latex/microtype/microtype.sty
+(/usr/share/texmf-dist/tex/latex/etoolbox/etoolbox.sty)
+(/usr/share/texmf-dist/tex/latex/microtype/microtype-pdftex.def)
+(/usr/share/texmf-dist/tex/latex/microtype/microtype.cfg))
+(/usr/share/texmf-dist/tex/latex/fancyhdr/fancyhdr.sty)
+(/usr/share/texmf-dist/tex/latex/titlesec/titlesec.sty)
+(/usr/share/texmf-dist/tex/latex/xcolor/xcolor.sty
+(/usr/share/texmf-dist/tex/latex/graphics-cfg/color.cfg)
+(/usr/share/texmf-dist/tex/latex/graphics/mathcolor.ltx))
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcolorbox.sty
+(/usr/share/texmf-dist/tex/latex/pgf/frontendlayer/tikz.sty
+(/usr/share/texmf-dist/tex/latex/pgf/basiclayer/pgf.sty
+(/usr/share/texmf-dist/tex/latex/pgf/utilities/pgfrcs.sty
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgfutil-common.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgfutil-latex.def)
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgfrcs.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/pgf.revision.tex)))
+(/usr/share/texmf-dist/tex/latex/pgf/basiclayer/pgfcore.sty
+(/usr/share/texmf-dist/tex/latex/pgf/systemlayer/pgfsys.sty
+(/usr/share/texmf-dist/tex/generic/pgf/systemlayer/pgfsys.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgfkeys.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgfkeyslibraryfiltered.code.te
+x)) (/usr/share/texmf-dist/tex/generic/pgf/systemlayer/pgf.cfg)
+(/usr/share/texmf-dist/tex/generic/pgf/systemlayer/pgfsys-pdftex.def
+(/usr/share/texmf-dist/tex/generic/pgf/systemlayer/pgfsys-common-pdf.def)))
+(/usr/share/texmf-dist/tex/generic/pgf/systemlayer/pgfsyssoftpath.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/systemlayer/pgfsysprotocol.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcore.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmath.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathutil.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathparser.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.basic.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.trigonometric.code
+.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.random.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.comparison.code.te
+x) (/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.base.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.round.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.misc.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfunctions.integerarithmetics
+.code.tex) (/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathcalc.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmathfloat.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfint.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepoints.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepathconstruct.code.tex
+) (/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepathusage.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorescopes.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoregraphicstate.code.tex)
+
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoretransformations.code.t
+ex) (/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorequick.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoreobjects.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepathprocessing.code.te
+x) (/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorearrows.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoreshade.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoreimage.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoreexternal.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorelayers.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcoretransparency.code.tex)
+ (/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorepatterns.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/basiclayer/pgfcorerdf.code.tex)))
+(/usr/share/texmf-dist/tex/generic/pgf/modules/pgfmoduleshapes.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/modules/pgfmoduleplot.code.tex)
+(/usr/share/texmf-dist/tex/latex/pgf/compatibility/pgfcomp-version-0-65.sty)
+(/usr/share/texmf-dist/tex/latex/pgf/compatibility/pgfcomp-version-1-18.sty))
+(/usr/share/texmf-dist/tex/latex/pgf/utilities/pgffor.sty
+(/usr/share/texmf-dist/tex/latex/pgf/utilities/pgfkeys.sty
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgfkeys.code.tex))
+(/usr/share/texmf-dist/tex/latex/pgf/math/pgfmath.sty
+(/usr/share/texmf-dist/tex/generic/pgf/math/pgfmath.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/utilities/pgffor.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/tikz.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/pgflibraryplothandlers.code.te
+x) (/usr/share/texmf-dist/tex/generic/pgf/modules/pgfmodulematrix.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+topaths.code.tex))) (/usr/share/texmf-dist/tex/latex/tools/verbatim.sty)
+(/usr/share/texmf-dist/tex/latex/environ/environ.sty
+(/usr/share/texmf-dist/tex/latex/trimspaces/trimspaces.sty))
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcbraster.code.tex
+Library (tcolorbox): 'tcbraster.code.tex' version '6.9.0'
+) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcbskins.code.tex
+Library (tcolorbox): 'tcbskins.code.tex' version '6.9.0'
+(/usr/share/texmf-dist/tex/latex/tikzfill/tikzfill.image.sty
+(/usr/share/texmf-dist/tex/latex/tikzfill/tikzfill-common.sty)
+(/usr/share/texmf-dist/tex/latex/tikzfill/tikzlibraryfill.image.code.tex))
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcbskinsjigsaw.code.tex
+Library (tcolorbox): 'tcbskinsjigsaw.code.tex' version '6.9.0'
+)) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcbbreakable.code.tex
+Library (tcolorbox): 'tcbbreakable.code.tex' version '6.9.0'
+(/usr/share/texmf-dist/tex/latex/pdfcol/pdfcol.sty
+(/usr/share/texmf-dist/tex/generic/ltxcmds/ltxcmds.sty)
+(/usr/share/texmf-dist/tex/generic/infwarerr/infwarerr.sty)))
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcbhooks.code.tex
+Library (tcolorbox): 'tcbhooks.code.tex' version '6.9.0'
+) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcbtheorems.code.tex
+Library (tcolorbox): 'tcbtheorems.code.tex' version '6.9.0'
+) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcbfitting.code.tex
+Library (tcolorbox): 'tcbfitting.code.tex' version '6.9.0'
+) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcblistingsutf8.code.tex
+Library (tcolorbox): 'tcblistingsutf8.code.tex' version '6.9.0'
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcblistings.code.tex
+Library (tcolorbox): 'tcblistings.code.tex' version '6.9.0'
+(/usr/share/texmf-dist/tex/latex/listings/listings.sty
+(/usr/share/texmf-dist/tex/latex/listings/lstpatch.sty)
+(/usr/share/texmf-dist/tex/latex/listings/lstmisc.sty)
+(/usr/share/texmf-dist/tex/latex/listings/listings.cfg))
+==> First Aid for listings.sty no longer applied!
+    Expected:
+        2024/09/23 1.10c (Carsten Heinz)
+    but found:
+        2025/11/14 1.11b (Carsten Heinz)
+    so I'm assuming it got fixed.
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcblistingscore.code.tex
+Library (tcolorbox): 'tcblistingscore.code.tex' version '6.9.0'
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcbprocessing.code.tex
+Library (tcolorbox): 'tcbprocessing.code.tex' version '6.9.0'
+))) (/usr/share/texmf-dist/tex/latex/listingsutf8/listingsutf8.sty
+(/usr/share/texmf-dist/tex/generic/pdftexcmds/pdftexcmds.sty)
+(/usr/share/texmf-dist/tex/generic/stringenc/stringenc.sty
+(/usr/share/texmf-dist/tex/generic/pdfescape/pdfescape.sty))))
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcbexternal.code.tex
+Library (tcolorbox): 'tcbexternal.code.tex' version '6.9.0'
+) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcbmagazine.code.tex
+Library (tcolorbox): 'tcbmagazine.code.tex' version '6.9.0'
+) (/usr/share/texmf-dist/tex/latex/tcolorbox/tcbvignette.code.tex
+Library (tcolorbox): 'tcbvignette.code.tex' version '6.9.0'
+
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+fadings.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/pgflibraryfadings.code.tex)))
+(/usr/share/texmf-dist/tex/latex/tcolorbox/tcbposter.code.tex
+Library (tcolorbox): 'tcbposter.code.tex' version '6.9.0'
+)) (/usr/share/texmf-dist/tex/latex/algorithmicx/algpseudocode.sty
+(/usr/share/texmf-dist/tex/latex/base/ifthen.sty)
+(/usr/share/texmf-dist/tex/latex/algorithmicx/algorithmicx.sty
+Document Style algorithmicx 1.2 - a greatly improved `algorithmic' style
+)
+Document Style - pseudocode environments for use with the `algorithmicx' style
+) (/usr/share/texmf-dist/tex/latex/pgfplots/pgfplots.sty
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplots.revision.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplots.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotscore.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/sys/pgfplotssysgeneric.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgfplots/libs/pgfplotslibrary.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/oldpgfcompatib/pgfplotsoldpgfsupp_l
+oader.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/pgflibraryfpu.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/oldpgfcompatib/pgfplotsoldpgfsupp_p
+gfutil-common-lists.tex))
+(/usr/share/texmf-dist/tex/generic/pgfplots/util/pgfplotsutil.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/liststructure/pgfplotsliststructure
+.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/liststructure/pgfplotsliststructure
+ext.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/liststructure/pgfplotsarray.code.te
+x)
+(/usr/share/texmf-dist/tex/generic/pgfplots/liststructure/pgfplotsmatrix.code.t
+ex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/numtable/pgfplotstableshared.code.t
+ex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/liststructure/pgfplotsdeque.code.te
+x) (/usr/share/texmf-dist/tex/generic/pgfplots/util/pgfplotsbinary.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/util/pgfplotsbinary.data.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgfplots/util/pgfplotsutil.verb.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/libs/pgflibrarypgfplots.surfshading
+.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/sys/pgflibrarypgfplots.surfshading.
+pgfsys-pdftex.def)))
+(/usr/share/texmf-dist/tex/generic/pgfplots/util/pgfplotscolormap.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/util/pgfplotscolor.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotsstackedplots.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotsplothandlers.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotsmeshplothandler.code.tex
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotsmeshplotimage.code.tex)))
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplots.scaling.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotscoordprocessing.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplots.errorbars.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplots.markers.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplotsticks.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgfplots/pgfplots.paths.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+decorations.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/modules/pgfmoduledecorations.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+decorations.pathmorphing.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/decorations/pgflibrarydecorati
+ons.pathmorphing.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+decorations.pathreplacing.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/decorations/pgflibrarydecorati
+ons.pathreplacing.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgfplots/libs/tikzlibrarypgfplots.contourlua
+.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+plotmarks.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/pgflibraryplotmarks.code.tex))
+)
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/pgflibraryarrows.meta.code.tex
+)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+positioning.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+shapes.geometric.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/shapes/pgflibraryshapes.geomet
+ric.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+shapes.multipart.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/shapes/pgflibraryshapes.multip
+art.code.tex))
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+calc.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+fit.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+backgrounds.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+matrix.code.tex)
+(/usr/share/texmf-dist/tex/generic/pgf/frontendlayer/tikz/libraries/tikzlibrary
+patterns.code.tex
+(/usr/share/texmf-dist/tex/generic/pgf/libraries/pgflibrarypatterns.code.tex))
+(/usr/share/texmf-dist/tex/latex/hyperref/hyperref.sty
+(/usr/share/texmf-dist/tex/latex/kvsetkeys/kvsetkeys.sty)
+(/usr/share/texmf-dist/tex/generic/kvdefinekeys/kvdefinekeys.sty)
+(/usr/share/texmf-dist/tex/latex/hycolor/hycolor.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/nameref.sty
+(/usr/share/texmf-dist/tex/latex/refcount/refcount.sty)
+(/usr/share/texmf-dist/tex/generic/gettitlestring/gettitlestring.sty
+(/usr/share/texmf-dist/tex/latex/kvoptions/kvoptions.sty)))
+(/usr/share/texmf-dist/tex/latex/hyperref/pd1enc.def)
+(/usr/share/texmf-dist/tex/generic/intcalc/intcalc.sty)
+(/usr/share/texmf-dist/tex/latex/hyperref/puenc.def)
+(/usr/share/texmf-dist/tex/latex/url/url.sty)
+(/usr/share/texmf-dist/tex/generic/bitset/bitset.sty
+(/usr/share/texmf-dist/tex/generic/bigintcalc/bigintcalc.sty)))
+(/usr/share/texmf-dist/tex/latex/hyperref/hpdftex.def
+(/usr/share/texmf-dist/tex/latex/rerunfilecheck/rerunfilecheck.sty
+(/usr/share/texmf-dist/tex/generic/uniquecounter/uniquecounter.sty))))
+(/usr/share/texmf-dist/tex/latex/lm/t1lmr.fd)
+(/usr/share/texmf-dist/tex/latex/l3backend/l3backend-pdftex.def) (./main.aux)
+*geometry* driver: auto-detecting
+*geometry* detected driver: pdftex
+(/usr/share/texmf-dist/tex/context/base/mkii/supp-pdf.mkii
+[Loading MPS to PDF converter (version 2006.09.02).]
+) (/usr/share/texmf-dist/tex/latex/epstopdf-pkg/epstopdf-base.sty
+(/usr/share/texmf-dist/tex/latex/latexconfig/epstopdf-sys.cfg))
+(/usr/share/texmf-dist/tex/latex/microtype/mt-cmr.cfg)
+Package pgfplots notification 'compat/show suggested version=true': document ha
+s been generated with the most recent feature set (\pgfplotsset{compat=1.18}).
+
+(./main.out) (./main.out) (./frontmatter.tex
+(/usr/share/texmf-dist/tex/latex/lm/t1lmss.fd)
+(/usr/share/texmf-dist/tex/latex/lm/ot1lmr.fd)
+(/usr/share/texmf-dist/tex/latex/lm/omllmm.fd)
+(/usr/share/texmf-dist/tex/latex/lm/omslmsy.fd)
+(/usr/share/texmf-dist/tex/latex/lm/omxlmex.fd)
+(/usr/share/texmf-dist/tex/latex/amsfonts/umsa.fd)
+(/usr/share/texmf-dist/tex/latex/microtype/mt-msa.cfg)
+(/usr/share/texmf-dist/tex/latex/amsfonts/umsb.fd)
+(/usr/share/texmf-dist/tex/latex/microtype/mt-msb.cfg) [1{/var/lib/texmf/fonts/
+map/pdftex/updmap/pdftex.map}{/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-ec.en
+c}{/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-mathsy.enc}]
+(/usr/share/texmf-dist/tex/latex/lm/ts1lmr.fd)
+(/usr/share/texmf-dist/tex/latex/lm/t1lmtt.fd)
+Underfull \hbox (badness 10000) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) Introduction & SQL
+
+Underfull \hbox (badness 2302) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) Strict 2PL, In-ten-tion/Predicate locks,
+
+Underfull \hbox (badness 4205) in paragraph at lines 115--115
+\T1/lmr/m/n/10 (+20) Dead-locks, Times-tamp/OCC, MVCC,
+
+Underfull \hbox (badness 1325) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) Tablespaces/Segments/Extents, Slot-ted
+
+Underfull \hbox (badness 10000) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) DAC/MAC/RBAC, Bell--LaPadula,
+
+Underfull \hbox (badness 10000) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) HDFS (Na-meN-ode/DataNode/Rack
+
+Underfull \hbox (badness 10000) in paragraph at lines 115--115
+\T1/lmr/m/n/10 (+20) pipeline), MapRe-duce Shuf-fle/Sort,
+
+Underfull \hbox (badness 3333) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) Document, Colum-nar &
+
+Underfull \hbox (badness 2393) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) Master for-mu-las, com-plete Labs 1--6
+
+Underfull \hbox (badness 10000) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) End-to-end Bank-ing OLTP, Poly-
+
+Underfull \hbox (badness 3557) in paragraph at lines 115--115
+\T1/lmr/m/n/10 (+20) glot E-Commerce, 3-Site Dis-tributed
+[2{/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
+Overfull \hbox (7.98293pt too wide) in paragraph at lines 138--138
+[]|$[]\OML/lmm/m/it/10 ;  [];  []$| 
+) [3] [4] [5{/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{/usr/share
+/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}] (./main.toc [6] [7] [8] [9])
+[10] (./ch01_dbms_sql_overview.tex
+Chapter 1.
+[1]
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmtt/m/n/10 CREATE\T1/lmr/m/n/10 (+20) , \T1/lmtt/m/n/10 ALTER\T1/lmr/m/
+n/10 (+20) , \T1/lmtt/m/n/10 DROP\T1/lmr/m/n/10 (+20) ,
+
+Underfull \hbox (badness 3815) in paragraph at lines 75--75
+[]|\T1/lmtt/m/n/10 SELECT\T1/lmr/m/n/10 (+20) , \T1/lmtt/m/n/10 INSERT\T1/lmr/m
+/n/10 (+20) , \T1/lmtt/m/n/10 UPDATE\T1/lmr/m/n/10 (+20) ,
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmtt/m/n/10 COMMIT\T1/lmr/m/n/10 (+20) , \T1/lmtt/m/n/10 ROLLBACK\T1/lmr
+/m/n/10 (+20) ,
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 79.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\div' on input line 79.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 79.
+
+(/usr/share/texmf-dist/tex/latex/listings/lstlang1.sty)
+Underfull \hbox (badness 10000) in paragraph at lines 122--122
+[]|\T1/lmr/bx/n/10 (+20) Cartesian
+
+Underfull \hbox (badness 10000) in paragraph at lines 122--122
+[]|\T1/lmr/bx/n/10 (+20) Natural /
+
+Underfull \hbox (badness 10000) in paragraph at lines 122--122
+[]|\T1/lmr/m/n/10 (+20) Preserves un-matched tu-ples with \T1/lmtt/m/n/10 NULL 
+\T1/lmr/m/n/10 (+20) padding
+
+Underfull \vbox (badness 6461) has occurred while \output is active [2{/usr/sha
+re/texmf-dist/fonts/enc/dvips/lm/lm-mathex.enc}]
+Underfull \hbox (badness 10000) in paragraph at lines 158--158
+[]|\T1/lmr/m/n/10 (+20) Expressed via \T1/lmtt/m/n/10 WHERE NOT EXISTS
+[3]
+Underfull \vbox (badness 10000) has occurred while \output is active [4]
+Overfull \hbox (22.90334pt too wide) in paragraph at lines 241--242
+[]\T1/lmr/bx/n/10.95 (-20) Ranking Func-tions: \T1/lmtt/m/n/10.95 ROW_NUMBER() 
+\T1/lmr/m/n/10.95 (-20) (strictly $\OT1/lmr/m/n/10.95 (-20) 1\OML/lmm/m/it/10.9
+5 ; \OT1/lmr/m/n/10.95 (-20) 2\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (-20) 3\
+OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (-20) 4$\T1/lmr/m/n/10.95 (-20) ), \T1/
+lmtt/m/n/10.95 RANK() \T1/lmr/m/n/10.95 (-20) (gaps on ties: $\OT1/lmr/m/n/10.9
+5 (-20) 1\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (-20) 2\OML/lmm/m/it/10.95 ; 
+\OT1/lmr/m/n/10.95 (-20) 2\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (-20) 4$\T1/
+lmr/m/n/10.95 (-20) ), \T1/lmtt/m/n/10.95 DENSE_RANK()
+
+Overfull \hbox (19.75844pt too wide) in paragraph at lines 242--243
+[]\T1/lmr/bx/n/10.95 (-20) Value / Nav-i-ga-tion Func-tions: \T1/lmtt/m/n/10.95
+ LAG(col, offset, default) \T1/lmr/m/n/10.95 (-20) and \T1/lmtt/m/n/10.95 LEAD(
+col, offset, default)
+[5]
+Overfull \hbox (15.5649pt too wide) in paragraph at lines 274--275
+[]\T1/lmr/bx/n/10.95 (-20) Bivariate Cor-re-la-tion & Re-gres-sion: \T1/lmtt/m/
+n/10.95 CORR(y, x) \T1/lmr/m/n/10.95 (-20) (Pear-son cor-re-la-tion co-ef-fi-ci
+ent), \T1/lmtt/m/n/10.95 COVAR_POP(y,
+
+Overfull \hbox (0.43951pt too wide) in paragraph at lines 275--276
+[]\T1/lmr/bx/n/10.95 (-20) Ordered-Set Per-centiles: \T1/lmtt/m/n/10.95 PERCENT
+ILE_CONT(0.5) WITHIN GROUP (ORDER BY sal) \T1/lmr/m/n/10.95 (-20) com-putes
+
+Underfull \hbox (badness 3930) in paragraph at lines 339--339
+[]|\T1/lmr/m/n/10 (+20) Preventing division-by-zero: \T1/lmtt/m/n/10 rev /
+[6]
+Overfull \hbox (8.6988pt too wide) in paragraph at lines 348--349
+[]\T1/lmr/m/n/10.95 (-20) Contrast \T1/lmtt/m/n/10.95 ROWS BETWEEN 1 PRECEDING 
+AND CURRENT ROW \T1/lmr/m/n/10.95 (-20) with \T1/lmtt/m/n/10.95 RANGE BETWEEN 1
+ PRECEDING AND
+) (./ch02_dbms_anatomy.tex [7]
+Chapter 2.
+
+Package hyperref Warning: Difference (2) between bookmark levels is greater 
+(hyperref)                than one, level fixed on input line 11.
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/m/n/10 (+20) DBMS en-forces strict WAL rule
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) ($[] \OMS/lmsy/m/n/10 ^^U []$\T1/lmr/m/n/10 (+20) ) and
+
+Underfull \hbox (badness 10000) in paragraph at lines 94--94
+[]|\T1/lmr/m/n/10 (+20) Representative En-
+
+Underfull \hbox (badness 10000) in paragraph at lines 94--94
+[]|\T1/lmr/bx/n/10 (+20) Process-per-
+
+Underfull \hbox (badness 10000) in paragraph at lines 94--94
+[]|\T1/lmr/bx/n/10 (+20) Thread-per-
+
+Underfull \hbox (badness 10000) in paragraph at lines 94--94
+[]|\T1/lmr/m/n/10 (+20) MySQL (Inn-oDB),
+
+Underfull \hbox (badness 10000) in paragraph at lines 94--94
+[]|\T1/lmr/bx/n/10 (+20) Dispatcher /
+[8] [9] [10]
+Underfull \hbox (badness 10000) in paragraph at lines 183--183
+[]|\T1/lmr/m/n/10 (+20) Entire trans-ac-tion (un-til
+
+Underfull \hbox (badness 10000) in paragraph at lines 183--183
+[]|\T1/lmr/bx/n/10 (+20) Deadlock Han-
+
+Underfull \hbox (badness 3503) in paragraph at lines 183--183
+[]|\T1/lmr/m/n/10 (+20) Wait-For Graph de-tec-tion or Wait-
+
+Underfull \hbox (badness 10000) in paragraph at lines 202--202
+[]|\T1/lmr/bx/n/10 (+20) Private Worker
+Missing character: There is no ) in font nullfont!
+
+Underfull \vbox (badness 10000) has occurred while \output is active [11]
+[12]
+Underfull \hbox (badness 2426) in paragraph at lines 254--254
+[]|\T1/lmr/bx/n/10 (+20) Undo / Roll-back
+
+Underfull \vbox (badness 10000) has occurred while \output is active [13])
+(./ch03_acid_aries_recovery.tex [14]
+Chapter 3.
+[15]
+Underfull \hbox (badness 7133) in paragraph at lines 92--92
+[]|\T1/lmr/bx/n/10 (+20) Policy Com-bi-na-
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Runtime Per-for-
+
+Underfull \hbox (badness 7415) in paragraph at lines 92--92
+[]|\T1/lmr/bx/n/10 (+20) No-Steal / No-
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) ac-tions ex-ceed-ing
+
+Underfull \hbox (badness 4660) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Slow com-mit I/O
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) (ran-dom datafile
+
+Underfull \hbox (badness 1189) in paragraph at lines 92--92
+[]|\T1/lmr/bx/n/10 (+20) Optimal (Or-a-cle,
+[16]
+Underfull \hbox (badness 10000) in paragraph at lines 123--123
+[]|\T1/lmr/bx/n/10 (+20) Log Record
+
+Underfull \hbox (badness 10000) in paragraph at lines 123--123
+[]|\T1/lmtt/m/n/10 (LSN, prevLSN, TxID, PageID, Offset, Len, BeforeImage, After
+Image) \T1/lmr/m/n/10 (+20) ---
+[17]
+Underfull \vbox (badness 10000) has occurred while \output is active [18]
+[19]) (./ch04_concurrency_isolation.tex [20]
+Chapter 4.
+[21] [22] [23]
+Underfull \hbox (badness 4279) in paragraph at lines 195--195
+[]|\T1/lmr/m/n/8 (+20) No read locks (Post-
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+\T1/lmr/m/n/8 (+20) greSQL up-grades to
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/8 (+20) Read Com-mit-
+
+Underfull \hbox (badness 2865) in paragraph at lines 195--195
+[]|\T1/lmr/m/n/8 (+20) Short $\OML/lmm/m/it/8 S$\T1/lmr/m/n/8 (+20) -locks or p
+er-
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|\T1/lmr/m/n/8 (+20) Long $\OML/lmm/m/it/8 S$\T1/lmr/m/n/8 (+20) -locks (2PL)
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+\T1/lmr/m/n/8 (+20) or Tx-level Snap-shot
+[24]
+Underfull \hbox (badness 3449) in paragraph at lines 234--234
+[]|\T1/lmr/bx/n/10 (+20) Deadlock Strat-
+
+Underfull \hbox (badness 1122) in paragraph at lines 234--234
+[]|\T1/lmr/bx/n/10 (+20) Wait-For De-tec-
+[25]) (./ch05_storage_indexing_partitioning.tex [26]
+Chapter 5.
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/bx/n/10 (+20) Storage Struc-
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/bx/n/10 (+20) Heap-Organized
+
+Underfull \hbox (badness 3601) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Tuples placed in any
+
+Underfull \hbox (badness 3148) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) High-speed bulk in-serts;
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/bx/n/10 (+20) Index-Organized
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+\T1/lmr/bx/n/10 (+20) Ta-ble (IOT /
+
+Underfull \hbox (badness 1005) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Full tu-ple rows stored
+
+Underfull \hbox (badness 6412) in paragraph at lines 75--75
+\T1/lmr/m/n/10 (+20) B+ Tree (de-fault in
+
+Underfull \hbox (badness 1014) in paragraph at lines 75--75
+\T1/lmr/m/n/10 (+20) ($\OT1/lmr/m/n/10 (+20) 1\OMS/lmsy/m/n/10 ^^B$ \T1/lmr/m/n
+/10 (+20) I/O, no heap hop);
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Computes
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]\OT1/lmr/m/n/10 (+20) ([])  []  \OML/lmm/m/it/10 B$ \T1/lmr/m/n/10 (+20) di-
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Exact equal-ity lookups
+
+Underfull \vbox (badness 5878) has occurred while \output is active [27]
+Underfull \vbox (badness 10000) has occurred while \output is active [28]
+Underfull \vbox (badness 1127) has occurred while \output is active [29]
+Underfull \hbox (badness 10000) in paragraph at lines 205--205
+[]|\T1/lmr/bx/n/10 (+20) Partitioning
+
+Underfull \hbox (badness 5417) in paragraph at lines 205--205
+[]|\T1/lmr/bx/n/10 (+20) Hash Par-ti-tion-
+
+Underfull \hbox (badness 10000) in paragraph at lines 205--205
+[]|\T1/lmr/m/n/10 (+20) Assigns $[]\OT1/lmr/m/n/10 (+20) (\OML/lmm/m/it/10 key\
+OT1/lmr/m/n/10 (+20) )  []  \OML/lmm/m/it/10 P$ \T1/lmr/m/n/10 (+20) uni-formly
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 205--205
+[]|\T1/lmr/bx/n/10 (+20) Composite
+
+Underfull \vbox (badness 10000) has occurred while \output is active [30]
+[31]) (./ch06_query_optimization.tex [32]
+Chapter 6.
+[33]
+Underfull \hbox (badness 10000) in paragraph at lines 141--141
+[]|\T1/lmr/bx/n/10 (+20) Tuple Nested
+
+Underfull \hbox (badness 10000) in paragraph at lines 141--141
+[]|\T1/lmr/bx/n/10 (+20) Block Nested
+
+Underfull \hbox (badness 10000) in paragraph at lines 141--141
+[]|\T1/lmr/bx/n/10 (+20) Index Nested
+
+Underfull \hbox (badness 5388) in paragraph at lines 141--141
+[]|\T1/lmr/bx/n/10 (+20) Sort-Merge Join
+
+Underfull \hbox (badness 10000) in paragraph at lines 141--141
+[]|$\OT1/lmr/m/n/10 (+20) 3(\OML/lmm/m/it/10 b[] \OT1/lmr/m/n/10 (+20) + \OML/l
+mm/m/it/10 b[]\OT1/lmr/m/n/10 (+20) )$ \T1/lmr/m/n/10 (+20) (if $\OML/lmm/m/it/
+10 M >
+[34] [35]
+Underfull \hbox (badness 2376) in paragraph at lines 212--212
+[]|\T1/lmr/bx/n/10 (+20) Physical Op-er-a-
+
+Underfull \hbox (badness 6961) in paragraph at lines 212--212
+[]|\T1/lmr/m/n/10 (+20) Streaming (Non-
+
+Underfull \hbox (badness 10000) in paragraph at lines 212--212
+[]|$\OML/lmm/m/it/10 O\OT1/lmr/m/n/10 (+20) (1)$ \T1/lmr/m/n/10 (+20) buffer
+
+Underfull \hbox (badness 10000) in paragraph at lines 212--212
+[]|\T1/lmr/m/n/10 (+20) Streaming
+
+Underfull \hbox (badness 10000) in paragraph at lines 212--212
+[]|\T1/lmr/m/n/10 (+20) Blocking (Build
+
+Underfull \hbox (badness 10000) in paragraph at lines 212--212
+[]|\T1/lmr/bx/n/10 (+20) Sort / Sort-
+
+Underfull \hbox (badness 10000) in paragraph at lines 212--212
+[]|\T1/lmr/m/n/10 (+20) Blocking (Both
+[36]
+Underfull \vbox (badness 10000) has occurred while \output is active [37])
+(./ch07_security_auditing.tex [38]
+Chapter 7.
+[39]
+Underfull \hbox (badness 10000) in paragraph at lines 105--105
+[]|\T1/lmtt/m/n/10 ' UNION SELECT user,
+
+Underfull \hbox (badness 6445) in paragraph at lines 105--105
+[]|\T1/lmr/bx/n/10 (+20) Blind / Time-
+
+Underfull \hbox (badness 10000) in paragraph at lines 105--105
+[]|\T1/lmtt/m/n/10 ' AND
+
+Underfull \hbox (badness 10000) in paragraph at lines 105--105
+\T1/lmtt/m/n/10 IF(SUBSTR(pwd,1,1)='a',
+
+Underfull \vbox (badness 3343) has occurred while \output is active [40]
+Overfull \hbox (18.39725pt too wide) in paragraph at lines 127--128
+[]\T1/lmr/bx/n/10.95 (-20) Validation Pro-grams (Lab 3): \T1/lmr/m/n/10.95 (-20
+) En-forced via declar-a-tive \T1/lmtt/m/n/10.95 CHECK \T1/lmr/m/n/10.95 (-20) 
+con-straints, \T1/lmtt/m/n/10.95 BEFORE INSERT/UPDATE
+
+Underfull \hbox (badness 10000) in paragraph at lines 144--144
+[]|\T1/lmr/bx/n/10 (+20) Asynchronous
+
+Underfull \hbox (badness 10000) in paragraph at lines 144--144
+[]|\T1/lmr/bx/n/10 (+20) Synchronous
+
+Overfull \hbox (2.20776pt too wide) in paragraph at lines 155--156
+[]\T1/lmr/bx/n/10.95 (-20) Standard State-ment/Privilege Au-dit-ing: \T1/lmr/m/
+n/10.95 (-20) Logs DDL changes, failed lo-gins, and \T1/lmtt/m/n/10.95 GRANT\T1
+/lmr/m/n/10.95 (-20) /\T1/lmtt/m/n/10.95 REVOKE
+
+Underfull \vbox (badness 5817) has occurred while \output is active [41]
+[42]) (./ch08_materialized_views_distributed.tex [43]
+Chapter 8.
+
+Underfull \hbox (badness 1852) in paragraph at lines 43--43
+\T1/lmr/m/n/10 (+20) in-side base DML trans-ac-tion; \T1/lmtt/m/n/10 ON
+
+Underfull \hbox (badness 10000) in paragraph at lines 43--43
+[]|\T1/lmtt/m/n/10 ON COMMIT \T1/lmr/m/n/10 (+20) guar-an-tees
+
+Underfull \hbox (badness 10000) in paragraph at lines 43--43
+\T1/lmr/m/n/10 (+20) suits nightly OLAP
+
+Underfull \hbox (badness 10000) in paragraph at lines 43--43
+[]|\T1/lmr/bx/n/10 (+20) Refresh
+
+Underfull \hbox (badness 10000) in paragraph at lines 43--43
+[]|\T1/lmtt/m/n/10 COMPLETE\T1/lmr/m/n/10 (+20) , \T1/lmtt/m/n/10 FAST\T1/lmr/m
+/n/10 (+20) ,
+
+Underfull \hbox (badness 2096) in paragraph at lines 43--43
+[]|\T1/lmtt/m/n/10 FAST \T1/lmr/m/n/10 (+20) re-quires MV logs
+
+Underfull \hbox (badness 10000) in paragraph at lines 43--43
+\T1/lmr/m/n/10 (+20) on base ta-bles with
+
+Underfull \hbox (badness 5862) in paragraph at lines 43--43
+\T1/lmr/m/n/10 (+20) rowids/PKs and scales
+[44]
+Overfull \hbox (8.71367pt too wide) in paragraph at lines 97--97
+|[]\T1/lmss/bx/n/14.4 (-20) Distributed Database De-sign, Semi-joins & Atomic C
+om-mit (2PC/3PC)| 
+[45]
+Underfull \vbox (badness 1509) has occurred while \output is active [46]
+[47]
+Underfull \hbox (badness 10000) in paragraph at lines 244--244
+[]|\T1/lmr/bx/n/10 (+20) Linearizability
+
+Underfull \hbox (badness 10000) in paragraph at lines 244--244
+[]|\T1/lmr/m/n/10 (+20) Google Span-ner (True-Time),
+
+Underfull \hbox (badness 1377) in paragraph at lines 244--244
+[]|\T1/lmr/bx/n/10 (+20) Sequential Con-sis-
+
+Underfull \hbox (badness 3118) in paragraph at lines 244--244
+[]|\T1/lmr/m/n/10 (+20) Dynamo Vec-tor Clocks, Mon-goDB
+
+Underfull \hbox (badness 4120) in paragraph at lines 244--244
+[]|\T1/lmr/m/n/10 (+20) Sticky pri-mary rout-ing or ses-sion
+
+Underfull \hbox (badness 10000) in paragraph at lines 244--244
+[]|\T1/lmr/bx/n/10 (+20) Eventual Con-sis-
+[48]) (./ch09_hadoop_bigdata.tex [49]
+Chapter 9.
+[50]
+Underfull \hbox (badness 10000) in paragraph at lines 82--82
+[]|\T1/lmr/bx/n/10 (+20) HDFS Com-po-
+
+Underfull \hbox (badness 5970) in paragraph at lines 82--82
+[]|\T1/lmr/bx/n/10 (+20) Active Na-meN-
+
+Underfull \hbox (badness 2941) in paragraph at lines 82--82
+\T1/lmr/m/n/10 (+20) dead; Na-meN-ode trig-gers block re-
+[51] [52]
+Underfull \hbox (badness 1762) in paragraph at lines 225--225
+\T1/lmr/m/n/10 (+20) with multi-stage pipelin-ing and nar-
+
+Underfull \hbox (badness 4060) in paragraph at lines 225--225
+\T1/lmr/m/n/10 (+20) job ($\OT1/lmr/m/n/10 (+20) 10\OMS/lmsy/m/n/10 ^^B$\T1/lmr
+/m/n/10 (+20) --$\OT1/lmr/m/n/10 (+20) 100\OMS/lmsy/m/n/10 ^^B$ \T1/lmr/m/n/10 
+(+20) slower for it-er-a-tive
+[53]) (./ch10_document_columnar_imdb.tex [54]
+Chapter 10.
+
+Underfull \hbox (badness 7558) in paragraph at lines 31--31
+[]|\T1/lmr/m/n/10 (+20) Embedding (De-nor-mal-ized Sub-doc-u-
+
+Underfull \hbox (badness 10000) in paragraph at lines 31--31
+[]|\T1/lmr/m/n/10 (+20) Referencing (Nor-mal-ized \T1/lmtt/m/n/10 ObjectId
+
+Underfull \hbox (badness 7595) in paragraph at lines 31--31
+[]|\T1/lmr/bx/n/10 (+20) Read / Write
+
+Underfull \hbox (badness 1874) in paragraph at lines 31--31
+[]|\T1/lmr/m/n/10 (+20) Requires client-side join or \T1/lmtt/m/n/10 $lookup
+
+Underfull \hbox (badness 3302) in paragraph at lines 31--31
+[]|\T1/lmr/bx/n/10 (+20) Size / Growth
+
+Underfull \vbox (badness 1701) has occurred while \output is active [55]
+Underfull \hbox (badness 5908) in paragraph at lines 99--99
+[]|\T1/lmr/bx/n/10 (+20) Single / Com-
+
+Underfull \hbox (badness 10000) in paragraph at lines 99--99
+[]|\T1/lmr/m/n/10 (+20) Querying em-bed-ded ar-rays (\T1/lmtt/m/n/10 tags:
+
+Underfull \hbox (badness 10000) in paragraph at lines 99--99
+[]|\T1/lmr/bx/n/10 (+20) TTL (Time-to-
+
+Underfull \hbox (badness 3724) in paragraph at lines 99--99
+[]|\T1/lmr/m/n/10 (+20) Full-text search and ra-dius/polygon
+
+Overfull \hbox (16.24432pt too wide) in paragraph at lines 104--104
+|[]\T1/lmss/bx/n/14.4 (-20) Columnar Databases: Com-pres-sion, Late Ma-te-ri-al
+-iza-tion & WOS/ROS| 
+[56]
+Overfull \hbox (6.72798pt too wide) in paragraph at lines 134--135
+[]\T1/lmr/bx/n/10.95 (-20) Run-Length En-cod-ing (RLE): \T1/lmr/m/n/10.95 (-20)
+ Com-presses con-tigu-ous iden-ti-cal val-ues into \T1/lmtt/m/n/10.95 (value, s
+tart_pos,
+[57]
+Underfull \hbox (badness 4479) in paragraph at lines 220--220
+\T1/lmr/m/n/10 (+20) fast read scans; slower
+
+Underfull \hbox (badness 10000) in paragraph at lines 220--220
+[]|\T1/lmr/bx/n/10 (+20) Adaptive
+
+Underfull \hbox (badness 10000) in paragraph at lines 220--220
+\T1/lmr/bx/n/10 (+20) Radix Tree
+
+Underfull \hbox (badness 10000) in paragraph at lines 220--220
+[]|$\OML/lmm/m/it/10 O\OT1/lmr/m/n/10 (+20) (\OML/lmm/m/it/10 k\OT1/lmr/m/n/10 
+(+20) )$ \T1/lmr/m/n/10 (+20) lookup in-de-pen-
+
+Underfull \hbox (badness 10000) in paragraph at lines 220--220
+\T1/lmr/m/n/10 (+20) dent of $\OML/lmm/m/it/10 N$\T1/lmr/m/n/10 (+20) ; ideal f
+or
+[58] [59]) (./ch11_nosql_storage_tuning.tex [60]
+Chapter 11.
+[61]
+Underfull \vbox (badness 10000) has occurred while \output is active [62]
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+[]|\T1/lmr/bx/n/10 (+20) Compaction
+
+Overfull \hbox (1.3757pt too wide) in paragraph at lines 134--134
+[]|\T1/lmr/m/n/10 (-20) Workload
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+[]|\T1/lmr/bx/n/10 (+20) Size-Tiered
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+[]|\T1/lmr/m/n/10 (+20) Write-
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) heavy
+
+Overfull \hbox (16.30011pt too wide) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (-20) logging/time-
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) series
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) (Cas-
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) san-dra
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+[]|\T1/lmr/m/n/10 (+20) Read-
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) heavy
+
+Overfull \hbox (10.91982pt too wide) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (-20) point/range
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) lookups
+
+Underfull \hbox (badness 3250) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) & SSDs
+
+Overfull \hbox (4.16771pt too wide) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (-20) (RocksDB,
+
+Underfull \hbox (badness 10000) in paragraph at lines 134--134
+\T1/lmr/m/n/10 (+20) Lev-
+
+Underfull \hbox (badness 10000) in paragraph at lines 151--151
+[]|\T1/lmr/bx/n/10 (+20) B+ Tree (In-
+
+Underfull \hbox (badness 10000) in paragraph at lines 151--151
+[]|\T1/lmr/m/n/10 (+20) Read-heavy OLTP &
+
+Underfull \hbox (badness 6001) in paragraph at lines 151--151
+[]|\T1/lmr/m/n/10 (+20) Massive in-gest log-ging,
+
+Underfull \hbox (badness 10000) in paragraph at lines 151--151
+[]|\T1/lmr/m/n/10 (+20) Balanced read/write
+
+Underfull \hbox (badness 10000) in paragraph at lines 151--151
+[]|\T1/lmr/bx/n/10 (+20) Bitcask (Hash
+
+Underfull \hbox (badness 5403) in paragraph at lines 206--206
+[]|\T1/lmr/m/n/10 (+20) Use \T1/lmr/bx/n/10 (+20) HashAg-gre-gate \T1/lmr/m/n/1
+0 (+20) when mem-ory
+
+Underfull \hbox (badness 2005) in paragraph at lines 206--206
+\T1/lmr/m/n/10 (+20) fits; cre-ate cov-er-ing in-dex \T1/lmtt/m/n/10 (grp_col,
+
+Underfull \hbox (badness 2181) in paragraph at lines 206--206
+\T1/lmr/m/n/10 (+20) in-dex; en-sure \T1/lmtt/m/n/10 $group \T1/lmr/m/n/10 (+20
+) keys fit RAM
+
+Underfull \hbox (badness 3333) in paragraph at lines 206--206
+\T1/lmtt/m/n/10 sort_col DESC)\T1/lmr/m/n/10 (+20) ; push \T1/lmtt/m/n/10 LIMIT
+ \T1/lmr/m/n/10 (+20) (\T1/lmr/m/it/10 (+20) Top-N
+
+Underfull \vbox (badness 10000) has occurred while \output is active [63]
+[64]
+Underfull \vbox (badness 10000) has occurred while \output is active [65])
+(./appA_reference_sheets.tex [66]
+Appendix A.
+
+Underfull \hbox (badness 10000) in paragraph at lines 26--26
+[]|\T1/lmr/bx/n/10.95 (+20) External Merge
+
+Underfull \hbox (badness 10000) in paragraph at lines 30--30
+[]|$\OT1/lmr/m/n/10.95 (+20) 3(\OML/lmm/m/it/10.95 b[] \OT1/lmr/m/n/10.95 (+20)
+ + \OML/lmm/m/it/10.95 b[]\OT1/lmr/m/n/10.95 (+20) )$ \T1/lmr/m/n/10.95 (+20) (
+when $\OML/lmm/m/it/10.95 M >
+
+Underfull \hbox (badness 2573) in paragraph at lines 35--36
+[]|\T1/lmr/m/n/10.95 (+20) Minimizes dis-tributed WAN
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+[]|\T1/lmr/m/n/10 (+20) Picks smaller outer re-la-tion in
+
+Underfull \vbox (badness 10000) has occurred while \output is active [67]
+Underfull \hbox (badness 1189) in paragraph at lines 87--87
+[]|\T1/lmr/m/n/10 (+20) RLE, Dic-tio-nary, Delta,
+
+Underfull \hbox (badness 10000) in paragraph at lines 87--87
+[]|\T1/lmr/m/n/10 (+20) Multikey ar-rays,
+
+Underfull \hbox (badness 10000) in paragraph at lines 87--87
+[]|\T1/lmr/bx/n/10 (+20) Key-Value /
+
+Underfull \hbox (badness 10000) in paragraph at lines 87--87
+[]|\T1/lmr/m/n/10 (+20) LSM-Tree (WAL +
+
+Underfull \hbox (badness 10000) in paragraph at lines 87--87
+[]|\T1/lmr/bx/n/10 (+20) Main-Memory
+
+Underfull \hbox (badness 1147) in paragraph at lines 87--87
+[]|\T1/lmr/m/n/10 (+20) RAM Ar-rays + Group-
+
+Underfull \hbox (badness 4739) in paragraph at lines 87--87
+[]|\T1/lmr/m/n/10 (+20) Sub-millisecond HFT /
+
+Underfull \hbox (badness 5359) in paragraph at lines 87--87
+[]|\T1/lmr/m/n/10 (+20) T-Trees, CSB+, ART,
+
+Underfull \hbox (badness 10000) in paragraph at lines 103--103
+[]|\T1/lmr/m/n/10 (+20) Forward:
+
+Underfull \hbox (badness 2478) in paragraph at lines 103--103
+[]\OT1/lmr/m/n/10 (+20) ([]) \OMS/lmsy/m/n/10 !$ \T1/lmr/m/n/10 (+20) Log
+
+Underfull \hbox (badness 10000) in paragraph at lines 122--122
+[]|\T1/lmr/bx/n/10 (+20) PostgreSQL
+
+Underfull \hbox (badness 3088) in paragraph at lines 122--122
+[]|\T1/lmr/bx/n/10 (+20) Apache Cas-san-
+
+Underfull \hbox (badness 10000) in paragraph at lines 122--122
+[]|\T1/lmr/bx/n/10 (+20) MongoDB
+
+Underfull \hbox (badness 2529) in paragraph at lines 122--122
+[]|\T1/lmr/m/n/10 (+20) Columnar DSM + RLE/Dict com-pres-sion +
+
+Underfull \hbox (badness 10000) in paragraph at lines 140--140
+[]|\T1/lmtt/b/n/10 shared_buffers \T1/lmr/bx/n/10 (+20) /
+
+Underfull \hbox (badness 10000) in paragraph at lines 140--140
+[]|\T1/lmtt/b/n/10 work_mem \T1/lmr/bx/n/10 (+20) /
+
+Underfull \hbox (badness 10000) in paragraph at lines 140--140
+[]|\T1/lmtt/b/n/10 wal_buffers \T1/lmr/bx/n/10 (+20) /
+
+Overfull \hbox (7.37912pt too wide) in paragraph at lines 140--140
+[]|\T1/lmtt/b/n/10 max_compaction_threads| 
+
+Underfull \hbox (badness 10000) in paragraph at lines 140--140
+[]|\T1/lmr/m/n/10 (+20) Cassandra /
+
+Underfull \hbox (badness 10000) in paragraph at lines 167--167
+[]|\T1/lmtt/b/n/10 RANK() \T1/lmr/bx/n/10 (+20) /
+
+Underfull \hbox (badness 10000) in paragraph at lines 167--167
+[]|\T1/lmtt/b/n/10 STDDEV_SAMP \T1/lmr/bx/n/10 (+20) /
+) (./appB_lab_manual.tex [68] [69] [70]
+Appendix B.
+[71] [72] [73]
+Underfull \hbox (badness 10000) in paragraph at lines 256--256
+[]|\T1/lmr/bx/n/10 (+20) RDBMS Plan
+
+Underfull \hbox (badness 10000) in paragraph at lines 256--256
+[]|\T1/lmtt/m/n/10 Seq Scan on Employees \T1/lmr/m/n/10 (+20) + \T1/lmtt/m/n/10
+ Sort
+
+Underfull \hbox (badness 10000) in paragraph at lines 256--256
+[]|\T1/lmtt/m/n/10 Index Only Scan using
+
+Underfull \hbox (badness 5893) in paragraph at lines 256--256
+[]|\T1/lmtt/m/n/10 COLLSCAN $\OMS/lmsy/m/n/10 !$ \T1/lmtt/m/n/10 SORT (in-memor
+y 32MB
+
+Underfull \vbox (badness 2213) has occurred while \output is active [74])
+(./appC_problems_exams.tex [75]
+Appendix C.
+
+Underfull \vbox (badness 10000) has occurred while \output is active [76]
+Overfull \hbox (0.79077pt too wide) detected at line 68
+\OML/lmm/m/it/10.95 m \OT1/lmr/m/n/10.95 = \OMS/lmsy/m/n/10.95 ^^@[] ^^Y [] ^^Y
+ \OT1/lmr/m/n/10.95 5\OML/lmm/m/it/10.95 :\OT1/lmr/m/n/10.95 514 \OMS/lmsy/m/n/
+10.95 ^^B \OT1/lmr/m/n/10.95 10[][] \OMS/lmsy/m/n/10.95 ^^Y [] \OT1/lmr/m/n/10.
+95 (11\OML/lmm/m/it/10.95 :\OT1/lmr/m/n/10.95 03[])\OML/lmm/m/it/10.95 ;
+
+Underfull \vbox (badness 10000) has occurred while \output is active [77]
+Underfull \vbox (badness 10000) has occurred while \output is active [78]
+Underfull \vbox (badness 10000) has occurred while \output is active [79]
+Overfull \hbox (21.42265pt too wide) in paragraph at lines 169--170
+[]\T1/lmtt/m/n/10.95 SELECT * FROM Emp e WHERE NOT EXISTS (SELECT 1 FROM Dept d
+ WHERE d.did = e.did)\T1/lmr/m/n/10.95 (-20) . \T1/lmtt/m/n/10.95 NOT
+
+Overfull \hbox (7.30638pt too wide) in paragraph at lines 185--186
+\T1/lmr/m/n/10.95 (-20) com-mit-ted data (Cas-cade-less). Re-cov-er-able non-AC
+A ex-am-ple: $\OML/lmm/m/it/10.95 W[]\OT1/lmr/m/n/10.95 (-20) (\OML/lmm/m/it/10
+.95 X\OT1/lmr/m/n/10.95 (-20) )\OML/lmm/m/it/10.95 ; R[]\OT1/lmr/m/n/10.95 (-20
+) (\OML/lmm/m/it/10.95 X\OT1/lmr/m/n/10.95 (-20) )\OML/lmm/m/it/10.95 ; [][]; [
+][]$\T1/lmr/m/n/10.95 (-20) . 
+[80] [81]
+Overfull \hbox (11.07338pt too wide) in paragraph at lines 227--228
+[]\T1/lmr/m/n/10.95 (-20) Participant logged \T1/lmtt/m/n/10.95 PREPARED \T1/lm
+r/m/n/10.95 (-20) (\T1/lmtt/m/n/10.95 VOTE_COMMIT\T1/lmr/m/n/10.95 (-20) ) and 
+Co-or-di-na-tor crashes be-fore send-ing \T1/lmtt/m/n/10.95 GLOBAL_COMMIT
+[82] [83]
+Underfull \vbox (badness 4001) has occurred while \output is active [84]
+Overfull \hbox (6.49057pt too wide) in paragraph at lines 337--338
+[]\T1/lmr/bx/n/10.95 (-20) Fragmentation: \T1/lmr/m/n/10.95 (-20) Six dis-joint
+ minterm frag-ments cross-ing \T1/lmtt/m/n/10.95 region IN {'North','South','We
+st'}
+) (./appD_case_studies.tex [85]
+Appendix D.
+
+Underfull \hbox (badness 1661) in paragraph at lines 60--60
+[]|\T1/lmr/m/n/10 (+20) DynamoDB / Cas-
+
+Underfull \hbox (badness 10000) in paragraph at lines 60--60
+[]|\T1/lmr/m/n/10 (+20) MongoDB (Doc-u-
+[86]
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmr/bx/n/10 (+20) Observed Bot-tle-
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmr/bx/n/10 (+20) High Hard-Parse
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+\T1/lmr/bx/n/10 (+20) CPU / Li-brary
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmtt/b/n/10 buffer busy waits
+
+Underfull \hbox (badness 7613) in paragraph at lines 101--101
+[]|\T1/lmr/bx/n/10 (+20) High Temp I/O
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+\T1/lmr/bx/n/10 (+20) (\T1/lmtt/b/n/10 Direct Path
+
+Underfull \hbox (badness 7397) in paragraph at lines 101--101
+\T1/lmr/m/n/10 (+20) Joins over-flow-ing pri-vate PGA /
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmr/m/n/10 (+20) Increase \T1/lmtt/m/n/10 work_mem \T1/lmr/m/n/10 (+20) 
+/
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+\T1/lmtt/m/n/10 PGA_AGGREGATE_TARGET\T1/lmr/m/n/10 (+20) ; add com-
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmr/bx/n/10 (+20) Optimizer Picks
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmr/m/n/10 (+20) Stale cat-a-log statis-tics or cor-re-
+
+Underfull \hbox (badness 4403) in paragraph at lines 101--101
+\T1/lmr/m/n/10 (+20) lated/skewed columns with-out his-
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+[]|\T1/lmr/m/n/10 (+20) Run \T1/lmtt/m/n/10 ANALYZE \T1/lmr/m/n/10 (+20) /
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+\T1/lmtt/m/n/10 DBMS_STATS.GATHER_TABLE_STATS
+
+Underfull \hbox (badness 10000) in paragraph at lines 101--101
+\T1/lmr/m/n/10 (+20) with Equi-Depth his-tograms and
+[87]
+Underfull \hbox (badness 10000) in paragraph at lines 135--135
+[]|\T1/lmr/bx/n/10 (+20) Query Op-ti-miza-
+
+Underfull \hbox (badness 10000) in paragraph at lines 135--135
+[]|\T1/lmr/bx/n/10 (+20) Transactions &
+
+Underfull \hbox (badness 10000) in paragraph at lines 135--135
+[]|\T1/lmr/bx/n/10 (+20) Crash Re-cov-ery
+
+Overfull \hbox (11.0661pt too wide) in paragraph at lines 155--156
+[]\T1/lmtt/m/n/10.95 DISTINCT \T1/lmr/m/n/10.95 (-20) is com-pletely re-dun-dan
+t af-ter \T1/lmtt/m/n/10.95 GROUP BY c.region\T1/lmr/m/n/10.95 (-20) , adding a
+n ex-tra block-ing \T1/lmtt/m/n/10.95 Sort/Unique
+[88] [89]
+Underfull \hbox (badness 10000) in paragraph at lines 252--252
+[]|\T1/lmr/bx/n/10 (+20) Durability &
+
+Underfull \hbox (badness 10000) in paragraph at lines 252--252
+[]|\T1/lmr/bx/n/10 (+20) Distributed
+
+Underfull \hbox (badness 3690) in paragraph at lines 252--252
+[]|\T1/lmr/m/n/10 (+20) Compaction Storm /
+) [90] [91] (./main.aux) )
+(see the transcript file for additional information)</usr/share/texmf-dist/font
+s/type1/public/lm/lmbx10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmbx7
+.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmbx8.pfb></usr/share/texmf-d
+ist/fonts/type1/public/lm/lmbxi10.pfb></usr/share/texmf-dist/fonts/type1/public
+/lm/lmex10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></usr/sh
+are/texmf-dist/fonts/type1/public/lm/lmmi5.pfb></usr/share/texmf-dist/fonts/typ
+e1/public/lm/lmmi6.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi7.pfb><
+/usr/share/texmf-dist/fonts/type1/public/lm/lmmi8.pfb></usr/share/texmf-dist/fo
+nts/type1/public/lm/lmmi9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr1
+0.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr5.pfb></usr/share/texmf-d
+ist/fonts/type1/public/lm/lmr6.pfb></usr/share/texmf-dist/fonts/type1/public/lm
+/lmr7.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr8.pfb></usr/share/tex
+mf-dist/fonts/type1/public/lm/lmr9.pfb></usr/share/texmf-dist/fonts/type1/publi
+c/lm/lmri10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmss10.pfb></usr/s
+hare/texmf-dist/fonts/type1/public/lm/lmss12.pfb></usr/share/texmf-dist/fonts/t
+ype1/public/lm/lmss8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmss9.pfb
+></usr/share/texmf-dist/fonts/type1/public/lm/lmssbx10.pfb></usr/share/texmf-di
+st/fonts/type1/public/lm/lmsso9.pfb></usr/share/texmf-dist/fonts/type1/public/l
+m/lmsy10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmsy6.pfb></usr/share
+/texmf-dist/fonts/type1/public/lm/lmsy7.pfb></usr/share/texmf-dist/fonts/type1/
+public/lm/lmsy8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmsy9.pfb></us
+r/share/texmf-dist/fonts/type1/public/lm/lmtk10.pfb></usr/share/texmf-dist/font
+s/type1/public/lm/lmtt10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmtt8
+.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmtt9.pfb></usr/share/texmf-d
+ist/fonts/type1/public/lm/lmtti10.pfb></usr/share/texmf-dist/fonts/type1/public
+/amsfonts/symbols/msbm10.pfb>
+Output written on main.pdf (101 pages, 1170519 bytes).
+Transcript written on main.log.

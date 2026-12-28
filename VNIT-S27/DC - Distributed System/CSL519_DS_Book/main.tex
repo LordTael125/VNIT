@@ -1,0 +1,31 @@
+\documentclass[11pt,a4paper,openany]{book}
+
+\input{preamble.tex}
+
+\begin{document}
+
+% --- Frontmatter ---
+\frontmatter
+\input{frontmatter.tex}
+
+% --- Main Textbook Chapters ---
+\mainmatter
+\input{ch01_foundations_models.tex}
+\input{ch02_ipc_sockets_rpc_rmi.tex}
+\input{ch03_dfs_resource_mgmt.tex}
+\input{ch04_clocks_sync.tex}
+\input{ch05_causal_termination_election.tex}
+\input{ch06_mutual_exclusion.tex}
+\input{ch07_deadlock_detection.tex}
+\input{ch08_fault_tolerance_commit_abcast.tex}
+\input{ch09_recovery_checkpointing.tex}
+\input{ch10_byzantine_agreement.tex}
+
+% --- Appendices ---
+\appendix
+\input{appA_reference_sheets.tex}
+\input{appB_lab_manual.tex}
+\input{appC_problems_exams.tex}
+\input{appD_case_studies.tex}
+
+\end{document}

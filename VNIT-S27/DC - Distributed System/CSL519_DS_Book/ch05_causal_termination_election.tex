@@ -1,0 +1,259 @@
+% ==============================================================================
+% CHAPTER 5: CAUSAL ORDERING, TERMINATION DETECTION & LEADER ELECTION
+% ==============================================================================
+\chapter{Causal Message Ordering, Termination Detection \& Leader Election}
+\label{ch:causal_election}
+
+Building on Lamport and Vector clocks, this chapter covers Module 5 (CO1, CO3): Consistent Global Snapshots (Chandy--Lamport), Causally Ordered Broadcast (BSS) and Unicast (SES), Termination Detection (Ring-based and Dijkstra--Scholten), and Leader Election (Ring-based Chang--Roberts, Franklin's, and Garcia-Molina's Bully algorithms).
+
+% ==============================================================================
+\section{Consistent Global States (Chandy--Lamport Snapshot Intuition)}
+% ==============================================================================
+
+A \textbf{consistent global cut} is a set of local process states plus in-transit channel messages such that if the receipt of message $m$ is recorded in the snapshot, the sending of $m$ is also recorded (never recording an effect without its cause!). Under FIFO channels, the \textbf{Chandy--Lamport Marker Rule} captures consistent snapshots without pausing computation: an initiator saves its local state and floods \texttt{MARKER} along every outgoing channel; receivers record their own state upon the first \texttt{MARKER} and log subsequent arrivals on remaining channels until each channel delivers its own \texttt{MARKER}.
+
+% ==============================================================================
+\section{Causally Ordered Broadcast (BSS) \& Unicast (SES)}
+\label{sec:causal_ordering}
+% ==============================================================================
+
+A channel guarantees \textbf{Causal Ordering} if for any two sends $\text{send}(m_1) \to \text{send}(m_2)$ sharing a common destination $P_k$, delivery satisfies $\text{deliver}_k(m_1) < \text{deliver}_k(m_2)$. Notice TCP FIFO only orders messages from the \textit{same} sender, whereas network detours across $P_1 \to P_2 \to P_3$ and direct $P_1 \to P_3$ can arrive out of causal order!
+
+\subsection{Birman--Schiper--Stephenson (BSS) Broadcast Protocol}
+Used when messages are broadcast to all $N$ processes:
+\begin{algobox}{BSS Causal Broadcast Rules (Vector Clock Driven)}
+Each process $P_i$ maintains vector $V_i[1..N]$ counting causal broadcasts \textbf{delivered} so far:
+\begin{enumerate}
+    \item \textbf{Send Broadcast at $P_i$:} Increment $V_i[i] \leftarrow V_i[i] + 1$ and broadcast $(m, V_i)$. (Self-delivery is immediate.)
+    \item \textbf{Delivery Condition at $P_j \ne P_i$:} Upon receiving $(m, V_m)$ from $P_i$, $P_j$ buffers $m$ until BOTH hold:
+    \begin{align*}
+        V_m[i] &= V_j[i] + 1 \quad \text{(next expected from } P_i\text{)}, \\
+        \forall k \ne i,\quad V_m[k] &\le V_j[k] \quad \text{(all transitive causal dependencies already delivered)}.
+    \end{align*}
+    \item \textbf{Deliver:} Pass $m$ to application and set $V_j[i] \leftarrow V_j[i] + 1$ (no $\max$ needed since condition guarantees equality!). Re-check buffered queue.
+\end{enumerate}
+\end{algobox}
+
+\subsection{Schiper--Eggli--Sandoz (SES) Causally Ordered Unicast Protocol}
+When processes send \textbf{unicast} (point-to-point) messages rather than global broadcasts, BSS's single count \texttt{V\_m[i] = V\_j[i] + 1} stalls forever on messages sent to \textit{other} peers. The \textbf{SES Algorithm} attaches selective causal dependencies in a buffer matrix $SENT_P$:
+
+\begin{algobox}{SES Causally Ordered Unicast Rules}
+Each process $P_i$ maintains Vector Clock $V_i[1..N]$ and dependency list $SENT_i = \{(P_{\text{dest}}, t)\}$ of past sends (recording destination ID and sender's vector timestamp at send time):
+\begin{enumerate}
+    \item \textbf{Unicast Send $P_i \to P_d$:} Increment $V_i[i] \leftarrow V_i[i] + 1$. Transmit \texttt{(m, V\_m = V\_i, SENT\_i)} to $P_d$. Then append/update \texttt{(P\_d, V\_i)} into $P_i$'s local $SENT_i$ list for future sends!
+    \item \textbf{Delivery Test at Destination $P_d$:} Given incoming \texttt{(m, V\_m, M\_s)} from $P_i$, $P_d$ can deliver $m$ iff for every pair \texttt{(P\_d, t)} $\in M_s$ specifically targeting $P_d$, we have:
+    \[
+        t \le V_d \quad \text{(elementwise comparison!)}.
+    \]
+    Otherwise buffer \texttt{(m, V\_m, M\_s)} until local deliveries advance $V_d$.
+    \item \textbf{Deliver \& Merge at $P_d$:} Execute $V_d \leftarrow \max(V_d, V_m)$ (elementwise), set $V_d[d] \leftarrow V_d[d] + 1$, and merge $M_s$ into $SENT_d$ (keeping entrywise maximum vector if a destination appears in both, pruning any pair \texttt{(P\_k, t)} whose $t \le V_d$ since already satisfied!).
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{SES Unicast Delivery Check Worked Trace}
+Suppose $P_1$ sends $m_1$ to $P_3$ with $V_{m_1} = (1,0,0),\ SENT_1 = \emptyset$, and then sends $m_2$ to $P_2$ with $V_{m_2} = (2,0,0),\ SENT_1 = \{(P_3, (1,0,0))\}$. $P_2$ receives $m_2$ ($V_2$ becomes $(2,1,0)$ and $SENT_2$ inherits $(P_3, (1,0,0))$) and sends causal reply $m_3$ to $P_3$ carrying $M_s = \{(P_3, (1,0,0))\}$. If $m_3$ reaches $P_3$ \textit{before} slow $m_1$, $P_3$ has $V_3 = (0,0,0)$. Since $(1,0,0) \not\le (0,0,0)$, $P_3$ \textbf{buffers $m_3$} until $m_1$ arrives ($V_3 \to (1,0,1)$), at which point $(1,0,0) \le (1,0,1)$ triggers causal delivery of $m_3$!
+\end{examplebox}
+
+% ==============================================================================
+\section{Termination Detection Algorithms}
+\label{sec:termination}
+% ==============================================================================
+
+A distributed computation has \textbf{terminated} when \textbf{(1)} all processes are \textbf{passive} (idle, waiting on receives) AND \textbf{(2)} \textbf{zero messages are in transit} across all channels. Checking "every process passive" alone fails if an in-transit message wakes a passive node after inspection!
+
+\subsection{Ring-Based Termination Detection (Dijkstra--Feijen--van Gasteren)}
+Nodes $P_0, P_1, \dots, P_{N-1}$ form a unidirectional ring. Only active nodes send computation messages; passive nodes only awaken upon receiving a computation message.
+
+\begin{algobox}{Dijkstra--Feijen--van Gasteren Colored Token Ring}
+Each process starts \textbf{White}, and initiator $P_0$ sends a \textbf{White Token} once it turns passive:
+\begin{enumerate}
+    \item Whenever process $P_i$ sends a computation message to any peer (particularly backward/to lower ID or anywhere safely), $P_i$ turns \textbf{Black} (marking potential re-activation in transit).
+    \item When passive process $P_i$ receives the token: if $P_i$ is \textbf{Black}, it forwards a \textbf{Black Token} (and resets itself to \textbf{White}); if $P_i$ is \textbf{White}, it forwards the token unchanged (keeps White White, Black Black).
+    \item When the token returns to passive $P_0$: if Token is \textbf{White} AND $P_0$ itself is \textbf{White}, global termination is \textbf{CERTIFIED}! Otherwise $P_0$ turns White and initiates a fresh White token probe round.
+\end{enumerate}
+\end{algobox}
+
+\subsection{Dijkstra--Scholten Algorithm (Diffusing Computation Spanning Tree)}
+Designed for arbitrary graph topologies without a ring: a single initiator starts active (sending computation messages) while all other nodes begin passive, dynamically weaving a rooted spanning tree of engagement edges.
+
+\begin{algobox}{Dijkstra--Scholten Algorithm (\texttt{C} and \texttt{D} Deficit Counters)}
+Each node maintains \textbf{Deficit} $C_i$ (number of unacknowledged computation messages received) and \textbf{Outgoing Deficit} $D_i$ (number of unacknowledged computation messages sent; \texttt{signal} = ACK):
+\begin{itemize}
+    \item \textbf{Parent Pointer:} When an idle node ($C_i = 0$) receives a computation message from sender $P_s$, it attaches itself to $P_s$ as its \textbf{Parent} (\texttt{first\_sender}) and increments $C_i \leftarrow 1$. Any subsequent computation message received from any peer while $C_i > 0$ increments $C_i$, OR can be acknowledged immediately via \texttt{SIGNAL}.
+    \item \textbf{Disengagement (Pruning Leaf):} A node may return a \texttt{SIGNAL} to its \textbf{Parent} (resetting \texttt{Parent = nil}) \textbf{ONLY when}: (a) it is passive, (b) $D_i = 0$ (all children finished), AND (c) $C_i = 1$ (all non-parent messages already signaled).
+    \item \textbf{Global Termination:} Computation has terminated everywhere iff Initiator $P_0$ becomes passive AND its $D_0 = 0$.
+\end{itemize}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[proc, fill=dsAmber!25] (p0) at (0, 2.0) {$P_0$\\$D=2$};
+    \node[proc, fill=dsGreen!15] (p1) at (-2.2, 0.5) {$P_1$\\$C=1, D=1$};
+    \node[proc, fill=dsLightGray] (p2) at (2.2, 0.5) {$P_2$\\$C=1, D=0$};
+    \node[proc, fill=dsLightGray] (p3) at (-2.2, -1.1) {$P_3$\\$C=1, D=0$};
+
+    \draw[arr] (p0) -- node[above left, font=\scriptsize]{1. Comp msg} (p1);
+    \draw[arr] (p0) -- node[above right, font=\scriptsize]{2. Comp msg} (p2);
+    \draw[arr] (p1) -- node[left, font=\scriptsize]{3. Comp msg} (p3);
+    \draw[darr, dsAccent] (p3.east) to[bend right=30] node[right, font=\scriptsize]{4. \texttt{SIGNAL} (when idle, $D_3=0$)} (p1.east);
+    \draw[darr, dsAccent] (p2.west) to[bend left=20] node[below left, font=\scriptsize]{\texttt{SIGNAL}} (p0.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dijkstra--Scholten Dynamic Engagement Tree: Leaves Disengage via \texttt{SIGNAL} Only After $D_i = 0$.}
+\end{figure}
+
+% ==============================================================================
+\section{Leader Election Algorithms}
+\label{sec:election}
+% ==============================================================================
+
+Leader election chooses a single uniquely highest-ID live process as Coordinator satisfying \textbf{Safety} (every non-faulty node elects the same leader $P_{\max}$ or $\bot$) and \textbf{Liveness} (all surviving participants finish electing a leader in finite time).
+
+\subsection{Ring-Based Election (Chang--Roberts Algorithm)}
+Processes sit in a logical unidirectional ring (\texttt{next} pointers). Initiator marks itself \texttt{participant} and sends \texttt{ELECTION(id)}:
+\begin{itemize}
+    \item Upon receiving \texttt{ELECTION(m)} at $P_j$:
+    \begin{itemize}
+        \item If $m > j$: mark $P_j$ participant and forward \texttt{ELECTION(m)}.
+        \item If $m < j$ and $P_j$ is \textit{non-participant}: mark $P_j$ participant and forward \texttt{ELECTION(j)} (swallowing weaker ID!).
+        \item If $m < j$ and $P_j$ is \textit{already participant}: swallow message without forwarding!
+        \item If $m = j$: $P_j$ wins! Transition to non-participant and circulate \texttt{ELECTED(j)} once around ring.
+    \end{itemize}
+    \item \textbf{Complexity:} Best case $2N$ messages (already sorted or initiator is max); \textbf{Worst case} $\frac{N(N+1)}{2} + N = \mathbf{O(N^2)}$ when all IDs enter in decreasing order clockwise around the ring!
+\end{itemize}
+
+\subsection{Franklin's Bidirectional Ring Election ($O(N \log N)$ Worst Case)}
+Eliminates Chang--Roberts's $O(N^2)$ worst case by organizing synchronous/wave rounds over a \textbf{bidirectional} ring:
+\begin{algobox}{Franklin's Election Protocol}
+Active candidates execute rounds $r = 1, 2, \dots$:
+\begin{enumerate}
+    \item Every active candidate $P_i$ sends its ID simultaneously to both its nearest active left and right neighbors.
+    \item Upon receiving \texttt{leftID} and \texttt{rightID}:
+    \begin{itemize}
+        \item If $\max(\text{leftID}, \text{rightID}) > i$, $P_i$ turns \textbf{Passive} (acting purely as a relay hop from now on).
+        \item If $i > \max(\text{leftID}, \text{rightID})$, $P_i$ survives to Round $r+1$.
+        \item If $\text{leftID} = i$ (or $\text{rightID} = i$), $P_i$ is the sole survivor and elects itself Coordinator!
+    \end{itemize}
+\end{enumerate}
+\textbf{Proof of $O(N \log N)$ Worst Case:} Two adjacent active candidates cannot both be local maxima, so at most $\lfloor N / 2 \rfloor$ nodes survive each round $\implies \le \lceil \log_2 N \rceil$ rounds, costing $2N$ messages per round $\implies \mathbf{O(N \log N)}$ total messages!
+\end{algobox}
+
+\subsection{Garcia-Molina's Bully Algorithm}
+Assumes every process knows all peers' IDs in a synchronous/bounded-timeout complete mesh:
+\begin{enumerate}
+    \item When $P_k$ detects coordinator crash, it broadcasts \texttt{ELECTION} to all processes with \textbf{higher ID} $\{k+1 \dots N\}$.
+    \item If no \texttt{OK} / \texttt{ANSWER} arrives within timeout $T$, $P_k$ becomes Coordinator and sends \texttt{COORDINATOR(k)} to all lower IDs $\{1 \dots k-1\}$.
+    \item If any higher node $P_j > P_k$ replies \texttt{OK}, $P_k$ drops out and awaits \texttt{COORDINATOR}; meanwhile $P_j$ starts its own \texttt{ELECTION} cascade (unless $P_j = N$, which immediately wins!).
+    \item \textbf{Complexity:} Best case \textbf{$O(N)$} (when $N-1$ detects crash of $N$); Worst case \textbf{$\mathbf{O(N^2)}$} (when lowest ID $P_1$ initiates, triggering cascades from $P_1, P_2, \dots, P_{N-1}$).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} c c X}
+\toprule
+Algorithm & Topology & Best Case Msgs & Worst Case Msgs & Key Distinguishing Property \\
+\midrule
+Chang--Roberts & Unidirectional Ring & $2N$ & $O(N^2)$ & Minimal code; swallows smaller non-participant IDs \\
+Franklin's & Bidirectional Ring & $2N$ & $O(N \log N)$ & Eliminates $\ge 50\%$ active nodes per round \\
+Bully & Fully Connected Mesh & $N - 2$ & $O(N^2)$ & Highest surviving ID always wins; handles rejoined nodes \\
+\bottomrule
+\end{tabularx}
+\caption{Message Complexity and Topology Comparison of Leader Election Protocols.}
+\end{table}
+
+% ==============================================================================
+\section{Detailed Traces: Chandy--Lamport Snapshot \& Bully Crash Recovery}
+\label{sec:snapshot_bully_traces}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.0) -- (10.5, 2.0);
+    \draw[thick, dsPrimary] (0, 0.2) -- (10.5, 0.2);
+    \node[left, font=\small\bfseries] at (0, 2.0) {$P_1\ (\$1000)$};
+    \node[left, font=\small\bfseries] at (0, 0.2) {$P_2\ (\$1000)$};
+
+    \filldraw[dsAccent] (1.6, 2.0) circle (2.5pt) node[above=4pt, font=\scriptsize]{1. Sends \$200};
+    \node[blkblue, text width=1.8cm] (s1) at (3.6, 2.0) {\tiny Saves \$800\\Sends \texttt{MARKER}};
+    \filldraw[dsGreen] (6.8, 0.2) circle (2.5pt) node[below=4pt, font=\scriptsize]{Recvs \$200};
+    \node[blkgreen, text width=2.2cm] (s2) at (8.9, 0.2) {\tiny Recvs \texttt{MARKER}\\Saves \$1200 + Chan=\texttt{\$0}};
+
+    \draw[arr] (1.6, 2.0) -- (6.8, 0.2) node[midway, below left, font=\scriptsize]{\$200 crosses cut};
+    \draw[darr, dsAccent] (s1.south) -- (s2.north west) node[midway, above right, font=\scriptsize]{\texttt{MARKER} (FIFO)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Chandy--Lamport Consistent Global Cut Preserving Total Monetary Conservation ($\text{Sum} = \$2{,}000$).}
+\end{figure}
+
+\begin{examplebox}{Step-by-Step Chandy--Lamport vs.\ Huang's Weight-Throwing Note}
+Notice in Figure~5.3 above that because \texttt{MARKER} travels strictly behind \texttt{\$200} on the FIFO link, $P_2$ receives \texttt{\$200} \textit{before} seeing \texttt{MARKER}, recording local balance \texttt{\$1200} and empty channel \texttt{C\_12 = \$0} (Total $= \$800 + \$1200 + \$0 = \$2000$). Had \texttt{MARKER} overtaken \texttt{\$200} on a non-FIFO link, $P_2$ would record \texttt{\$1000} and stop recording \texttt{C\_12}, losing \texttt{\$200} from the snapshot!\\
+\textit{Bonus Method --- Huang's Weight-Throwing Termination:} Initiator starts with total weight $W = 1.0$. Every active send splits sender's weight cleanly ($w_{\text{msg}} = w/2,\ w_{\text{self}} = w/2$), and returning idle worker throws its remaining fractional weight $w$ back to Coordinator; global termination triggers cleanly iff Coordinator collects back exact total sum $\sum w = 1.0$!
+\end{examplebox}
+
+\subsection{Bully Election Crash \& Recovery Sequence vs.\ Ring Trace}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[proc, fill=dsAccent!18] (p6) at (10.5, 2.0) {$P_6$\\(Crashed)};
+    \node[proc, fill=dsGreen!18] (p5) at (7.0, 2.0) {$P_5$};
+    \node[proc, fill=dsAmber!18] (p4) at (3.5, 2.0) {$P_4$};
+    \node[proc, fill=dsSecondary!15] (p3) at (0, 2.0) {$P_3$};
+
+    \draw[arr] (p3.south east) -- node[below, font=\scriptsize, sloped]{1. \texttt{ELECTION}} (p4.west);
+    \draw[arr] (p3.north) to[bend left=25] node[above, font=\scriptsize]{1. \texttt{ELECTION} to $P_5, P_6$} (p5.north);
+    \draw[arr, dsGreen] (p4.south) to[bend left=20] node[below, font=\scriptsize]{2. \texttt{OK}} (p3.south);
+    \draw[arr, dsGreen] (p5.south) to[bend left=30] node[below=6pt, font=\scriptsize]{2. \texttt{OK} ($P_4, P_5$ bully $P_3$ out)} (p4.south);
+    \draw[darr, dsAccent] (p5.east) -- node[above, font=\scriptsize]{3. Timeout ($P_6$ dead)} (p6.west);
+    \node[blkpurple, text width=5.6cm] at (5.2, -0.3) {\textbf{4. \texttt{COORDINATOR($P_5$)}} multicast to $\{P_1..P_4\}$\\(When $P_6$ later reboots, it bullies $P_5$ and reclaims Leader!)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Garcia-Molina's Bully Election Sequence When $P_3$ Detects Highest Node $P_6$ Crash.}
+\end{figure}
+
+\begin{examplebox}{Dijkstra--Feijen--van Gasteren Ring Termination Trace (4 Nodes, $P_0..P_3$)}
+Suppose initiator $P_0$ turns passive and sends a White Token clockwise around $P_0 \to P_1 \to P_2 \to P_3 \to P_0$:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{c l l l X}
+\toprule
+Step & Location / Event & Proc Colors ($P_0..P_3$) & Token Color & Interpretation \\
+\midrule
+1 & $P_0$ passive, initiates round 1 & \texttt{[W, W, W, W]} & \textbf{White} & Sends token to $P_1$ \\
+2 & $P_2$ sends msg backward to $P_1$ & \texttt{[W, W, B, W]} & White & Sending marks $P_2$ \textbf{Black}; wakes $P_1$! \\
+3 & $P_1, P_2, P_3$ go passive, forward & \texttt{[W, W, W, W]} & \textbf{Black} & $P_2$ stains token Black \& resets to White \\
+4 & Token reaches passive $P_0$ & \texttt{[W, W, W, W]} & \textbf{Black} & Inconclusive! Reset token White, start round 2 \\
+5 & Clean round 2 passes $P_1..P_3$ & \texttt{[W, W, W, W]} & \textbf{White} & White $P_0$ gets White Token $\implies$ \textbf{TERMINATED!} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\section{BSS Broadcast Buffering Trace \& Ring Election Comparison}
+\label{sec:bss_ring_trace}
+
+\begin{examplebox}{Step-by-Step BSS Causal Broadcast Delivery Trace ($N = 3$)}
+Initially $V_1 = V_2 = V_3 = (0,0,0)$.
+\begin{enumerate}
+    \item $P_1$ broadcasts $m_1$ with $V_{m_1} = (1,0,0)$. $P_2$ receives and delivers ($V_2 \to (1,0,0)$), while network delays $m_1 \to P_3$.
+    \item $P_2$ broadcasts reply $m_2$ with $V_{m_2} = (1,1,0)$. Wait: fast path delivers $m_2$ at $P_3$ first! $P_3$ checks $V_{m_2}[2] = 1 = V_3[2]+1$, YET $V_{m_2}[1] = 1 \not\le V_3[1] = 0 \implies$ $P_3$ \textbf{buffers $m_2$}!
+    \item Delayed $m_1(1,0,0)$ arrives at $P_3$: satisfies $1 = 0+1$ and $0 \le 0 \implies$ delivers $m_1$, updates $V_3 = (1,0,0)$, re-scans holdback queue, and \textbf{immediately delivers $m_2$} ($V_3 \to (1,1,0)$)!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why the Chandy--Lamport snapshot requires FIFO channels. What breaks if message $m$ overtakes a \texttt{MARKER}?
+    \item In BSS Causal Broadcast with $N=3$, $P_2$ currently has $V_2 = (2, 1, 0)$ and receives broadcast $(m, V_m = (3, 1, 1))$ from $P_3$. Should $P_2$ deliver or buffer $m$? Justify using both inequalities.
+    \item Trace Dijkstra--Feijen--van Gasteren's ring termination protocol for 4 nodes where $P_0$ sends White token, $P_2$ turns passive after sending a message backward to $P_1$. How does $P_0$ avoid declaring false termination?
+    \item A bidirectional ring of 6 nodes has IDs $[10, 4, 25, 8, 30, 12]$ clockwise. Trace all rounds of \textbf{Franklin's algorithm} and identify which nodes survive Round 1.
+\end{enumerate}

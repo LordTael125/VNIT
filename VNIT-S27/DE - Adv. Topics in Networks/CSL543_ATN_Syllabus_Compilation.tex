@@ -1,0 +1,326 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[
+    colorlinks=true,
+    linkcolor=netPrimary,
+    urlcolor=netSecondary,
+    citecolor=netPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{netPrimary}{RGB}{18, 52, 88}
+\definecolor{netSecondary}{RGB}{24, 118, 165}
+\definecolor{netAccent}{RGB}{176, 44, 50}
+\definecolor{netGreen}{RGB}{26, 124, 72}
+\definecolor{netAmber}{RGB}{188, 112, 16}
+\definecolor{netPurple}{RGB}{98, 50, 132}
+\definecolor{netLightGray}{RGB}{245, 247, 251}
+\definecolor{netDarkText}{RGB}{32, 38, 46}
+
+\color{netDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{netPrimary}\textbf{CSL543: Advanced Topics in Networks}}
+\fancyhead[R]{\footnotesize\sffamily\color{netDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{netDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{netPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{netSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% --- tcolorbox Environments ---
+\newtcolorbox{netbox}[1]{
+    enhanced, breakable,
+    colback=netLightGray, colframe=netPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={NETWORK ARCHITECTURE INSIGHT: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{pyqbox}[1]{
+    enhanced, breakable,
+    colback=netGreen!5!white, colframe=netGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={LOCAL REPOSITORY RESOURCE: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=netPrimary, fill=netLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=netSecondary, fill=netSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=netGreen, fill=netGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=netAmber, fill=netAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=netPurple, fill=netPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=netAccent, fill=netAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    sw/.style={rectangle, draw=netPrimary, fill=netSecondary!18, rounded corners=4pt, thick, minimum width=1.4cm, minimum height=0.8cm, align=center, font=\footnotesize\sffamily\bfseries},
+    hst/.style={circle, draw=netGreen, fill=netGreen!12, thick, minimum size=0.8cm, align=center, font=\footnotesize\sffamily\bfseries},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=netPrimary},
+    biarr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, color=netSecondary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=netAccent}
+}
+
+\hypersetup{
+    pdftitle={CSL543: Advanced Topics in Networks - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=netPrimary, colframe=netPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{netAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSL543: Advanced Topics in Networks}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Syllabus Content Compilation with BGP/RPKI Diagrams, SDN/P4 Pipelines \& Lab Topologies}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Outcomes \& Evaluation}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.2cm} X >{\bfseries}p{3.0cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSL543: Advanced Topics in Networks} & Credits & \textbf{4} (L--T--P: 3--0--2) \\
+\midrule
+Course Type & DE (Department Elective) & Programme & B.Tech. / M.Tech. in CSE \\
+Prerequisites & CSLA3XX: Computer Networks & Project Weight & 20--30 Marks (SDN/P4) \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSL543 (Annexure-IV, S27 Session).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Understand Internet routing protocols, traffic engineering, measurement, and IXPs. & 2 & 0 & 2 & 2 \\
+CO2 & Understand network softwarization: Software Defined Networking, NFV, and P4. & 2 & 1 & 2 & 2 \\
+CO3 & Design and implement SDN network applications (monitoring, measurement, QoS). & 2 & 1 & 2 & 2 \\
+CO4 & Design and implement network applications using programmable data planes in P4. & 2 & 1 & 2 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and PO Mapping (Mid: 20--30, End: 50--60, SDN/P4 Project: 20--30 Marks).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c X c c}
+\toprule
+\textbf{Unit} & \textbf{Syllabus Topics} & \textbf{CO(s)} & \textbf{Weeks} \\
+\midrule
+1 & IP architecture, Intra/Inter-domain routing, BGP, Secure routing, BGP attacks \& RPKI/BGPsec, IPv6 routing & CO1 & 3 \\
+2 & Internet Exchange Points (IXPs), Internet policies, QoS agreement, provisioning, compliance verification, congestion control, network verification & CO1 & 3 \\
+3 & SDN Architecture, Northbound/Southbound APIs, Intra/Inter-domain SDN routing, OpenFlow, OVS, SD-WANs (Google B4, Microsoft SWAN), Mininet + Controller & CO2, CO3 & 3 \\
+4 & In-network computing, Programmable Data Plane (P4), P4 switches, Mininet labs, NFV architecture \& concepts & CO4 & 2 \\
+5 & Data Center Networking (DCN) topologies, Content Distribution (CDN) with SDN, Information-Centric Networking (ICN), Intent-Based Networking (IBN), ML for networks & CO3, CO4 & 3 \\
+\bottomrule
+\end{tabularx}
+\caption{Unit-wise Syllabus Topics, CO Mapping, and Weekly Schedule (Total: 14 Weeks).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Internet Routing, BGP Security \& Verification (CO1)}
+\label{sec:bgp}
+% ==============================================================================
+
+\subsection{Intra/Inter-Domain Routing, IXPs \& BGP Security (RPKI / BGPsec)}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blkblue, minimum width=3.0cm] (as1) {\textbf{AS 100 (Stub/Origin)}\\Intra: OSPF / IS-IS\\IPv4 / IPv6 Prefixes};
+    \node[blkamber, right=1.3cm of as1, minimum width=2.8cm] (ixp) {\textbf{IXP Peering Fabric}\\L2 Switch + Route Server\\Settlement-Free Peering};
+    \node[blkgreen, right=1.3cm of ixp, minimum width=3.0cm] (as2) {\textbf{AS 200 (Transit ISP)}\\Inter: eBGP / iBGP\\Gao-Rexford Policies};
+    \node[blkred, below=0.8cm of ixp, minimum width=8.2cm] (sec) {\textbf{BGP Attack Mitigation:}\\Origin Validation via \textbf{RPKI (ROAs)} prevents IP Prefix Hijacking;\\Path Validation via \textbf{BGPsec} (cryptographic signatures per hop) prevents AS-Path Forgery.};
+
+    \draw[biarr] (as1) -- (ixp) node[midway, above, font=\scriptsize] {eBGP};
+    \draw[biarr] (ixp) -- (as2) node[midway, above, font=\scriptsize] {eBGP};
+    \draw[darr] (sec.north) -- (ixp.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Inter-Domain Routing Across IXPs Secured by RPKI and BGPsec.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Internet Policies \& QoS:} Customer-provider transit vs. peer-to-peer agreements; SLA provisioning, traffic policing/shaping, compliance verification, and automated network verification (Header Space Analysis, Veriflow).
+\end{itemize}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{SDN, OpenFlow, SD-WAN \& Programmable Data Planes (CO2--CO4)}
+\label{sec:sdn_p4}
+% ==============================================================================
+
+\subsection{SDN Architecture vs. P4 Programmable Data Plane (PISA)}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm]
+    % Left: SDN Planes
+    \node[blkpurple, minimum width=4.4cm] (app) {\textbf{Application Plane}\\(Routing, QoS, Monitoring, TE)};
+    \node[blkblue, below=0.65cm of app, minimum width=4.4cm] (ctrl) {\textbf{Control Plane (SDN Controller)}\\(Ryu / ONOS --- Global Topology)};
+    \node[blkgreen, below=0.65cm of ctrl, minimum width=4.4cm] (data) {\textbf{Data Plane (OVS / Hardware)}\\(Match-Action Flow Tables)};
+
+    \draw[biarr] (app) -- (ctrl) node[midway, right, font=\scriptsize] {Northbound API (REST)};
+    \draw[biarr] (ctrl) -- (data) node[midway, right, font=\scriptsize] {Southbound API (OpenFlow)};
+
+    % Right: P4 PISA Pipeline
+    \node[blkamber, right=2.0cm of app, minimum width=3.8cm] (p1) {\textbf{Programmable Parser}\\(Custom Packet Headers)};
+    \node[blkblue, below=0.45cm of p1, minimum width=3.8cm] (p2) {\textbf{Match-Action Pipeline}\\(Ingress / Egress Tables, ALUs)};
+    \node[blkgreen, below=0.45cm of p2, minimum width=3.8cm] (p3) {\textbf{Deparser}\\(Reassemble Packet Bytes)};
+
+    \draw[arr] (p1) -- (p2);
+    \draw[arr] (p2) -- (p3);
+    \node[above=0.18cm of p1, font=\footnotesize\sffamily\bfseries\color{netPrimary}] {P4 PISA Architecture};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Plane SDN Stack (Left) and Protocol-Independent P4 Switch Architecture (Right).}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X}
+\toprule
+Paradigm / Case Study & Key Architectural Concept \\
+\midrule
+SD-WAN (Google B4) & Centralized traffic engineering across private inter-DC WAN achieving near-100\% link utilization via OpenFlow + Quagga/BGP. \\
+SD-WAN (Microsoft SWAN) & Coordinates inter-DC traffic classes dynamically to maximize throughput while guaranteeing latency bounds and zero transient congestion. \\
+NFV (ETSI Architecture) & Decouples network functions (firewalls, NAT, LB) from proprietary hardware into Virtual Network Functions (VNFs) over NFVI managed by MANO. \\
+DCN, CDN, ICN, IBN, ML & Fat-Tree / Leaf-Spine DCNs; SDN-steered CDNs (Netflix); Named Data Networking (ICN); high-level policy compilation (IBN); ML-driven traffic classification \& anomaly detection. \\
+\bottomrule
+\end{tabularx}
+\caption{Advanced Network Softwarization \& Future Internet Paradigms (Units 3--5).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Laboratory Experiments, CLI Tools \& Mininet Topology}
+\label{sec:labs}
+% ==============================================================================
+
+\subsection{Lab Q3 \& Q5: Mininet 4-Switch Loop Topology \& Ryu Flow Steering}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.6cm]
+    \node[sw] (s1) {s1};
+    \node[sw, above right=0.7cm and 1.6cm of s1] (s2) {s2};
+    \node[sw, below right=0.7cm and 1.6cm of s1] (s4) {s4};
+    \node[sw, below right=0.7cm and 1.6cm of s2] (s3) {s3};
+
+    \node[hst, above left=0.4cm and 1.2cm of s1] (h1) {h1};
+    \node[hst, below left=0.4cm and 1.2cm of s1] (h2) {h2};
+    \node[hst, above right=0.4cm and 1.2cm of s3] (h3) {h3};
+    \node[hst, below right=0.4cm and 1.2cm of s3] (h4) {h4};
+
+    \draw[thick] (h1) -- (s1);
+    \draw[thick] (h2) -- (s1);
+    \draw[thick] (s3) -- (h3);
+    \draw[thick] (s3) -- (h4);
+    \draw[thick] (s1) -- (s2) -- (s3) -- (s4) -- (s1);
+
+    \draw[arr, color=netAccent] (h1) -- (s1) -- (s4) -- (s3) -- (h3);
+    \draw[darr, color=netSecondary] (h2) -- (s1) -- (s2) -- (s3) -- (h4);
+    \node[below=0.3cm of s4, font=\scriptsize\sffamily] {\color{netAccent}Solid Red: $h_1 \to s_1 \to s_4 \to s_3 \to h_3$ \quad|\quad \color{netSecondary}Dashed Blue: $h_2 \to s_1 \to s_2 \to s_3 \to h_4$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Exact Loop Topology Specified in Lab Q3 \& Q5 Requiring Loop-Free Ryu OpenFlow Rules.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.6cm} X}
+\toprule
+Lab / Command & Operational Purpose in Syllabus \\
+\midrule
+\texttt{arp -a / -d / -s}; \texttt{ip -s -s neigh flush all} & Inspect, delete, add static MAC mappings, or flush the kernel ARP neighbor cache. \\
+\texttt{ip address add/del/flush/show} & Configure or inspect CIDR IP addresses on interfaces (e.g., \texttt{128.10.1.10/24 dev eth0}). \\
+\texttt{netstat -i / -rn / -an / -tan / -uan / -s} & Display NIC stats, numeric routing table, active TCP/UDP sockets, and protocol counters. \\
+VyOS Routers (Lab 2) & Build multi-router virtual topology enabling cross-subnet ICMP \texttt{ping}. \\
+Mininet + Ryu (Labs 3--5) & Study \texttt{simple\_switch\_13.py} MAC-to-port learning; implement loop-safe forwarding for $s_1\text{--}s_4$. \\
+CAIDA AS-Level \& Hijack Detection (Lab 6) & Use CAIDA datasets + Python \texttt{ipaddress} to detect AS-Path forgery and IP prefix hijacking. \\
+\bottomrule
+\end{tabularx}
+\caption{Indicative Networking Commands and Programming Labs (Labs 1--6).}
+\end{table}
+
+\begin{pyqbox}{Textbooks, References \& Available PYQs}
+\textbf{Textbooks:} Kurose \& Ross (\textit{Computer Networking: A Top-Down Approach}, 5th Ed.); Tanenbaum (\textit{Computer Networks}, 5th Ed.).\\
+\textbf{Online Reference:} Peterson et al., \textit{Software-Defined Networks: A Systems Approach} (\url{https://sdn.systemsapproach.org/index.html}) + NSDI / SIGCOMM papers.\\
+\textbf{Past Year Question Papers in \texttt{ATN PYQs/}:} 2023 Midsem, 2023 Endsem, 2024 Midsem (S24), 2024 Midsem (W24).
+\end{pyqbox}
+
+\end{document}

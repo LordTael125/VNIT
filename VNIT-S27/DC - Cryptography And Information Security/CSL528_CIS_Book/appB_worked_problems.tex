@@ -1,0 +1,291 @@
+% ==============================================================================
+% APPENDIX B: COMPREHENSIVE WORKED PROBLEM BANK & EXERCISE SOLUTIONS
+% ==============================================================================
+\chapter{Comprehensive Worked Problem Bank \& Exercise Solutions}
+\label{app:problems}
+
+This appendix presents 24 fully worked, exam-style problems spanning all four Course Outcomes (CO1--CO4), followed by complete solutions to the end-of-chapter practice exercises from Chapters 1--11.
+
+% ==============================================================================
+\section{Unit I: Classical Ciphers, DES, Algebra, AES \& Modes (CO1)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 1: Affine Cipher Inversion \& Decryption}
+Encrypt \texttt{CAT} using Affine Cipher $E(p) = (5p + 8) \bmod 26$, then decrypt the resulting ciphertext.\\
+\textbf{Solution:} Numeric values: $\texttt{C}=2, \texttt{A}=0, \texttt{T}=19$.
+\begin{itemize}
+    \item $E(2) = (5\cdot 2 + 8) \bmod 26 = 18 \to \texttt{S}$.
+    \item $E(0) = (5\cdot 0 + 8) \bmod 26 = 8 \to \texttt{I}$.
+    \item $E(19) = (5\cdot 19 + 8) \bmod 26 = 103 \bmod 26 = 25 \to \texttt{Z}$.
+\end{itemize}
+Ciphertext is \texttt{SIZ}. For decryption, $5^{-1} \bmod 26 = 21$ ($5\times 21 = 105 = 4\cdot 26 + 1$), so $D(c) = 21(c - 8) \bmod 26$:
+$D(18) = 21(10) \bmod 26 = 210 \bmod 26 = 2 (\texttt{C})$; $D(8) = 0 (\texttt{A})$; $D(25) = 21(17) \bmod 26 = 357 \bmod 26 = 19 (\texttt{T})$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 2: $3\times 3$ Hill Cipher Encryption \& Verification}
+Encrypt \texttt{ACT} using key matrix $\mathbf{K} = \begin{pmatrix} 6 & 24 & 1 \\ 13 & 16 & 10 \\ 20 & 17 & 15 \end{pmatrix}$ and verify using $\mathbf{K}^{-1} = \begin{pmatrix} 8 & 5 & 10 \\ 21 & 8 & 21 \\ 21 & 12 & 8 \end{pmatrix}$.\\
+\textbf{Solution:} Plaintext vector $\mathbf{p} = [0, 2, 19]^T$.
+\[
+    \mathbf{c} = \begin{pmatrix} 6 & 24 & 1 \\ 13 & 16 & 10 \\ 20 & 17 & 15 \end{pmatrix}\begin{pmatrix} 0 \\ 2 \\ 19 \end{pmatrix} = \begin{pmatrix} 0 + 48 + 19 \\ 0 + 32 + 190 \\ 0 + 34 + 285 \end{pmatrix} = \begin{pmatrix} 67 \\ 222 \\ 319 \end{pmatrix} \equiv \begin{pmatrix} 15 \\ 14 \\ 7 \end{pmatrix} = \mathbf{\texttt{POH}}.
+\]
+Verify $\det(\mathbf{K}) = 6(240-170) - 24(195-200) + 1(221-320) = 420 + 120 - 99 = 441 \equiv 25 \equiv -1 \pmod{26}$, so $\gcd(25, 26) = 1$. Decryption: $\mathbf{K}^{-1}[15, 14, 7]^T = [260, 574, 539]^T \equiv [0, 2, 19]^T = \texttt{ACT}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 3: DES Key-Schedule Bit-Shift \& $PC\text{-}2$ Properties}
+Why are parity bits $(8, 16, \dots, 64)$ ignored by $PC\text{-}1$, and what happens if all 16 subkeys are identical?\\
+\textbf{Solution:} Parity bits ensure odd byte parity for hardware integrity checks and carry zero cryptographic entropy, leaving $56$ active key bits in $(C_0, D_0)$. If all 16 subkeys are equal ($K_1 = K_2 = \dots = K_{16}$, which occurs for the 4 DES weak keys like \texttt{0x0101010101010101}), applying encryption twice yields $E_K(E_K(P)) = P$ because reversing the subkeys leaves the sequence unchanged!
+\end{examplebox}
+
+\begin{examplebox}{Problem 4: $\GF(2^8)$ Multiplicative Inverse of $\texttt{0x03}$}
+Find $(\texttt{0x03})^{-1}$ in $\GF(2^8)$ modulo $m(x) = x^8 + x^4 + x^3 + x + 1$.\\
+\textbf{Solution:} Here $b(x) = x + 1$. Dividing $m(x)$ by $x+1$ over $\GF(2)$ gives quotient $q(x) = x^7 + x^6 + x^5 + x^4 + x^2 + x$ and remainder $1$:
+\[
+    (x+1)(x^7 + x^6 + x^5 + x^4 + x^2 + x) = x^8 + x^4 + x^3 + x \implies (x+1)q(x) \oplus 1 = m(x).
+\]
+Hence $(x+1)^{-1} = x^7 + x^6 + x^5 + x^4 + x^2 + x = \texttt{11110110}_2 = \mathbf{\texttt{0xF6}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 5: Extended Euclidean Inverse Over $\Z$}
+Find $47^{-1} \bmod 120$ using the Extended Euclidean Algorithm.\\
+\textbf{Solution:} Run division steps:
+$120 = 2(47) + 26$, $47 = 1(26) + 21$, $26 = 1(21) + 5$, $21 = 4(5) + 1$.\\
+Back-substitute: $1 = 21 - 4(26 - 21) = 5(21) - 4(26) = 5(47 - 26) - 4(26) = 5(47) - 9(26) = 5(47) - 9(120 - 2\cdot 47) = 23(47) - 9(120)$. Thus $47^{-1} \equiv \mathbf{23} \pmod{120}$ ($47 \times 23 = 1081 = 9\cdot 120 + 1$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 6: AES \texttt{SubBytes} + \texttt{ShiftRows} + \texttt{MixColumns} Trace}
+Given a $4\times 4$ AES state whose first column after \texttt{ShiftRows} is $[\texttt{D4}, \texttt{BF}, \texttt{5D}, \texttt{30}]^T$, compute the top two bytes of the \texttt{MixColumns} output.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item $s'_{0,0} = (\texttt{02}\otimes \texttt{D4}) \oplus (\texttt{03}\otimes \texttt{BF}) \oplus \texttt{5D} \oplus \texttt{30}$. Here $\texttt{02}\otimes \texttt{D4} = \texttt{A8} \oplus \texttt{1B} = \texttt{B3}$; $\texttt{02}\otimes \texttt{BF} = \texttt{7E} \oplus \texttt{1B} = \texttt{65}$, so $\texttt{03}\otimes \texttt{BF} = \texttt{65}\oplus \texttt{BF} = \texttt{DA}$. XORing: $\texttt{B3}\oplus \texttt{DA}\oplus \texttt{5D}\oplus \texttt{30} = \mathbf{\texttt{04}}$.
+    \item $s'_{1,0} = \texttt{D4} \oplus (\texttt{02}\otimes \texttt{BF}) \oplus (\texttt{03}\otimes \texttt{5D}) \oplus \texttt{30}$. Since $\texttt{02}\otimes \texttt{5D} = \texttt{BA}$ and $\texttt{03}\otimes \texttt{5D} = \texttt{BA}\oplus \texttt{5D} = \texttt{E7}$, XORing gives $\texttt{D4}\oplus \texttt{65}\oplus \texttt{E7}\oplus \texttt{30} = \mathbf{\texttt{66}}$.
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 7: 2DES Meet-in-the-Middle Complexity vs. 3DES}
+If an attacker can evaluate $2^{45}$ DES encryptions per second, compare the brute-force/MITM time for DES ($2^{56}$), 2DES ($2^{57}$), and 3-Key 3DES ($2^{112}$).\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{DES:} $2^{56} / 2^{45} = 2^{11} = 2048\text{ s} \approx 34\text{ min}$.
+    \item \textbf{2DES (MITM):} $2^{57} / 2^{45} = 2^{12} = 4096\text{ s} \approx 68\text{ min}$ (requires massive $2^{56} \times 16\text{ B}$ memory).
+    \item \textbf{3-Key 3DES:} $2^{112} / 2^{45} = 2^{67}\text{ s} \approx 4.6 \times 10^{12}\text{ years}$ (computationally infeasible).
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 8: Comparing ECB, CBC \& CTR Error Propagation}
+A 1-bit error occurs in ciphertext block $C_2$ of a 5-block message. Describe the corruption in $P_1 \dots P_5$ under ECB, CBC, and CTR.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{ECB:} Only $P_2 = D_K(C_2')$ is completely garbled ($\sim 50\%$ bits flipped); $P_1, P_3, P_4, P_5$ are untouched.
+    \item \textbf{CBC:} $P_2 = D_K(C_2') \oplus C_1$ is completely garbled; $P_3 = D_K(C_3) \oplus C_2'$ has \emph{exactly the same single bit} flipped; $P_1, P_4, P_5$ are untouched.
+    \item \textbf{CTR:} Only the single corrupted bit in $P_2 = C_2' \oplus E_K(\mathrm{Nonce}\parallel 2)$ flips; every other bit and block is untouched.
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Unit II: Number Theory, RSA \& ElGamal Encryption (CO2)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 9: Miller-Rabin Catching Fermat Pseudoprime $n = 341$}
+Show that $n = 341 = 11 \times 31$ passes Fermat's test for base $a = 2$, yet fails Miller-Rabin!\\
+\textbf{Solution:} Note $2^{10} = 1024 = 3(341) + 1 \equiv 1 \pmod{341}$, so $2^{340} = (2^{10})^{34} \equiv 1 \pmod{341}$ (passes Fermat!). Now run Miller-Rabin: write $n - 1 = 340 = 2^2 \times 85$ ($k = 2,\ q = 85$):
+\begin{itemize}
+    \item $x_0 = 2^{85} \bmod 341 = (2^{10})^8 \cdot 2^5 \equiv 1 \cdot 32 = 32 \notin \{1, 340\}$.
+    \item $j = 1$: $x_1 = 32^2 \bmod 341 = 1024 \bmod 341 = \mathbf{1}$ (hit $1$ without passing through $340 = -1$!).
+\end{itemize}
+Verdict: $341$ is definitively \textbf{Composite}.
+\end{examplebox}
+
+\begin{examplebox}{Problem 10: RSA Encryption \& CRT Decryption (Stallings Vector)}
+Let $p = 47,\ q = 71,\ e = 79$. Compute $(n, \phi(n), d)$, encrypt $M = 688$, and verify decryption via CRT.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item $n = 47 \times 71 = 3337$; $\phi(n) = 46 \times 70 = 3220$; $d = 79^{-1} \bmod 3220 = \mathbf{1019}$.
+    \item Encryption: $C = 688^{79} \bmod 3337 = \mathbf{1570}$.
+    \item CRT Decryption: $d_p = 1019 \bmod 46 = 7$, $d_q = 1019 \bmod 70 = 39$, $q_{\text{inv}} = 71^{-1} \bmod 47 = 24^{-1} \bmod 47 = 2$ ($24\cdot 2 = 48 \equiv 1$).
+    \item $m_1 = 1570^7 \bmod 47 = 19^7 \bmod 47 = 30$; $m_2 = 1570^{39} \bmod 71 = 8^{39} \bmod 71 = 49$.
+    \item $h = 2(30 - 49) \bmod 47 = 2(28) \bmod 47 = 9 \implies M = 49 + 9 \times 71 = \mathbf{688}$!
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 11: Common Modulus Attack on Textbook RSA}
+Alice sends the same secret $M$ to Bob ($e_1 = 5, n = 35$) and Carol ($e_2 = 7, n = 35$) using the \emph{same} modulus $n = 35$. Suppose Eve intercepts $C_1 = 2 \equiv M^5 \pmod{35}$ and $C_2 = 24 \equiv M^7 \pmod{35}$. Recover $M$ without factoring $35$!\\
+\textbf{Solution:} Since $\gcd(5, 7) = 1$, find $u, v$ such that $5u + 7v = 1$: $5(3) + 7(-2) = 1$, so $u = 3, v = -2$.
+\[
+    M \equiv C_1^3 \cdot C_2^{-2} \pmod{35}.
+\]
+Compute $24^{-1} \bmod 35 = 19$ ($24 \times 19 = 456 = 13(35) + 1$). Then $24^{-2} \equiv 19^2 = 361 \equiv 11 \pmod{35}$, and $2^3 = 8$. Thus $M \equiv 8 \times 11 = 88 \equiv \mathbf{18} \pmod{35}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 12: Finding All Primitive Roots Modulo $p = 11$}
+Find the number of primitive roots modulo $11$ and list all of them.\\
+\textbf{Solution:} $|\Z_{11}^*| = \phi(11) = 10$, so there are $\phi(10) = 4$ primitive roots. Test $g = 2$: $2^1=2,\ 2^2=4,\ 2^5=32\equiv 10 \equiv -1 \not\equiv 1 \pmod{11}$. Since neither $2^2$ nor $2^5$ is $1$, $\ord_{11}(2) = 10$, so $2$ is a primitive root! The remaining primitive roots are $2^k \bmod 11$ for $\gcd(k, 10) = 1$, i.e., $k \in \{1, 3, 7, 9\}$:
+\[
+    2^1 \equiv \mathbf{2}, \qquad 2^3 \equiv \mathbf{8}, \qquad 2^7 \equiv \mathbf{7}, \qquad 2^9 \equiv \mathbf{6} \pmod{11}.
+\]
+\end{examplebox}
+
+\begin{examplebox}{Problem 13: ElGamal Encryption Under Nonce Reuse}
+Suppose Alice encrypts $M_1 = 7$ and unknown $M_2$ under ElGamal public key $(p=23, g=5, y=8)$ using the \emph{same} nonce $k$, yielding $(C_1, C_{2,1}) = (4, 14)$ and $(C_1, C_{2,2}) = (4, 18)$. Recover $M_2$ without knowing $x$ or $k$!\\
+\textbf{Solution:} Because $C_{2,1} \equiv M_1 K$ and $C_{2,2} \equiv M_2 K \pmod{23}$ with the same $K = y^k \bmod 23$:
+\[
+    M_2 \equiv M_1 \cdot C_{2,2} \cdot C_{2,1}^{-1} \pmod{23}.
+\]
+Here $14^{-1} \bmod 23 = 5$ ($14 \times 5 = 70 = 3(23)+1$), so $M_2 \equiv 7 \cdot 18 \cdot 5 = 630 \bmod 23 = \mathbf{9}$!
+\end{examplebox}
+
+% ==============================================================================
+\section{Unit III: Hash Functions, MACs \& Digital Signatures (CO3)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 14: Recovering Private Key From ElGamal Signature Nonce Reuse}
+Suppose Alice uses $p = 19,\ g = 10$ ($y = 10^{16}\bmod 19 = 4$) and signs two hashes $h_1 = 14$ and $h_2 = 6$ with the \textbf{same} secret nonce $k$, yielding $(r, s_1) = (3, 4)$ and $(r, s_2) = (3, 6)$. Recover $k$ and Alice's private key $x$!\\
+\textbf{Solution:} Since $p - 1 = 18$:
+\[
+    k \cdot (s_1 - s_2) \equiv h_1 - h_2 \pmod{18} \implies k(4 - 6) \equiv 14 - 6 \pmod{18} \implies -2k \equiv 8 \pmod{18}.
+\]
+Divide by $\gcd(2, 18) = 2$: $-k \equiv 4 \pmod 9 \implies k \equiv 5 \pmod 9$, so $k \in \{5, 14\}$. Testing $10^5 \bmod 19 = 3 = r$ uniquely identifies $k = \mathbf{5}$. Next, solve $3x \equiv 14 - 5(4) = -6 \equiv 12 \pmod{18} \implies x \equiv 4 \pmod 6$, giving $x \in \{4, 10, 16\}$. Checking $10^x \bmod 19 = 4$ recovers $x = \mathbf{16}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 15: DSA Nonce-Reuse Key Recovery}
+Under DSA parameters $(p = 23, q = 11, g = 4)$, a signer signs $z_1 = 5$ and $z_2 = 4$ using the same $k$, producing $(r, s_1) = (8, 1)$ and $(r, s_2) = (8, 4)$. Recover $k$ and $x$!\\
+\textbf{Solution:} Subtracting $s_1 k \equiv z_1 + xr$ and $s_2 k \equiv z_2 + xr \pmod{11}$ gives $(s_1 - s_2)k \equiv z_1 - z_2 \pmod{11}$:
+\[
+    (1 - 4)k \equiv 5 - 4 \pmod{11} \implies (-3)k \equiv 1 \pmod{11} \implies 8k \equiv 1 \pmod{11} \implies k = \mathbf{7}.
+\]
+Then $x \equiv r^{-1}(s_1 k - z_1) \bmod 11 = 8^{-1}(1\cdot 7 - 5) \bmod 11 = 7 \cdot 2 \bmod 11 = \mathbf{3}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 16: Yuval's Birthday Attack on Signed Contracts}
+An attacker prepares a fair contract $M_1$ and a fraudulent contract $M_2$ and wants $H(M'_1) = H(M'_2)$ under a 64-bit hash ($n = 64$) by introducing 32 invisible whitespace/synonym choices in each document. Explain why this succeeds.\\
+\textbf{Solution:} With $32$ binary choices per document, the attacker generates $2^{32}$ semantically identical variants of $M_1$ and $2^{32}$ variants of $M_2$. By the Birthday Paradox across $2^{64}$ total hash outputs, the expected number of colliding pairs between the two lists is $\frac{2^{32} \times 2^{32}}{2^{64}} = 1$ (probability $1 - e^{-1} \approx 63.2\%$). The victim signs $M'_1$, and the attacker swaps in $M'_2$ with the exact same hash and valid signature!
+\end{examplebox}
+
+\begin{examplebox}{Problem 17: SHA-512 Padding for a 2000-Bit File}
+How many padding bits (`1` + zeros + 128-bit length) and total 1024-bit blocks does SHA-512 produce for $|M| = 2000$ bits?\\
+\textbf{Solution:} We need $2000 + 1 + k \equiv 896 \pmod{1024}$. Since $2001 = 1(1024) + 977$, and $977 > 896$, we must wrap to the next block: $k = (1024 - 977) + 896 = 47 + 896 = \mathbf{943}$ zero bits. Total bits $= 2000 + 1 + 943 + 128 = 3072 = \mathbf{3}$ blocks!
+\end{examplebox}
+
+% ==============================================================================
+\section{Unit IV: Key Management, PGP, Malware \& Firewalls (CO4)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 18: Kerberos v5 Replay Prevention}
+Suppose Eve sniffs Message 5 ($\text{Ticket}_V \parallel \text{Auth}_C$) sent from Client $C$ to Server $V$ and replays it 10 minutes later. Why does Server $V$ reject Eve?\\
+\textbf{Solution:} Even though $\text{Ticket}_V$ may still be within its 8-hour lifetime, $\text{Auth}_C = E_{K_{C,V}}(\text{ID}_C \parallel \text{AD}_C \parallel TS_5)$ embeds timestamp $TS_5$ encrypted under the session key $K_{C,V}$ (which Eve does not possess). Server $V$ decrypts $\text{Auth}_C$ and rejects it because $|T_{\text{now}} - TS_5|$ exceeds the clock-skew window (typically 5 minutes) and $(C, TS_5)$ is cached in $V$'s replay cache.
+\end{examplebox}
+
+\begin{examplebox}{Problem 19: PGP Signature vs. Encryption Key Selection}
+Alice sends a signed and encrypted email to Bob using PGP. List which exact key (Alice's or Bob's, public or private, or session key $K_s$) is used at each of the 4 cryptographic steps.\\
+\textbf{Solution:}
+\begin{enumerate}
+    \item Signing $H(M)$: \textbf{Alice's private key $K_{\text{priv}, A}$}.
+    \item Encrypting $(M \parallel \sigma)$ after ZIP: \textbf{Fresh random symmetric session key $K_s$}.
+    \item Wrapping $K_s$: \textbf{Bob's public key $K_{\text{pub}, B}$}.
+    \item Bob verifying $\sigma$: Decrypt $K_s$ with \textbf{Bob's $K_{\text{priv}, B}$}, decrypt/decompress with $K_s$, verify $\sigma$ with \textbf{Alice's $K_{\text{pub}, A}$}.
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{Problem 20: Hybrid Ransomware Recovery Analysis}
+Explain why recovering a single victim's AES file key $K_{\text{file}}$ does not decrypt other files on the same disk in modern ransomware.\\
+\textbf{Solution:} Well-implemented ransomware generates an independent random symmetric key $K_{\text{file}, i}$ for every file $i$ and wraps each $K_{\text{file}, i}$ under the attacker's RSA/ECDH public key $K_{\text{pub,att}}$. Knowing $K_{\text{file}, 1}$ reveals nothing about $K_{\text{file}, 2}$.
+\end{examplebox}
+
+% ==============================================================================
+\section{Answer Key to End-of-Chapter Practice Exercises}
+\label{app:ex_solutions}
+% ==============================================================================
+
+\subsection*{Chapter 1 Exercises}
+\begin{enumerate}
+    \item \texttt{VNITNAGPUR} $\to$ \texttt{LRYTREGJCB}; since $9^{-1} \bmod 26 = 3$, $D(c) = 3(c - 4) \bmod 26$.
+    \item Matrix rows: \texttt{C R Y P T}, \texttt{O G A H B}, \texttt{D E F I K}, \texttt{L M N Q S}, \texttt{U V W X Z}. Digrams \texttt{SE CU RI TY} $\to$ \texttt{MF DL CP YT}.
+    \item $\det(\mathbf{K}) = 4(5) - 6(3) = 2$. Since $\gcd(2, 26) = 2 \neq 1$, $\mathbf{K}$ is \textbf{not invertible} modulo $26$.
+    \item As period $m$ grows, letters in the ciphertext become flatter/more uniform ($\approx 1/26$ each), driving $\mathrm{IC}$ down from English's $0.066$ toward $0.0385$.
+    \item Split into 6-char rails \texttt{CYRGAY} and \texttt{PTOPRH}, interleave $\implies$ \textbf{\texttt{CRYPTOGRAPHY}}.
+\end{enumerate}
+
+\subsection*{Chapter 2 Exercises}
+\begin{enumerate}
+    \item An arbitrary 64-bit bijection requires specifying $2^{64}$ entries of 64 bits each ($64 \times 2^{64}$ bits $\approx 1.4 \times 10^{11}$ GB). Feistel networks approximate this with a 56-bit key iterated across 16 confusion/diffusion rounds.
+    \item With $LE_0 = R_2, RE_0 = L_2 = R_1$: $LD_1 = R_1$, $RD_1 = R_2 \oplus F(R_1, K_2) = L_1$; then $LD_2 = L_1$, $RD_2 = R_1 \oplus F(L_1, K_1) = L_0$, recovering $(L_0, R_0)$ even though $R \land K$ is non-invertible!
+    \item $S_1(\texttt{110110}_2)$: row $\texttt{10}_2=2$, col $\texttt{1011}_2=11 \implies 7$ ($\texttt{0111}_2$). $S_1(\texttt{001011}_2)$: row $\texttt{01}_2=1$, col $\texttt{0101}_2=5 \implies 2$ ($\texttt{0010}_2$).
+    \item Shift sum $= 4(1) + 12(2) = 28$ bits, matching the 28-bit half-width so $(C_{16}, D_{16}) = (C_0, D_0)$ for seamless decryption key rotation.
+    \item Differential (CPA, $2^{47}$ chosen pairs, tracks $\Delta X \to \Delta Y$); Linear (KPA, $2^{43}$ known pairs, exploits parity bias $\epsilon$).
+\end{enumerate}
+
+\subsection*{Chapter 3 Exercises}
+\begin{enumerate}
+    \item $29^{-1} \bmod 100 = \mathbf{69}$ ($29\cdot 69 = 2001 \equiv 1$); $19^{-1} \bmod 141 = \mathbf{52}$ ($19\cdot 52 = 988 = 7\cdot 141 + 1$).
+    \item Units $\Z_{12}^* = \{1, 5, 7, 11\}$ (each self-inverse: $x^2 \equiv 1 \pmod{12}$); zero divisors are $\{2,3,4,6,8,9,10\}$.
+    \item $\texttt{0x2A} \otimes \texttt{0x13} = (\texttt{0x2A}\otimes \texttt{0x10}) \oplus (\texttt{0x2A}\otimes \texttt{0x02}) \oplus \texttt{0x2A} = \mathbf{\texttt{0xE8}}$.
+    \item $f(0)=1, f(1)=1$ (no degree-1 factor), and $x^4+x^3+1 \bmod (x^2+x+1) \neq 0$, hence irreducible! $(x^2+x)^{-1} = x^3+x^2+x+1$ (check: $(x^2+x)(x^3+x^2+x+1) = x^5+x = x(x^3+1)+x = x^4 \equiv x^3+1 \dots$ verify via Extended Euclid).
+\end{enumerate}
+
+\subsection*{Chapter 4 Exercises}
+\begin{enumerate}
+    \item $2^{56} \times 16\text{ bytes} = 2^{60}\text{ bytes} = \mathbf{1024\text{ Petabytes}}$ ($1\text{ Exabyte}$).
+    \item $E_K(D_K(E_K(P))) = E_K(P)$ collapses to single DES; for 2-Key 3DES ($K_1=K_3 \neq K_2$), security is $\sim 2^{112}$ brute-force (or $\sim 2^{56}$ chosen-plaintext MITM).
+    \item $(\texttt{0x0E}\otimes\texttt{04}) \oplus (\texttt{0x0B}\otimes\texttt{66}) \oplus (\texttt{0x0D}\otimes\texttt{81}) \oplus (\texttt{0x09}\otimes\texttt{E5}) = \mathbf{\texttt{0xD4}}$ (matches input!).
+    \item $w[8] = w[4] \oplus \textsc{SubWord}(\textsc{RotWord}(w[7])) \oplus \mathrm{Rcon}[2]$.
+\end{enumerate}
+
+\subsection*{Chapter 5 Exercises}
+\begin{enumerate}
+    \item 32-byte message: append full 16-byte block of \texttt{0x10}; 29-byte message: append 3 bytes of \texttt{0x03}.
+    \item $P_3$ is completely garbled; $P_4$ has 1 flipped bit at the exact error position; $P_1, P_2, P_5, P_6$ are intact.
+    \item If an attacker predicts $\mathrm{IV}_{t+1}$, they submit $M_1 = P_{\text{guess}} \oplus \mathrm{IV}_t \oplus \mathrm{IV}_{t+1}$ and check whether $C_{t+1} \stackrel{?}{=} C_t$ (confirming their guess $P_{\text{guess}}$—the BEAST attack!).
+    \item Reusing $(\mathrm{Key}, \mathrm{Nonce})$ in CTR yields $C_1 \oplus C_2 = P_1 \oplus P_2$, and in AES-GCM additionally exposes the GHASH key $H$ via polynomial root-finding!
+\end{enumerate}
+
+\subsection*{Chapter 6 Exercises}
+\begin{enumerate}
+    \item $\phi(1080) = \phi(2^3 \cdot 3^3 \cdot 5) = 4 \cdot 18 \cdot 4 = \mathbf{288}$. Since $\phi(35) = 24$, $3^{2025} \equiv 3^{2025 \bmod 24} = 3^9 \bmod 35 = \mathbf{13}$.
+    \item $340 = 2^2 \cdot 85$; $2^{85} \bmod 341 = 32$, $32^2 \bmod 341 = 1$ (non-trivial sqrt of 1 $\implies$ composite!).
+    \item $x = \mathbf{116} \pmod{385}$.
+    \item $53 = \texttt{110101}_2 \implies 7^{53} \bmod 23 = \mathbf{15}$.
+    \item $\phi(10) = 4$ primitive roots: $\{2, 6, 7, 8\}$.
+\end{enumerate}
+
+\subsection*{Chapter 7 Exercises}
+\begin{enumerate}
+    \item $n = 2537$, $\phi(n) = 2436$, $d = \mathbf{937}$, $C = 12^{13} \bmod 2537 = \mathbf{2497}$, CRT recovers $12$.
+    \item OAEP adds randomness to defeat determinism, small-$e$ roots, and chosen-ciphertext malleability; blinding multiplies $C$ by $r^e \bmod n$ so decryption timing is independent of $C$.
+    \item $107^2 - 11413 = 11449 - 11413 = 36 = 6^2 \implies 11413 = (107-6)(107+6) = \mathbf{101 \times 113}$.
+    \item $y = 5^6 \bmod 23 = \mathbf{8}$; $C_1 = 5^4 \bmod 23 = \mathbf{4}$; $K = 8^4 \bmod 23 = 2$; $C_2 = 9\cdot 2 = \mathbf{18}$.
+    \item $C_2 / C'_2 \equiv M_1 / M_2 \pmod p \implies M_2 \equiv M_1 C'_2 C_2^{-1} \pmod p$.
+\end{enumerate}
+
+\subsection*{Chapter 8 Exercises}
+\begin{enumerate}
+    \item $|M|=895$: $0$ zeros + $128$ len = $1$ block; $|M|=896$: $1023$ zeros + $128$ len = $2$ blocks; $|M|=2000$: $943$ zeros + $128$ len = $3$ blocks.
+    \item MD5: $1.18\cdot 2^{64}$; SHA-1: $1.18\cdot 2^{80}$; SHA-256: $1.18\cdot 2^{128}$; SHA-512: $1.18\cdot 2^{256}$.
+    \item Since $|K| = 160\text{ B} > 128\text{ B}$, first compute $K_0 = \mathrm{SHA512}(K)$ ($64\text{ B}$), zero-pad $K_0$ to $128\text{ B}$ to form $K^+$, then apply outer/inner HMAC formula.
+    \item EtM checks the MAC over ciphertext $C$ \emph{before} running decryption, rejecting invalid/tampered blocks before padding or decryption timing can leak!
+\end{enumerate}
+
+\subsection*{Chapter 9 Exercises}
+\begin{enumerate}
+    \item MAC uses shared symmetric $K$ (fast, verifies origin between peers, NO third-party non-repudiation); Digital Signature uses asymmetric $(K_{\text{priv}}, K_{\text{pub}})$ (publicly verifiable, provides non-repudiation).
+    \item $y = 5^7 \bmod 23 = \mathbf{17}$, $r = 5^5 \bmod 23 = \mathbf{20}$, $s = 5^{-1}(11 - 7\cdot 20) \bmod 22 = 9(-129) \bmod 22 = \mathbf{5}$; verify $17^{20} \cdot 20^5 \bmod 23 = 22 = 5^{11} \bmod 23$.
+    \item $y = 4^6 \bmod 23 = \mathbf{2}$, $r = 4^4 \bmod 23 = \mathbf{3}$, $s = (4 - 6\cdot 9) \bmod 11 = \mathbf{5}$; verify $r' = 4^5 \cdot 2^9 \bmod 23 = \mathbf{3} = r$.
+    \item If $r = 0$, $x$ disappears from $s = k^{-1}(z + xr)$; if $s = 0$, $s^{-1} \bmod q$ does not exist during verification!
+    \item $k \equiv (z_1 - z_2)(s_1 - s_2)^{-1} \bmod q$, then $x \equiv r^{-1}(s_1 k - z_1) \bmod q$.
+\end{enumerate}
+
+\subsection*{Chapter 10 Exercises}
+\begin{enumerate}
+    \item Pairwise: $\binom{500}{2} = \frac{500\times 499}{2} = \mathbf{124{,}750}$ keys; KDC: $\mathbf{500}$ master keys.
+    \item Stale Needham--Schroeder tickets lack expiration, allowing replay of compromised old session keys; Kerberos embeds timestamps and lifetimes inside encrypted tickets and fresh authenticators.
+    \item $A = 5^7 \bmod 23 = \mathbf{17}$, $B = 5^{11} \bmod 23 = \mathbf{22}$, $K = 22^7 \bmod 23 = 17^{11} \bmod 23 = \mathbf{22}$ (note $22 \equiv -1 \pmod{23}$!).
+    \item Messages 1--2 (AS-REQ/REP), 3--4 (TGS-REQ/REP), 5--6 (AP-REQ/REP). $\text{Ticket}_{\text{TGS}}$ is encrypted under $K_{\text{TGS}}$ known only to AS and TGS.
+    \item (1) CA signature chain to trusted Root CA, (2) validity timestamps, (3) \texttt{BasicConstraints}/\texttt{KeyUsage}, (4) hostname in \texttt{SAN}, (5) CRL/OCSP revocation check.
+\end{enumerate}
+
+\subsection*{Chapter 11 Exercises}
+\begin{enumerate}
+    \item Signing first lets recipients verify on uncompressed $M$ without needing identical compression implementations; compressing before encryption removes plaintext redundancy and shrinks payload size.
+    \item \texttt{"CIS"} = \texttt{0x43 0x49 0x53} = \texttt{010000 110100 100101 010011} = $(16, 52, 37, 19)$ $\implies$ \textbf{\texttt{"Q0lT"}}.
+    \item Virus (needs host file, spreads via user execution), Worm (standalone, network exploits), Trojan (benign facade, social engineering), Kernel Rootkit (hooks OS/kernel tables for stealth persistence).
+    \item (a) Rule 1 (\texttt{ALLOW}); (b) Rule 3 / Rule 5 (\texttt{DENY}); (c) Rule 4 (\texttt{ALLOW}).
+    \item Even if an attacker compromises a public-facing web/SMTP bastion inside the DMZ, the interior firewall blocks direct DMZ $\to$ LAN connections to internal databases.
+\end{enumerate}

@@ -1,0 +1,261 @@
+% ==============================================================================
+% APPENDIX C: WORKED PROBLEMS, ANSWER KEYS, QUIZ & MOCK EXAMS
+% ==============================================================================
+\chapter{Comprehensive Problem Bank, Exercise Solutions \& Mock Exams}
+\label{app:problems}
+
+% ==============================================================================
+\section{Comprehensive Worked Problem Bank (20 Problems Spanning CO1--CO4)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 1 (Mod 1): Chord DHT Lookup \& Finger Table}
+A 5-bit Chord ring ($0..31$) holds active nodes $\{3, 8, 12, 19, 25, 30\}$. Build Node $8$'s finger table and trace \texttt{Lookup(28)}.\\
+\textbf{Solution:} Entries at Node $8$: $\text{succ}(8+1)=\mathbf{12}$, $\text{succ}(8+2)=\mathbf{12}$, $\text{succ}(8+4)=\mathbf{12}$, $\text{succ}(8+8)=\text{succ}(16)=\mathbf{19}$, $\text{succ}(8+16)=\text{succ}(24)=\mathbf{25}$. To find $28$, Node $8$ jumps directly to its highest finger $\le 28$, which is \textbf{Node 25}; Node 25 checks $\text{succ}(25+1)=30$ and returns \textbf{Node 30} in 2 hops!
+\end{examplebox}
+
+\begin{examplebox}{Problem 2 (Mod 2): Idempotency \& RPC Duplicate Filtering}
+Why is \texttt{withdraw(acct=42, amt=500)} unsafe under At-Least-Once RPC whereas \texttt{setBalance(acct=42, newBal=1500)} is safe?\\
+\textbf{Solution:} If the reply ACK drops, retransmission runs the RPC twice. \texttt{withdraw} twice deducts \$1,000 ($f(f(x)) \ne f(x)$); \texttt{setBalance} overwrites idempotently to \$1,500 ($f(f(x)) = f(x)$). At-Most-Once RPC prevents double debit by storing \texttt{(clientID, seqID)} reply history.
+\end{examplebox}
+
+\begin{examplebox}{Problem 3 (Mod 3): NFSv3 Stale Window Math vs.\ AFS}
+Suppose NFSv3 client attribute timeout is $t = 30\text{ s}$. Client A closes an updated file \texttt{f} at $T = 100\text{ s}$. Client B previously read \texttt{f} at $T = 85\text{ s}$ and reads \texttt{f} again at $T = 105\text{ s}$. Does B see A's edit?\\
+\textbf{Solution:} Since $T_{\text{now}} - T_c = 105 - 85 = 20 < 30\text{ s}$, Client B treats its stale cached block as fresh and \textbf{misses A's update}! Under AFS, Vice actively broke B's callback at $T=100\text{ s}$ when A closed \texttt{f}, so B immediately sees the fresh version on reopen.
+\end{examplebox}
+
+\begin{examplebox}{Problem 4 (Mod 4): Quartz Drift Interval Bound}
+Hardware specs rate drift $\rho \le 5 \times 10^{-6}$. What NTP polling period guarantees skew never exceeds $50\text{ ms}$?\\
+\textbf{Solution:} $\Delta t_{\max} = \dfrac{\delta}{2\rho} = \dfrac{0.050}{2 \times 5 \times 10^{-6}} = \mathbf{5{,}000\text{ s}}$ ($\approx 83.3\text{ minutes}$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 5 (Mod 4): NTP 4-Timestamp Calculation}
+Measured packet exchange: $T_{i-3}=1200\text{ ms}$, $T_{i-2}=1258\text{ ms}$, $T_{i-1}=1268\text{ ms}$, $T_i=1240\text{ ms}$. Find $\delta$ and $\theta$.\\
+\textbf{Solution:} $a = 1258 - 1200 = 58$; $b = 1268 - 1240 = 28$. Round-trip delay $\delta = 58 - 28 = \mathbf{30\text{ ms}}$; offset $\theta = (58 + 28)/2 = \mathbf{+43\text{ ms}}$ (interval $[28, 58]\text{ ms}$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 6 (Mod 4): Vector Clocks vs.\ Scalar False Order}
+$P_1$ does local event $a(1,0)$, sends $m_1$ to $P_2$ arriving at $b(1,1)$; $P_1$ independently does local event $c(2,0)$. Show $a \to b$ vs.\ $b \parallel c$.\\
+\textbf{Solution:} Lamport scalars give $C(b) = 2$ and $C(c) = 2$ (tie) or $C(d)=3 > C(b)$ even if concurrent! Vector Clocks give $(1,0) < (1,1) \implies a \to b$, whereas $(1,1)$ vs.\ $(2,0)$ has $1<2$ at idx 1 and $1>0$ at idx 2 $\implies b \parallel c$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 7 (Mod 5): BSS Causal Broadcast Buffering}
+At $P_1$, current vector $V_1 = (3, 1, 2)$. Broadcast arrives from $P_2$ with timestamp $V_m = (3, 3, 2)$. Deliver or buffer?\\
+\textbf{Solution:} Sender is $P_2$: $V_m[2] = 3 \ne V_1[2] + 1 = 2$! $P_1$ missed broadcast \texttt{\#2} from $P_2$, so $P_1$ \textbf{buffers} $m$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 8 (Mod 5): Dijkstra--Scholten Deficit Disengagement}
+Node $P_2$ received 2 messages from $P_1$, 1 message from $P_3$, and sent 1 computation message to $P_4$ which has NOT returned \texttt{SIGNAL}. Which node is \texttt{Parent} of $P_2$, and can $P_2$ disengage?\\
+\textbf{Solution:} Suppose $P_1$'s first message woke idle $P_2$: \texttt{Parent = P\_1}, \texttt{C\_2 = 3}, \texttt{D\_2 = 1}. First, $P_2$ sends two non-parent \texttt{SIGNAL}s (1 to $P_1$, 1 to $P_3$), reducing \texttt{C\_2 = 1}. Still, $P_2$ \textbf{cannot disengage} to $P_1$ until \texttt{P\_4} returns its \texttt{SIGNAL} making $D_2 = 0$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 9 (Mod 5): Franklin's Ring vs.\ Chang--Roberts}
+Nodes clockwise around a bidirectional ring have IDs $[15, 22, 9, 31, 14, 27]$. Trace Franklin Round 1.\\
+\textbf{Solution:} Neighbors: $15$ sees $(27, 22) \to$ loses; $22$ sees $(15, 9) \to \mathbf{22}$ survives!; $9$ sees $(22, 31) \to$ loses; $31$ sees $(9, 14) \to \mathbf{31}$ survives!; $14$ sees $(31, 27) \to$ loses; $27$ sees $(14, 15) \to \mathbf{27}$ survives! Round 2 matches $(22, 31, 27)$ $\implies \mathbf{31}$ wins in 2 rounds!
+\end{examplebox}
+
+\begin{examplebox}{Problem 10 (Mod 6): Exact Message Cost of Lamport vs.\ Ricart--Agarwala}
+In a cluster of $N = 10$ nodes, how many total control messages cross the network for 5 serial critical sections?\\
+\textbf{Solution:} Lamport = $5 \times 3(10 - 1) = \mathbf{135}$ messages. Ricart--Agarwala = $5 \times 2(10 - 1) = \mathbf{90}$ messages ($33.3\%$ fewer).
+\end{examplebox}
+
+\begin{examplebox}{Problem 11 (Mod 6): Maekawa Fano-Plane Quorum Construction}
+Construct valid symmetric intersecting quorums for $N = 7$ sites with $K = 3$.\\
+\textbf{Solution:} Using Fano projective plane lines ($N = K(K-1)+1 = 7$):
+$R_1=\{1,2,3\},\ R_2=\{1,4,5\},\ R_3=\{1,6,7\},\ R_4=\{2,4,6\},\ R_5=\{2,5,7\},\ R_6=\{3,4,7\},\ R_7=\{3,5,6\}$. Every pair intersects in exactly 1 site (e.g.\ $R_4 \cap R_7 = \{6\}$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 12 (Mod 6): Suzuki--Kasami Next Holder Selection}
+$S_2$ finishes CS with $RN_2 = [5, 8, 4, 6]$ and Token $LN = [5, 7, 3, 6]$, $Q = [3]$. Update Token and determine next holder.\\
+\textbf{Solution:} Set $LN[2] \leftarrow RN_2[2] = 8$. Check peers $j \notin Q$: $S_1: 5 = 5$ (no); $S_3$ already in $Q$; $S_4: 6 = 6$ (no). Pop front of $Q = \mathbf{S_3}$ ($Q \to []$) and send Token \texttt{(Q=[], LN=[5,8,3,6])} to \textbf{$S_3$}.
+\end{examplebox}
+
+\begin{examplebox}{Problem 13 (Mod 6): Raymond's Tree Pointer Reversal}
+In tree $P_3 \to P_2 \to P_1$ (\texttt{P\_1} holds token), $P_3$ requests CS and eventually enters. Show \texttt{HOLDER} state while $P_3$ holds token.\\
+\textbf{Solution:} $P_3$ sends \texttt{REQ} $\to P_2 \to P_1$. First \texttt{TOKEN} travels $P_1 \to P_2$ (\texttt{HOLDER[1] = P\_2}, edge flips!), then $P_2 \to P_3$ (\texttt{HOLDER[2] = P\_3}). While $P_3$ holds token, path orients $P_1 \to P_2 \to P_3$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 14 (Mod 7): CMH Edge-Chasing in Resource Cycle}
+Suppose $T_1 \to T_2 \to T_3 \to T_4 \to T_1$ spans $S_1, S_2, S_2, S_3$. Trace probes initiated by $T_1$.\\
+\textbf{Solution:} $S_1$ sends \texttt{probe(1, 1, 2)} to $S_2$; inside $S_2$ local transition $T_2 \to T_3$ sends \texttt{probe(1, 3, 4)} to $S_3$; $S_3$ sets \texttt{dep\_4[1]=true} and forwards \texttt{probe(1, 4, 1)} to $S_1 \implies k=1=i \implies$ \textbf{Deadlock Detected}.
+\end{examplebox}
+
+\begin{examplebox}{Problem 15 (Mod 7): Obermarck Lexical String Suppression}
+Global cycle $T_4 \to T_2 \to T_9 \to T_4$ sits on $S_1, S_2, S_3$ respectively. Which path strings get pushed?\\
+\textbf{Solution:} $S_1$ sees \texttt{Ex -> T\_4 -> Ex} ($4=4$, no push? With incoming external: \texttt{T\_9 -> T\_4 -> Ex} has $4 < 9$, suppressed!); $S_2$ sees \texttt{T\_4 -> T\_2 -> Ex} ($2 < 4$, \textbf{suppressed!}); ONLY $S_3$ sees $T_9 > T_2$, assembling and closing the single canonical cycle at $S_1$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 16 (Mod 8): 2PC vs.\ 3PC Under Simultaneous Crashes}
+Suppose Cohort $P_1$ is in \texttt{PRE-COMMIT} and Coordinator crashes while $P_2$ is \texttt{UNCERTAIN}. If a backup takes over with $\{P_1, P_2\}$ alive, what happens in 3PC?\\
+\textbf{Solution:} Backup queries survivors, sees $P_1$ in \textbf{\texttt{PRE-COMMIT}}. Since Coordinator could only enter \texttt{PRE-COMMIT} after \textbf{everyone} voted \texttt{YES}, backup forces \textbf{\texttt{GLOBAL\_COMMIT}} cleanly without blocking!
+\end{examplebox}
+
+\begin{examplebox}{Problem 17 (Mod 8): Gifford Quorum Assignment}
+A cluster of 5 identical replicas (weight 1 each, $V=5$) supports fast 2-node reads. What minimum $V_W$ preserves strict consistency?\\
+\textbf{Solution:} Require $V_R + V_W > 5 \implies 2 + V_W > 5 \implies V_W \ge 4$, which also satisfies $V_W > 5/2 = 2.5 \implies \mathbf{(V_R=2, V_W=4)}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 18 (Mod 9): Uncoordinated Domino Cascade}
+$P_1$ takes $C_{1,1}$, receives $m_1$ from $P_2$ (sent after $C_{2,1}$), takes $C_{1,2}$. Later $P_2$ crashes and rolls back to $C_{2,1}$. What must $P_1$ do?\\
+\textbf{Solution:} Rolling $P_2 \to C_{2,1}$ erases the sending of $m_1$, making $m_1$ an \textbf{Orphan} inside $C_{1,2}$! Thus $P_1$ is forced to roll all the way back to $C_{1,1}$ before receiving $m_1$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 19 (Mod 10): Minimum Processes for Byzantine Tolerance}
+A satellite control cluster must survive $m = 2$ Byzantine faults. How many nodes are required under (a) Oral Messages and (b) Signed Messages?\\
+\textbf{Solution:} Oral: $N \ge 3(2) + 1 = \mathbf{7}$ nodes. Signed: $N \ge 2 + 2 = \mathbf{4}$ nodes. Both run in $m+1 = \mathbf{3}$ rounds.
+\end{examplebox}
+
+\begin{examplebox}{Problem 20 (Mod 10): $\text{OM}(1)$ Equivocating Commander Trace ($N=4$)}
+Traitor Commander $C^*$ sends \texttt{0} to $L_1$, \texttt{0} to $L_2$, and \texttt{1} to $L_3$. Compute all Round 2 decision multisets.\\
+\textbf{Solution:} Every honest lieutenant relays what it received in Round 1: $L_1$ collects $(0, 0, 1)$, $L_2$ collects $(0, 0, 1)$, and $L_3$ collects $(0, 0, 1)$. All three evaluate $\text{majority}(0, 0, 1) = \mathbf{0}$ (\texttt{RETREAT}), satisfying IC1 unanimously!
+\end{examplebox}
+
+% ==============================================================================
+\section{Answer Key to End-of-Chapter Practice Exercises (Chapters 1--10)}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Chapter 1:} (1) Location hides IP/DNS; Migration lets service relocate IP cleanly; Relocation hides live move while clients keep open streams. (2) Node 6 fingers: \texttt{[8->11, 10->11, 14->18, 22->25]}; \texttt{Lookup(27)} jumps \texttt{6 -> 25 -> 29} (2 hops). (3) Asynchronous unbounded link delay makes slow packets indistinguishable from crashes (Crash-Stop vs.\ Omission). (4) Crash $\subset$ Omission $\subset$ Timing $\subset$ Byzantine; yes, unaddressed send-omission corrupts 2PC/consensus assumptions.
+    \item \textbf{Chapter 2:} (1) Client memory addresses are invalid inside server virtual space; Copy-Restore fails on aliased pointers or cyclic linked structures. (2) Idempotent: overwriting block at fixed offset (\texttt{pwrite}); Non-idempotent: incrementing balance (\texttt{credit}). (3) Struct \texttt{{uint8 op; uint32 seq; uint32 blk\_idx; uint32 data\_len; char fname[64]; char buf[1024];}} with ACK timeouts. (4) \texttt{Serializable} $\to$ deep copy by value; \texttt{Remote} $\to$ lightweight proxy stub serialized.
+    \item \textbf{Chapter 3:} (1) NFSv3 keeps zero lock/open state in server RAM (clients retry idempotent reads/writes); AFS Vice tracks callback promises in state tables. (2) NFSv3 misses edit if $T-T_c < 30\text{ s}$; AFS Vice breaks B's callback on A's \texttt{close()}, forcing fresh download on open. (3) Spreading 1+2 across 2 racks survives node \& single-rack failure while crossing core switch once instead of twice. (4) At $90\%$ load, overloaded senders broadcast useless probes into saturated peers, worsening thrashing; idle receivers quickly locate queued work.
+    \item \textbf{Chapter 4:} (1) $\Delta t_{\max} = 0.010 / (2 \times 2 \times 10^{-6}) = \mathbf{2{,}500\text{ s}}$. (2) $a=55$, $b=25 \implies \delta = \mathbf{30\text{ ms}}$, $\theta = \mathbf{+40\text{ ms}}$. (3) Two independent local events $e_1, e_2$ can get $C(e_1)=1 < C(e_2)=2$ under Lamport while $V(e_1)=(1,0)$ and $V(e_2)=(0,2)$ expose $e_1 \parallel e_2$. (4) $O(N^2)$ local tracking arrays \texttt{LS} and \texttt{LU} over FIFO links.
+    \item \textbf{Chapter 5:} (1) Out-of-order message $m$ arriving \textit{after} a \texttt{MARKER} gets missed by channel recording, leaving an inconsistent cut. (2) \textbf{Buffer}: $V_m[3] = 1 = V_2[3]+1$ holds, BUT $V_m[1] = 3 \not\le V_2[1] = 2$ (missed prior causal msg from $P_1$!). (3) Sending to $P_1$ turns $P_2$ Black; when token reaches $P_2$, token turns Black, alerting $P_0$ not to certify termination. (4) Round 1 survivors: \textbf{\texttt{25} and \texttt{30}} (local maxima strictly exceeding both neighbors).
+    \item \textbf{Chapter 6:} (1) Lamport: $100 \times 45 = 4{,}500$; R-A: $100 \times 30 = 3{,}000$; Maekawa: $100 \times 5(4) = 2{,}000$; Suzuki--Kasami: $100 \times 16 = 1{,}600$; Raymond: $100 \times 2(4) = 800$. (2) Uncoordinated locks across multiple intersecting arbiters form wait-for cycles; R-A totally orders requests via \texttt{(ts, pid)} without locking intermediates. (3) \texttt{LN=[4,1,7]}, $Q \leftarrow [2]$ ($RN_3[2]=2 = LN[2]+1$), pass Token to $S_2$. (4) \texttt{N\_1 -> N\_2 -> N\_5}.
+    \item \textbf{Chapter 7:} (1) Under OR, an edge escaping the cycle to an active sender breaks deadlock; requires a Knot. (2) $P_1$ loops \texttt{probe(1,1,2)->(1,2,3)->(1,3,1)}; $P_2$ loops \texttt{probe(2,2,3)->(2,3,1)->(2,1,2)}. (3) Site 3 ($T_8$) forwards since $T_8 > T_5$ and $T_8 > T_2$. (4) Only reports cycle if identical wait edges appear across two consecutive status table reads.
+    \item \textbf{Chapter 8:} (1) Coordinator crashes right after sending Phase 1; peers are \texttt{Uncertain} (could be Commit or Abort at crashed node). (2) Fast reads: \texttt{(V\_R=2, V\_W=8)} ($2+8>9$, $8>4.5$); Balanced/High write fault tolerance: \texttt{(V\_R=5, V\_W=5)}. (3) \texttt{DELIVERABLE} means final timestamp won't change, yet an earlier \texttt{UNDELIVERABLE} head might receive an even smaller final timestamp. (4) Active SMR fails over instantaneously and preserves deterministic replication; Passive Primary handles non-deterministic calls (\texttt{RAND()}).
+    \item \textbf{Chapter 9:} (1) Uncoordinated ping-pong message dependencies chain every checkpoint pair back to $C_0$. (2) \textbf{Steal + No-Force} requires combined Undo-Redo. (3) Synchronous message logs ensure every delivered message survives crash and replays identically from last local checkpoint. (4) Two-phase consensus guarantees no orphan messages cross the newest permanent cut.
+    \item \textbf{Chapter 10:} (1) Oral: $N \ge 3(3)+1 = \mathbf{10}$; Signed: $N \ge 3+2 = \mathbf{5}$. (2) $L_1$: $(1,0,1)\to 1$; $L_3$: $(1,1,1)\to 1$; loyal $L_1, L_3$ agree on \texttt{1} (IC1 \& IC2 hold). (3) $N=5 \le 3(2)=6$ violates the triangle reduction indistinguishability lemma. (4) Any loyal message had length $\le m-1$ earlier and already propagated to every peer; a length-$m$ chain arriving in the final round contains only $m$ distinct traitor signatures whose root Commander equivocated earlier and was already received in Round 1.
+\end{itemize}
+
+% ==============================================================================
+\section{20-Question Quick Revision Quiz}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Q:} Which failure model is the hardest to tolerate? \textbf{A:} Arbitrary / Byzantine Failure.
+    \item \textbf{Q:} Exact lookup complexity of $N$-node Chord DHT? \textbf{A:} $O(\log N)$ hops via doubling finger table intervals.
+    \item \textbf{Q:} Can TCP \texttt{recv()} preserve sender \texttt{send()} message boundaries automatically? \textbf{A:} No---TCP is an unstructured byte stream requiring explicit framing.
+    \item \textbf{Q:} Which RPC semantics requires operations to be idempotent? \textbf{A:} At-Least-Once semantics.
+    \item \textbf{Q:} What semantics do AFS sessions guarantee? \textbf{A:} Session semantics (\texttt{close()} pushes updates to Vice and breaks callbacks).
+    \item \textbf{Q:} Rack-aware 3-replica placement in HDFS spans how many racks? \textbf{A:} 2 racks (1 local node + 2 nodes on 1 distinct rack).
+    \item \textbf{Q:} Maximum clock drift bound formula? \textbf{A:} $\Delta t_{\max} = \delta / (2\rho)$.
+    \item \textbf{Q:} Exact NTP offset formula from $a = T_{i-2}-T_{i-3}$ and $b = T_{i-1}-T_i$? \textbf{A:} $\theta = (a+b)/2$, $\delta = a-b$.
+    \item \textbf{Q:} Does $C(a) < C(b)$ in Lamport clocks imply $a \to b$? \textbf{A:} No (converse only holds for Vector Clocks!).
+    \item \textbf{Q:} Condition for Chandy--Lamport Marker correctness? \textbf{A:} Reliable FIFO channels.
+    \item \textbf{Q:} Worst-case message complexity of Chang--Roberts vs.\ Franklin's Ring election? \textbf{A:} $O(N^2)$ vs.\ $O(N \log N)$.
+    \item \textbf{Q:} Message count per CS for Lamport, Ricart--Agarwala, Maekawa (avg), Suzuki--Kasami? \textbf{A:} $3(N-1)$, $2(N-1)$, $3\sqrt{N}$, $0/N$.
+    \item \textbf{Q:} Sync delay of Maekawa vs.\ Ricart--Agarwala? \textbf{A:} $2T$ vs.\ $1T$.
+    \item \textbf{Q:} Topological signature of Communication (OR) deadlock? \textbf{A:} A \textbf{Knot} (no outgoing escape path).
+    \item \textbf{Q:} When do Phantom Deadlocks occur? \textbf{A:} When unsynchronized local WFGs capture non-simultaneous waits across sites.
+    \item \textbf{Q:} Which phase eliminates 2PC Uncertainty under crash faults? \textbf{A:} 3PC's Phase 2 \texttt{PreCommit}/\texttt{ACK}.
+    \item \textbf{Q:} Condition for Birman--Joseph ABCAST holdback queue delivery? \textbf{A:} Head entry must be marked \textbf{\texttt{DELIVERABLE}}.
+    \item \textbf{Q:} Two quorum inequalities in Gifford's Voting? \textbf{A:} $V_R + V_W > V$ and $V_W > V/2$.
+    \item \textbf{Q:} What causes the Domino Effect? \textbf{A:} Uncoordinated checkpoints spanning causal orphan message chains.
+    \item \textbf{Q:} Minimum processes for $\text{OM}(m)$ vs.\ $\text{SM}(m)$ Byzantine Agreement? \textbf{A:} $3m + 1$ vs.\ $m + 2$.
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Mid-Semester \& End-Semester Examinations (With Solutions)}
+% ==============================================================================
+
+\subsection{Mock Mid-Semester Examination (CO1 60\%, CO2 40\% --- Max Marks: 30, 90 Mins)}
+\begin{enumerate}
+    \item \textbf{[6 Marks, CO1]} Explain five dimensions of ISO Distribution Transparency and discuss why full RPC transparency can break distributed applications under partial network failure.
+    \item \textbf{[8 Marks, CO2]} Design the full POSIX TCP client-server protocol for a remote bank ledger supporting At-Most-Once RPC (\texttt{DEBIT(req\_id, acct, amt)}). Include the client timeout retry loop and server duplicate filtering table!
+    \item \textbf{[8 Marks, CO1/CO2]} Contrast NFSv3 vs.\ AFS architecture across Server Statefulness, Caching Unit, Invalidation Mechanism, and Update Semantics. Why does AFS scale to far more workstations per server?
+    \item \textbf{[8 Marks, CO1]} Explain Sender-Initiated vs.\ Receiver-Initiated load balancing under light vs.\ heavy cluster utilization, and explain Page-Based DSM False Sharing.
+\end{enumerate}
+\textbf{Marking Scheme Summary:} Q1 (Access/Location/Migration/Replication/Failure + Waldo's latency/partial-fault argument); Q2 (\texttt{socket/connect/recv\_all} framing + \texttt{(cid, seq\_id)} hash table returning cached reply without re-debit); Q3 (Table 3.2 exact contrast + zero \texttt{GETATTR} polling via whole-file callbacks); Q4 (Queue thresholds $T_{\text{high}}/T_{\text{low}}$ + probe flooding above $80\%$ vs.\ receiver polling + single-writer page thrashing).
+
+\subsection{Mock End-Semester Examination (CO1--CO4 --- Max Marks: 60, 3 Hours)}
+\begin{enumerate}
+    \item \textbf{[10 Marks, CO1/CO3]} Derive NTP offset $\theta$ and delay $\delta$ expressions from the 4-timestamp packet exchange, and compute numerical bounds for $T = [200, 260, 268, 240]$. Compare Scalar Clocks vs.\ Vector Clocks.
+    \item \textbf{[12 Marks, CO3]} Write and trace \textbf{Ricart--Agarwala} ($N=4$) vs.\ \textbf{Suzuki--Kasami} ($N=4$) when $P_1$ and $P_3$ concurrently request the CS. Derive exact message complexity and Synchronization Delay for both.
+    \item \textbf{[10 Marks, CO3]} Trace \textbf{Chandy--Misra--Haas Edge-Chasing (AND Model)} and \textbf{Obermarck's Path-Pushing} on a 3-site cyclic resource deadlock $T_7(S_1) \to T_3(S_2) \to T_9(S_3) \to T_7(S_1)$. Why are phantom deadlocks impossible in CMH?
+    \item \textbf{[14 Marks, CO4]} Explain the blocking failure in Two-Phase Commit (\texttt{UNCERTAIN} window) and prove why Skeen's \textbf{Three-Phase Commit} eliminates it under fail-stop crashes yet fails under split-brain partitions. Explain \textbf{Birman--Joseph ABCAST} Phase 1/Phase 2 holdback sorting.
+    \item \textbf{[14 Marks, CO4]} State the \textbf{LSP Byzantine Agreement} axioms (IC1, IC2). Prove impossibility of Oral Messages for $N = 3, m = 1$, and show step-by-step how \textbf{Signed Messages $\text{SM}(1)$} resolves $N = 3, m = 1$ cleanly!
+\end{enumerate}
+\textbf{Marking Scheme Summary:} Q1 ($\delta = 32\text{ ms},\ \theta = +44\text{ ms}$, interval $[28, 60]\text{ ms}$; VC $a \to b \iff V(a)<V(b)$); Q2 ($2(N-1)=6$ msgs vs.\ $N=4$ msgs; \texttt{RD[]} vs.\ \texttt{(Q, LN[])}); Q3 (\texttt{probe(7, 7, 3) -> (7, 3, 9) -> (7, 9, 7)}, active processes drop stale probes; Obermarck Site 3 checks $T_9 > T_3$); Q4 (Cohort State FSMs + ABCAST \texttt{PROPOSE}/\texttt{FINAL} sorting); Q5 (Symmetric equivocation triangle proof + \texttt{SM(1)} \texttt{v:0:i} unforgeable verification gathering identical $V_1 = V_2$).
+
+% ==============================================================================
+\section{Additional Advanced Worked Problems (Problems 21--30)}
+% ==============================================================================
+
+\begin{examplebox}{Problem 21 (Mod 1): Architectural Failure Semantics Under Partition}
+Contrast a CP quorum store ($R=2, W=2, N=3$) with an AP store ($W=1, R=1, N=3$) during a network cut splitting node $N_3$ from $\{N_1, N_2\}$.\\
+\textbf{Solution:} Client contacting $\{N_1, N_2\}$ succeeds in both systems ($2 \ge 2$). Client reaching isolated $N_3$ fails immediately under CP (availability sacrificed to forbid split-brain), whereas AP accepts writes on $N_3$ (returning stale data on $N_1$ reads until Read Repair / Vector Clocks reconcile siblings).
+\end{examplebox}
+
+\begin{examplebox}{Problem 22 (Mod 2): RMI Call-by-Value vs.\ Remote Reference}
+In Java RMI, object \texttt{Order} implements \texttt{Serializable} while \texttt{PaymentService} implements \texttt{Remote}. Describe what crosses the TCP wire in \texttt{pay(Order o, PaymentService cb)}.\\
+\textbf{Solution:} \texttt{o} is serialized completely by value (deep byte copy of fields); edits inside the server do \textit{not} reflect in caller RAM. Meanwhile, \texttt{cb} passes as a compact Remote Proxy Reference stub, allowing the server to invoke \texttt{cb.onComplete()} back onto the caller's live object!
+\end{examplebox}
+
+\begin{examplebox}{Problem 23 (Mod 3): Sender-Initiated vs.\ Receiver-Initiated Load Thrashing}
+Cluster load hits $95\%$. Quantify why Sender-Initiated polling collapses.\\
+\textbf{Solution:} Almost all nodes have $L > T_{\text{high}}$, turning every node into a frantic Sender firing poll probes ($k_{\max}$ retries each). Only $5\%$ of probes succeed while $95\%$ saturate peer CPU interrupt queues---causing positive-feedback thrashing! Under Receiver-Initiated polling, the $5\%$ idle nodes quickly discover queued jobs with tiny overhead.
+\end{examplebox}
+
+\begin{examplebox}{Problem 24 (Mod 4): Cristian's Algorithm Accuracy Interval}
+Client $C$ queries server $S$ ($T_0 = 10{:}00{:}00.100$, server replies $T_s = 10{:}00{:}05.000$, received at $T_1 = 10{:}00{:}00.180$). Known minimum one-way link delay is $T_{\min} = 15\text{ ms}$. Find $T_{\text{set}}$ and accuracy error.\\
+\textbf{Solution:} $T_{\text{RTT}} = 80\text{ ms} \implies T_{\text{set}} = 10{:}00{:}05.000 + 40\text{ ms} = \mathbf{10{:}00{:}05.040}$. Maximum accuracy error $= \pm (80/2 - 15) = \mathbf{\pm 25\text{ ms}}$ (interval $[5.015, 5.065]$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 25 (Mod 5): SES Causally Ordered Unicast Matrix Merge}
+Process $P_1$ holds $V_1 = [2, 1, 0]$ and receives $(m, V_m = [0, 2, 1], M_s = \{(P_1, [1, 2, 0])\})$ from $P_3$. Can $P_1$ deliver immediately?\\
+\textbf{Solution:} Check dependency pair targeted at $P_1$: $t = [1, 2, 0]$ vs.\ $V_1 = [2, 1, 0]$. Since index 2 has $2 \not\le 1$, \textbf{$P_1$ MUST buffer $m$} until it delivers the second broadcast/unicast from $P_2$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 26 (Mod 6): Maekawa Deadlock Avoidance via \texttt{INQUIRE} / \texttt{RELINQUISH}}
+Site $S_1$ ($\text{ts}=10$) holds \texttt{LOCKED} from arbiter $A$ and gets \texttt{FAILED} from arbiter $B$ (locked by $S_3, \text{ts}=15$). Meanwhile $S_2$ ($\text{ts}=5$) requests $A$. Trace exact recovery!\\
+\textbf{Solution:} Arbiter $A$ compares $\text{ts}=5 < 10$, so $A$ sends \texttt{INQUIRE} to $S_1$. Because $S_1$ already received \texttt{FAILED} from $B$, $S_1$ immediately sends \texttt{RELINQUISH} to $A$, freeing $A$ to send \texttt{LOCKED} to highest-priority $S_2$ ($\text{ts}=5$)---breaking the wait cycle without deadlock!
+\end{examplebox}
+
+\begin{examplebox}{Problem 27 (Mod 7): CMH OR-Model Diffusing Query vs.\ AND Probe}
+Why cannot single 3-integer \texttt{probe(i, j, k)} detect an OR communication deadlock?\\
+\textbf{Solution:} Under OR semantics, a process blocked on $\{P_2, P_3\}$ unblocks if \textit{either} $P_2$ or $P_3$ sends a message! Even if $P_2$ loops back to $P_1$, branch $P_3$ might still reply actively. Thus CMH OR-model sends recursive diffusing \texttt{query} down *every* OR branch and declares a \textbf{Knot} only after \textbf{all} branches return \texttt{reply} confirming zero active escape nodes!
+\end{examplebox}
+
+\begin{examplebox}{Problem 28 (Mod 8): Birman--Joseph ABCAST Group View Flush}
+If sender $P_s$ crashes after multicasting \texttt{(m, mid)} in Phase 1 before emitting \texttt{FINAL}, how does Virtual Synchrony recover cleanly?\\
+\textbf{Solution:} The Membership/View Service detects crash of $P_s$ and initiates a new Group View $V_{k+1}$. Any surviving peer holding \texttt{mid} checks whether \textit{any} surviving replica already received \texttt{FINAL(mid, ...)}; if yes, the coordinator echoes \texttt{FINAL} and delivers \texttt{mid} before view $V_{k+1}$ starts; if zero peers have \texttt{FINAL}, all survivors uniformly purge \texttt{mid} from their holdback queues---preserving all-or-nothing delivery!
+\end{examplebox}
+
+\begin{examplebox}{Problem 29 (Mod 9): Optimistic Logging vs.\ Causal Logging Trade-Off}
+Compare message latency and orphan recovery across Pessimistic, Optimistic, and Causal logging.\\
+\textbf{Solution:} Pessimistic blocks receive delivery for disk sync (zero orphans, slow normal execution); Optimistic delivers immediately from RAM log (zero wait, occasional multi-node orphan cascades); Causal piggybacks missing determinants onto outgoing packets so peers never become orphans without synchronous local disk stalls!
+\end{examplebox}
+
+\begin{examplebox}{Problem 30 (Mod 10): Exponential Message Count of Recursive $\text{OM}(m)$}
+Calculate the total messages transmitted in $\text{OM}(2)$ with $N = 7$ generals ($1$ Commander, $6$ Lieutenants).\\
+\textbf{Solution:} Round 1 ($C \to 6$): $6$ msgs; Round 2 ($6 \to 5$ peers each): $30$ msgs; Round 3 ($6 \times 5 \times 4$ relays): $120$ msgs. Grand total $= 6 + 30 + 120 = \mathbf{156}$ messages across $3$ rounds!
+\end{examplebox}
+
+% ==============================================================================
+\section{Detailed Step-by-Step Model Solutions for Mock Exams}
+% ==============================================================================
+
+\subsection{Complete Model Solutions: Mock Mid-Semester Examination}
+\begin{enumerate}
+    \item \textbf{Model Answer Q1 (6 Marks):}
+    Five RM-ODP transparencies: (i) \textit{Access} (uniform RPC syntax regardless of Big/Little-Endian CPU), (ii) \textit{Location} (DNS/URI resolution independent of IP host), (iii) \textit{Migration} (service relocates across racks seamlessly), (iv) \textit{Replication} (clients read unified logical service despite $N=3$ mirrors), and (v) \textit{Failure} (transparent timeouts/failover). Following Waldo et al., hiding network boundaries inside fake local function calls misleads developers into ignoring partial crashes, non-idempotent retries, and tail latency spikes ($100\text{ ms}$ WAN vs.\ $10\text{ ns}$ RAM).
+    \item \textbf{Model Answer Q2 (8 Marks):}
+    Client assigns unique tuple \texttt{(client\_id, monotonic\_seq\_id)} to \texttt{DEBIT} framed via fixed C struct (\texttt{htonl}) sent over \texttt{SOCK\_STREAM}. Client wraps \texttt{send}/\texttt{recv\_all} inside a retry loop timed by \texttt{SO\_RCVTIMEO = 2s}. On the server side, an in-memory/WAL hash map \texttt{ReplyCache[(cid, seq\_id)]} checks duplicates: if unseen, deduct once cleanly and persist \texttt{Reply}; if seen, bypass execution and return identical cached \texttt{Reply} without re-debiting!
+    \item \textbf{Model Answer Q3 (8 Marks):}
+    NFSv3 keeps servers stateless, validates 4--64\,KB blocks via timed polling ($T_{\text{now}} - T_c < t$), and uses \textit{close-to-open} weak consistency. AFS places \textbf{Venus} daemons on clients caching \textit{whole files} on local disk, backed by stateful \textbf{Vice} servers issuing \textbf{Callback Promises}. Because Venus handles all reads/writes locally until \texttt{close()} without polling \texttt{GETATTR}, Vice handles $10\times$ more workstations per server cleanly.
+    \item \textbf{Model Answer Q4 (8 Marks):}
+    Using load thresholds $T_{\text{low}}, T_{\text{high}}$, Sender-Initiated polling lets overloaded nodes ($L > T_{\text{high}}$) query peers randomly---ideal under light cluster load ($< 40\%$) yet causing probe storms at $90\%+$ utilization. Receiver-Initiated polling flips trigger responsibility to idle nodes ($L < T_{\text{low}}$), maintaining stability under saturation. Page-based DSM suffers \textit{False Sharing} when unrelated variables shared by two writers co-reside inside the same $4\text{ KB}$ MMU page, causing ping-pong \texttt{INVALIDATE} storms.
+\end{enumerate}
+
+\subsection{Complete Model Solutions: Mock End-Semester Examination}
+\begin{enumerate}
+    \item \textbf{Model Answer Q1 (10 Marks):}
+    From $a = T_{i-2}-T_{i-3} = 260-200 = 60\text{ ms}$ and $b = T_{i-1}-T_i = 268-240 = 28\text{ ms}$, exact round-trip delay $\delta = a-b = \mathbf{32\text{ ms}}$ and estimated clock offset $\theta = (a+b)/2 = \mathbf{+44\text{ ms}}$ (true offset $o \in [28, 60]\text{ ms}$). Lamport clocks enforce $a \to b \implies C(a) < C(b)$ only unilaterally; Vector Clocks preserve strict isomorphism $a \to b \iff V(a) < V(b)$.
+    \item \textbf{Model Answer Q2 (12 Marks):}
+    Under Ricart--Agarwala ($N=4$), simultaneous \texttt{REQ(ts\_1=10, P\_1)} and \texttt{REQ(ts\_3=12, P\_3)} receive instant \texttt{OK} from idle $\{P_2, P_4\}$. Comparing $(10,1) < (12,3)$, $P_1$ defers $P_3$ (\texttt{RD\_1[3]=1}) while $P_3$ replies \texttt{OK} immediately to $P_1$. Total messages per CS $= 2(4-1) = \mathbf{6}$, Synchronization Delay $= \mathbf{T}$. Under Suzuki--Kasami ($N=4$), requester broadcasts $3$ \texttt{REQ}s + receives $1$ Token $= \mathbf{4}$ messages ($\mathbf{0}$ if already holding idle Token), updating $LN[]$ and FIFO $Q[]$.
+    \item \textbf{Model Answer Q3 (10 Marks):}
+    Cycle $T_7(S_1) \to T_3(S_2) \to T_9(S_3) \to T_7(S_1)$: under CMH AND model, $T_7$ sends \texttt{probe(7, 7, 3)} $\to S_2$; $T_3$ sets \texttt{dep\_3[7]=true} and sends \texttt{probe(7, 3, 9)} $\to S_3$; $T_9$ sends \texttt{probe(7, 9, 7)} $\to S_1 \implies k=7=i \implies$ \textbf{Deadlock!} Active processes discard incoming probes so stale false edges never loop back (zero phantoms). Under Obermarck lexical pruning ($T_{\text{last}} > T_{\text{first}}$), strings starting from $T_7$ push to $S_2$, whereas $S_2$ checks $T_3 < T_7$ and suppresses backwards duplicates, isolating detection cleanly.
+    \item \textbf{Model Answer Q4 (14 Marks):}
+    In 2PC, if Coordinator crashes right after collecting \texttt{VOTE\_COMMIT}s, cohorts stuck in \texttt{UNCERTAIN} hold exclusive locks indefinitely (neither able to safely commit nor abort). Skeen's 3PC inserts Phase 2 \texttt{PreCommit}/\texttt{ACK} creating a fail-stop invariant: no reachable state allows transitions to both Commit and Abort; hence elected coordinator safely aborts if all survivors are \texttt{UNCERTAIN}, and commits if $\ge 1$ survivor holds \texttt{PRE-COMMIT}. Yet network split-brains break 3PC if both partitions elect coordinators independently. Birman--Joseph ABCAST uses Phase 1 local tentative timestamps + Phase 2 max \texttt{FINAL} timestamp, holding back messages until the priority queue head marks \texttt{DELIVERABLE}.
+    \item \textbf{Model Answer Q5 (14 Marks):}
+    Axioms: IC1 (all loyal lieutenants obey the exact same order) and IC2 (if Commander is loyal, all loyal lieutenants obey Commander). Indistinguishability triangle proof for $N=3, m=1$: loyal $L_1$ cannot tell apart \texttt{(Loyal C + Traitor L\_2)} from \texttt{(Traitor C + Loyal L\_2)} because both deliver identical \texttt{ATTACK} from $C$ and \texttt{RETREAT} echoed by $L_2$; forcing $L_1$ to obey IC2 (\texttt{ATTACK}) while mirroring forces $L_2$ to obey \texttt{RETREAT}, violating IC1! Adding unforgeable signatures ($\text{SM}(1)$) forbids $L_2$ from forging $C$'s signature when $C$ is honest, and causes $L_1, L_2$ to exchange dual signed orders from a traitorous $C^*$ to gather identical sets $V_1 = V_2 = \{\text{ATTACK}, \text{RETREAT}\}$ and converge via deterministic \texttt{choice(V)}.
+\end{enumerate}

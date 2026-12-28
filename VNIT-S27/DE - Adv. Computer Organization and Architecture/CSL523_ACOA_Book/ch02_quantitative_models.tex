@@ -1,0 +1,333 @@
+% ==============================================================================
+% CHAPTER 2: QUANTITATIVE PRINCIPLES OF DESIGN & COMPUTING MODELS
+% ==============================================================================
+\chapter{Quantitative Principles of Design \& Computing Models}
+\label{ch:quant_models}
+
+Computer architecture is an empirical quantitative discipline: architects evaluate every hardware optimization against instruction execution physics, speedup laws, and underlying execution models. This chapter completes Unit~1 (CO1) and bridges into Unit~2: the \textbf{Iron Law of Performance}, \textbf{Amdahl's, Gustafson's, and Sun--Ni Speedup Laws}, \textbf{SPEC benchmarking}, and \textbf{Computing Models} (Control-Flow, Dataflow, and Systolic Arrays).
+
+% ==============================================================================
+\section{Four Fundamental Quantitative Design Principles}
+% ==============================================================================
+
+\begin{corebox}{Foundational Architectural Axioms (Hennessy \& Patterson)}
+\begin{enumerate}
+    \item \textbf{Take Advantage of Parallelism:} System-level (clusters/multi-core), Thread-level (SMT), Instruction-level (pipelining/OoO), and Bit-level (carry-lookahead adders, wide datapaths).
+    \item \textbf{Principle of Locality (90/10 Rule):} Programs spend $\sim 90\%$ of execution time in $\sim 10\%$ of static code---splitting into \textbf{Temporal Locality} (recently referenced items reused soon) and \textbf{Spatial Locality} (nearby addresses referenced soon).
+    \item \textbf{Focus on the Common Case:} Allocate transistors and fast datapaths to frequent simple operations (\texttt{ADD R1, R2, R3}, cache hits) while trapping rare complex cases (FP underflow, page faults) cleanly to slower microcode/OS handlers.
+    \item \textbf{Amdahl's Law Governance:} An optimization's net speedup is strictly limited by the unenhanced fraction of execution time!
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{The Iron Law of Processor Performance \& Benchmarks}
+% ==============================================================================
+
+The single unambiguous metric of execution performance is total \textbf{Wall-Clock CPU Execution Time}:
+
+\begin{lawbox}{The Iron Law \& CPI Breakdown}
+\[
+    \text{CPU Time} = \text{Instruction Count (IC)} \times \text{Average CPI} \times \text{Clock Cycle Time } (T_{\text{clk}})
+    = \frac{\text{IC} \times \text{CPI}}{f_{\text{clk}}}.
+\]
+In real pipelined and cached processors, effective CPI equals ideal base CPI plus all stall penalties:
+\begin{align*}
+    \text{CPI}_{\text{effective}} &= \text{CPI}_{\text{base}} + \sum_{k} (\text{Frequency}_k \times \text{Stall Cycles}_k) \\
+    &= \text{CPI}_{\text{base}} + \text{Mem Accesses/Instr} \times \text{Miss Rate} \times \text{Miss Penalty (cycles)}.
+\end{align*}
+\end{lawbox}
+
+\subsection{Why Raw Clock Rate, MIPS, and MFLOPS Mislead}
+\begin{itemize}
+    \item \textbf{MHz / GHz Fallacy:} Comparing a 4.5\,GHz deeply pipelined CISC core ($\text{CPI} = 2.2$) against a 3.2\,GHz wide superscalar core ($\text{CPI} = 0.7$) shows the slower clock completes workloads faster ($3.2 / 0.7 = 4.57\text{ BIPS}$ vs.\ $2.05\text{ BIPS}$)!
+    \item \textbf{MIPS Pitfall:} $\text{MIPS} = f_{\text{clk}} / (\text{CPI} \times 10^6)$ ignores \textbf{IC}! An ISA with weak instructions needs $3\times$ higher IC, inflating MIPS while running slower!
+    \item \textbf{MFLOPS Pitfall:} Programs lacking FP instructions score $0\text{ MFLOPS}$, and compiler strengths skew raw FP counts.
+\end{itemize}
+
+\subsection{Benchmarking \& Mean Aggregations (Arithmetic, Harmonic, Geometric)}
+Standard benchmark suites (\textbf{SPEC CPU2017} Integer/Floating-Point, \textbf{LINPACK}, \textbf{TPC-C}) aggregate multi-program results carefully:
+\begin{itemize}
+    \item \textbf{Total Execution Time (Weighted Arithmetic Mean):} Used whenever reporting raw seconds across a fixed workload suite: $\text{Time}_{\text{avg}} = \sum w_i T_i$.
+    \item \textbf{Rates (MFLOPS, Throughput — Harmonic Mean):} Because rates divide work by time, aggregating equal-work rates requires the \textbf{Harmonic Mean}: $H = \frac{N}{\sum (1 / R_i)}$.
+    \item \textbf{Normalized Speedups (SPEC Ratio — Geometric Mean):} Dividing each program's runtime by a reference baseline machine yields unitless speedups whose product consistency demands the \textbf{Geometric Mean}:
+    \[
+        \text{GM} = \left( \prod_{i=1}^{N} \frac{T_{\text{ref}, i}}{T_{\text{target}, i}} \right)^{1/N}.
+    \]
+    \emph{Crucial invariance:} Ratio of geometric means across two target processors equals the geometric mean of their per-benchmark ratios---independent of which reference baseline machine was selected!
+\end{itemize}
+
+% ==============================================================================
+\section{Speedup Performance Laws: Amdahl, Gustafson \& Sun--Ni}
+\label{sec:speedup_laws}
+% ==============================================================================
+
+\subsection{Amdahl's Law (Fixed-Problem-Size Speedup)}
+Suppose an enhancement accelerates fraction $f_{\text{enh}} \in [0, 1]$ of original execution time by factor $S_{\text{enh}}$ (leaving $1 - f_{\text{enh}}$ unchanged):
+\[
+    T_{\text{new}} = T_{\text{old}} \left[ (1 - f_{\text{enh}}) + \frac{f_{\text{enh}}}{S_{\text{enh}}} \right] \implies \mathbf{S_{\text{overall}} = \frac{1}{(1 - f_{\text{enh}}) + \dfrac{f_{\text{enh}}}{S_{\text{enh}}}}}.
+\]
+Even with infinite parallel speedup ($S_{\text{enh}} \to \infty$), speedup saturates strictly at $S_{\max} = \dfrac{1}{1 - f_{\text{enh}}}$. For $N$ processors running parallel fraction $1 - \alpha$ with sequential bottleneck $\alpha$: $S_{\text{Amdahl}}(N) = \dfrac{1}{\alpha + (1-\alpha)/N}$.
+
+\subsection{Gustafson's Law (Fixed-Time Scaled Speedup)}
+John Gustafson (1988) observed that supercomputer users do \textbf{not} run tiny fixed datasets faster on 10,000 cores---instead, they scale problem resolution/mesh size to fill the \textbf{same wall-clock budget}! If on an $N$-processor run, sequential fraction measured on the parallel system is $\alpha$ and parallel work scales linearly with $N$:
+\[
+    \mathbf{S_{\text{Gustafson}}(N) = N - \alpha(N - 1) = \alpha + (1 - \alpha) N}.
+\]
+
+\subsection{Sun--Ni Generalized Memory-Bounded Speedup Law}
+When scaled problem size grows as $G(N)$ to saturate aggregate RAM capacity ($N \times$ larger memory) while serial time remains $\alpha$:
+\[
+    \mathbf{S_{\text{Sun--Ni}}(N) = \frac{\alpha + (1 - \alpha) G(N)}{\alpha + (1 - \alpha) G(N) / N}},
+\]
+which reduces cleanly to Amdahl's Law when $G(N) = 1$ and Gustafson's Law when $G(N) = N$!
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.8cm,
+    xlabel={Processor Count ($N$)},
+    ylabel={Effective Speedup ($S$)},
+    xmin=1, xmax=64, ymin=0, ymax=64,
+    grid=major,
+    legend pos=north west,
+    legend style={font=\scriptsize}
+]
+\addplot[domain=1:64, samples=40, thick, caSecondary] {x - 0.1*(x - 1)};
+\addlegendentry{Gustafson Scaled ($\alpha = 10\% \implies 57.7\times$ at $64$)}
+\addplot[domain=1:64, samples=40, ultra thick, caAccent] {1 / (0.1 + 0.9/x)};
+\addlegendentry{Amdahl Fixed Size ($\alpha = 10\% \implies \max = 10\times$)}
+\addplot[domain=1:64, samples=40, thick, caGreen, dashed] {1 / (0.02 + 0.98/x)};
+\addlegendentry{Amdahl Low Serial ($\alpha = 2\% \implies 28.3\times$ at $64$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Divergence Between Fixed-Size Amdahl Saturation and Scaled-Workload Gustafson Growth ($\alpha = 10\%$).}
+\end{figure}
+
+\begin{examplebox}{Multi-Stage Amdahl + Iron Law Design Trade-Off}
+A processor runs floating-point intensive workloads taking $50\%$ square-root ops, $20\%$ multiply ops, and $30\%$ integer/memory ops. Architect A offers a \textbf{$10\times$ faster SQRT unit}; Architect B offers making \textbf{all FP ops ($70\%$) run $2\times$ faster}. Which improves overall performance more?
+\begin{itemize}
+    \item \textbf{Option A:} $S_A = \dfrac{1}{(1 - 0.50) + 0.50 / 10} = \dfrac{1}{0.55} = \mathbf{1.818\times}$.
+    \item \textbf{Option B:} $S_B = \dfrac{1}{(1 - 0.70) + 0.70 / 2} = \dfrac{1}{0.65} = \mathbf{1.538\times}$.
+\end{itemize}
+Option A wins cleanly! Now suppose both enhancements are combined simultaneously (since SQRT $\subset$ FP, non-SQRT FP $= 20\%$ runs $2\times$, SQRT $= 50\%$ runs $10\times$): $S_{A+B} = \dfrac{1}{0.30 + 0.20/2 + 0.50/10} = \dfrac{1}{0.45} = \mathbf{2.222\times}$.
+\end{examplebox}
+
+% ==============================================================================
+\section{Introduction to Computing Models}
+\label{sec:computing_models}
+% ==============================================================================
+
+How a processor sequences instructions and exchanges operands classifies computing engines into three historic execution paradigms (Kai Hwang Ch.~1--2):
+
+\subsection{1. Control-Flow (Von Neumann vs.\ Harvard) Model}
+Instructions execute sequentially governed by a single \textbf{Program Counter (PC)} pulling commands and data from shared addressable memory. Standard Load--Store RISC ISAs (MIPS, RISC-V, ARM64) restrict ALU operands strictly to fast architectural registers while dedicating \texttt{LOAD}/\texttt{STORE} instructions exclusively to memory access---simplifying pipelined decoding compared to legacy Stack or Register-Memory CISC designs. \textbf{Harvard} splits instruction and data paths (\texttt{I-Cache} / \texttt{D-Cache}) to eliminate simultaneous fetch--load structural stalls!
+
+\subsection{2. Dataflow Computing Model (Static vs.\ Dynamic Tagged-Token)}
+Instead of an artificial sequential Program Counter, execution is driven entirely by \textbf{operand availability (data-driven firing)} along a directed Dataflow Graph (DFG):
+\begin{itemize}
+    \item \textbf{Static Dataflow (Dennis):} At most one token may occupy each graph arc at any time; firing requires checking \texttt{acknowledge} signals on output arcs before re-firing nodes (restricts loop pipelining!).
+    \item \textbf{Dynamic Tagged-Token Dataflow (Arvind / MIT):} Attaches a \texttt{(context, iteration\_idx, instr\_id)} \textbf{Tag} to every data token inside a Matching Unit, allowing multiple loop iterations and recursive invocations to execute simultaneously out of order! Modern OoO Tomasulo Reservation Stations implement a bounded hardware realization of Tagged-Token Dataflow inside a Control-Flow window!
+\end{itemize}
+
+\subsection{3. Systolic Array Computing Model (Kung \& Leiserson)}
+Pipelined grids of simple, identical Processing Elements (PEs) pump data rhythmically in lockstep between nearest-neighbor wires without fetching instructions or polling centralized caches on every MAC operation (\texttt{1 memory read -> K arithmetic ops}). Today's \textbf{Google TPU} and AI matrix accelerators directly revive systolic arrays to bypass the Memory Wall!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    % Panel A: Dataflow Graph
+    \node[font=\bfseries\sffamily\small, caPrimary] at (2.0, 2.7) {(a) Dataflow Graph: $z = (a+b)\times(c-d)$};
+    \node[proc] (p1) at (0.8, 1.5) {$+$};
+    \node[proc] (p2) at (3.2, 1.5) {$-$};
+    \node[proc, fill=caGreen!15] (pm) at (2.0, 0.1) {$\times$};
+    \draw[arr] (0.2, 2.2) node[left, font=\scriptsize]{$a$} -- (p1);
+    \draw[arr] (1.4, 2.2) node[right, font=\scriptsize]{$b$} -- (p1);
+    \draw[arr] (2.6, 2.2) node[left, font=\scriptsize]{$c$} -- (p2);
+    \draw[arr] (3.8, 2.2) node[right, font=\scriptsize]{$d$} -- (p2);
+    \draw[arr] (p1) -- node[left, font=\scriptsize]{Token} (pm);
+    \draw[arr] (p2) -- node[right, font=\scriptsize]{Token} (pm);
+    \draw[arr] (pm) -- (2.0, -0.8) node[below, font=\scriptsize]{$z$};
+
+    % Panel B: 2x2 Systolic Matrix Multiplier Array
+    \node[font=\bfseries\sffamily\small, caPrimary] at (9.6, 2.7) {(b) Systolic Weight-Stationary Array};
+    \node[blkblue, text width=1.6cm] (pe11) at (8.2, 1.5) {$\text{PE}_{11}$\\$w_{11}$};
+    \node[blkblue, text width=1.6cm] (pe12) at (11.0, 1.5) {$\text{PE}_{12}$\\$w_{12}$};
+    \node[blkamber, text width=1.6cm] (pe21) at (8.2, 0.0) {$\text{PE}_{21}$\\$w_{21}$};
+    \node[blkamber, text width=1.6cm] (pe22) at (11.0, 0.0) {$\text{PE}_{22}$\\$w_{22}$};
+
+    \draw[arr, caAccent] (6.3, 1.5) node[left, font=\scriptsize]{$x_1 \to$} -- (pe11);
+    \draw[arr, caAccent] (pe11) -- (pe12);
+    \draw[arr, caAccent] (6.3, 0.0) node[left, font=\scriptsize]{$x_2 \to$} -- (pe21);
+    \draw[arr, caAccent] (pe21) -- (pe22);
+    \draw[arr, caGreen] (pe11) -- node[left, font=\scriptsize]{PSum} (pe21);
+    \draw[arr, caGreen] (pe12) -- node[right, font=\scriptsize]{PSum} (pe22);
+    \draw[arr, caGreen] (pe21) -- (8.2, -0.9) node[below, font=\scriptsize]{$y_1$};
+    \draw[arr, caGreen] (pe22) -- (11.0, -0.9) node[below, font=\scriptsize]{$y_2$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Non-Von-Neumann Computing Models: Token-Driven Dataflow Firing Graph vs.\ Rhythmically Pumped Systolic MAC Array.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{3.2cm} X}
+\toprule
+Computing Model & Execution Trigger & Synchronization Mechanism & Key Architectural Advantage / Limit \\
+\midrule
+Control-Flow (Von Neumann) & Program Counter (PC) fetch & Explicit locks / barriers & Easy sequential debugging; Von Neumann bottleneck \& global control overhead \\
+Dataflow (Tagged-Token) & Availability of all operand tokens & Token matching tags & Exposes maximal fine-grained parallelism; associative tag matching energy cost \\
+Systolic Array & Global rhythmic systolic clock & Lockstep nearest-neighbor shift & Orders-of-magnitude MACs per DRAM byte (AI/DSP); poor on irregular branching \\
+\bottomrule
+\end{tabularx}
+\caption{Comparative Summary of Control-Flow, Dataflow, and Systolic Execution Models.}
+\end{table}
+
+% ==============================================================================
+\section{Deep Dive: ISA Operand Encodings \& Dynamic Dataflow Execution}
+\label{sec:isa_dataflow_deep}
+% ==============================================================================
+
+Within the Control-Flow (Von Neumann) class, how an ISA addresses ALU operands dictates instruction count ($\text{IC}$), code size, and memory bus bandwidth.
+
+\begin{examplebox}{Encoding $C = A + B$ Across Stack, Accumulator, Reg-Mem \& Load--Store ISAs}
+Compare instruction counts and total memory accesses (assuming 1-byte opcodes, 2-byte memory addresses, 4-bit register specifiers):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{5.4cm} c X}
+\toprule
+ISA Class & Representative Instruction Sequence & Instrs & Code \& Data Bus Traffic Note \\
+\midrule
+Stack & \texttt{PUSH A; PUSH B; ADD; POP C} & 4 & Smallest opcode density; stack top bottlenecks ILP \\
+Accumulator & \texttt{LOAD A; ADD B; STORE C} & 3 & Minimal hardware registers; constant spill traffic on complex expressions \\
+Register--Memory (x86) & \texttt{LOAD R1, A; ADD R1, B; STORE C, R1} & 3 & Compact CISC code; asymmetric ALU vs.\ MEM latency complicates pipeline! \\
+Load--Store (RISC-V) & \texttt{LD R1, A; LD R2, B; ADD R3, R1, R2; SD R3, C} & 4 & Uniform fixed 32-bit length; maximizes compiler \& hardware OoO ILP! \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\subsection{Tracing Dynamic Tagged-Token Loop Execution vs.\ Systolic Dataflow}
+Consider computing vector dot-product $S = \sum_{i=1}^4 a_i b_i$ on a 2D Systolic Array vs.\ Tagged-Token Dataflow:
+\begin{itemize}
+    \item \textbf{In Dynamic Tagged-Token Dataflow:} Iteration \texttt{i=1} sends token \texttt{(val=a\_1, tag=loop:1)} and \texttt{(val=b\_1, tag=loop:1)} into the Multiplier Matching Unit while \texttt{i=2, 3, 4} simultaneously dispatch \texttt{(val, tag=loop:k)} without waiting on PC increments! Once tags match identically in the associative token store, all 4 multiplications fire in parallel!
+    \item \textbf{In 2D Weight-Stationary Systolic Arrays:} Weights $W_{ij}$ load into local PE registers once and stay stationary while input activations $X$ stream horizontally and partial sums accumulate vertically across cycles $t = 0, 1, \dots, 2N - 1$. Zero intermediate register-file reads or cache lookups occur per MAC---achieving $10\times\text{--}50\times$ higher TOPS/Watt than general-purpose cores!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, text width=2.8cm] (t1) {\textbf{Input Queue}\\Token $(a_1, \text{tag}=1)$\\Token $(a_2, \text{tag}=2)$};
+    \node[blkamber, right=0.8cm of t1, text width=3.1cm] (mu) {\textbf{Matching Unit (CAM)}\\Fires when twin tokens\\share identical \texttt{tag=k}};
+    \node[blkgreen, right=0.8cm of mu, text width=2.7cm] (alu) {\textbf{Stateless FPU Pool}\\Executes fired ops\\out of order};
+    \node[blkpurple, right=0.8cm of alu, text width=2.6cm] (form) {\textbf{Tag Modifier}\\Attaches target node\\+ next iteration tag};
+
+    \draw[arr] (t1) -- (mu); \draw[arr] (mu) -- (alu); \draw[arr] (alu) -- (form);
+    \draw[darr] (form.south) -- ++(0,-0.6cm) -| node[pos=0.25, below, font=\scriptsize]{Circular Data-Driven Pipeline Loop} (t1.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dynamic Tagged-Token Dataflow Processor Ring Pipeline (Arvind / MIT Architecture).}
+\end{figure}
+
+% ==============================================================================
+\section{Detailed Expression Compilation \& Systolic Snapshot Trace}
+\label{sec:expr_systolic_trace}
+% ==============================================================================
+
+\begin{examplebox}{Full Multi-Operation Evaluation: $D = (A \times B) - (C + E)$ Across Five ISAs}
+Assume 1-byte opcodes, 2-byte memory addresses, and 4-bit register specifiers (or 32-bit uniform RISC words):
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.7cm} p{6.4cm} c X}
+\toprule
+ISA Style & Assembly Sequence & Instrs & Est.\ Code Bytes \\
+\midrule
+Stack & \texttt{PUSH A; PUSH B; MUL; PUSH C; PUSH E; ADD; SUB; POP D} & 8 & $16\text{ B}$ (zero-addr ops 1\,B) \\
+Accumulator & \texttt{LOAD C; ADD E; STORE T; LOAD A; MUL B; SUB T; STORE D} & 7 & $21\text{ B}$ (extra temp spill \texttt{T}!) \\
+Mem--Mem (VAX) & \texttt{MUL T, A, B; ADD T2, C, E; SUB D, T, T2} & 3 & $21\text{ B}$ (variable length; high DRAM hops) \\
+Reg--Mem (x86) & \texttt{MOV R1,A; MUL R1,B; MOV R2,C; ADD R2,E; SUB R1,R2; MOV D,R1} & 6 & $18\text{ B}$ \\
+Load--Store (RISC-V) & \texttt{LD R1,A; LD R2,B; LD R3,C; LD R4,E; MUL R5,R1,R2; ADD R6,R3,R4; SUB R7,R5,R6; SD R7,D} & 8 & $32\text{ B}$ (fixed decode simplicity!) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\subsection{2D Systolic Matrix Multiplication Timing ($C = W \cdot X$)}
+In a weight-stationary systolic MAC array, input activations $X$ enter left-to-right \textbf{skewed diagonally by 1 cycle per row} ($X_{1k}$ arrives row 1 at $t$, $X_{2k}$ arrives row 2 at $t+1$) so partial sums flow synchronously downward aligning with matching wave elements:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c p{3.8cm} p{3.8cm} X}
+\toprule
+Cycle $t$ & $\text{PE}_{11}$ ($w_{11}$) Activity & $\text{PE}_{12}$ ($w_{12}$) \& $\text{PE}_{21}$ ($w_{21}$) & Partial Output Collected \\
+\midrule
+$t = 0$ & Multiplies $w_{11} x_{11}$ & Idle (skew wait!) & None \\
+$t = 1$ & Multiplies $w_{11} x_{12}$ & $\text{PE}_{12}$ starts $w_{12} x_{11}$; $\text{PE}_{21}$ starts $w_{21} x_{21} + \text{PSum}$ & None \\
+$t = 2$ & Streams $x_{13}$ & Pipeline saturated: 1 MAC/cycle across every PE! & $y_1 = w_{11} x_{11} + w_{21} x_{21}$ emits! \\
+\bottomrule
+\end{tabularx}
+\caption{Diagonally Skewed Wavefront Synchronization Inside a $2 \times 2$ Systolic Array.}
+\end{table}
+
+\subsection{Tagged-Token Dynamic Dataflow Hardware Datapath}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.7cm]
+    \node[blkamber, text width=3.1cm] (wait) at (0,0) {\textbf{Waiting-Matching Store}\\Matches pairs sharing identical \texttt{(Context, Iter, Dest)}};
+    \node[blkblue, text width=2.8cm] (inst) at (4.4,0) {\textbf{Instruction Store}\\Loads Opcode + Target Node};
+    \node[blkgreen, text width=2.8cm] (alu) at (8.8,0) {\textbf{Execution Units}\\Parallel ALUs (Zero PC!)};
+    \node[blkpurple, text width=3.1cm] (form) at (4.4,-2.1) {\textbf{Token Form Unit}\\Tags Output \texttt{(c, i+1, dst)}};
+    \draw[arr] (wait) -- node[above,font=\scriptsize]{Paired Operands} (inst);
+    \draw[arr] (inst) -- node[above,font=\scriptsize]{Fire Packet} (alu);
+    \draw[arr] (alu.south) |- (form.east);
+    \draw[arr] (form.west) -| node[below,pos=0.25,font=\scriptsize]{I-Structure / Network Feedback} (wait.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Manchester / MIT Tagged-Token Dataflow Execution Ring Replacing Sequential Program Counters with Associative Token Matching.}
+\end{figure}
+
+\subsection{Extended 5-ISA Comparison: Compound Expression Traffic Analysis}
+Evaluate $Z = (A \times B + C) / (D - E \times F)$ with 32-bit operands ($4\text{ B}$ data, $2\text{ B}$ addresses, $1\text{ B}$ opcodes) across all five architectural ISA styles:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} c c c X}
+\toprule
+ISA Class & Instrs Executed & Total Code Size & Data Bytes Moved & ArchitecturalBottleneck \\
+\midrule
+Stack (\texttt{0-addr}) & 11 & $26\text{ B}$ & $24\text{ B}$ memory + TOS & Serial stack bottleneck (\texttt{poor ILP!}) \\
+Accumulator (\texttt{1-addr}) & 10 & $30\text{ B}$ & $36\text{ B}$ (2 spill temps) & Single accumulator forces spills \\
+Reg--Mem (\texttt{2-addr}) & 8 & $25\text{ B}$ & $24\text{ B}$ & Asymmetric destructive 2-operand decode \\
+Mem--Mem (\texttt{3-addr}) & 5 & $35\text{ B}$ & $44\text{ B}$ (temps in RAM) & Massive off-chip memory traffic per ALU op \\
+Load--Store (\texttt{RISC}) & 12 & $48\text{ B}$ & $24\text{ B}$ (only $A..F, Z$) & Fixed $32\text{-bit}$ code bulk; peak OoO ILP! \\
+\bottomrule
+\end{tabularx}
+\caption{Code Size vs.\ Memory Bus Traffic Comparison Evaluating $Z = (A \times B + C) / (D - E \times F)$.}
+\end{table}
+
+\begin{examplebox}{Worked Mathematical Proof: Arithmetic Mean Breakdown on Execution Rates}
+Suppose Program~1 runs $10^9$ FLOPs at $500\text{ MFLOP/s}$ ($2.0\text{ s}$) and Program~2 runs $10^9$ FLOPs at $100\text{ MFLOP/s}$ ($10.0\text{ s}$).
+\begin{itemize}
+    \item \textbf{True Aggregate Rate:} Total FLOPs / Total Time $= \frac{2 \times 10^9}{2.0 + 10.0} = \mathbf{166.7\text{ MFLOP/s}}$.
+    \item \textbf{Wrong Arithmetic Mean:} $\frac{500 + 100}{2} = \mathbf{300\text{ MFLOP/s}}$ (\textbf{80\% overestimation error!} Bias favors fast short kernels).
+    \item \textbf{Exact Harmonic Mean:} $\frac{2}{\frac{1}{500} + \frac{1}{100}} = \frac{2}{0.012} = \mathbf{166.7\text{ MFLOP/s}}$ (\textbf{Matches exact wall-clock throughput identically!}).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item A workload exhibits $\text{CPI}_{\text{base}} = 1.1$, $32\%$ load/store instructions, an L1 miss rate of $4\%$, and an L2+DRAM weighted miss penalty of $45\text{ cycles}$. Compute the effective CPI and the percentage of execution time lost to memory stalls.
+    \item Derive the exact condition on $f_{\text{enh}}$ such that making an enhancement $5\times$ faster delivers at least a $2.5\times$ overall system speedup under Amdahl's Law.
+    \item Compare the \textbf{Geometric Mean} and \textbf{Harmonic Mean} by computing the aggregate SPEC ratio and aggregate MFLOPS rate across 3 programs with normalized ratios $[2.0, 4.0, 8.0]$ and MFLOPS $[100, 200, 400]$.
+    \item Explain how a dynamic tagged-token Dataflow processor executes loop iterations concurrently without a Program Counter, and identify which microarchitectural component in modern OoO CPUs mimics this behavior.
+\end{enumerate}

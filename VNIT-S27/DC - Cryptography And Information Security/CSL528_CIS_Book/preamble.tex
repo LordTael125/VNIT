@@ -1,0 +1,188 @@
+% ==============================================================================
+% PREAMBLE: CSL528 CRYPTOGRAPHY AND INFORMATION SECURITY TEXTBOOK
+% ==============================================================================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.85in, top=0.95in, bottom=0.9in]{geometry}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{centernot}
+\usepackage{bm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{algpseudocode}
+\usepackage{listings}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{
+    arrows.meta, positioning, shapes.geometric, shapes.multipart,
+    calc, fit, backgrounds, decorations.pathreplacing, matrix, patterns
+}
+
+% --- Color Palette ---
+\definecolor{cisPrimary}{RGB}{20, 42, 76}       % Deep Navy
+\definecolor{cisSecondary}{RGB}{26, 108, 156}   % Cerulean Blue
+\definecolor{cisAccent}{RGB}{172, 38, 46}       % Crimson Attack/Warning
+\definecolor{cisGreen}{RGB}{24, 118, 72}        % Emerald Success/Verify
+\definecolor{cisAmber}{RGB}{186, 108, 14}       % Amber Key/Highlight
+\definecolor{cisPurple}{RGB}{96, 46, 128}       % Royal Purple Theory
+\definecolor{cisLightGray}{RGB}{246, 248, 252}  % Soft Neutral Background
+\definecolor{cisDarkText}{RGB}{30, 36, 44}      % Crisp Body Slate
+
+\color{cisDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2.5pt, topsep=3pt, leftmargin=1.6em}
+
+% --- Hyperref ---
+\usepackage[
+    colorlinks=true,
+    linkcolor=cisPrimary,
+    citecolor=cisSecondary,
+    urlcolor=cisSecondary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true,
+    pdftitle={CSL528: Cryptography and Information Security - Complete Textbook (S27)},
+    pdfauthor={Department of CSE, VNIT Nagpur}
+]{hyperref}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{24pt}
+\addtolength{\topmargin}{-10pt}
+\fancyhead[LE,RO]{\footnotesize\sffamily\color{cisPrimary}\textbf{Page \thepage}}
+\fancyhead[RE]{\footnotesize\sffamily\color{cisSecondary}\nouppercase{\leftmark}}
+\fancyhead[LO]{\footnotesize\sffamily\color{cisDarkText}\nouppercase{\rightmark}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{cisSecondary!60}\leaders\hrule height \headrulewidth\hfill}}
+
+% --- Chapter & Section Formatting ---
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\huge\bfseries\color{cisPrimary}}
+  {\filleft\Large\color{cisSecondary}\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {0.8ex}
+  {\titlerule[1.5pt]\vspace{1.2ex}\filright}
+  [\vspace{1ex}\titlerule]
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\sffamily\Large\bfseries\color{cisPrimary}}
+  {\thesection}{0.8em}{}[\vspace{2pt}\titlerule]
+\titlespacing*{\section}{0pt}{14pt}{7pt}
+
+\titleformat{\subsection}
+  {\normalfont\sffamily\large\bfseries\color{cisSecondary}}
+  {\thesubsection}{0.7em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\normalsize\bfseries\color{cisDarkText}}
+  {\thesubsubsection}{0.6em}{}
+
+% --- Custom tcolorbox Environments ---
+\newtcolorbox{corebox}[1]{
+    enhanced, breakable,
+    colback=cisLightGray, colframe=cisPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CORE IDEA: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{algobox}[1]{
+    enhanced, breakable,
+    colback=cisSecondary!4!white, colframe=cisSecondary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={METHODOLOGY \& ALGORITHM: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{examplebox}[1]{
+    enhanced, breakable,
+    colback=cisGreen!4!white, colframe=cisGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={WORKED EXAMPLE: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{mathbox}[1]{
+    enhanced, breakable,
+    colback=cisPurple!4!white, colframe=cisPurple,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={THEOREM \& MATHEMATICAL PROOF: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{securitybox}[1]{
+    enhanced, breakable,
+    colback=cisAccent!4!white, colframe=cisAccent,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CRYPTANALYSIS, ATTACKS \& SECURITY PITFALLS: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{summarybox}[1]{
+    enhanced, breakable,
+    colback=cisAmber!6!white, colframe=cisAmber!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CHAPTER SUMMARY \& EXAM CHECKLIST: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Global Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=cisPrimary, fill=cisLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=cisSecondary, fill=cisSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=cisGreen, fill=cisGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=cisAmber, fill=cisAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=cisPurple, fill=cisPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=cisAccent, fill=cisAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    op/.style={circle, draw=cisPrimary, fill=white, thick, minimum size=0.62cm, inner sep=1pt, font=\footnotesize\bfseries},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=cisPrimary},
+    biarr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, color=cisSecondary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=cisAccent}
+}
+
+% --- Listings Style ---
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{cisLightGray},
+    rulecolor=\color{cisSecondary!50}
+}
+
+% --- Math Macros ---
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Zp}{\mathbb{Z}_p^*}
+\newcommand{\Zn}{\mathbb{Z}_n^*}
+\newcommand{\GF}{\mathrm{GF}}
+\newcommand{\xor}{\oplus}
+\newcommand{\ord}{\operatorname{ord}}
+\newcommand{\lcm}{\operatorname{lcm}}
+\newcommand{\Mod}[1]{\ (\mathrm{mod}\ #1)}

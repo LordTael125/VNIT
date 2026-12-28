@@ -1,0 +1,65 @@
+% ==============================================================================
+% CHAPTER 33: NETWORK-ON-CHIP (NoC) ROUTER MICROARCHITECTURE & ARBITRATION
+% ==============================================================================
+\chapter{Network-on-Chip (\texttt{NoC}) Router Microarchitecture \& Flow Control}
+\label{ch:noc_router_microarch}
+
+Chapter~8 introduced large-scale interconnection topologies and wormhole deadlock avoidance; this chapter opens the physical hardware silicon box \textit{inside} each router tile of modern 100-core servers, GPUs, and tile-based AI engines—dissecting \textbf{4-stage Pipelined Wormhole Routers}, \textbf{Virtual Channel Allocators (\texttt{VA})}, \textbf{iSLIP Crossbar Arbiters (\texttt{SA})}, and \textbf{Lookahead Bypass Routing}.
+
+% ==============================================================================
+\section{Inside a 5-Port Pipelined Wormhole NoC Router}
+% ==============================================================================
+
+A 2D Mesh tile router features five bidirectional physical ports: \textbf{North (\texttt{N}), East (\texttt{E}), South (\texttt{S}), West (\texttt{W})}, and \textbf{Local Core (\texttt{L})}. When a Head Flit arrives, hardware processes four sequential pipeline stages before exiting onto the neighbor wire:
+\begin{enumerate}
+    \item \textbf{Buffer Write \& Route Computation (\texttt{BW / RC}):} Flit enters its assigned Input Virtual Channel FIFO while combinational XY logic determines the candidate output direction (\texttt{N, E, S, W, L}).
+    \item \textbf{Virtual Channel Allocation (\texttt{VA}):} Head flit arbitrates for an empty downstream Virtual Channel queue at the target output port (Body/Tail flits skip \texttt{RC} and \texttt{VA}!).
+    \item \textbf{Switch Allocation (\texttt{SA}):} Ready flits across all $5 \times V$ input VCs contend simultaneously for clean access through the central $5 \times 5$ Crossbar input/output ports.
+    \item \textbf{Switch \& Link Traversal (\texttt{ST / LT}):} Winning flits cross the internal $5 \times 5$ multiplexer crossbar and drive inter-tile repeater wires toward the downstream neighbor router!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, text width=2.4cm] (vc) at (0,0) {\textbf{Input VC FIFOs}\\4-Flit Buffers\\(VC0..VC3)};
+    \node[blkamber, text width=2.4cm] (rc) at (3.2,0) {\textbf{Stage 1: RC}\\XY Route /\\Lookahead};
+    \node[blkpurple, text width=2.4cm] (va) at (6.4,0) {\textbf{Stage 2: VA}\\Assign Target\\Downstream VC};
+    \node[blkred, text width=2.4cm] (sa) at (9.6,0) {\textbf{Stage 3: SA}\\iSLIP Input/Out\\Crossbar Grant};
+    \node[blkgreen, text width=2.5cm] (st) at (12.9,0) {\textbf{Stage 4: ST/LT}\\$5 \times 5$ Crossbar\\+ Tile Link};
+    \draw[arr] (vc) -- (rc); \draw[arr] (rc) -- (va); \draw[arr] (va) -- (sa); \draw[arr] (sa) -- (st);
+    \draw[arr, dashed] (rc.north) -- ++(0,0.45) -| node[above,pos=0.25,font=\scriptsize]{Lookahead Route Next Hop (Skip RC!)} (sa.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{4-Stage Pipelined NoC Wormhole Router Datapath Featuring Lookahead Routing Bypass.}
+\end{figure}
+
+% ==============================================================================
+\section{High-Speed Iterative Arbiters (\texttt{iSLIP}) vs.\ Speculative Single-Cycle}
+% ==============================================================================
+
+Running a naive 4-stage router adds $4\text{ cycles per hop}$! Over a 12-hop Mesh traversal, router setup burns $48\text{ cycles}$ of pure L3 cache latency! Real Intel/ARM mesh fabrics compress router delay to \textbf{1--2 cycles/hop} via two critical hardware shortcuts:
+\begin{itemize}
+    \item \textbf{Lookahead Routing (\texttt{Skip RC}):} Each router computes its *downstream neighbor's* turn direction (\texttt{RC\_{hop+1}}) in advance and embeds the pre-computed turn bits inside the Head Flit header!
+    \item \textbf{Speculative Switch Allocation (\texttt{VA // SA}):} Under light traffic, the router bids for \texttt{VA} and Crossbar \texttt{SA} \textbf{in parallel} on the identical cycle (\texttt{1-cycle single-stage hit} if zero contention!), falling back seamlessly if speculation misses!
+    \item \textbf{\texttt{iSLIP} Bipartite Matching Arbiter:} Solves $N \times N$ Request--Grant--Accept crossbar matching cleanly using rotating priority pointers (\texttt{only advances round-robin pointer on ACCEPTED grants!}), delivering $100\%$ throughput on uniform traffic with zero pointer-synchronization starvation!
+\end{itemize}
+
+\begin{examplebox}{Worked Problem: Quantifying Lookahead + Speculative NoC Latency Savings}
+A 64-core server arranges tiles in an $8 \times 8$ 2D Mesh ($2.5\text{ GHz}$ clock) averaging 6 Manhattan hops for LLC misses, sending 4-flit cache line responses ($t_{\text{link}} = 1\text{ cyc/hop}$). Compare (a) Naive 4-stage NoC Router vs.\ (b) Single-Cycle Lookahead Speculative Router:
+\begin{itemize}
+    \item \textbf{(a) 4-Stage Router Latency:} $H_{\text{router}} = 4\text{ cyc} + 1\text{ cyc link} = 5\text{ cyc/hop}$. Zero-load head latency $= 6 \times 5 = 30\text{ cyc}$ + tail serialization $3\text{ cyc} = \mathbf{33\text{ cycles}}$ ($13.2\text{ ns}$).
+    \item \textbf{(b) Single-Cycle Lookahead Router:} $1\text{ cyc} + 1\text{ cyc} = 2\text{ cyc/hop}$. Total latency $= 6 \times 2 + 3 = \mathbf{15\text{ cycles}}$ ($6.0\text{ ns}$, cutting L3 NoC transit latency by $\mathbf{54.5\%}$!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why Body and Tail flits of a wormhole packet bypass Route Computation (\texttt{RC}) and Virtual Channel Allocation (\texttt{VA}) stages inside every intermediate router.
+    \item How does \textbf{Lookahead Routing} remove \texttt{RC} completely off the critical path of modern NoC mesh fabrics?
+    \item Why does McKeown's \textbf{\texttt{iSLIP}} crossbar arbiter forbid rotating an output arbiter's round-robin pointer unless its grant was explicitly \textit{accepted} by the requesting input port?
+    \item Compute unloaded cache-miss round-trip network latency across 10 hops for a 5-flit message under 3-stage pipelined routers ($1\text{ cyc}$ link wire) vs.\ 1-cycle speculative bypass routers!
+\end{enumerate}

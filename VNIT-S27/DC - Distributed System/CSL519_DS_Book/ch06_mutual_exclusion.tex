@@ -1,0 +1,277 @@
+% ==============================================================================
+% CHAPTER 6: DISTRIBUTED MUTUAL EXCLUSION ALGORITHMS
+% ==============================================================================
+\chapter{Distributed Mutual Exclusion Algorithms}
+\label{ch:mutex}
+
+Without shared memory, single-node OS semaphores (\texttt{sem\_wait}, test-and-set) cannot coordinate exclusive access to replicated resources or critical sections (CS) across networked hosts. This chapter covers Module 6 (CO1, CO3) in full: correctness criteria, evaluation metrics, non-token/permission algorithms (\textbf{Lamport}, \textbf{Ricart--Agarwala}, \textbf{Maekawa}), token-based algorithms (\textbf{Suzuki--Kasami}, \textbf{Raymond's Tree}), and scalability comparison.
+
+% ==============================================================================
+\section{Requirements, Metrics \& Algorithm Taxonomy}
+% ==============================================================================
+
+Every Distributed Mutual Exclusion (DME) protocol must satisfy three correctness invariants:
+\begin{enumerate}
+    \item \textbf{Safety (Mutual Exclusion):} At most one site executes inside its Critical Section (CS) at any instant.
+    \item \textbf{Liveness (Freedom from Deadlock):} Processes competing for the CS do not permanently block each other.
+    \item \textbf{Fairness (Freedom from Starvation \& Bounded Wait):} Every request executes CS within finite time, ideally ordered by Lamport happened-before priority.
+\end{enumerate}
+
+\textbf{Four Standard Performance Metrics (Singhal \& Shivaratri):}
+\begin{itemize}
+    \item \textbf{Messages per CS Invocation:} Number of control messages (\texttt{REQUEST}, \texttt{REPLY}, \texttt{RELEASE}, \texttt{TOKEN}) required for one CS entry + exit under low and high contention.
+    \item \textbf{Synchronization Delay ($SD$):} Elapsed time after site $S_i$ exits CS until the next waiting site $S_j$ enters CS (ideal: $1 \cdot T$, where $T$ is average one-way network delay).
+    \item \textbf{Response Time ($RT$):} Total delay from issuing a CS request until finishing CS execution.
+    \item \textbf{System Throughput:} Rate of CS completions per second: $\text{Throughput} = \frac{1}{SD + E}$, where $E$ is mean CS execution time!
+\end{itemize}
+
+\begin{notebox}{Clarification on Syllabus Grouping vs.\ Classical Literature}
+The official CSL519 syllabus text accidentally swaps the umbrella labels when listing these five algorithms (writing ``Token based -- Lamport, Ricart-Agarwala, Maekawa'' and ``Non Token -- Suzuki Kasami, Raymond''). In Singhal \& Shivaratri and universal distributed-systems literature:
+\begin{itemize}
+    \item \textbf{Permission / Non-Token Based:} Lamport, Ricart--Agarwala, Maekawa (sites exchange timestamped permission messages).
+    \item \textbf{Token Based:} Suzuki--Kasami, Raymond's Tree (possession of a unique privilege \textbf{token} authorizes CS entry).
+\end{itemize}
+Remember this exact distinction for viva and competitive examinations while covering all five algorithms thoroughly below!
+\end{notebox}
+
+% ==============================================================================
+\section{Permission-Based (Non-Token) Algorithms}
+% ==============================================================================
+
+\subsection{Lamport's Algorithm ($3(N-1)$ Messages)}
+Uses Lamport scalar timestamps $(C_i, i)$ and FIFO channels. Every site $S_i$ maintains a local \textbf{Request Queue} $RQ_i$ ordered by $(ts, \text{site\_id})$.
+
+\begin{algobox}{Lamport's Distributed Mutual Exclusion Protocol}
+\begin{enumerate}
+    \item \textbf{Request CS:} $S_i$ increments $C_i$, inserts $(C_i, i)$ into $RQ_i$, and multicasts \texttt{REQUEST(C\_i, i)} to all other $N-1$ sites.
+    \item \textbf{Receive \texttt{REQUEST(t, j)} at $S_k$:} Update $C_k$, insert \texttt{(t, j)} into $RQ_k$, and send timestamped \texttt{REPLY} back to $S_j$.
+    \item \textbf{Enter CS at $S_i$:} Permitted iff \textbf{BOTH (L1)} $S_i$ received a message with timestamp $> (C_i, i)$ from every other site $S_k$, \textbf{AND (L2)} $(C_i, i)$ sits at the head of $RQ_i$.
+    \item \textbf{Release CS:} $S_i$ removes $(C_i, i)$ from $RQ_i$ and multicasts \texttt{RELEASE(i)} to all $N-1$ peers; peers remove $(C_i, i)$ from their queues.
+\end{enumerate}
+\textbf{Complexity:} $(N-1)$ \texttt{REQUEST} + $(N-1)$ \texttt{REPLY} + $(N-1)$ \texttt{RELEASE} = $\mathbf{3(N-1)}$ messages per CS; Synchronization Delay = $\mathbf{T}$.
+\end{algobox}
+
+\subsection{Ricart--Agarwala Algorithm ($2(N-1)$ Messages --- Eliminating \texttt{RELEASE})}
+Ricart and Agarwala (1981) observed that merging \texttt{RELEASE} directly into a \textbf{deferred \texttt{REPLY}} cuts message overhead by $33\%$! This algorithm is implemented in \textbf{Indicative Lab 5}.
+
+\begin{algobox}{Ricart--Agarwala Protocol (\texttt{REQ}, Deferred \texttt{REPLY})}
+Each site $S_i$ holds state $\in \{\text{RELEASED}, \text{WANTED}, \text{HELD}\}$ and a \textbf{Deferred Reply Vector} $RD_i[1..N]$:
+\begin{enumerate}
+    \item \textbf{Request CS:} Set \texttt{state = WANTED}, choose $ts = C_i$, multicast \texttt{REQUEST(ts, i)} to all $N-1$ peers, and await $N-1$ \texttt{REPLY}s.
+    \item \textbf{Receive \texttt{REQUEST(t, j)} at $S_i$:}
+    \begin{itemize}
+        \item If \texttt{state == HELD}, \textbf{defer} replying (\texttt{RD\_i[j] = 1}).
+        \item If \texttt{state == WANTED}, compare priorities: if $(ts_i, i) < (t, j)$ ($S_i$ is older/higher priority), \textbf{defer} (\texttt{RD\_i[j] = 1}); else send \texttt{REPLY} immediately!
+        \item If \texttt{state == RELEASED}, send \texttt{REPLY} immediately.
+    \end{itemize}
+    \item \textbf{Enter \& Exit CS:} Enter when $N-1$ \texttt{REPLY}s arrive (\texttt{state = HELD}). Upon exit, set \texttt{state = RELEASED} and send \texttt{REPLY} to every site $j$ marked \texttt{RD\_i[j] = 1} (resetting $RD_i$).
+\end{enumerate}
+\textbf{Complexity:} $(N-1)$ \texttt{REQUEST} + $(N-1)$ \texttt{REPLY} = $\mathbf{2(N-1)}$ messages; Synchronization Delay = $\mathbf{T}$. (Optimized further by Roucairol--Carvalho: if a site received \texttt{REPLY} from $S_j$ and hasn't transferred permission back, it needs zero re-request to $S_j$, yielding $0 \dots 2(N-1)$ messages!)
+\end{algobox}
+
+\begin{examplebox}{Ricart--Agarwala Trace (3 Nodes $P_1, P_2, P_3$)}
+$P_1$ sends \texttt{REQ(ts=10, P\_1)} and simultaneously $P_2$ sends \texttt{REQ(ts=12, P\_2)}. $P_3$ is idle (\texttt{RELEASED}), so $P_3$ immediately replies \texttt{OK} to both $P_1$ and $P_2$. Meanwhile:
+\begin{itemize}
+    \item $P_1$ (\texttt{WANTED, 10, 1}) receives \texttt{REQ(12, P\_2)}: since $(10,1) < (12,2)$, $P_1$ \textbf{defers} $P_2$ ($RD_1[2]=1$).
+    \item $P_2$ (\texttt{WANTED, 12, 2}) receives \texttt{REQ(10, P\_1)}: since $(10,1) < (12,2)$, $P_2$ sends \texttt{OK} immediately to $P_1$!
+\end{itemize}
+$P_1$ now holds 2 \texttt{OK}s and enters CS ($2(3-1) = 4$ messages for $P_1$). When $P_1$ exits CS, it clears $RD_1[2]$ by sending \texttt{OK} to $P_2$, allowing $P_2$ to enter immediately!
+\end{examplebox}
+
+\subsection{Maekawa's Quorum-Based Algorithm ($3\sqrt{N}$ to $5\sqrt{N}$ Messages)}
+Instead of consulting all $N-1$ peers, Maekawa (1985) lets each site $S_i$ request permission only from an intersecting \textbf{Request Set (Quorum)} $R_i$ satisfying:
+\begin{enumerate}
+    \item $\forall i, j,\ R_i \cap R_j \ne \emptyset$ (every pair of quorums intersects at $\ge 1$ arbiter site!).
+    \item $S_i \in R_i$ and uniform size $|R_i| = K$ (symmetrical responsibility across $D = K$ memberships).
+\end{enumerate}
+By projective plane geometry, the minimal symmetric quorum size is $K \approx \sqrt{N}$ (specifically $N = K(K-1)+1 \implies K \approx \sqrt{N}$)!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    % Draw Fano plane intuition / quorum intersections
+    \node[blkblue, text width=3.3cm] (r1) at (0, 1.3) {\textbf{Quorum $R_1$}\\$\{S_1, S_2, S_3\}$};
+    \node[blkgreen, text width=3.3cm] (r2) at (5.6, 1.3) {\textbf{Quorum $R_2$}\\$\{S_2, S_4, S_5\}$};
+    \node[blkamber, text width=3.3cm] (r3) at (2.8, -0.8) {\textbf{Shared Arbiter $S_2$}\\Locks for only 1 requester at a time!};
+
+    \draw[arr] (r1.south) -- (r3.north west) node[midway, left, font=\scriptsize]{\texttt{REQ(ts)}};
+    \draw[arr] (r2.south) -- (r3.north east) node[midway, right, font=\scriptsize]{\texttt{REQ(ts)}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Maekawa Quorum Intersection: $R_1 \cap R_2 = \{S_2\}$ Prevents Simultaneous CS Entry in $O(\sqrt{N})$ Messages.}
+\end{figure}
+
+\textbf{Deadlock in Basic Maekawa \& Its Fix (\texttt{FAILED}, \texttt{INQUIRE}, \texttt{RELINQUISH}):}
+Suppose $S_1$ locks $S_1, S_2$ and awaits $S_3$; simultaneously $S_2$ locks $S_4$ and awaits $S_2$, creating a circular wait inside intersecting arbiters! Maekawa resolves this via priority preemption:
+\begin{itemize}
+    \item If arbiter $S_k$ is already locked for \texttt{X} when higher-priority \texttt{Y} arrives ($\text{ts}_Y < \text{ts}_X$), $S_k$ sends \textbf{\texttt{INQUIRE}} to \texttt{X}.
+    \item If \texttt{X} already received \textbf{\texttt{FAILED}} from \textit{another} arbiter (so \texttt{X} cannot complete its quorum yet), \texttt{X} yields by returning \textbf{\texttt{RELINQUISH}} to $S_k$, allowing $S_k$ to grant \textbf{\texttt{LOCKED}} to higher-priority \texttt{Y}!
+\end{itemize}
+\textbf{Complexity:} Without contention: $3(K-1) \approx \mathbf{3\sqrt{N}}$ messages (\texttt{REQ}, \texttt{LOCKED}, \texttt{RELEASE}); worst-case with \texttt{INQUIRE}/\texttt{RELINQUISH}: $\mathbf{5\sqrt{N}}$ messages; Synchronization Delay = $\mathbf{2T}$ (Wait for \texttt{RELEASE} then \texttt{LOCKED}).
+
+% ==============================================================================
+\section{Token-Based Algorithms}
+% ==============================================================================
+
+A single unique \textbf{Privilege Token} circulates; the holder enters CS freely without seeking external permission, eliminating simultaneous-entry ambiguity.
+
+\subsection{Suzuki--Kasami Broadcast Algorithm ($0$ or $N$ Messages --- Lab 6)}
+Each site $S_i$ maintains an integer array $RN_i[1..N]$ recording the \textbf{largest sequence number ever requested} by every peer. The unique \textbf{Token} carries two structures: \texttt{(Q, LN[1..N])}, where $LN[k]$ records the sequence number of the \textbf{last executed CS} by $S_k$, and $Q$ is a FIFO queue of pending requesters.
+
+\begin{algobox}{Suzuki--Kasami Protocol (Executed Across Lab 6 Threads)}
+\begin{enumerate}
+    \item \textbf{Request CS at $S_i$:} If $S_i$ already holds idle token $\implies$ \textbf{0 messages}, enter immediately! Otherwise increment $RN_i[i] \leftarrow RN_i[i] + 1$ and broadcast \texttt{REQUEST(i, sn = RN\_i[i])} to all $N-1$ peers.
+    \item \textbf{Receive \texttt{REQUEST(j, sn)} at $S_k$:} Update $RN_k[j] \leftarrow \max(RN_k[j], sn)$ (filtering stale delayed requests!). If $S_k$ holds the idle token AND $RN_k[j] = LN[j] + 1$, immediately transmit the Token to $S_j$.
+    \item \textbf{Exit CS at $S_i$:} Update $LN[i] \leftarrow RN_i[i]$. For every site $j \notin Q$ whose $RN_i[j] = LN[j] + 1$, append $j$ to $Q$. If $Q$ is non-empty, pop the front site $k$ and send the Token \texttt{(Q, LN)} to $S_k$!
+\end{enumerate}
+\textbf{Complexity:} $\mathbf{0}$ messages (token held locally) or $\mathbf{N}$ messages ($(N-1)$ \texttt{REQUEST} + $1$ \texttt{TOKEN}); Synchronization Delay = $\mathbf{0}$ or $\mathbf{T}$.
+\end{algobox}
+
+\subsection{Raymond's Tree-Based Algorithm ($O(\log N)$ Average Messages)}
+Organizes all $N$ nodes into a fixed undirected spanning tree. Every node stores a single \textbf{\texttt{HOLDER}} pointer directed \textbf{toward the current token holder} (so the tree acts as a dynamic rooted directed sink tree!) plus a local FIFO \textbf{\texttt{REQUEST\_Q}}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[proc, fill=dsGreen!25] (n1) at (0, 1.5) {$N_1$\\\tiny TOKEN};
+    \node[proc] (n2) at (-2.4, 0.3) {$N_2$\\\tiny\texttt{H=$N_1$}};
+    \node[proc] (n3) at (2.4, 0.3) {$N_3$\\\tiny\texttt{H=$N_1$}};
+    \node[proc] (n4) at (-3.6, -1.1) {$N_4$\\\tiny\texttt{H=$N_2$}};
+    \node[proc, fill=dsAmber!20] (n5) at (-1.2, -1.1) {$N_5$\\\tiny\texttt{H=$N_2$}};
+
+    \draw[arr] (n2) -- (n1);
+    \draw[arr] (n3) -- (n1);
+    \draw[arr] (n4) -- (n2);
+    \draw[arr] (n5) -- (n2);
+    \draw[darr, dsAccent] (n5.east) to[bend right=25] node[right, font=\scriptsize]{1. \texttt{REQ} up to $N_2 \to N_1$} (n2.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Raymond's Spanning Tree: \texttt{HOLDER} Pointers Always Orient Toward the Token Holder; Forwarding the Token Reverses Edges.}
+\end{figure}
+
+\begin{algobox}{Raymond's Protocol (Pointer Reversal Along Tree Paths)}
+\begin{enumerate}
+    \item To request CS, $S_i$ pushes \texttt{self} onto its $REQUEST\_Q_i$. If $S_i$ does not hold the token and $REQUEST\_Q_i$ previously had 0 entries (greedy suppression!), $S_i$ sends a single \texttt{REQUEST} along \texttt{HOLDER} toward root.
+    \item Intermediate nodes append the requester to their local $REQUEST\_Q$ and forward only \textbf{one} \texttt{REQUEST} upward if their queue just became non-empty.
+    \item When the root finishes CS (or holds idle token with non-empty $REQUEST\_Q$), it pops $S_{\text{next}} = \text{pop}(REQUEST\_Q)$, sets \textbf{\texttt{HOLDER = S\_next}} (reversing edge!), and forwards \texttt{TOKEN} to $S_{\text{next}}$. If $REQUEST\_Q$ remains non-empty, it immediately appends a \texttt{REQUEST} behind the departing token!
+\end{enumerate}
+\textbf{Complexity:} Average tree diameter $O(\log N)$ $\implies \mathbf{O(\log N)}$ messages (light load) shrinking to \textbf{$\sim 4$ messages} under saturated continuous demand! Worst-case line topology: $O(N)$ messages; Synchronization Delay = $(D/2) \cdot T$.
+\end{algobox}
+
+% ==============================================================================
+\section{Comprehensive Comparison \& Scalability Analysis}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.1cm} c c c X}
+\toprule
+Algorithm & Type & Light Msgs & Heavy Msgs & Sync Delay & Key Vulnerability / Strength \\
+\midrule
+Lamport & Non-Token & $3(N-1)$ & $3(N-1)$ & $T$ & Simplest total order; high traffic ($3(N-1)$) \\
+Ricart--Agarwala & Non-Token & $2(N-1)$ & $2(N-1)$ & $T$ & Optimal flat permission ($33\%$ less than Lamport); $N$-way failure risk \\
+Maekawa & Non-Token (Quorum) & $3\sqrt{N}$ & $5\sqrt{N}$ & $2T$ & Sublinear scaling ($O(\sqrt{N})$); complex \texttt{INQUIRE}/\texttt{RELINQUISH} \\
+\midrule
+Suzuki--Kasami & Token & $0$ or $N$ & $N$ & $0$ or $T$ & Zero extra delay when holding token; broadcast \texttt{REQUEST} still $O(N)$ \\
+Raymond & Token (Tree) & $O(\log N)$ & $\sim 4$ & $O(\log N)T$ & Lowest heavy-load traffic overall; vulnerable if internal tree node crashes \\
+\bottomrule
+\end{tabularx}
+\caption{End-to-End Complexity, Synchronization Delay, and Fault Trade-Offs of Distributed Mutex Algorithms.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.88\textwidth, height=5.8cm,
+    xlabel={Number of Sites ($N$)},
+    ylabel={Messages per CS Entry},
+    xmin=4, xmax=64, ymin=0, ymax=195,
+    grid=major,
+    legend pos=north west,
+    legend style={font=\scriptsize}
+]
+\addplot[domain=4:64, samples=30, thick, dsAccent] {3*(x-1)};
+\addlegendentry{Lamport: $3(N-1)$}
+\addplot[domain=4:64, samples=30, thick, dsSecondary] {2*(x-1)};
+\addlegendentry{Ricart--Agarwala: $2(N-1)$}
+\addplot[domain=4:64, samples=30, thick, dsPurple] {x};
+\addlegendentry{Suzuki--Kasami: $N$}
+\addplot[domain=4:64, samples=30, thick, dsAmber, dashed] {5*sqrt(x)};
+\addlegendentry{Maekawa Worst: $5\sqrt{N}$}
+\addplot[domain=4:64, samples=30, thick, dsGreen, ultra thick] {2*ln(x)/ln(2)};
+\addlegendentry{Raymond Avg: $2\log_2 N$}
+\end{axis}
+\end{tikzpicture}
+\caption{Message Complexity Scaling Across Cluster Sizes ($N = 4 \dots 64$ Sites).}
+\end{figure}
+
+% ==============================================================================
+\section{Detailed Load-Condition Behavior \& Multi-Node Traces}
+\label{sec:mutex_traces}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} X X}
+\toprule
+Algorithm & Light Load Behavior ($\text{Contention} \approx 0$) & Heavy Load Saturation ($\text{All } N \text{ Nodes Queued}$) \\
+\midrule
+Lamport & Always $3(N-1)$ msgs; delay $= 2T + E$ (unless idle broadcast ignored) & Strictly queued by \texttt{(ts, pid)}; sync delay $= T$; throughput $= 1/(T+E)$ \\
+Ricart--Agarwala & Always $2(N-1)$ msgs; response time $= 2T + E$ & Deferred \texttt{REPLY} passes baton directly: sync delay $= T$ \\
+Maekawa & $3\sqrt{N}$ msgs; waiting delay $= 2T$ & Rises to $5\sqrt{N}$ msgs due to \texttt{INQUIRE}/\texttt{RELINQUISH}; sync delay $= 2T$ \\
+Suzuki--Kasami & $0$ msgs (token held locally) or $N$ msgs & Passes token hop-by-hop along $Q$: $N$ msgs, sync delay $= T$ \\
+Raymond's Tree & $2 \cdot \text{avg\_depth} \approx O(\log N)$ msgs & Converges toward \textbf{4 msgs/CS} cleanly via request coalescing! \\
+\bottomrule
+\end{tabularx}
+\caption{Performance Comparison Under Light Contention vs.\ Heavy Saturation.}
+\end{table}
+
+\begin{examplebox}{Step-by-Step 4-Site Suzuki--Kasami Trace (\texttt{N = 4}, Token Starts at \texttt{S\_1})}
+Initially: all $RN_k = [0,0,0,0]$, Token at $S_1$ with $Q = []$, $LN = [0,0,0,0]$.
+\begin{enumerate}
+    \item $S_2$ requests CS: increments $RN_2[2] = 1$ and sends \texttt{REQ(2, 1)} to $S_1, S_3, S_4$. Wait: $S_1$ receives \texttt{REQ(2, 1)}, updates $RN_1[2] = 1 = LN[2]+1$; since $S_1$ is idle holding Token, $S_1$ transfers Token to $S_2$.
+    \item While $S_2$ executes inside CS, $S_3$ and $S_4$ both request CS: \texttt{REQ(3, 1)} and \texttt{REQ(4, 1)} update everyone's $RN$ to $[0, 1, 1, 1]$.
+    \item $S_2$ exits CS: sets $LN[2] \leftarrow RN_2[2] = 1$. Scans $j \in \{1, 3, 4\}$: finds $RN_2[3]=1=LN[3]+1$ and $RN_2[4]=1=LN[4]+1 \implies$ appends \texttt{3, 4} into $Q = [3, 4]$. Pops front \textbf{\texttt{3}} ($Q = [4]$) and mails Token \texttt{(Q=[4], LN=[0,1,0,0])} to \textbf{$S_3$}!
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{Step-by-Step 5-Node Raymond's Tree Pointer Reversal Table}
+Consider tree $N_4 \to N_2 \to N_1$, $N_5 \to N_2 \to N_1$, and $N_3 \to N_1$, where $N_1$ holds the idle Token (\texttt{H[1]=self, H[2]=1, H[3]=1, H[4]=2, H[5]=2}):
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{c p{3.0cm} p{3.9cm} X}
+\toprule
+Step & Event Trigger & Queues Updated & \texttt{HOLDER} Pointers After Step \\
+\midrule
+1 & $N_5$ requests CS & $Q_5 = [5]$, sends \texttt{REQ} to $N_2$ & Unchanged ($N_1$ still root) \\
+2 & $N_2$ gets \texttt{REQ} from $N_5$ & $Q_2 = [5]$, forwards 1 \texttt{REQ} to $N_1$ & Unchanged \\
+3 & $N_4$ requests CS & $Q_4 = [4]$, $Q_2 = [5, 4]$ (coalesced!) & Unchanged (0 extra \texttt{REQ} sent) \\
+4 & $N_1$ sends Token & Pops $Q_1=[2]$ $\to$ sends \texttt{TOKEN} to $N_2$ & \texttt{H[1]=2} (edge flipped) \\
+5 & $N_2$ forwards \texttt{TOKEN} & Pops $5$ from $Q_2$; $Q_2=[4] \ne \emptyset$ $\implies$ sends \texttt{REQ} behind Token & \texttt{H[2]=5} (path to $N_5$) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Because $N_2$ coalesced $N_4$'s concurrent request into $Q_2$, only \textbf{one} extra \texttt{REQ} traveled back alongside the Token instead of waking $N_1$!
+\end{examplebox}
+
+\begin{examplebox}{Why Ricart--Agarwala Guarantees Starvation-Freedom \& Bounded Wait}
+Because requests carry strict total-order scalar timestamps \texttt{(ts, site\_id)} over FIFO reliable links, every newly issued CS request from any peer receives timestamp strictly greater than all pending older requests (\texttt{LC2} advances sender clocks upon receiving messages!). Consequently, a request holding \texttt{(ts\_i, i)} waits for at most all requests with \texttt{(ts\_j, j) < (ts\_i, i)}---a strictly finite prefix that drains sequentially in bounded time!
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compare the exact message count for 100 CS entries in a $N = 16$-node cluster under Lamport, Ricart--Agarwala, Maekawa (worst case), Suzuki--Kasami (different node each time), and Raymond ($\log_2 N$ tree path).
+    \item Why can Maekawa's basic algorithm deadlock without \texttt{INQUIRE} and \texttt{RELINQUISH}, whereas Ricart--Agarwala never deadlocks?
+    \item In Suzuki--Kasami, suppose $RN_3 = [4, 2, 7]$ and the token arrives at $S_3$ carrying $LN = [4, 1, 6]$ and empty $Q$. Update $LN$ after $S_3$ finishes CS and determine who receives the token next!
+    \item Trace Raymond's tree edges (\texttt{HOLDER} pointers) when $N_5$ requests and receives the token from root $N_1$ through $N_2$. Which edges invert?
+\end{enumerate}

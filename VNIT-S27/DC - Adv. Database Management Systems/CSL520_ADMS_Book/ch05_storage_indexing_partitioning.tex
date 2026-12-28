@@ -1,0 +1,255 @@
+% ==============================================================================
+% CHAPTER 5: LOGICAL & PHYSICAL STORAGE, B+ TREES & PARTITIONING
+% ==============================================================================
+\chapter{Logical \& Physical Storage, B+ Trees \& Partitioning}
+\label{ch:storage_indexing}
+
+\begin{corebox}{From Tablespaces Down to Slotted Bytes and Index Trees}
+Query latency in disk-backed DBMSs is dominated by the number of 8\,KB page I/Os. Understanding the logical storage hierarchy (\textit{Tablespace $\to$ Segment $\to$ Extent $\to$ Page}), physical \textbf{Slotted Page layouts}, \textbf{Heap vs. Index-Organized Tables (IOT) vs. Clusters}, \textbf{B+ Tree / Bitmap indexing}, and \textbf{Table Partitioning} (Lab Experiment 5) is essential for physical database design under Course Outcome CO2.
+\end{corebox}
+
+% ==============================================================================
+\section{Logical Storage Hierarchy \& Slotted Page Architecture}
+\label{sec:logical_physical}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.7cm]
+    \node[blkblue, minimum width=2.3cm] (db) {\textbf{Database}\\(Collection of\\Tablespaces)};
+    \node[blkamber, right=0.6cm of db, minimum width=2.4cm] (ts) {\textbf{Tablespace}\\(Maps to 1+\\OS Datafiles)};
+    \node[blkpurple, right=0.6cm of ts, minimum width=2.5cm] (seg) {\textbf{Segment}\\(Table, Index,\\or Undo Object)};
+    \node[blkgreen, right=0.6cm of seg, minimum width=2.5cm] (ext) {\textbf{Extent}\\(Contiguous\\Run of Pages)};
+    \node[blkred, right=0.6cm of ext, minimum width=2.5cm] (blk) {\textbf{Data Block / Page}\\(Atomic I/O Unit:\\8\,KB or 16\,KB)};
+
+    \draw[arr] (db)--(ts); \draw[arr] (ts)--(seg); \draw[arr] (seg)--(ext); \draw[arr] (ext)--(blk);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Logical-to-Physical Storage Hierarchy in Enterprise RDBMSs (Oracle / PostgreSQL).}
+\end{figure}
+
+\subsection{Slotted Page Architecture (Handling Variable-Length Tuples)}
+Because rows with \texttt{VARCHAR} attributes vary in length and get updated or deleted dynamically, packing them sequentially from byte 0 would break external index pointers (\texttt{RID} / \texttt{TID} $= (\text{PageID}, \text{SlotNum})$) whenever a page compacts! The \textbf{Slotted Page} solves this with a bi-directional layout:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0cm]
+    \node[blkamber, minimum width=2.8cm, minimum height=1.2cm] (hdr) {\textbf{Page Header}\\LSN, Slot Count,\\Free Space Offset};
+    \node[blkblue, right=0cm of hdr, minimum width=2.8cm, minimum height=1.2cm] (slots) {\textbf{Slot Array} $\longrightarrow$\\$(\text{Offset}_0, \text{Len}_0), \dots$};
+    \node[blk, right=0cm of slots, minimum width=3.4cm, minimum height=1.2cm] (free) {\textbf{Free Space}\\(Shrinks from both ends)};
+    \node[blkgreen, right=0cm of free, minimum width=3.4cm, minimum height=1.2cm] (tups) {$\longleftarrow$ \textbf{Tuple Data}\\Tuple 2 $\mid$ Tuple 1 $\mid$ Tuple 0};
+
+    \draw[darr] ($(slots.south)+(0.3,-0.15)$) to[bend right=25] node[below, font=\scriptsize] {Points to physical byte offset} ($(tups.south)+(-0.6,-0.15)$);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Slotted Page Internal Layout Decoupling Logical Slot IDs from Physical Byte Offsets.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Row Migration:} When an \texttt{UPDATE} enlarges a row so it no longer fits on its home page, the row moves to a new page while leaving a forwarding pointer at its original slot (preserving index \texttt{RID}s at the cost of 2 page I/Os per read).
+    \item \textbf{Row Chaining / TOAST:} When a single tuple exceeds the entire page size (e.g., large text/BLOB $> 8\text{ KB}$), it is split across chained blocks or out-of-line compressed TOAST tables.
+\end{itemize}
+
+% ==============================================================================
+\section{Heap Tables, Index-Organized Tables (IOT) \& Clusters}
+\label{sec:table_orgs}
+% ==============================================================================
+
+Directly supporting Indicative Lab Experiment 5 (\textit{tables, Index-Organized Tables, clusters, partitioning}):
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.8cm} X X}
+\toprule
+Storage Structure & Physical Placement & Best Workload & Trade-Offs \\
+\midrule
+Heap-Organized Table & Tuples placed in any page with free space (unordered); secondary indexes store \texttt{ROWID}. & High-speed bulk inserts; lookups via multiple secondary indexes. \\
+Index-Organized Table (IOT / Clustered) & Full tuple rows stored directly inside the leaf pages of a Primary-Key B+ Tree (default in MySQL InnoDB!). & Range queries and point lookups on Primary Key ($1\times$ I/O, no heap hop); slower secondary indexes (store PK, not ROWID) & page splits on random PKs. \\
+Indexed Cluster & Pre-joins two or more tables (e.g., \texttt{Dept} + \texttt{Emp}) physically onto the \emph{same} data block by shared cluster key (\texttt{did}). & Frequent joins on cluster key (zero join I/O!); degrades full scans of a single table alone. \\
+Hash Cluster & Computes $\mathrm{hash}(\text{key}) \bmod B$ directly to physical block address without any B+ Tree traversal. & Exact equality lookups (\texttt{WHERE id = ?}) in $O(1)$ I/O; cannot answer range queries (\texttt{BETWEEN}). \\
+\bottomrule
+\end{tabularx}
+\caption{Physical Table Storage Organizations (Lab Experiment 5).}
+\end{table}
+
+% ==============================================================================
+\section{B+ Tree Indexing, Bitmap Indexes \& Cost Calculations}
+\label{sec:bplustree}
+% ==============================================================================
+
+A \textbf{B+ Tree} is a balanced $m$-way search tree optimized for disk pages: internal nodes store only routing keys and child page pointers (maximizing fan-out $f_{\text{fan}}$), while \emph{all} data pointers (or full rows in an IOT) reside in doubly-linked leaf pages for fast sequential range scans!
+
+\begin{theorybox}{B+ Tree Fan-Out \& Height Formula}
+Given page size $P$ bytes, key size $K$ bytes, and child pointer size $R$ bytes, an internal node holds at most $f_{\text{fan}}$ pointers satisfying:
+\[
+    f_{\text{fan}} \cdot R + (f_{\text{fan}} - 1) \cdot K \le P \implies f_{\text{fan}} = \left\lfloor \frac{P + K}{K + R} \right\rfloor.
+\]
+With average occupancy $\approx 69\%$ ($\ln 2$), a B+ Tree of height $h$ indexes $\approx (0.69 \cdot f_{\text{fan}})^h$ records.\\
+\textbf{Numerical Example:} With $P = 8192\text{ B}$, $K = 8\text{ B}$ (\texttt{BIGINT}), $R = 8\text{ B}$, $f_{\text{fan}} = \lfloor 8200 / 16 \rfloor = \mathbf{512}$. At $69\%$ fill ($\sim 350$ children/node), a 3-level B+ Tree holds $350^3 \approx \mathbf{4.28 \times 10^7}$ keys, and a 4-level tree holds $350^4 \approx \mathbf{1.5 \times 10^{10}}$ keys---finding any row in 3--4 I/Os (with top 2 levels pinned in Buffer Pool $\implies$ 1 disk I/O)!
+\end{theorybox}
+
+\begin{examplebox}{Worked B+ Tree Insertion \& Node Split (Order $n = 4$, Max 3 Keys/Node)}
+Start with a single leaf containing keys $[10, 20, 30]$. Now insert key $25$:
+\begin{enumerate}
+    \item Leaf $[10, 20, 25, 30]$ overflows (4 keys $> 3$).
+    \item Split leaf into left leaf $[10, 20]$ and right leaf $[25, 30]$ linked via sibling pointer.
+    \item \textbf{Copy up} (since it is a leaf split!) the smallest key of the right leaf ($25$) into a new parent root $[25]$.
+    \item If an \emph{internal} node later overflows (e.g., $[10, 25, 40, 55]$), split into $[10]$ and $[40, 55]$ and \textbf{push up} the middle key $25$ (do not duplicate it in both children!).
+\end{enumerate}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    % Before
+    \node[blkblue, minimum width=2.8cm] (b) {$[10 \mid 20 \mid 30]$\\(Full Leaf, Max 3)};
+    \node[right=0.6cm of b, font=\small\bfseries\color{dbPrimary}] (arr1) {$\xrightarrow{\text{Insert } 25}$};
+    % After Split
+    \node[blkamber, right=0.6cm of arr1, xshift=1.4cm, minimum width=1.6cm] (root) {\textbf{Root:} $[25]$};
+    \node[blkgreen, below left=0.7cm and 0.1cm of root, minimum width=2.0cm] (l1) {$[10 \mid 20]$};
+    \node[blkgreen, below right=0.7cm and 0.1cm of root, minimum width=2.0cm] (l2) {$[25 \mid 30]$};
+
+    \draw[arr] (root.south west) -- (l1.north);
+    \draw[arr] (root.south east) -- (l2.north);
+    \draw[biarr, color=dbSecondary] (l1.east) -- (l2.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{B+ Tree Leaf Split on Inserting \texttt{25}: Copying Up Separator \texttt{25} and Linking Leaf Siblings.}
+\end{figure}
+
+\subsection{Oracle Extended \texttt{ROWID} Physical Address Anatomy}
+An Oracle 10-byte Extended \texttt{ROWID} (\texttt{OOOOOO.FFF.BBBBBB.RRR}, Base-64 encoded into 18 characters) encodes the exact physical tuple location:
+(1) \textbf{Data Object Number} (\texttt{OOOOOO}, 32 bits identifying segment/partition), (2) \textbf{Relative File Number} (\texttt{FFF}, 10 bits), (3) \textbf{Block Number} (\texttt{BBBBBB}, 22 bits inside datafile), and (4) \textbf{Row Slot Number} (\texttt{RRR}, 16 bits indexing the slotted page directory!).
+
+\subsection{Covering Indexes, Clustered vs. Unclustered Scans \& Bitmap Indexes}
+\begin{itemize}
+    \item \textbf{Covering Index (Index-Only Scan):} Including non-key columns in the index leaf (\texttt{CREATE INDEX idx ON Emp(did) INCLUDE (salary)}) lets queries like \texttt{SELECT AVG(salary) FROM Emp WHERE did = 5} answer directly from the index without touching heap pages (provided the PostgreSQL \textbf{Visibility Map} marks pages all-visible).
+    \item \textbf{Clustered vs. Unclustered Index Selectivity Crossover:} In a \textbf{clustered} index (rows physically sorted by index key), retrieving $10\%$ of a $10{,}000$-page table reads only $\sim 1000$ contiguous pages. In an \textbf{unclustered} secondary index, $10\%$ of $1{,}000{,}000$ rows ($100{,}000$ tuples) scattered randomly across pages can trigger up to $100{,}000$ random heap page I/Os---$10\times$ slower than a sequential full table scan! Therefore, cost-based optimizers switch from unclustered Index Scan to Sequential Scan once selectivity exceeds $\sim 5\%$--$15\%$.
+    \item \textbf{Bitmap Indexes:} For low-cardinality OLAP attributes (e.g., \texttt{gender} $\in \{M,F\}$, \texttt{region} $\in \{N,S,E,W\}$), stores one bit-vector of length $n_r$ per distinct value. Multi-predicate filters (\texttt{WHERE gender='F' AND region='N'}) execute via CPU-native bitwise \texttt{AND} instructions in nanoseconds! Unsuitable for high-concurrency OLTP writes due to bit-vector locking.
+\end{itemize}
+
+\begin{examplebox}{Worked Bitmap Index Bitwise Query Evaluation}
+Suppose a 6-row table \texttt{Customers} has bitmaps for \texttt{gender} and \texttt{tier}:
+\begin{itemize}
+    \item \texttt{gender='F'}: \texttt{1 0 1 1 0 1} \qquad \texttt{gender='M'}: \texttt{0 1 0 0 1 0}
+    \item \texttt{tier='GOLD'}: \texttt{1 1 0 1 0 0} \qquad \texttt{tier='SILVER'}: \texttt{0 0 1 0 1 1}
+\end{itemize}
+To answer \texttt{SELECT COUNT(*) FROM Customers WHERE gender='F' AND tier='GOLD'}:
+\[
+    \texttt{101101}_2 \;\land\; \texttt{110100}_2 = \mathbf{\texttt{100100}_2} \implies \text{popcount} = \mathbf{2}\text{ rows (Row 0 and Row 3)}!
+\]
+\end{examplebox}
+
+\subsection{B+ Tree Deletion \& PAX Hybrid Page Layout}
+When a key deletion causes a B+ Tree leaf (or internal node) to fall below minimum occupancy ($\lceil n/2 \rceil - 1$ keys): (1) \textbf{Redistribute (Borrow)} a key from an immediate sibling if the sibling has extra keys, updating the separator key in the parent; (2) otherwise \textbf{Merge} the two siblings into one node and delete the separator from the parent (propagating upward if the parent underflows).\\
+Meanwhile, \textbf{PAX (Partition Attributes Across)} organizes each individual 8\,KB slotted page column-by-column internally (minipages per attribute inside one page), achieving row-store single-page writes alongside columnar CPU cache locality!
+
+\subsection{Dynamic Hash Indexing: Extendible vs. Linear Hashing}
+While B+ Trees handle range queries (\texttt{BETWEEN}) in $O(\log_B N)$ I/Os, exact equality queries (\texttt{WHERE id = ?}) can run in $O(1)$ I/O via dynamic hash indexes:
+\begin{itemize}
+    \item \textbf{Extendible Hashing:} Maintains an in-memory directory of size $2^{d}$ (where $d$ is \textbf{Global Depth}) pointing to disk buckets, each storing a \textbf{Local Depth} $d_i \le d$. When a bucket overflows: if $d_i < d$, split \emph{only} that bucket ($d_i \leftarrow d_i + 1$) without doubling the directory; if $d_i = d$, double the directory ($d \leftarrow d + 1$) and split the bucket. Zero long overflow chains!
+    \item \textbf{Linear Hashing:} Eliminates the directory entirely by splitting buckets $0, 1, 2, \dots$ in round-robin order tracked by a split pointer $s$ whenever load factor exceeds a threshold (e.g., $75\%$).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    \node[blkamber, minimum width=2.4cm] (dir) {\textbf{Directory ($d=2$)}\\ \texttt{00} $\to B_0$\\ \texttt{01} $\to B_1$\\ \texttt{10} $\to B_2$\\ \texttt{11} $\to B_1$};
+    \node[blkblue, right=1.4cm of dir, yshift=0.8cm, minimum width=3.1cm] (b0) {Bucket $B_0$ ($d_0 = 2$)\\Keys: \texttt{0001, 0011}};
+    \node[blkgreen, below=0.35cm of b0, minimum width=3.1cm] (b1) {Bucket $B_1$ ($d_1 = 1$)\\Keys: \texttt{0100, 1101} (Shared!)};
+    \node[blkpurple, below=0.35cm of b1, minimum width=3.1cm] (b2) {Bucket $B_2$ ($d_2 = 2$)\\Keys: \texttt{1001, 1010}};
+
+    \draw[arr] (dir.east) |- (b0.west);
+    \draw[arr] (dir.east) -- (b1.west);
+    \draw[arr] (dir.east) |- (b2.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Extendible Hashing Directory ($d=2$) Sharing Bucket $B_1$ ($d_1=1$) Prior to Split.}
+\end{figure}
+
+\begin{examplebox}{Worked Linear Hashing Bucket Split Trace}
+Start with $M = 4$ initial buckets ($B_0, B_1, B_2, B_3$), split pointer $s = 0$, and hash family $h_0(k) = k \bmod 4$, $h_1(k) = k \bmod 8$. Suppose inserting key $13$ ($13 \bmod 4 = 1$) overflows bucket $B_1$:
+\begin{enumerate}
+    \item Linear Hashing temporarily places $13$ in an overflow page attached to $B_1$, \textbf{but splits bucket $s = 0$ ($B_0$)} (not $B_1$!) using $h_1(k) = k \bmod 8$!
+    \item Keys in $B_0$ distribute between $B_0$ ($k \bmod 8 = 0$) and new bucket $B_4$ ($k \bmod 8 = 4$), and $s$ advances to $1$.
+    \item On the \emph{next} overflow anywhere, $B_1$ splits into $B_1$ and $B_5$, resolving $B_1$'s overflow chain cleanly without ever needing a directory!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Table Partitioning Strategies (Lab Experiment 5)}
+\label{sec:partitioning}
+% ==============================================================================
+
+Partitioning splits a single logical table into smaller physical segments called \textbf{partitions} while keeping SQL queries transparent:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Partitioning Type & Partition Key Mapping & Operational Benefits \\
+\midrule
+Range Partitioning & Contiguous ranges (e.g., \texttt{order\_date} by month/year). & Instant \textbf{Partition Pruning} on date filters; instant archival via \texttt{DROP/DETACH PARTITION}. \\
+List Partitioning & Explicit discrete sets (e.g., \texttt{region IN ('IN', 'SG')}). & Isolates regional compliance / GDPR data residency. \\
+Hash Partitioning & Assigns $\mathrm{hash}(key) \bmod P$ uniformly across $P$ buckets. & Eliminates hot-spots on sequential IDs; enables parallel \textbf{Partition-Wise Joins}. \\
+Composite (Range-Hash) & Range on date $\to$ Hash sub-partitions on \texttt{cust\_id}. & Combines time-series retention with parallel join throughput. \\
+\bottomrule
+\end{tabularx}
+\caption{Table Partitioning Architectures in RDBMS and Big Data Engines.}
+\end{table}
+
+\begin{examplebox}{Oracle / PostgreSQL Range Partitioning DDL}
+\begin{lstlisting}[language=SQL]
+CREATE TABLE Sales (sale_id BIGINT, sale_date DATE, amount NUMERIC)
+PARTITION BY RANGE (sale_date) (
+    PARTITION p_2025 VALUES LESS THAN (DATE '2026-01-01'),
+    PARTITION p_2026 VALUES LESS THAN (DATE '2027-01-01'),
+    PARTITION p_max  VALUES LESS THAN (MAXVALUE)
+);
+-- Optimizer automatically prunes p_2025 and p_max for:
+SELECT SUM(amount) FROM Sales WHERE sale_date >= DATE '2026-06-01';
+\end{lstlisting}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0cm]
+    \node[blkamber, minimum width=2.3cm, minimum height=1.2cm] (hdr) {\textbf{PAX Header}\\Slot Count, Offsets};
+    \node[blkblue, right=0cm of hdr, minimum width=3.1cm, minimum height=1.2cm] (m1) {\textbf{Minipage 1 (\texttt{id})}\\ \texttt{101 | 102 | 103}};
+    \node[blkgreen, right=0cm of m1, minimum width=3.4cm, minimum height=1.2cm] (m2) {\textbf{Minipage 2 (\texttt{dept})}\\ \texttt{CSE | CSE | ECE}};
+    \node[blkpurple, right=0cm of m2, minimum width=3.4cm, minimum height=1.2cm] (m3) {\textbf{Minipage 3 (\texttt{sal})}\\ \texttt{95k | 88k | 92k}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PAX (Partition Attributes Across) Hybrid 8\,KB Page Layout Combining Row Writes with Columnar CPU Cache Locality.}
+\end{figure}
+
+\subsection{Free Space Map (FSM), Visibility Map (VM) \& Composite Index Ordering}
+\begin{itemize}
+    \item \textbf{Free Space Map (FSM) \& Visibility Map (VM):} Instead of scanning thousands of pages on \texttt{INSERT}, PostgreSQL checks a compact tree-structured FSM tracking free bytes per page. Meanwhile, the VM uses 2 bits per page (\texttt{all-visible}, \texttt{all-frozen}) so \textbf{Index-Only Scans} can trust covering index results without checking heap tuple \texttt{xmin}/\texttt{xmax} headers!
+    \item \textbf{Composite Index Column Order Rule:} A B+ Tree index on \texttt{(a, b, c)} accelerates prefixes \texttt{(a)}, \texttt{(a, b)}, and \texttt{(a, b, c)}, but \emph{cannot} efficiently seek on \texttt{(b)} alone! Place high-equality/selective columns first, and range columns last.
+\end{itemize}
+
+\section*{Chapter 5 Practice Exercises}
+\begin{enumerate}
+    \item Why do Slotted Pages store a Slot Array of offsets rather than packing variable-length tuples directly from byte 0?
+    \item Contrast an Index-Organized Table (IOT) with a Heap Table regarding (a) primary-key range scans, (b) secondary index lookups, and (c) random primary-key inserts.
+    \item Calculate the maximum fan-out $f_{\text{fan}}$ of a B+ Tree internal node with $16\text{ KB}$ pages, $12$-byte keys, and $8$-byte page pointers.
+    \item Compare Range, List, and Hash partitioning, and explain how Partition Pruning reduces query I/O.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 5 Key Takeaways}
+\begin{itemize}
+    \item Slotted pages decouple external \texttt{RID}s from physical byte offsets during in-page compaction.
+    \item Choose Heap tables for write-heavy workloads, IOTs for PK-centric scans, Clusters for static pre-joined tables, and Bitmaps for low-cardinality OLAP filters.
+    \item Partitioning enables Partition Pruning, Partition-Wise Joins, and fast time-series archival.
+\end{itemize}
+\end{summarybox}

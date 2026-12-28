@@ -1,0 +1,158 @@
+% ==============================================================================
+% CHAPTER 21: FUTURE ARCHITECTURAL TRENDS (PIM, OPTICS, NEUROMORPHIC & QUANTUM)
+% ==============================================================================
+\chapter{Future Trends: Processing-in-Memory, Neuromorphic \& Quantum Computing}
+\label{ch:future_trends}
+
+Fulfilling CSL523's Course Objective (\textit{``providing the architectural framework and foundation needed to understand future trends in design''}), this chapter bridges post-CMOS silicon limitations toward four disruptive architectural frontiers: \textbf{Processing-in-Memory (\texttt{PIM})}, \textbf{Silicon Photonics}, \textbf{Event-Driven Neuromorphic Chips}, and \textbf{Fault-Tolerant Quantum Computer Architectures}.
+
+% ==============================================================================
+\section{Processing-in-Memory (\texttt{PIM} / Near-Memory Compute)}
+% ==============================================================================
+
+Moving a single 64-bit operand across PCB traces from off-chip DDR DRAM to a CPU register costs $\mathbf{\sim 200\times}$ \textbf{more energy} ($\sim 1\text{ nJ}$ vs.\ $\sim 5\text{ pJ}$) than adding two 64-bit floats inside the ALU. For memory-bound AI embeddings, database scans, and sparse graph analytics (sitting far left of the Roofline Ridge Point), \textbf{Processing-in-Memory (\texttt{PIM})} places programmable logic inside the DRAM bank or base die to eliminate off-chip pin serialization bottlenecks.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.5cm} p{3.0cm} p{2.7cm} p{2.6cm} X}
+\toprule
+PIM Paradigm & Physical Integration & Bandwidth Gain & Representative HW & Core Architectural Challenges \\
+\midrule
+Near-Bank 2.5D/3D (PNM) & Logic die stacked directly under DRAM dies (\texttt{HBM-PIM}) & $4\times\text{--}8\times$ internal TSV bank BW & Samsung Aquabolt HBM-PIM, SK hynix AiM & Strict thermal dissipation limits inside 3D stack \\
+In-Bank Bitwise (PUM) & Modifies DRAM sense amplifiers to execute \texttt{AND/NOR/XOR} on rows & $\mathbf{> 100\times}$ internal row-buffer width (\texttt{Ambit}) & RowClone, UPMEM DIMM DPUs & Virtual memory translation \& cache coherence \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Near-Memory (\texttt{PNM}) vs.\ Processing-Using-Memory (\texttt{PUM}) Architectures.}
+\end{table}
+
+\subsection{In-Bank Bulk Bitwise Execution (\texttt{Ambit} Triple-Row Activation)}
+Because every DRAM subarray already connects thousands of cells across a single bitline into a row of differential sense amplifiers, \textbf{Ambit} (Seshadri et al.) computes bulk 8\,KB bitwise operations simultaneously by energizing \textit{three rows} ($A, B, C$) onto one shared bitline simultaneously before firing the sense amplifier:
+\begin{equation}
+    V_{\text{bitline}} \propto \frac{C_{\text{cell}}}{C_{\text{bitline}}} \big( V_A + V_B + V_C \big) \implies \text{Sense Amp Resolves } \mathbf{MAJ(A, B, C)} = AB + BC + AC!
+\end{equation}
+By initializing row $C = \mathbf{0}$ (pre-cleared row), $\text{MAJ}(A, B, 0) = \mathbf{A \cdot B}$ (bitwise \texttt{AND}); initializing row $C = \mathbf{1}$ (pre-set row) yields $\text{MAJ}(A, B, 1) = \mathbf{A + B}$ (bitwise \texttt{OR}). Adding dedicated dual-contact inverter rows yields functional completeness (\texttt{NAND/NOR/XOR}) across 65,536 bits in a single $\sim 45\text{ ns}$ DRAM activation cycle!
+
+\begin{corebox}{System Challenges: Why PIM Has Not Replaced All CPUs}
+Integrating PIM into mainstream operating systems collides with three classical microarchitectural abstractions:
+\begin{enumerate}
+    \item \textbf{Virtual-to-Physical Translation:} DRAM banks only see physical addresses; if a large array spans non-contiguous 4\,KB OS pages across different DRAM channels/ranks, cross-page PIM operations fail unless hardware allocates large contiguous huge-pages ($2\text{ MB}$ / $1\text{ GB}$).
+    \item \textbf{Cache Coherence (\texttt{LazyPIM}):} If the host CPU holds dirty modified lines inside private L1/L2 caches while a PIM engine reads stale DRAM cells, coherence silently breaks. Explicit coarse-grained \texttt{clwb}/flush fences or hardware signature-based speculative coherence (\texttt{LazyPIM}) are mandatory.
+    \item \textbf{Interleaved Byte Mapping:} Standard memory controllers bit-scramble and cache-line-interleave bytes across 8--16 DRAM chips inside a DIMM rank; true in-DRAM ALU execution requires column-wise data transposition (\texttt{SIMDRAM}).
+\end{enumerate}
+\end{corebox}
+
+\begin{examplebox}{Worked Problem: Quantifying HBM-PIM Energy \& Bandwidth Gain}
+Suppose a recommendation inference kernel streams a $512\text{ MB}$ embedding table per batch, performing $1\text{ Byte}$ add per $4\text{ Bytes}$ loaded ($\text{OI} = 0.25\text{ Ops/B}$). Compare a host GPU reading across external HBM3 pins ($6\text{ TB/s}$, $4\text{ pJ/bit}$) against an HBM-PIM die computing near the 16 internal bank groups ($24\text{ TB/s}$, $0.6\text{ pJ/bit}$ wire cost):
+\begin{itemize}
+    \item \textbf{Host Data Movement Time:} $512\text{ MB} / 6\text{ TB/s} = \mathbf{85.3\,\mu\text{s}}$; wire energy $= 512\text{ MB} \times 8 \times 4\text{ pJ} = \mathbf{16.38\text{ mJ}}$.
+    \item \textbf{HBM-PIM Internal Time:} $512\text{ MB} / 24\text{ TB/s} = \mathbf{21.3\,\mu\text{s}}$ ($\mathbf{4.0\times}$ speedup); wire energy $= 512\text{ MB} \times 8 \times 0.6\text{ pJ} = \mathbf{2.46\text{ mJ}}$ ($\mathbf{6.67\times}$ energy reduction!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Silicon Photonics \& Optical On-Chip / Rack Interconnects}
+% ==============================================================================
+
+Copper interconnect losses grow catastrophically past $100\text{ Gbps}$ per trace due to \textbf{skin effect}, cross-talk, and dielectric attenuation, forcing SerDes retimers to consume $15\%\text{--}25\%$ of data-center switch power. \textbf{Co-Packaged Optics (\texttt{CPO} / Silicon Photonics)} integrates laser waveguides, microring modulators, and \textbf{Wavelength-Division Multiplexing (\texttt{WDM})} directly on silicon interposers: sending 16--64 distinct optical wavelengths simultaneously down one hairline optical fiber achieves multi-terabit rack-to-rack optical crossbars with distance-independent energy ($\sim 1\text{--}2\text{ pJ/bit}$ even across $100\text{ m}$ racks vs.\ copper limited to $< 2\text{ m}$!).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.6cm]
+    \node[blkblue, text width=2.8cm] (ser) at (0,0) {\textbf{Compute Die}\\16 Electrical Lanes};
+    \node[blkamber, text width=2.8cm] (mod) at (4.5,0) {\textbf{Microring WDM}\\$\lambda_1, \lambda_2, \dots, \lambda_{16}$ Modulators};
+    \node[blkgreen, text width=2.6cm] (fib) at (9.0,0) {\textbf{Single Optical Fiber}\\$16\times$ WDM Channels};
+    \node[blkpurple, text width=2.8cm] (rx) at (13.3,0) {\textbf{Photodiode Demux}\\Ge Avalanche RX};
+    \draw[arr] (ser) -- node[above=2pt,font=\scriptsize]{Interposer} (mod);
+    \draw[arr, red!70!black, line width=1.2pt] (mod) -- node[above=2pt,font=\scriptsize]{Laser} (fib);
+    \draw[arr, red!70!black, line width=1.2pt] (fib) -- (rx);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Co-Packaged Silicon Photonics (\texttt{CPO}) Data Path Using Microring Wavelength-Division Multiplexing.}
+\end{figure}
+
+% ==============================================================================
+\section{Event-Driven Neuromorphic Architectures (\texttt{Loihi} / \texttt{TrueNorth})}
+% ==============================================================================
+
+Instead of global high-frequency synchronous clocks burning power even when data stays silent, \textbf{Neuromorphic Processors} mimic biological cortical spiking neural networks (\texttt{SNNs}):
+\begin{itemize}
+    \item \textbf{Leaky Integrate-and-Fire (\texttt{LIF}) Neuron Dynamics:} Each neuron core integrates incoming weighted synaptic spikes into membrane potential $V_i(t)$ with discrete exponential leak factor $\lambda \in (0,1)$:
+    \begin{equation}
+        V_i[t] = \lambda \, V_i[t-1] + \sum_{j} W_{ij} \, s_j[t-1] - \theta \cdot s_i[t-1], \qquad s_i[t] = \mathbb{I}\big(V_i[t] \ge \theta\big).
+    \end{equation}
+    A binary 1-bit \textbf{Action Potential Spike} fires strictly upon crossing threshold $\theta$; completely silent neurons perform zero MAC operations!
+    \item \textbf{Address-Event Representation (\texttt{AER}) NoC:} Asynchronous 2D Mesh routers transmit compact \texttt{(Core\_ID, Axon\_ID, Timestamp)} spike packets without external DRAM weight fetches (\texttt{synaptic weights held locally in per-core distributed SRAM!}). Intel \texttt{Loihi~2} packs $1\text{ million}$ programmable neurons per chip at $< 1\text{ W}$ total envelope, achieving orders-of-magnitude energy efficiency on sparse event cameras and closed-loop robotics.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.7cm]
+    \node[blkblue, text width=2.9cm] (aer) at (0,0) {\textbf{AER Input FIFO}\\Spike Packet Decode};
+    \node[blkgreen, text width=3.1cm] (sram) at (3.8,0) {\textbf{Local Synapse SRAM}\\Weight Lookup $W_{ij}$};
+    \node[blkamber, text width=3.1cm] (lif) at (7.6,0) {\textbf{LIF Core Accumulator}\\$V_i[t] \ge \theta \to$ Fire!};
+    \node[blkpurple, text width=2.9cm] (noc) at (11.4,0) {\textbf{2D Mesh AER Router}\\Multicast Out-Spike};
+    \draw[arr] (aer) -- (sram); \draw[arr] (sram) -- (lif); \draw[arr] (lif) -- (noc);
+    \draw[arr] (noc.south) -- ++(0,-0.45) -| node[below,pos=0.25,font=\scriptsize]{Asynchronous Handshake (Req/Ack, Zero Global Clock)} (aer.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Event-Driven Neuromorphic Tile Pipeline Eliminating Global Clock Switching on Silent Synapses.}
+\end{figure}
+
+% ==============================================================================
+\section{Quantum Computer Microarchitecture Stack}
+\label{sec:quantum_arch}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.8cm]
+    \node[blkpurple, text width=9.2cm] (sw) at (0, 4.5) {\textbf{Quantum Compiler \& ISA (\texttt{OpenQASM}):} Translates Shor / Grover / VQE $\to$ Native Gates (\texttt{H, X, T, CNOT})};
+    \node[blkblue, text width=9.2cm] (qec) at (0, 3.0) {\textbf{Quantum Error Correction (\texttt{QEC} Surface Code Decoder):} Real-time Syndrome Decoding ($< 1\,\mu\text{s}$)};
+    \node[blkamber, text width=9.2cm] (ctrl) at (0, 1.5) {\textbf{Cryogenic CMOS Control Plane ($4\text{ K}$):} RF Microwave Pulse AWG \& Readout Multiplexers};
+    \node[blkgreen, text width=9.2cm] (qpu) at (0, 0.0) {\textbf{Quantum Plane ($15\text{ mK}$ Dilution Fridge):} Physical Superconducting Transmon / Trapped-Ion Qubits};
+
+    \draw[biarr] (sw) -- (qec); \draw[biarr] (qec) -- (ctrl); \draw[biarr] (ctrl) -- (qpu);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Full-Stack Quantum Computer Architecture Connecting Quantum Compilers, Fast Surface-Code QEC, and Cryo-CMOS Control Planes.}
+\end{figure}
+
+\begin{corebox}{Logical vs.\ Physical Qubits \& Surface Code Distance Scaling}
+Unlike classical bits ($0$ or $1$), a \textbf{Qubit} spans coherent superposition $|\psi\rangle = \alpha|0\rangle + \beta|1\rangle$ ($|\alpha|^2 + |\beta|^2 = 1$). Because physical qubits decohere rapidly ($T_1, T_2 \sim 100\,\mu\text{s}$) and suffer $0.1\%\text{--}1\%$ gate errors (and quantum states cannot be copied due to the \textbf{No-Cloning Theorem}), \textbf{Rotated Surface Code QEC} of code distance $d$ encodes $1$ Logical Qubit across:
+\begin{equation}
+\begin{aligned}
+    N_{\text{phys}}(d) &= d^2 \text{ Data Qubits} + (d^2 - 1) \text{ Syndrome Ancilla Qubits} \\
+    &= \mathbf{2d^2 - 1} \text{ Physical Qubits per Logical Qubit},
+\end{aligned}
+\end{equation}
+achieving exponential logical error suppression $P_L \propto (p_{\text{phys}} / p_{\text{th}})^{(d+1)/2}$. For $p_{\text{phys}} = 10^{-3}$ and threshold $p_{\text{th}} = 10^{-2}$, achieving $P_L \approx 10^{-12}$ requires $d \approx 23 \implies 2(23)^2 - 1 = \mathbf{1{,}057}$ \textbf{physical qubits per fault-tolerant logical qubit}---and the classical MWPM/Union-Find decoder must finish every surface-code cycle within $< 1\,\mu\text{s}$ (\texttt{``Backlog Problem''})!
+\end{corebox}
+
+\subsection{Neuromorphic Local Synaptic Plasticity (\texttt{STDP}) vs.\ Backprop}
+Unlike GPU deep learning pushing massive dense matrix gradients across off-chip HBM, neuromorphic chips adapt synaptic weights locally in hardware via \textbf{Spike-Timing-Dependent Plasticity (\texttt{STDP})}:
+\[
+    \Delta W_{ij} = \begin{cases}
+        +A_+ \, e^{-(t_{\text{post}} - t_{\text{pre}})/\tau_+}, & \text{if } t_{\text{post}} > t_{\text{pre}} \quad (\text{Causal Potentiation: LTP}),\\
+        -A_- \, e^{-(t_{\text{pre}} - t_{\text{post}})/\tau_-}, & \text{if } t_{\text{post}} < t_{\text{pre}} \quad (\text{Acausal Depression: LTD}).
+    \end{cases}
+\]
+Because weight updates depend strictly on local pre- and post-synaptic spike timestamps inside the core's SRAM, online edge learning consumes sub-milliwatt budgets!
+
+\subsection{2D Surface Code Stabilizer Lattice (\texttt{X}-Vertex \& \texttt{Z}-Plaquette Checks)}
+On a distance-$d$ rotated Surface Code planar patch, data qubits sit at grid intersections measured continuously by alternating checkerboard \textbf{$X$-type Bit-Flip} and \textbf{$Z$-type Phase-Flip Ancilla Qubits}: whenever an isolated environmental noise pulse alters one data qubit, its two neighboring ancillas flip parity together, letting the classical Union-Find / Minimum-Weight Perfect Matching (\texttt{MWPM}) decoder triangulate exact Pauli correction frames in software without ever collapsing the underlying logical superposition $|\psi_L\rangle$!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compare energy efficiency between moving 64-bit operands across off-chip DDR5 vs.\ executing inside a Near-Bank \textbf{PIM} DRAM layer. Why do cache coherence and virtual memory complicate PIM?
+    \item How does \textbf{Event-Driven AER Spike Routing} in neuromorphic processors avoid Dark Silicon power burn compared to globally clocked GPUs?
+    \item Estimate physical qubit count required for a fault-tolerant 1{,}000-logical-qubit Shor factoring machine under Surface Code distance requiring $1{,}000$ physical qubits per logical qubit (verify $d \approx 23$ under $2d^2 - 1$).
+    \item Explain the critical timing latency constraint governing the \textbf{QEC Classical Syndrome Decoder} sitting between $4\text{ K}$ Cryo-CMOS and $15\text{ mK}$ superconducting qubits.
+\end{enumerate}

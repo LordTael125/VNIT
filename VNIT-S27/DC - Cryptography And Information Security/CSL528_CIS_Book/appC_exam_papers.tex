@@ -1,0 +1,215 @@
+% ==============================================================================
+% APPENDIX C: COMPLETE ASSESSMENT BANK & END-TO-END PROTOCOL INTEGRATION
+% ==============================================================================
+\chapter{CSL528 Assessment Bank \& End-to-End TLS Integration}
+\label{app:exams}
+
+Consistent with the official CSL528 evaluation scheme (\textbf{Quiz 10\%}, \textbf{Mid-Sem 20\%}, \textbf{Assignment 10\%}, \textbf{End-Sem 60\%}), this appendix provides a 20-question rapid-fire quiz bank, a full-length Mock Mid-Semester Examination (CO1), a full-length Mock End-Semester Examination (CO1--CO4) with complete step-by-step solutions, and a unifying TLS 1.3 integration walkthrough demonstrating how all primitives work together in modern HTTPS.
+
+% ==============================================================================
+\section{Comprehensive 20-Question Quiz Bank (With Explanations)}
+\label{app:quiz}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Which X.800 security service prevents a sender from denying having sent a signed message?}\\
+    \textit{Answer:} \textbf{Non-Repudiation} (achieved via digital signatures, never via symmetric MACs).
+    \item \textbf{How many distinct keys exist in the Affine Cipher over $\Z_{26}$?}\\
+    \textit{Answer:} $\phi(26) \times 26 = 12 \times 26 = \mathbf{312}$ (311 non-trivial keys).
+    \item \textbf{Why does the DES Feistel round function $F(R_{i-1}, K_i)$ not need to be mathematically invertible?}\\
+    \textit{Answer:} Because decryption cancels $F$ via XOR: $L_{i-1} \oplus F(R_{i-1}, K_i) \oplus F(R_{i-1}, K_i) = L_{i-1}$, using $R_{i-1}$ which is preserved directly as $L_i$.
+    \item \textbf{In DES, how many bits are stripped by $PC\text{-}1$ and why?}\\
+    \textit{Answer:} $8$ parity bits (positions $8, 16, \dots, 64$) are dropped, reducing $64$ bits to $56$ effective key bits.
+    \item \textbf{What is the algebraic order of the non-zero multiplicative group $\GF(2^8)^*$ used in AES?}\\
+    \textit{Answer:} $2^8 - 1 = \mathbf{255}$ elements.
+    \item \textbf{Why is $\Z_6$ a commutative ring with unity, yet NOT a field?}\\
+    \textit{Answer:} Elements $2, 3, 4 \in \Z_6$ are zero divisors ($2 \cdot 3 \equiv 0 \pmod 6$) and lack multiplicative inverses.
+    \item \textbf{What is the time and space complexity of the Meet-in-the-Middle attack on 2DES?}\\
+    \textit{Answer:} $\mathbf{O(2^{57})}$ DES evaluations and $\mathbf{O(2^{56})}$ blocks of sorted table storage.
+    \item \textbf{Which AES round transformation is omitted in the final round $N_r$, and why?}\\
+    \textit{Answer:} \textbf{\texttt{MixColumns}} is omitted so the encryption and decryption structures stay symmetric without redundant diffusion.
+    \item \textbf{In CBC mode, which plaintext blocks are affected if ciphertext block $C_4$ suffers a 1-bit flip?}\\
+    \textit{Answer:} $P_4$ is completely garbled ($\sim 50\%$ bits flipped), and $P_5$ suffers a single 1-bit flip at the exact corrupted bit position.
+    \item \textbf{Why does ECB mode violate IND-CPA semantic security?}\\
+    \textit{Answer:} It is deterministic: equal plaintext blocks always produce identical ciphertext blocks ($P_i = P_j \implies C_i = C_j$).
+    \item \textbf{Why does Miller-Rabin detect Carmichael numbers like $561$ and $1729$?}\\
+    \textit{Answer:} By checking whether squaring $a^q \bmod n$ hits $1$ without first passing through $n - 1 \equiv -1$, catching non-trivial square roots of $1$.
+    \item \textbf{How many primitive roots exist modulo prime $p = 23$?}\\
+    \textit{Answer:} $\phi(\phi(23)) = \phi(22) = \phi(2)\phi(11) = 1 \times 10 = \mathbf{10}$.
+    \item \textbf{By what factor does Garner's CRT speedup accelerate RSA private-key operations?}\\
+    \textit{Answer:} Roughly $\mathbf{4\times}$ faster (two half-width exponentiations modulo $p$ and $q$, where squaring/multiplying costs $1/4$ and exponent bit-length is $1/2$: $2 \times \frac{1}{2} \times \frac{1}{4} = \frac{1}{4}$).
+    \item \textbf{What is the ciphertext expansion ratio of ElGamal encryption vs. textbook RSA?}\\
+    \textit{Answer:} ElGamal has a $\mathbf{2:1}$ expansion ($(C_1, C_2)$ per plaintext $M$); RSA is $1:1$.
+    \item \textbf{What is the Birthday Attack complexity to find a collision in SHA-512?}\\
+    \textit{Answer:} $\mathbf{\sim 2^{256}}$ hash evaluations (completely infeasible).
+    \item \textbf{Why does HMAC nest an outer hash with $\texttt{opad}$ around an inner hash with $\texttt{ipad}$?}\\
+    \textit{Answer:} To defeat \textbf{length-extension attacks} inherent to Merkle--Damg\aa rd hashes like SHA-512.
+    \item \textbf{What happens if an attacker observes two Schnorr, ElGamal, or DSA signatures sharing the same ephemeral $k$?}\\
+    \textit{Answer:} The attacker immediately recovers $k$ and then solves directly for the signer's \textbf{long-term private key $x$}.
+    \item \textbf{Why does Kerberos attach a fresh encrypted $\text{Authenticator}_C$ alongside $\text{Ticket}_V$?}\\
+    \textit{Answer:} Because $\text{Ticket}_V$ is reusable until its lifetime expires; $\text{Auth}_C$ embeds a fresh timestamp $TS_5$ encrypted with $K_{C,V}$ to prevent replay attacks.
+    \item \textbf{Why does PGP compress the plaintext \emph{after} signing and \emph{before} symmetric encryption?}\\
+    \textit{Answer:} Signing before compression allows signature verification on raw uncompressed data; compressing before encryption removes redundancy to strengthen security and reduce size.
+    \item \textbf{Which firewall type stops unsolicited inbound \texttt{TCP ACK} port scans while permitting return HTTP traffic?}\\
+    \textit{Answer:} \textbf{Stateful Inspection Firewall} (maintains an active connection state table).
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Mid-Semester Examination (CO1 --- 20\% Weightage)}
+\label{app:midsem}
+% ==============================================================================
+
+\begin{corebox}{Mock Mid-Sem Paper (Time: 90 Minutes $\mid$ Max Marks: 30)}
+\begin{enumerate}
+    \item \textbf{[6 Marks]} Construct the $5 \times 5$ Playfair key matrix using keyword \texttt{SECURITY} and encrypt the message \texttt{INFORMATION}.
+    \item \textbf{[6 Marks]} Compute $37^{-1} \bmod 100$ using the Extended Euclidean Algorithm, showing all tabular steps.
+    \item \textbf{[6 Marks]} In $\GF(2^8)$ with irreducible polynomial $m(x) = x^8 + x^4 + x^3 + x + 1$, compute $\texttt{0x3B} \otimes \texttt{0x07}$ step-by-step using \texttt{xtime}.
+    \item \textbf{[6 Marks]} Explain the Meet-in-the-Middle attack on 2DES with a neat block diagram, and prove why 3DES-EDE solves it while maintaining backward compatibility.
+    \item \textbf{[6 Marks]} Contrast ECB and CBC modes with respect to (a) parallelism, (b) error propagation, and (c) IND-CPA semantic security. Draw the CBC decryption diagram.
+\end{enumerate}
+\end{corebox}
+
+\subsection*{Complete Mid-Sem Solutions}
+\begin{enumerate}
+    \item \textbf{Playfair Matrix for \texttt{SECURITY}:}
+    \[
+    \begin{array}{|c|c|c|c|c|}
+    \hline
+    \textbf{S} & \textbf{E} & \textbf{C} & \textbf{U} & \textbf{R} \\ \hline
+    \textbf{I/J} & \textbf{T} & \textbf{Y} & A & B \\ \hline
+    D & F & G & H & K \\ \hline
+    L & M & N & O & P \\ \hline
+    Q & V & W & X & Z \\ \hline
+    \end{array}
+    \]
+    Split \texttt{INFORMATION} (11 letters $\to$ append \texttt{X}): \texttt{IN FO RM AT IO NX}.
+    \begin{itemize}
+        \item \texttt{IN} ($I=(1,0), N=(3,2)$): rectangle $\to (1,2)=\texttt{Y},\ (3,0)=\texttt{L} \implies \texttt{YL}$.
+        \item \texttt{FO} ($F=(2,1), O=(3,3)$): rectangle $\to (2,3)=\texttt{H},\ (3,1)=\texttt{M} \implies \texttt{HM}$.
+        \item \texttt{RM} ($R=(0,4), M=(3,1)$): rectangle $\to (0,1)=\texttt{E},\ (3,4)=\texttt{P} \implies \texttt{EP}$.
+        \item \texttt{AT} ($A=(1,3), T=(1,1)$): same row $\to (1,4)=\texttt{B},\ (1,2)=\texttt{Y} \implies \texttt{BY}$.
+        \item \texttt{IO} ($I=(1,0), O=(3,3)$): rectangle $\to (1,3)=\texttt{A},\ (3,0)=\texttt{L} \implies \texttt{AL}$.
+        \item \texttt{NX} ($N=(3,2), X=(4,3)$): rectangle $\to (3,3)=\texttt{O},\ (4,2)=\texttt{W} \implies \texttt{OW}$.
+    \end{itemize}
+    \textbf{Ciphertext:} \texttt{YLHMEPBYALOW}.
+
+    \item \textbf{Extended Euclid for $37^{-1} \bmod 100$:}
+    \begin{center}
+    \small
+    \begin{tabular}{ccccccc}
+    \toprule
+    $q$ & $r_1$ & $r_2$ & $r$ & $t_1$ & $t_2$ & $t$ \\
+    \midrule
+    2 & 100 & 37 & 26 & 0 & 1 & $-2$ \\
+    1 & 37 & 26 & 11 & 1 & $-2$ & $3$ \\
+    2 & 26 & 11 & 4 & $-2$ & $3$ & $-8$ \\
+    2 & 11 & 4 & 3 & $3$ & $-8$ & $19$ \\
+    1 & 4 & 3 & 1 & $-8$ & $19$ & $-27$ \\
+    3 & 3 & 1 & 0 & $19$ & $-27$ & $100$ \\
+    \bottomrule
+    \end{tabular}
+    \end{center}
+    Result: $t_1 = -27 \equiv \mathbf{73} \pmod{100}$. (Check: $37 \times 73 = 2701 = 27(100) + 1$.)
+
+    \item \textbf{$\GF(2^8)$ Multiplication $\texttt{0x3B} \otimes \texttt{0x07}$:}
+    Since $\texttt{0x07} = \texttt{0x04} \oplus \texttt{0x02} \oplus \texttt{0x01}$:
+    \begin{itemize}
+        \item $\texttt{0x3B} \otimes \texttt{0x01} = \texttt{0x3B} = \texttt{00111011}_2$.
+        \item $\texttt{0x3B} \otimes \texttt{0x02} = (\texttt{0x3B} \ll 1) = \texttt{0x76} = \texttt{01110110}_2$ (MSB was 0).
+        \item $\texttt{0x3B} \otimes \texttt{0x04} = (\texttt{0x76} \ll 1) = \texttt{0xEC} = \texttt{11101100}_2$ (MSB was 0).
+        \item XOR all three: $\texttt{0x3B} \oplus \texttt{0x76} \oplus \texttt{0xEC} = \texttt{0x4D} \oplus \texttt{0xEC} = \mathbf{\texttt{0xA1}}$.
+    \end{itemize}
+
+    \item \textbf{2DES MITM \& 3DES:} Refer to Figure 4.1 and Section 4.2 ($X = E_{K_1}(P) = D_{K_2}(C)$ reduces brute force from $2^{112}$ to $2^{57}$; 3DES uses $C = E_{K_3}(D_{K_2}(E_{K_1}(P)))$, collapsing to $E_K(P)$ when $K_1=K_2=K_3=K$).
+
+    \item \textbf{ECB vs. CBC:} Refer to Table 5.1 and Figure 5.2 (ECB: parallel enc/dec, 1-block error, fails IND-CPA; CBC: sequential enc / parallel dec, 2-block error, IND-CPA secure with random unpredictable $\mathrm{IV}$).
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock End-Semester Examination (CO1--CO4 --- 60\% Weightage)}
+\label{app:endsem}
+% ==============================================================================
+
+\begin{corebox}{Mock End-Sem Paper (Time: 3 Hours $\mid$ Max Marks: 60)}
+\begin{enumerate}
+    \item \textbf{[10 Marks --- CO2]} Prove why $n = 1729 = 7 \times 13 \times 19$ is a Carmichael number, then run Miller-Rabin with base $a = 2$ to prove $1729$ is composite.
+    \item \textbf{[10 Marks --- CO2]} Solve the simultaneous congruence system $x \equiv 3 \pmod 4$, $x \equiv 2 \pmod 5$, $x \equiv 4 \pmod 7$ via CRT.
+    \item \textbf{[12 Marks --- CO2]} Perform full RSA key generation, encryption, and decryption for $p = 29,\ q = 37,\ e = 11,\ M = 50$.
+    \item \textbf{[12 Marks --- CO3]} (a) Describe the SHA-512 compression round and HMAC structure. (b) Using ElGamal Digital Signature parameters $p = 29,\ g = 2,\ x = 9$, sign hash $h = 15$ with ephemeral $k = 5$ and verify $(r, s)$.
+    \item \textbf{[16 Marks --- CO4]} (a) Execute Diffie--Hellman with $p = 29,\ g = 2,\ a = 6,\ b = 11$. (b) Explain the 6-message Kerberos v5 exchange and why X.509 OCSP Stapling improves privacy over online OCSP. (c) Contrast PGP Web of Trust with hierarchical PKI, and draw a Screened Subnet (DMZ) firewall topology.
+\end{enumerate}
+\end{corebox}
+
+\subsection*{Complete End-Sem Solutions}
+\begin{enumerate}
+    \item \textbf{Carmichael \& Miller-Rabin on $n = 1729$:}
+    First, $1729 = 7 \times 13 \times 19$ is square-free, and $n - 1 = 1728$ is divisible by $(7-1)=6$, $(13-1)=12$, and $(19-1)=18$, satisfying Korselt's Criterion (Carmichael!).\\
+    Write $1728 = 64 \times 27 = 2^6 \times 27$ ($k = 6,\ q = 27$). Test $a = 2$:
+    \begin{itemize}
+        \item $x_0 = 2^{27} \bmod 1729 = \mathbf{645} \notin \{1, 1728\}$.
+        \item $j = 1$: $x_1 = 645^2 \bmod 1729 = 416025 \bmod 1729 = \mathbf{1065} \neq 1728$.
+        \item $j = 2$: $x_2 = 1065^2 \bmod 1729 = 1134225 \bmod 1729 = \mathbf{1}$ (hit $1$ without passing through $1728$!).
+    \end{itemize}
+    Thus $n = 1729$ is definitively \textbf{Composite}.
+
+    \item \textbf{CRT System:}
+    $M = 4 \times 5 \times 7 = 140$.
+    \begin{itemize}
+        \item $M_1 = 35 \equiv 3 \pmod 4 \implies y_1 = 3^{-1} \bmod 4 = 3$.
+        \item $M_2 = 28 \equiv 3 \pmod 5 \implies y_2 = 3^{-1} \bmod 5 = 2$.
+        \item $M_3 = 20 \equiv 6 \pmod 7 \implies y_3 = 6^{-1} \bmod 7 = 6$.
+        \item $x = (3 \cdot 35 \cdot 3 + 2 \cdot 28 \cdot 2 + 4 \cdot 20 \cdot 6) \bmod 140 = (315 + 112 + 480) \bmod 140 = 907 \bmod 140 = \mathbf{67}$.
+    \end{itemize}
+    Check: $67 \bmod 4 = 3,\ 67 \bmod 5 = 2,\ 67 \bmod 7 = 4$.
+
+    \item \textbf{RSA ($p=29, q=37, e=11, M=50$):}
+    \begin{itemize}
+        \item $n = 29 \times 37 = \mathbf{1073}$; $\phi(n) = 28 \times 36 = \mathbf{1008}$.
+        \item Extended Euclid for $11^{-1} \bmod 1008$: $1008 = 91(11) + 7$, $11 = 1(7) + 4$, $7 = 1(4) + 3$, $4 = 1(3) + 1 \implies d = \mathbf{275}$ ($11 \times 275 = 3025 = 3\cdot 1008 + 1$).
+        \item Encrypt: $C = 50^{11} \bmod 1073 = \mathbf{200}$ (via Square-and-Multiply).
+        \item Decrypt: $M = 200^{275} \bmod 1073 = \mathbf{50}$.
+    \end{itemize}
+
+    \item \textbf{SHA-512/HMAC \& ElGamal Signature:}
+    (a) Refer to Section 8.2 (80 rounds, 1024-bit blocks, $\mathrm{Ch}, \mathrm{Maj}, \Sigma_0, \Sigma_1$) and Section 8.3 ($\mathrm{HMAC}_K(M) = H((K^+\oplus\texttt{opad}) \parallel H((K^+\oplus\texttt{ipad}) \parallel M))$).\\
+    (b) Public key $y = 2^9 \bmod 29 = 512 \bmod 29 = \mathbf{19}$. With $k = 5$ ($\gcd(5, 28) = 1$, $5^{-1} \bmod 28 = 17$ since $5\cdot 17 = 85 = 3\cdot 28 + 1$):
+    \begin{itemize}
+        \item $r = 2^5 \bmod 29 = 32 \bmod 29 = \mathbf{3}$.
+        \item $s = 17(15 - 9\cdot 3) \bmod 28 = 17(-12) \bmod 28 = 17(16) \bmod 28 = 272 \bmod 28 = \mathbf{20}$.
+        \item Signature: $(3, 20)$. Verify: $y^r r^s \bmod 29 = 19^3 \cdot 3^{20} \bmod 29 = \mathbf{27}$, matching $g^h \bmod 29 = 2^{15} \bmod 29 = \mathbf{27}$.
+    \end{itemize}
+
+    \item \textbf{CO4 Applications:}
+    (a) $A = 2^6 \bmod 29 = 64 \bmod 29 = \mathbf{6}$; $B = 2^{11} \bmod 29 = 2048 \bmod 29 = \mathbf{18}$; Shared key $K = 18^6 \bmod 29 = 6^{11} \bmod 29 = \mathbf{9}$.\\
+    (b) Refer to Figure 10.2 (AS-REQ/REP, TGS-REQ/REP, AP-REQ/REP) and Section 10.3 (OCSP Stapling eliminates browser-to-CA tracking while keeping real-time freshness).\\
+    (c) PGP relies on decentralized Web-of-Trust signatures whereas PKI uses hierarchical CAs; DMZ places public servers between exterior and interior firewalls (Figure 11.3).
+\end{enumerate}
+
+% ==============================================================================
+\section{Capstone Integration: How TLS 1.3 Combines All Four Course Outcomes}
+\label{app:tls_capstone}
+% ==============================================================================
+
+Every mechanism studied in Chapters 1--11 converges inside a single everyday HTTPS request protected by \textbf{TLS 1.3}:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=2.8cm] (dh) {\textbf{1. Key Agreement}\\Ephemeral ECDHE / DH\\(Ch. 6 \& Ch. 10: PFS)};
+    \node[blkamber, right=0.7cm of dh, minimum width=2.9cm] (cert) {\textbf{2. Server Auth}\\X.509 Cert + RSA-PSS/DSA\\(Ch. 9 \& Ch. 10: Non-MitM)};
+    \node[blkpurple, right=0.7cm of cert, minimum width=2.8cm] (kdf) {\textbf{3. Key Derivation}\\HKDF using HMAC-SHA\\(Ch. 8: Session Keys)};
+    \node[blkgreen, right=0.7cm of kdf, minimum width=3.0cm] (aead) {\textbf{4. Record Transport}\\AES-GCM (CTR + GHASH)\\(Ch. 3, 4, 5: $\GF(2^8)$ AEAD)};
+
+    \draw[arr] (dh)--(cert); \draw[arr] (cert)--(kdf); \draw[arr] (kdf)--(aead);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TLS 1.3 Unifying Pipeline Demonstrating All Four CSL528 Course Outcomes (CO1--CO4).}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{CO2 + CO4 (Ephemeral Diffie--Hellman):} Client and server exchange fresh ephemeral public shares to derive a shared secret with Perfect Forward Secrecy.
+    \item \textbf{CO3 + CO4 (Digital Signatures + X.509 PKI):} Server presents its X.509 certificate chain (validated via Root CA + OCSP Stapling) and signs the handshake transcript using RSA-PSS or ECDSA to defeat Man-in-the-Middle attacks.
+    \item \textbf{CO3 (SHA-512 / SHA-256 + HMAC):} Both sides feed the DH secret and transcript hash into HKDF (built on HMAC) to derive independent symmetric traffic keys and nonces.
+    \item \textbf{CO1 (AES-GCM over $\GF(2^8)$ and $\GF(2^{128})$):} Application HTTP data is encrypted in parallel using AES-CTR (confusion/diffusion via $\GF(2^8)$) and authenticated via GHASH ($\GF(2^{128})$), protecting confidentiality and integrity across untrusted Internet firewalls!
+\end{enumerate}

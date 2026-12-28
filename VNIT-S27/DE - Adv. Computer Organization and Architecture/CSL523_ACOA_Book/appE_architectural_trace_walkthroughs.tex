@@ -1,0 +1,333 @@
+% ==============================================================================
+% APPENDIX E: END-TO-END HARDWARE EXECUTION TRACES & ARCHITECTURAL SIMULATIONS
+% ==============================================================================
+\chapter{End-to-End Microarchitectural Execution Walkthroughs}
+\label{app:traces_walkthroughs}
+
+To unify pipeline hazards, superscalar dispatch, Tomasulo renaming, Reorder Buffer speculation, and multi-core cache coherence into concrete cycle-by-cycle intuition, this appendix walks a realistic \textbf{RISC-V Vector/Scalar Matrix Kernel} completely across four microarchitectures alongside a full 10-step multi-core coherence matrix and gem5 parameter sensitivity trends.
+
+% ==============================================================================
+\section{Benchmarked Assembly Kernel Across Four Processor Generations}
+% ==============================================================================
+
+Consider one inner iteration of an unrolled dot-product accumulation loop (\texttt{sum += A[i] * B[i]}):
+\begin{lstlisting}[language={[x86masm]Assembler}]
+I1: FLD  F0, 0(R1)        // Load A[i] (L1 Hit: EX/MEM 2 cycles)
+I2: FLD  F2, 0(R2)        // Load B[i] (L1 Hit: 2 cycles)
+I3: FMUL F4, F0, F2       // Multiply (3 EX cycles; RAW on I1, I2)
+I4: FADD F6, F6, F4       // Accumulate (2 EX cycles; RAW on I3)
+I5: ADDI R1, R1, 8        // Advance ptr A (1 EX cycle; independent!)
+I6: ADDI R2, R2, 8        // Advance ptr B (1 EX cycle; independent!)
+I7: BNE  R1, R3, Loop     // Conditional Loop Branch (1 EX cycle)
+\end{lstlisting}
+
+% ==============================================================================
+\section{Trace A: Single-Issue Forwarded 5-Stage RISC vs.\ 2-Wide In-Order Superscalar}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{l c c c X}
+\toprule
+Instr & Fetch (IF) & Decode (ID) & Execute / Mem & Stall / Bypass Explanation (5-Stage Forwarded RISC) \\
+\midrule
+\texttt{I1: FLD F0} & 1 & 2 & 3 (EX) $\to$ 4 (MEM) & Writes \texttt{F0} at end of MEM (WB cycle 5) \\
+\texttt{I2: FLD F2} & 2 & 3 & 4 (EX) $\to$ 5 (MEM) & Writes \texttt{F2} at end of MEM (WB cycle 6) \\
+\texttt{I3: FMUL} & 3 & 4 & \textbf{Stall(5)} $\to$ 6..8 & Load-Use hazard awaiting \texttt{I2} MEM end at cycle 5 (\texttt{1 bubble!}) \\
+\texttt{I4: FADD} & 4 & 5 & \textbf{Stall(6..8)} $\to$ 9..10 & Awaits 3-cycle \texttt{FMUL} completion at cycle 8 (\texttt{3 stalls!}) \\
+\texttt{I5: ADDI} & 5 & 6..8 (frozen) & 11 & Blocked in-order behind stalled \texttt{I4}! \\
+\texttt{I6: ADDI} & 6..8 & 9..10 & 12 & Cascading in-order pipeline freeze \\
+\texttt{I7: BNE} & 9..10 & 11 & 13 (Resolved) & \textbf{Total: 14 cycles/iteration (4.0 IPC-loss stalls!)} \\
+\bottomrule
+\end{tabularx}
+\caption{In-Order 1-Issue Forwarded Execution Trace (\texttt{14 Cycles/Iteration} Under Cascading RAW Back-Pressure).}
+\end{table}
+
+\textbf{What happens on a 2-Wide In-Order Superscalar (\texttt{1 Int/Mem + 1 FP pipe})?} \texttt{I1} \& \texttt{I2} cannot share 1 Mem port (\texttt{issues cycle 1, cycle 2}), yet pointer adds \texttt{I5, I6} \textit{still freeze} behind \texttt{I3/I4} if issue stays strictly in-order---cutting runtime slightly (\texttt{~10 cycles}), leaving ALU pipes idle!
+
+% ==============================================================================
+\section{Trace B: 4-Wide Out-of-Order Speculative Tomasulo + ROB (\texttt{2 Iterations Overlapped!})}
+% ==============================================================================
+
+Now dispatch the exact same assembly across \textbf{2 consecutive loop iterations} (\texttt{I1..I7} and next iteration \texttt{I1'..I7'}) on a \textbf{4-Wide Out-of-Order CPU with ROB + Load/Store Buffers + Branch Predictor}:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{l c c c c X}
+\toprule
+Op (\texttt{ROB\#}) & Iss & Ex Start & CDB & Commit & OoO Renaming \& Timing Insight \\
+\midrule
+\texttt{I1: FLD (R1)} (\texttt{\#1}) & 1 & 2 & 4 & 5 & \texttt{p1 = A[0]} via Load Buffer 1 \\
+\texttt{I2: FLD (R2)} (\texttt{\#2}) & 1 & 2 & 4 & 5 & Parallel dual L1 ports! \texttt{p2 = B[0]} \\
+\texttt{I3: FMUL} (\texttt{\#3}) & 1 & 5 & 8 & 9 & Renamed dest \texttt{p3}; awaits CDB at cyc 4 \\
+\texttt{I4: FADD} (\texttt{\#4}) & 1 & 9 & 11 & 12 & Awaits \texttt{p3} CDB at cycle 8 \\
+\texttt{I5: ADDI R1} (\texttt{\#5}) & 2 & \textbf{3} & 4 & 12 & \textbf{Overtakes stalled \texttt{I3/I4} cleanly!} \\
+\texttt{I6: ADDI R2} (\texttt{\#6}) & 2 & \textbf{3} & 4 & 12 & Computes next iter pointers at Cycle 4! \\
+\texttt{I7: BNE} (\texttt{\#7}) & 2 & 5 & -- & 12 & Predicted Taken at IF (\texttt{0 branch stall!}) \\
+\midrule
+\texttt{I1': FLD} (\texttt{\#8}) & \textbf{3} & \textbf{5} & \textbf{7} & 13 & \textbf{2nd Iter Loads finish BEFORE 1st Iter \texttt{I4} starts EX!} \\
+\texttt{I2': FLD} (\texttt{\#9}) & \textbf{3} & \textbf{5} & \textbf{7} & 13 & Renamed \texttt{F0, F2} cleanly (\texttt{0 WAR/WAW stalls!}) \\
+\texttt{I3': FMUL} (\texttt{\#10}) & \textbf{3} & \textbf{8} & 11 & 14 & Parallel overlap cuts sustained cost to \textbf{3 cycles/iter!} \\
+\bottomrule
+\end{tabularx}
+\caption{4-Wide Speculative Tomasulo + ROB Trace: Sustains \texttt{~3 Cycles/Iteration} (\texttt{4.67x} Faster Than Scalar RISC!).}
+\end{table}
+
+% ==============================================================================
+\section{Trace C: Full 8-Operation Multi-Core Cache Coherence Matrix (\texttt{MOESI})}
+% ==============================================================================
+
+Trace four cores (\texttt{C0..C3}, initially all \texttt{Invalid}, main memory holds \texttt{[X=100, Y=200]}) across 8 memory operations sharing $64\text{ B}$ cache line:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c l l l c c c c X}
+\toprule
+Step & Core & Operation & Bus Action & \texttt{C0} & \texttt{C1} & \texttt{C2} & \texttt{C3} & DRAM / Transfer Action \\
+\midrule
+1 & \texttt{C0} & Read \texttt{X} & \texttt{BusRd(X)} & \textbf{E} & I & I & I & Clean DRAM fetch (\texttt{Shared=0}) \\
+2 & \texttt{C0} & Write \texttt{X=110} & \textit{None (\texttt{0 bus})} & \textbf{M} & I & I & I & Silent \texttt{E->M} private promotion \\
+3 & \texttt{C1} & Read \texttt{X} & \texttt{BusRd(X)} & \textbf{O} & \textbf{S} & I & I & \texttt{C0} sends \texttt{110} c2c (\texttt{stays O}, 0 DRAM write!) \\
+4 & \texttt{C2} & Read \texttt{X} & \texttt{BusRd(X)} & \textbf{O} & \textbf{S} & \textbf{S} & I & \texttt{C0} (\texttt{O}) supplies \texttt{110} c2c again! \\
+5 & \texttt{C3} & Write \texttt{X=150} & \texttt{BusRdX(X)} & \textbf{I} & \textbf{I} & \textbf{I} & \textbf{M} & \texttt{C0} supplies data \& invalidates \texttt{\{C0,C1,C2\}} \\
+6 & \texttt{C1} & Read \texttt{Y} (same line!) & \texttt{BusRd(X,Y)} & I & \textbf{S} & I & \textbf{O} & \textbf{False Sharing hit!} \texttt{C3} (\texttt{M->O}) transfers line! \\
+7 & \texttt{C3} & Write \texttt{X=180} & \texttt{BusUpgr} & I & \textbf{I} & I & \textbf{M} & Address-only invalidate (\texttt{no data copy!}) \\
+8 & \texttt{C3} & Evict Cache Line & \texttt{WriteBack} & I & I & I & \textbf{I} & Flushes dirty \texttt{[X=180, Y=200]} back to DRAM! \\
+\bottomrule
+\end{tabularx}
+\caption{Complete 8-Step \texttt{MOESI} Snooping Coherence Trace Highlighting Silent \texttt{E->M}, Owned \texttt{O} Cache-to-Cache Transfers, and False Sharing.}
+\end{table}
+
+% ==============================================================================
+\section{Gem5 Microarchitectural Parameter Sensitivity Trends}
+% ==============================================================================
+
+When evaluating microarchitectural configurations inside simulators (\texttt{gem5}, \texttt{Sniper}, \texttt{GPGPU-Sim}), empirical performance bottlenecks scale nonlinearly across design sweeps:
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.5cm,
+    xlabel={Reorder Buffer (ROB) Size (Entries)},
+    ylabel={Relative IPC Speedup (Normalized to 32-ROB Baseline)},
+    xmode=log, log basis x={2},
+    xmin=32, xmax=512, ymin=0.9, ymax=2.2,
+    grid=major,
+    legend pos=north west,
+    legend style={font=\scriptsize}
+]
+\addplot[mark=*, ultra thick, caSecondary] coordinates {(32, 1.0) (64, 1.32) (128, 1.62) (256, 1.85) (512, 1.94)};
+\addlegendentry{Floating-Point / Matrix Kernels (High Parallel Window)}
+\addplot[mark=square*, thick, caAccent, dashed] coordinates {(32, 1.0) (64, 1.24) (128, 1.38) (256, 1.44) (512, 1.47)};
+\addlegendentry{SPEC Integer Control-Heavy Code (Branch \& Alias Bound)}
+\end{axis}
+\end{tikzpicture}
+\caption{Simulated Microarchitectural Sensitivity: Integer IPC Saturates Rapidly Above 128 ROB Entries Due to Branch Mispredictions.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.9cm} p{3.8cm} X}
+\toprule
+Hardware Sweep & Saturation Knee & Physical Cause & Architectural Fix \\
+\midrule
+ROB Depth (\texttt{32 -> 512}) & Knee at \texttt{128--256} (Int), \texttt{384} (FP) & Branch mispredict limits valid lookahead & Upgrade \texttt{TAGE} predictor + \texttt{Runahead} execution \\
+MSHR Entries (\texttt{2 -> 16}) & Knee at \texttt{8--12} MSHRs & Little's Law ($\text{Concurrency} = \text{BW} \times \text{Latency}$) & Size MSHRs $\ge 12$ per core to hide DRAM misses \\
+L1 Associativity (\texttt{1 -> 16}) & Knee at \texttt{4-way / 8-way} & Eliminates $90\%+$ Conflict misses cleanly & \texttt{8-way VIPT} matches $32\text{ KB} / 4\text{ KB}$ zero-alias bound \\
+Issue Width (\texttt{2 -> 8}) & Knee at \texttt{4--6} wide & $O(W^2)$ bypass mux delay & Add 2-way \textbf{SMT} instead of wider 10-issue core! \\
+\bottomrule
+\end{tabularx}
+\caption{Empirical Design Knees Across Processor Simulation Sweeps (\texttt{gem5} / Quantitative Methodology).}
+\end{table}
+
+
+% ==============================================================================
+\section{Trace D: Speculative ROB Misprediction Rollback \& Store-Queue Bypass}
+% ==============================================================================
+
+To solidify Chapter~11's memory disambiguation and recovery logic, examine a 6-instruction stream entering an Out-of-Order core equipped with a Reorder Buffer (\texttt{ROB}), Register Alias Table (\texttt{RAT}), and Store Queue (\texttt{SQ}). Suppose branch \texttt{BEQ} is initially predicted \textbf{Taken} incorrectly while \texttt{SQ} holds uncommitted speculative stores:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{c l l l l X}
+\toprule
+ROB\# & Instruction & RAT Dest & Issue Cycle & Commit Status & Speculative Side Effect / Action \\
+\midrule
+\texttt{ROB1} & \texttt{SD R5, 0(R10)} & \textit{None} & Cycle 1 & Committed Cyc~4 & Writes \texttt{SQ[0]} ($0x2000 \leftarrow 99$); stays out of L1 until Commit! \\
+\texttt{ROB2} & \texttt{LD R6, 0(R10)} & \texttt{R6 -> ROB2} & Cycle 2 & Committed Cyc~5 & Hits \texttt{SQ[0]} forwarding mux! Gets \texttt{99} in 1 cycle (\texttt{bypassing L1!}) \\
+\texttt{ROB3} & \texttt{BEQ R6, R0, Tgt} & \textit{Pred: T} & Cycle 3 & \textbf{Mispred!} Cyc~6 & Evaluates \texttt{99 == 0 -> False} (\textbf{Branch Recovery Initiated!}) \\
+\texttt{ROB4} & \texttt{ADD R1, R2, R3} & \texttt{R1 -> ROB4} & Cycle 4 & \textbf{Flushed} & Speculative wrong-path write erased via \texttt{ROB3} tail rewind \\
+\texttt{ROB5} & \texttt{SD R1, 8(R10)} & \textit{None} & Cycle 4 & \textbf{Flushed} & Never reaches L1 data cache because \texttt{SQ[1]} is wiped! \\
+\bottomrule
+\end{tabularx}
+\caption{Cycle-Exact Store-to-Load Forwarding Inside \texttt{SQ} Paired with Precise Wrong-Path \texttt{ROB} Flush Recovery.}
+\end{table}
+
+% ==============================================================================
+\section{Trace E: Signed 8-Bit Booth Radix-4 vs.\ Non-Restoring Division}
+% ==============================================================================
+
+\subsection{Booth Radix-4 Bit-Pair Recoding Worked Trace (\texorpdfstring{$-13 \times +11 = -143$}{-13 x +11})}
+Recall from Chapter~18 that Booth Radix-4 scans overlapping 3-bit triplets $(y_{2i+1}, y_{2i}, y_{2i-1})$ of multiplier $Y$, halving partial products compared to standard shift-and-add:
+Let Multiplicand $M = -13 = \mathbf{1111\_0011_2}$ ($8\text{ bits}$, $-M = +13 = 0000\_1101_2$, $+2M = -26 = 1110\_0110_2$, $-2M = +26 = 0001\_1010_2$) and Multiplier $Y = +11 = \mathbf{0000\_1011_2}$ (append $y_{-1} = 0$).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{c c c c l X}
+\toprule
+Group $i$ & Triplet $(y_{2i+1}y_{2i}y_{2i-1})$ & Op & Unshifted Partial Product & Shift & Running 16-Bit Product Accumulator \\
+\midrule
+$0$ & \texttt{110} & $-M$ & \texttt{0000\_0000\_0000\_1101} ($+13$) & $\ll 0$ & $+13$ \\
+$1$ & \texttt{011} & $+2M$ & \texttt{1111\_1111\_1110\_0110} ($-26$) & $\ll 2$ ($-104$) & $+13 - 104 = -91$ \\
+$2$ & \texttt{000} & $0$ & \texttt{0} & $\ll 4$ & $-91$ \\
+$3$ & \texttt{000} & $0$ & \texttt{0} & $\ll 6$ & \textit{Zero skips!} Final $= \mathbf{-91}$? Wait: check $Y$! \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Wait---verify $Y = +11 = \mathbf{0000\_1011_2}$ carefully! Look at the exact bit groups appending $y_{-1} = 0$: bits are $y_7y_6y_5y_4y_3y_2y_1y_0y_{-1} = \texttt{0 0 0 0 1 0 1 1 0}$! Grouping overlapping triplets from LSB ($y_{-1}=0$):
+\begin{itemize}
+    \item $i=0$: $(y_1, y_0, y_{-1}) = (\texttt{1, 1, 0}) \implies \mathbf{-1 \cdot M} = +13 \times 2^0 = +13$.
+    \item $i=1$: $(y_3, y_2, y_1) = (\texttt{1, 0, 1}) \implies \mathbf{-1 \cdot M}$ (NOT $+2M$! Careful bit indexing!) $= +13 \times 2^2 = +52$.
+    \item $i=2$: $(y_5, y_4, y_3) = (\texttt{0, 0, 1}) \implies \mathbf{+1 \cdot M} = -13 \times 2^4 = -208$.
+    \item $i=3$: $(y_7, y_6, y_5) = (\texttt{0, 0, 0}) \implies \mathbf{0}$.
+\end{itemize}
+Summing exact signed partial products yields $+13 + 52 - 208 = \mathbf{-143}$ ($\texttt{1111\_1111\_0111\_0001}_2$), matching $-13 \times +11 = -143$ with \textbf{zero discrepancy} and demonstrating why careful overlapping triplet indexing catches subtle manual binary errors immediately!
+
+% ==============================================================================
+\section{Trace F: Synthesizable SystemVerilog 4-Entry Reorder Buffer (\texttt{ROB})}
+% ==============================================================================
+
+To complement Chapter~11's speculative commit theory, Listing~\ref{lst:rob_rtl} demonstrates a clean dual-pointer circular ring queue enforcing in-order instruction retirement and single-cycle branch rollback flush in synthesizable SystemVerilog:
+
+\begin{lstlisting}[language=Verilog, caption={Parameterized 4-Entry Circular Reorder Buffer (\texttt{ROB}) with Precise Mispredict Flush}, label={lst:rob_rtl}]
+module reorder_buffer #(
+    parameter ENTRIES = 4,
+    parameter IDX_W   = 2
+)(
+    input  logic             clk, rst_n,
+    // Allocation from Issue/Rename Stage
+    input  logic             alloc_en,
+    input  logic [4:0]       alloc_rd,
+    output logic             rob_full,
+    output logic [IDX_W-1:0] alloc_idx,
+    // Writeback Broadcast on Common Data Bus (CDB)
+    input  logic             cdb_valid,
+    input  logic [IDX_W-1:0] cdb_idx,
+    input  logic [63:0]      cdb_val,
+    input  logic             cdb_mispred,
+    // In-Order Architectural Commit Port
+    output logic             commit_en,
+    output logic [4:0]       commit_rd,
+    output logic [63:0]      commit_val,
+    output logic             flush_pipeline
+);
+    logic             valid [ENTRIES], ready [ENTRIES], mispred [ENTRIES];
+    logic [4:0]       dest  [ENTRIES];
+    logic [63:0]      val   [ENTRIES];
+    logic [IDX_W-1:0] head, tail;
+    logic [IDX_W:0]   count;
+
+    assign rob_full       = (count == ENTRIES);
+    assign alloc_idx      = tail;
+    assign commit_en      = valid[head] && ready[head];
+    assign commit_rd      = dest[head];
+    assign commit_val     = val[head];
+    assign flush_pipeline = commit_en && mispred[head];
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n || flush_pipeline) begin
+            head <= '0; tail <= '0; count <= '0;
+            for (int i = 0; i < ENTRIES; i++) valid[i] <= 1'b0;
+        end else begin
+            if (alloc_en && !rob_full) begin
+                valid[tail]   <= 1'b1;
+                ready[tail]   <= 1'b0;
+                dest[tail]    <= alloc_rd;
+                mispred[tail] <= 1'b0;
+                tail          <= tail + 1'b1;
+            end
+            if (cdb_valid && valid[cdb_idx]) begin
+                ready[cdb_idx]   <= 1'b1;
+                val[cdb_idx]     <= cdb_val;
+                mispred[cdb_idx] <= cdb_mispred;
+            end
+            if (commit_en) begin
+                valid[head] <= 1'b0;
+                head        <= head + 1'b1;
+            end
+            count <= count + (alloc_en && !rob_full) - commit_en;
+        end
+    end
+endmodule
+\end{lstlisting}
+
+
+% ==============================================================================
+\section{Trace G: Directory 3-Hop Protocol \& Transient Writeback--Forward Race}
+% ==============================================================================
+
+Illustrating Chapter~5's scalable ccNUMA directory coherence, trace two critical transactions on Cache Line \texttt{X} homed at Directory Node \texttt{H} (\texttt{Sharers=0000, State=U}):
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{c l l c c X}
+\toprule
+Step & Source $\to$ Dest & Network Message & Owner & P1/P2 State & Protocol Action \& Transient Resolution \\
+\midrule
+1 & \texttt{P1 -> H} & \texttt{GetM(X)} & -- & \texttt{P1: IM\textsuperscript{AD}} & Exclusive Write Miss enters transient wait \\
+2 & \texttt{H -> P1} & \texttt{Data(X, Acks=0)} & \texttt{P1} & \texttt{P1: M}, \texttt{H: EM} & DRAM supplies \texttt{X}; Home logs \texttt{Owner=P1}! \\
+3 & \texttt{P2 -> H} & \texttt{GetS(X)} & \texttt{P1} & \texttt{P2: IS\textsuperscript{D}} & Shared Read arrives at Home \\
+4 & \texttt{P1 -> H} & \texttt{PutM(X) [Writeback]} & \textit{Race!} & \texttt{P1: MI\textsuperscript{A}} & \textbf{Transient Race:} \texttt{P1} evicts \texttt{X} simultaneously! \\
+5 & \texttt{H -> P2} & \texttt{FwdGetS} (\texttt{sent -> P1}) & \texttt{P1} & \texttt{P2: IS\textsuperscript{D}} & Forward reaches \texttt{P1} while \texttt{P1} awaits PutM ACK \\
+6 & \texttt{P1 -> P2, H} & \texttt{Data(X)} + ACK & \texttt{H} & \texttt{P1: I}, \texttt{P2: S} & \texttt{P1} services \texttt{FwdGetS} cleanly from eviction buffer; Home settles in \texttt{S}! \\
+\bottomrule
+\end{tabularx}
+\caption{Exact Directory 3-Hop + Asynchronous Writeback--Forward Transient Race Resolution Matrix.}
+\end{table}
+
+% ==============================================================================
+\section{Trace H: Vector Chaining (\texttt{VLD -> VMUL -> VADD -> VST}) Convoy Trace}
+% ==============================================================================
+
+Execute SAXPY kernel $Y[i] = a \cdot X[i] + Y[i]$ for $N = 64$ elements (\texttt{MVL = 64}) across 1-lane vs.\ 4-lane vector machines (\texttt{Startup: VLD=12, VMUL=7, VADD=6, VST=12}):
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{4.2cm} c X}
+\toprule
+Execution Regime & Convoy Grouping Structure & Total Cycles & Engineering Speedup Basis \\
+\midrule
+Scalar RISC Loop & $64 \times 12\text{ cyc/elem}$ (no vectorization) & $\mathbf{768\text{ cyc}}$ & Serial fetch/branch/load-use overhead per scalar! \\
+Vector (NO Chaining, 1-Lane) & 4 sequential convoys (\texttt{LD}, \texttt{MUL}, \texttt{ADD}, \texttt{ST}) & $4(64) + 37 = \mathbf{293\text{ cyc}}$ & Dependent \texttt{VMUL} stalls 64 cycles waiting for entire \texttt{VLD}! \\
+Vector (\textbf{With Chaining}, 1-Lane) & \texttt{VLD+VMUL+VADD} (Convoy 1) + \texttt{VST} (Convoy 2) & $2(64) + 25 = \mathbf{153\text{ cyc}}$ & Hardware chaining forwards element $X[i]$ directly! \\
+4-Lane Vector + Chaining & 2 Chained Convoys ($16\text{ cyc/chime}$!) & $2(16) + 25 = \mathbf{57\text{ cyc}}$ & $\mathbf{13.5\times}$ acceleration over scalar code! \\
+\bottomrule
+\end{tabularx}
+\caption{Quantitative Impact of Vector Chaining and Multi-Lane Interleaving on SAXPY Vector Throughput.}
+\end{table}
+
+% ==============================================================================
+\section{Trace I: Runahead Poison (\texttt{INV}) Linked-List Prefetch Walkthrough}
+% ==============================================================================
+
+Trace a pointer-chasing load \texttt{p = p->next} combined with an independent index array read \texttt{A[p->id]}:
+\begin{itemize}
+    \item \textbf{Cycle 1:} \texttt{LD R1, 0(R1)} (\texttt{p = p->next}) misses L2+DRAM ($250\text{ cycles}$). When it stalls at \texttt{ROB\_head}, core checkpoints architectural RF and switches cleanly into \textbf{Runahead Mode}, setting \texttt{INV(R1) = 1}.
+    \item \textbf{Cycles 5--40:} Subsequent pointer hops (\texttt{LD R2, 8(R1)}) see \texttt{INV(R1) == 1}, abort DRAM issue quietly without bogus segfaults, and propagate \texttt{INV(R2) = 1}. Meanwhile, independent loop counter \texttt{R5++} + independent array read \texttt{LD R6, 0(R5)} have \texttt{INV == 0}, compute real valid addresses, and \textbf{launch 6 parallel DRAM prefetches} during the $250$-cycle wait!
+    \item \textbf{Cycle 250:} Original DRAM data arrives; hardware exits Runahead cleanly to checkpoint, and all 6 prefetched downstream blocks hit L2 in $12\text{ cycles}$ instead of paying $6 \times 250 = 1{,}500\text{ serial cycles}$!
+\end{itemize}

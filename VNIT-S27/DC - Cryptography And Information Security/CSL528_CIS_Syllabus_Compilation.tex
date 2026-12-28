@@ -1,0 +1,478 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[
+    colorlinks=true,
+    linkcolor=secPrimary,
+    urlcolor=secSecondary,
+    citecolor=secPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{secPrimary}{RGB}{24, 42, 78}
+\definecolor{secSecondary}{RGB}{36, 110, 155}
+\definecolor{secAccent}{RGB}{170, 42, 48}
+\definecolor{secGreen}{RGB}{25, 118, 70}
+\definecolor{secAmber}{RGB}{185, 108, 12}
+\definecolor{secPurple}{RGB}{98, 48, 128}
+\definecolor{secLightGray}{RGB}{245, 247, 251}
+\definecolor{secDarkText}{RGB}{32, 38, 46}
+
+\color{secDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{secPrimary}\textbf{CSL528: Cryptography and Information Security}}
+\fancyhead[R]{\footnotesize\sffamily\color{secDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{secDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{secPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{secSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% --- tcolorbox Environments ---
+\newtcolorbox{mathbox}[1]{
+    enhanced, breakable,
+    colback=secPurple!5!white, colframe=secPurple,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={MATHEMATICAL FOUNDATION: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{cryptobox}[1]{
+    enhanced, breakable,
+    colback=secLightGray, colframe=secPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CRYPTOGRAPHIC MECHANISM: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{notebox}[1]{
+    enhanced, breakable,
+    colback=secAmber!8!white, colframe=secAmber!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={SYLLABUS NOTE: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=secPrimary, fill=secLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=secSecondary, fill=secSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=secGreen, fill=secGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=secAmber, fill=secAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=secPurple, fill=secPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=secAccent, fill=secAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    op/.style={circle, draw=secPrimary, fill=white, thick, minimum size=0.6cm, inner sep=1pt, font=\footnotesize\bfseries},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=secPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=secSecondary}
+}
+
+\hypersetup{
+    pdftitle={CSL528: Cryptography and Information Security - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=secPrimary, colframe=secPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{secAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSL528: Cryptography and Information Security}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Syllabus Content Compilation with Cryptographic Diagrams, Mathematical Pipelines \& Reference Tables}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Objectives \& Outcomes}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.4cm} X >{\bfseries}p{3.0cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSL528: Cryptography and Information Security} & Credits & \textbf{3} (L--T--P: 3--0--0) \\
+\midrule
+Course Type & DC (Department Core) & Programme (PDF / Header) & B.Tech. / M.Tech. in CSE \\
+Prerequisites & None & Lab Component & NA (Theory Course) \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSL528 (Annexure-IV, S27 Session).}
+\end{table}
+
+\subsection{Course Objectives \& Outcomes}
+\textbf{Objectives:} (1) Study symmetric key cryptography and related mathematical background; (2) Study public key cryptography and related mathematical background; (3) Know the applications of information security.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Gain knowledge of mathematical background of symmetric key cryptography. & 3 & 1 & 2 & 1 \\
+CO2 & Gain knowledge of mathematical background of public key cryptography. & 3 & 1 & 2 & 1 \\
+CO3* & Gain knowledge about digital signatures. & 1 & -- & 2 & 1 \\
+CO4 & Gain knowledge about applications of information security. & 2 & 1 & 2 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and PO Mapping (3 = High, 2 = Medium, 1 = Low; *PDF row 3 prints CO4 instead of CO3).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{p{3.4cm} c X}
+\toprule
+\textbf{Evaluation Component} & \textbf{Weightage} & \textbf{Primary Syllabus Scope} \\
+\midrule
+Mid-Semester Exam & 20\% & Classical ciphers, Algebraic structures, DES, AES, Modes of operation \\
+Quiz & 10\% & Number theory, modular arithmetic, block cipher operations \\
+Assignment & 10\% & Cryptographic problem solving and protocol design \\
+End-Semester Exam & 60\% & Comprehensive coverage including RSA, ElGamal, SHA-512, Signatures, Kerberos, PGP \\
+\bottomrule
+\end{tabularx}
+\caption{CSL528 Assessment Breakdown.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c X c c}
+\toprule
+\textbf{No.} & \textbf{Syllabus Topics} & \textbf{CO(s)} & \textbf{Duration} \\
+\midrule
+1 & Introduction and Classical Ciphers & CO1 & 1 week \\
+2 & Block Ciphers and DES & CO1 & 2 weeks \\
+3 & Algebraic Structures: Groups, Rings, Finite and Galois Fields & CO1 & 2 weeks \\
+4 & AES, 2DES and 3DES & CO1 & 1 week \\
+5 & Block Modes of Operation: ECB, CBC & CO1 & 1 week \\
+6 & Basic Number Theory: Primes, Congruences, CRT, Modular Exponentiation & CO2 & 2 weeks \\
+7 & Asymmetric Key Cryptosystems: RSA, ElGamal & CO2 & 1 week \\
+8 & Hash and MAC: SHA-512 & CO3 & 1 week \\
+9 & Digital Signatures: RSA, ElGamal, Schnorr, DSS & CO3 & 2 weeks \\
+10 & Key Management: Kerberos, Diffie-Hellman, Digital Certificates & CO4 & 1 week \\
+11 & Email Security: PGP, Viruses, Worms, and other Malware, Firewalls & CO4 & 1 week \\
+\bottomrule
+\end{tabularx}
+\caption{Weekly Syllabus Schedule (Total: 15 Weeks across CO1--CO4).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Module I: Classical Ciphers, Symmetric Block Ciphers \& Algebra (CO1)}
+\label{sec:symmetric}
+% ==============================================================================
+
+\subsection{Security Goals \& Classical Substitution/Transposition Ciphers}
+Classical cryptography relies on two fundamental Shannon principles: \textbf{Confusion} (obscuring the key-ciphertext relationship via substitution) and \textbf{Diffusion} (dissipating plaintext statistical structure across ciphertext via permutation/transposition).
+\begin{itemize}
+    \item \textbf{Substitution Ciphers:} Caesar (shift), Monoalphabetic, Playfair (digram matrix), Hill Cipher (linear algebra mod 26), Vigen\`ere (polyalphabetic), and One-Time Pad (Vernam cipher — perfect secrecy).
+    \item \textbf{Transposition Ciphers:} Rail Fence and Columnar Transposition.
+\end{itemize}
+
+\subsection{Algebraic Structures for Symmetric Cryptography}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blk, minimum width=3.0cm] (grp) {\textbf{Group $\langle G, \bullet \rangle$}\\Closure, Associativity,\\Identity, Inverse};
+    \node[blkblue, right=1.0cm of grp, minimum width=3.0cm] (abgrp) {\textbf{Abelian Group}\\+ Commutativity\\($a \bullet b = b \bullet a$)};
+    \node[blkamber, right=1.0cm of abgrp, minimum width=3.3cm] (ring) {\textbf{Ring $\langle R, +, \times \rangle$}\\Abelian under $+$,\\Monoid under $\times$, Distributive};
+    \node[blkgreen, right=1.0cm of ring, minimum width=3.4cm] (field) {\textbf{Field $\langle F, +, \times \rangle$}\\Commutative Ring +\\Multiplicative Inverses ($\neq 0$)};
+    \node[blkpurple, below=0.9cm of field, minimum width=4.2cm] (gf) {\textbf{Galois Field $GF(p^n)$}\\Finite Field of $p^n$ elements\\AES uses $GF(2^8)$ mod $x^8+x^4+x^3+x+1$};
+
+    \draw[arr] (grp) -- (abgrp);
+    \draw[arr] (abgrp) -- (ring);
+    \draw[arr] (ring) -- (field);
+    \draw[arr] (field) -- (gf);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hierarchy of Algebraic Structures Leading to Galois Fields $GF(2^8)$ in AES.}
+\end{figure}
+
+\subsection{DES, 2DES/3DES, and AES Architectures}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.0cm]
+    % Left: DES Feistel Round
+    \node[blkblue, minimum width=2.0cm] (L0) {$L_{i-1}$ (32b)};
+    \node[blkblue, right=1.6cm of L0, minimum width=2.0cm] (R0) {$R_{i-1}$ (32b)};
+    \node[blkamber, below=0.9cm of R0, minimum width=2.3cm] (f) {$F(R_{i-1}, K_i)$\\(E, S-Boxes, P)};
+    \node[op, left=1.0cm of f] (xor) {$\oplus$};
+    \node[blkgreen, below=2.5cm of L0, minimum width=2.0cm] (L1) {$L_i = R_{i-1}$};
+    \node[blkgreen, below=2.5cm of R0, minimum width=2.0cm] (R1) {$R_i = L_{i-1} \oplus F$};
+
+    \draw[arr] (L0.south) -- ++(0,-0.45) -| (xor.north);
+    \draw[arr] (R0.south) -- (f.north);
+    \draw[arr] (f.west) -- (xor.east);
+    \draw[arr] (xor.south) -- ++(0,-0.35) -| (R1.north);
+    \draw[arr] ($(R0.south)+(-0.6,0)$) -- ++(0,-0.30) -| (L1.north);
+    \node[above=0.25cm of $(L0)!0.5!(R0)$, font=\footnotesize\sffamily\bfseries\color{secPrimary}] {DES Feistel Round (16 Rounds, 56-bit key)};
+
+    % Right: AES SPN Round
+    \node[blkpurple, right=2.6cm of R0, minimum width=3.4cm] (sub) {\textbf{1. SubBytes}\\(S-Box in $GF(2^8)$)};
+    \node[blkpurple, below=0.45cm of sub, minimum width=3.4cm] (shift) {\textbf{2. ShiftRows}\\(Cyclic Row Shifts)};
+    \node[blkpurple, below=0.45cm of shift, minimum width=3.4cm] (mix) {\textbf{3. MixColumns}\\($GF(2^8)$ Matrix Mult.)};
+    \node[blkred, below=0.45cm of mix, minimum width=3.4cm] (ark) {\textbf{4. AddRoundKey}\\(XOR with Round Key $W_i$)};
+
+    \draw[arr] (sub) -- (shift);
+    \draw[arr] (shift) -- (mix);
+    \draw[arr] (mix) -- (ark);
+    \node[above=0.25cm of sub, font=\footnotesize\sffamily\bfseries\color{secPrimary}] {AES SPN Round (10/12/14 Rounds)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Comparison of DES Feistel Network Structure vs. AES Substitution-Permutation Network (SPN).}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} c c c X}
+\toprule
+Cipher & Block Size & Key Size & Rounds & Cryptographic Structure \& Security Status \\
+\midrule
+DES & 64 bits & 56 bits & 16 & Feistel network; vulnerable to brute force ($2^{56}$) today. \\
+2DES & 64 bits & 112 bits & $16 \times 2$ & Vulnerable to Meet-in-the-Middle attack ($O(2^{57})$ time/space). \\
+3DES (EDE) & 64 bits & 112 / 168 bits & $16 \times 3$ & $C = E_{K_1}(D_{K_2}(E_{K_3}(P)))$; legacy 112-bit effective security. \\
+AES & 128 bits & 128/192/256 & 10/12/14 & SPN over $GF(2^8)$; global symmetric encryption standard. \\
+\bottomrule
+\end{tabularx}
+\caption{Symmetric Block Cipher Comparison.}
+\end{table}
+
+\subsection{Block Cipher Modes of Operation: ECB vs. CBC}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.8cm]
+    % ECB
+    \node[blk, minimum width=1.4cm] (p1) {$P_1$};
+    \node[blkblue, below=0.5cm of p1, minimum width=1.4cm] (e1) {$E_K$};
+    \node[blkgreen, below=0.5cm of e1, minimum width=1.4cm] (c1) {$C_1$};
+    \node[blk, right=0.5cm of p1, minimum width=1.4cm] (p2) {$P_2$};
+    \node[blkblue, below=0.5cm of p2, minimum width=1.4cm] (e2) {$E_K$};
+    \node[blkgreen, below=0.5cm of e2, minimum width=1.4cm] (c2) {$C_2$};
+    \draw[arr] (p1)--(e1); \draw[arr] (e1)--(c1);
+    \draw[arr] (p2)--(e2); \draw[arr] (e2)--(c2);
+    \node[above=0.2cm of $(p1)!0.5!(p2)$, font=\footnotesize\sffamily\bfseries\color{secPrimary}] {ECB (Parallel, leaks patterns)};
+
+    % CBC
+    \node[blkamber, right=1.8cm of p2, minimum width=1.1cm] (iv) {IV};
+    \node[blk, right=0.7cm of iv, minimum width=1.4cm] (cp1) {$P_1$};
+    \node[op, below=0.45cm of cp1] (cx1) {$\oplus$};
+    \node[blkblue, below=0.45cm of cx1, minimum width=1.4cm] (ce1) {$E_K$};
+    \node[blkgreen, below=0.45cm of ce1, minimum width=1.4cm] (cc1) {$C_1$};
+
+    \node[blk, right=1.1cm of cp1, minimum width=1.4cm] (cp2) {$P_2$};
+    \node[op, below=0.45cm of cp2] (cx2) {$\oplus$};
+    \node[blkblue, below=0.45cm of cx2, minimum width=1.4cm] (ce2) {$E_K$};
+    \node[blkgreen, below=0.45cm of ce2, minimum width=1.4cm] (cc2) {$C_2$};
+
+    \draw[arr] (iv.south) |- (cx1.west);
+    \draw[arr] (cp1)--(cx1); \draw[arr] (cx1)--(ce1); \draw[arr] (ce1)--(cc1);
+    \draw[arr] (cp2)--(cx2); \draw[arr] (cx2)--(ce2); \draw[arr] (ce2)--(cc2);
+    \draw[arr] (cc1.east) -- ++(0.45,0) |- (cx2.west);
+    \node[above=0.2cm of $(cp1)!0.5!(cp2)$, font=\footnotesize\sffamily\bfseries\color{secPrimary}] {CBC (Chained via IV, hides patterns)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Electronic Codebook (ECB) vs. Cipher Block Chaining (CBC) Encryption Modes.}
+\end{figure}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Module II: Number Theory \& Asymmetric Cryptosystems (CO2)}
+\label{sec:asymmetric}
+% ==============================================================================
+
+\begin{mathbox}{Core Number Theory Pillars}
+\begin{itemize}
+    \item \textbf{Primes \& Euler's Totient:} $\phi(n) = (p-1)(q-1)$ for $n=pq$; Euler's Theorem: $a^{\phi(n)} \equiv 1 \pmod n$ when $\gcd(a,n)=1$.
+    \item \textbf{Congruences \& Extended Euclid:} Finds modular multiplicative inverse $a^{-1} \bmod m$ whenever $\gcd(a,m)=1$.
+    \item \textbf{Chinese Remainder Theorem (CRT):} Solves systems $x \equiv a_i \pmod{m_i}$ for pairwise coprime $m_i$; accelerates RSA decryption by $4\times$.
+    \item \textbf{Modular Exponentiation:} Square-and-Multiply computes $a^e \bmod n$ in $O(\log e)$ multiplications.
+\end{itemize}
+\end{mathbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} p{3.6cm} X}
+\toprule
+Cryptosystem & Hard Problem & Key Generation, Encryption \& Decryption \\
+\midrule
+RSA & Integer Factorization ($n = p \cdot q$) & $ed \equiv 1 \pmod{\phi(n)}$; Encrypt: $C = M^e \bmod n$; Decrypt: $M = C^d \bmod n$. \\
+ElGamal & Discrete Logarithm Problem (DLP) in $\mathbb{Z}_p^*$ & Public $(p, g, y=g^x \bmod p)$, Private $x$; Random $k \implies C_1 = g^k \bmod p,\ C_2 = M \cdot y^k \bmod p$; Decrypt: $M = C_2 (C_1^x)^{-1} \bmod p$. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Asymmetric Key Cryptosystems (RSA vs. ElGamal).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Module III: Hashing, MACs \& Digital Signatures (CO3)}
+\label{sec:signatures}
+% ==============================================================================
+
+\subsection{Hash Functions, MACs, and SHA-512}
+Cryptographic hash functions provide \textbf{preimage resistance}, \textbf{second-preimage resistance}, and \textbf{collision resistance}. SHA-512 processes 1024-bit blocks across 80 rounds using eight 64-bit state variables ($a\text{--}h$) to produce a 512-bit digest. Combining a secret key with a hash yields a \textbf{MAC} (e.g., HMAC) for symmetric integrity and origin authentication.
+
+\subsection{Digital Signature Pipeline (RSA, ElGamal, Schnorr, DSS)}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.8cm]
+    \node[blk, minimum width=2.0cm] (msg) {Message $M$};
+    \node[blkblue, right=0.8cm of msg, minimum width=2.4cm] (hash) {Hash (SHA-512)\\$h = H(M)$};
+    \node[blkamber, right=0.8cm of hash, minimum width=2.6cm] (sign) {Sign with $K_{\text{priv}}$\\$\sigma = \text{Sign}(h, K_{\text{priv}})$};
+    \node[blkgreen, right=0.9cm of sign, minimum width=3.1cm] (verify) {Verify with $K_{\text{pub}}$\\$H(M) \stackrel{?}{=} \text{Verify}(\sigma, K_{\text{pub}})$};
+
+    \draw[arr] (msg) -- (hash);
+    \draw[arr] (hash) -- (sign);
+    \draw[arr] (sign) -- (verify) node[midway, above, font=\scriptsize] {$(M,\sigma)$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Generic Digital Signature Generation and Verification Pipeline.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} p{3.2cm} X}
+\toprule
+Scheme & Underlying Assumption & Signature Tuple / Verification Essence \\
+\midrule
+RSA Signature & Factorization & $\sigma = H(M)^d \bmod n$; Verify $\sigma^e \equiv H(M) \pmod n$. \\
+ElGamal Signature & Discrete Logarithm & Tuple $(r,s)$ with $r = g^k \bmod p$, $s = k^{-1}(H(M)-xr) \bmod (p-1)$; Verify $y^r r^s \equiv g^{H(M)} \pmod p$. \\
+Schnorr Signature & Discrete Logarithm (Subgroup $q \mid p-1$) & Short signatures $(e, s)$ with $e = H(M \parallel g^k \bmod p)$; very fast verification. \\
+DSS / DSA & Discrete Logarithm in $\mathbb{Z}_p^*$ subgroup $q$ & NIST standard outputting 160/256-bit $(r,s)$ pair; signature-only (no encryption). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Digital Signature Schemes in CSL528.}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Module IV: Key Management \& Information Security Applications (CO4)}
+\label{sec:applications}
+% ==============================================================================
+
+\subsection{Key Exchange, Kerberos, and PKI Certificates}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.4cm]
+    \node[blkblue, minimum width=2.2cm] (client) {Client ($C$)};
+    \node[blkamber, right=2.4cm of client, yshift=1.05cm, minimum width=2.9cm] (as) {Auth Server (AS)\\Issues TGT};
+    \node[blkpurple, right=2.4cm of client, yshift=-1.05cm, minimum width=2.9cm] (tgs) {Ticket Granting\\Server (TGS)};
+    \node[blkgreen, right=2.4cm of tgs, yshift=1.05cm, minimum width=2.6cm] (srv) {Application\\Server ($V$)};
+
+    \draw[arr] (client.north east) -- (as.west) node[midway, above=2pt, sloped, font=\scriptsize] {1. AS-REQ / REP};
+    \draw[arr] (client.south east) -- (tgs.west) node[midway, below=2pt, sloped, font=\scriptsize] {2. TGS-REQ (TGT)};
+    \draw[arr] (tgs.east) -- (srv.south west) node[midway, below=2pt, sloped, font=\scriptsize] {Service Ticket};
+    \draw[darr] (client.east) -- (srv.west) node[midway, above=2pt, font=\scriptsize] {3. AP-REQ (Access)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Kerberos Authentication Ticket Exchange Flow (AS $\to$ TGS $\to$ Service Server).}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Diffie-Hellman Key Exchange:} Establishes shared secret $K = g^{ab} \bmod p$ over an insecure channel (authenticated via certificates/signatures to prevent MitM attacks).
+    \item \textbf{Digital Certificates (X.509) \& PKI:} Binds an entity's identity to its public key via a Certificate Authority's (CA) digital signature; supports CRL/OCSP revocation.
+\end{itemize}
+
+\subsection{PGP Email Security, Malware \& Firewalls}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X}
+\toprule
+Application Area & Key Mechanisms \& Security Properties \\
+\midrule
+Email Security (PGP) & Combines RSA/DSS + symmetric session key (CAST-128/AES) + ZIP compression + Radix-64 ASCII armor; uses Web of Trust instead of hierarchical CA. Provides confidentiality and authentication. \\
+Malware Defense & Distinguishes \textbf{Viruses} (host-attached code), \textbf{Worms} (self-propagating network exploits), \textbf{Trojans}, and ransomware; mitigated via behavioral heuristics and sandboxing. \\
+Firewalls & \textbf{Packet Filters} (L3/L4 ACLs), \textbf{Stateful Inspection} (connection tracking), and \textbf{Application Gateways / Proxies} (deep L7 inspection) enforcing perimeter security policies. \\
+\bottomrule
+\end{tabularx}
+\caption{Information Security Applications Summary.}
+\end{table}
+
+\begin{cryptobox}{Prescribed Textbooks}
+\begin{enumerate}
+    \item William Stallings, \textit{Cryptography and Network Security}, PHI / Pearson.
+    \item Behrouz A. Forouzan, \textit{Cryptography and Network Security}, McGraw-Hill.
+\end{enumerate}
+\end{cryptobox}
+
+\end{document}

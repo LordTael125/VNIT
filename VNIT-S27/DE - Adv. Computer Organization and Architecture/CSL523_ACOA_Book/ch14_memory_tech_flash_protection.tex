@@ -1,0 +1,127 @@
+% ==============================================================================
+% CHAPTER 14: HBM3, NAND FLASH FTLS, HARDWARE PROTECTION & TLB SHOOTDOWNS
+% ==============================================================================
+\chapter{Advanced Memory Technologies: HBM3, CXL, NAND Flash \& Protection}
+\label{ch:hbm_flash_prot}
+
+Modern memory subsystems span beyond traditional on-die SRAM and planar DDR DIMMs into \textbf{3D-Stacked High-Bandwidth Memory (\texttt{HBM3})}, \textbf{PCIe CXL Memory Pooling}, \textbf{Solid-State NAND Flash Translation Layers (\texttt{FTL})}, and hardware-enforced \textbf{Memory Protection \& Multi-Core TLB Shootdowns} (Unit~2 CO2, CO3 deep dive).
+
+% ==============================================================================
+\section{3D-Stacked High Bandwidth Memory (\texttt{HBM}) \& \texttt{CXL} Pooling}
+% ==============================================================================
+
+Standard DDR5 DIMMs struggle to break $\sim 50\text{--}80\text{ GB/s}$ per channel due to motherboard pin count and long PCB trace capacitance. \textbf{HBM3} stacks 8--12 thinned DRAM dies vertically atop a base logic die bridged via microscopic \textbf{Through-Silicon Vias (\texttt{TSVs})} across a \textbf{$2.5\text{D}$ Silicon Interposer} right beside the CPU/GPU die!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blk, text width=11.4cm, minimum height=0.7cm] (int) at (5.5, 0) {\textbf{2.5D Passive Silicon Interposer (1024-Bit Ultra-Dense Micro-Bump Wiring per HBM Stack!)}};
+    \node[blkblue, text width=4.6cm, minimum height=2.2cm] (gpu) at (2.4, 1.8) {\textbf{Compute Die (GPU / CPU)}\\Dense ALUs + L2 Caches\\High-Speed PHY Drivers};
+    \node[blkgreen, text width=3.8cm, minimum height=2.2cm] (hbm) at (8.8, 1.8) {\textbf{8--12 High HBM3 Stack}\\Independent Pseudo-Channels\\Vertical \textbf{TSV Pillars} + Logic Base};
+
+    \draw[biarr, caAccent] (gpu.south) -- (2.4, 0.35);
+    \draw[biarr, caGreen] (hbm.south) -- (8.8, 0.35);
+    \draw[biarr, ultra thick, caSecondary] (3.5, 0) -- node[above, font=\scriptsize]{Ultra-Wide Low-Clock Bus ($1024\text{b} \implies \text{Low } V^2 f!$)} (7.5, 0);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{3D-Stacked High Bandwidth Memory (\texttt{HBM}) Connected via 1024-Bit TSV Interposer Bus.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Bandwidth vs.\ Power Physics:} Rather than driving 64 pins at $8{,}000\text{ MHz}$ across long copper traces (\texttt{high power}), HBM drives \textbf{$1{,}024$ short on-interposer wires} at modest clock ($\sim 1.6\text{ GHz}$ DDR $\to 3.2\text{ Gbps/pin}$) reaching $\sim \mathbf{410\text{--}1{,}200\text{ GB/s per stack}}$ at $4\times$ superior \texttt{pJ/bit} energy efficiency!
+    \item \textbf{CXL (Compute Express Link --- Type 3 Memory Expansion):} Runs cache-coherent load/store packets (\texttt{CXL.mem} / \texttt{CXL.cache}) directly atop PCIe~5.0/6.0 physical lanes, letting hyperscale servers pool terabytes of external DRAM across rack switches with modest $150\text{--}250\text{ ns}$ NUMA latency!
+\end{itemize}
+
+% ==============================================================================
+\section{NAND Flash SSD Internals, Wear Leveling \& Write Amplification}
+% ==============================================================================
+
+NAND Flash stores 1 (\texttt{SLC}), 2 (\texttt{MLC}), 3 (\texttt{TLC}), or 4 (\texttt{QLC}) bits per floating-gate/charge-trap transistor, enforcing an asymmetric physical rule:
+\begin{itemize}
+    \item \textbf{Reads \& Writes} execute at fine \textbf{$4\text{--}16\text{ KB}$ Page} granularity (\texttt{20--80 us}).
+    \item \textbf{Erases} MUST reset an entire \textbf{$4\text{--}16\text{ MB}$ Erase Block} (\texttt{hundreds of pages at once!}, taking \texttt{2--5 ms}), and each block wears out after finite Program/Erase (\texttt{P/E}) cycles (\texttt{~3,000 for TLC})!
+\end{itemize}
+
+\begin{corebox}{Flash Translation Layer (\texttt{FTL}) \& Write Amplification Factor (\texttt{WAF})}
+Because OS filesystems expect in-place sector overwrites (\texttt{LBA 42}), an embedded \textbf{FTL ARM microcontroller} inside the SSD performs \textbf{Out-of-Place Copy-on-Write Mapping} (\texttt{Logical LBA -> Physical Flash Page}):
+\begin{enumerate}
+    \item \textbf{Garbage Collection (GC):} Overwritten stale pages marked \texttt{Invalid} accumulate inside partially valid Erase Blocks. Background GC copies surviving \texttt{Valid} pages into a fresh clean block before issuing the slow block-erase command!
+    \item \textbf{Write Amplification Factor:} $\text{WAF} = \dfrac{\text{Total Flash Bytes Physically Written}}{\text{Logical Host Bytes Written}} \ge 1.0$. Random 4\,KB updates bloat $\text{WAF} \approx 3\text{--}5\times$; sequential writes + $20\%$ \textbf{Over-Provisioning} keep $\text{WAF} \approx 1.1\text{--}1.3$!
+    \item \textbf{Wear Leveling:} Both \textit{Dynamic} (spreading hot overwrites across clean blocks) and \textit{Static} (periodically relocating cold immutable OS blocks so every physical cell ages uniformly!).
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{Hardware Protection Mechanisms, Enclaves \& TLB Shootdowns}
+\label{sec:prot_shootdown}
+% ==============================================================================
+
+Modern virtual memory hardware enforces strict multi-tenant security boundaries alongside multi-core page-table coherence:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.8cm} p{3.6cm} X}
+\toprule
+Protection Mechanism & Layer Enforced & Threat Mitigated & Architectural Implementation \\
+\midrule
+NX / XD Execute-Disable & PTE Bit 63 & Buffer-overflow code injection on stack/heap & Traps Instruction Fetch (\texttt{IF}) whenever page PTE sets \texttt{X = 0} \\
+SMEP / SMAP & CPU Control Reg \texttt{CR4} & Kernel tricked into running/reading user-space pointers & Hardware faults immediately if Ring-0 accesses/executes User \texttt{U=1} pages \\
+IOMMU / VT-d & PCIe Root Complex & Malicious/buggy DMA devices overwriting kernel RAM & Translates Device Virtual Address (\texttt{IOVA -> HPA}) via separate DMA page tables \\
+TEE / Confidential VM (SGX / SEV) & Memory Controller MEE & Untrusted cloud OS / hypervisor reading tenant RAM & AES-XTS hardware engine encrypts/authenticates cache lines crossing chip pins! \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware Memory Protection Features Enforced Inside Modern CPUs and I/O Hubs.}
+\end{table}
+
+\subsection{Multi-Core TLB Shootdown Protocol}
+Because each CPU core caches PTE mappings inside its \textbf{private non-coherent L1/L2 TLBs}, whenever an OS thread calls \texttt{munmap()} or swaps out a physical frame on Core~0, peers \texttt{{Core 1..Core N}} still hold stale writable virtual translations!
+\begin{algobox}{OS-Coordinated Cross-Core TLB Shootdown Algorithm}
+\begin{enumerate}
+    \item \textbf{Core 0:} Clears PTE \texttt{Valid=0} in shared DRAM Page Table and executes \texttt{INVLPGB} / local \texttt{INVLPG}.
+    \item \textbf{IPI Broadcast:} Sends \textbf{Inter-Processor Interrupt (\texttt{IPI})} via APIC to every core whose CPU mask ran that address space.
+    \item \textbf{Acknowledge Barrier:} Recipient cores trap into ISR, flush target VPN (or ASID) from private TLBs, increment atomic barrier counter, and only after \textbf{100\% peers ACK} may Core~0 safely reallocate the freed physical RAM page! (AMD/ARM hardware broadcast invalidations \texttt{TLBI} / \texttt{INVLPGB} offload this slow software IPI storm into hardware messages!).
+\end{enumerate}
+\end{algobox}
+
+\subsection{2.5D HBM3 Packaging Stack vs.\ CXL 3.0 Disaggregated Memory Pooling}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.8cm]
+    \node[blkpurple, text width=3.2cm] (hbm) at (0,2.1) {\textbf{8-Hi / 12-Hi HBM3 Stack}\\1024 TSVs + Pseudo-Ch};
+    \node[blkgreen, text width=3.8cm] (soc) at (4.5,2.1) {\textbf{Compute GPU / Server Die}\\Wide Internal PHY Bus};
+    \node[blkblue, text width=9.2cm] (int) at (2.2,0.5) {\textbf{Passive Silicon Interposer ($65\text{ nm}$ Redistribution Layer)}\\Ultra-Fine $45\,\mu\text{m}$ Microbumps Connecting Compute $\leftrightarrow$ HBM3 Stacks};
+    \node[blkamber, text width=3.8cm] (cxl) at (9.6,1.3) {\textbf{CXL 3.0 Switch Fabric}\\Pooled Terabyte DDR5\\(\texttt{CXL.mem} Coherent)};
+    \draw[biarr] (hbm.south) -- (hbm.south |- int.north);
+    \draw[biarr] (soc.south) -- (soc.south |- int.north);
+    \draw[biarr, thick] (soc.east) -- node[above,font=\scriptsize]{PCIe 6.0} (cxl.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hybrid 2.5D Silicon-Interposer HBM3 Packaging Combined with Rack-Scale CXL 3.0 Disaggregated Memory Pooling.}
+\end{figure}
+
+Within each \textbf{HBM3} stack, a single 1024-bit channel logically splits into \textbf{16 independent 64-bit Pseudo-Channels} (2 per DRAM die in an 8-Hi stack), allowing concurrent independent row activations to mask bank-conflict stalls cleanly! Meanwhile, \textbf{CXL 3.0} unifies three multiplexed protocols atop PCIe 6.0 physical lanes: \texttt{CXL.io} (discovery/DMA), \texttt{CXL.cache} (accelerators caching host DRAM coherently), and \texttt{CXL.mem} (CPU load/store instructions accessing terabytes of pooled rack memory cleanly without NVMe block drivers!).
+
+\subsection{NAND Cell Charge Levels (\texttt{SLC -> QLC}), Read Disturb \& RISC-V PMP}
+Raising bit density inside 3D V-NAND packs more floating-gate threshold-voltage windows into the identical $0\text{--}5\text{ V}$ oxide barrier: \textbf{SLC} ($1\text{ bit}$, $2$ voltage states, $\sim 100\text{K}$ P/E endurance), \textbf{MLC} ($2\text{ b}$, $4$ states), \textbf{TLC} ($3\text{ b}$, $8$ states, $\sim 3\text{K}$ P/E), and \textbf{QLC} ($4\text{ b}$, $16$ ultra-narrow states, $\sim 1\text{K}$ P/E requiring heavy \textbf{LDPC soft-decision error correction}!). Finally, on bare-metal microcontrollers without virtual-memory page tables, \textbf{RISC-V Physical Memory Protection (\texttt{PMP})} CSRs enforce up to 16/64 hardware physical address regions blocking unprivileged User/Supervisor code from tampering with firmware/TEE secrets!
+
+\begin{examplebox}{Worked Problem: Tiered HBM3 + DDR5 + CXL Pool Effective AMAT}
+A server routes $80\%$ of LLC misses to $1.0\text{ TB/s}$ HBM3 ($35\text{ ns}$), $15\%$ to local DDR5 ($90\text{ ns}$), and $5\%$ cold embeddings across a CXL 3.0 switch ($210\text{ ns}$):
+\[
+    T_{\text{mem}} = 0.80(35) + 0.15(90) + 0.05(210) = 28 + 13.5 + 10.5 = \mathbf{52.0\text{ ns}}
+\]
+achieving near-HBM effective speed while slashing DRAM cost per GB by over $60\%$!
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compute aggregate peak bandwidth of 4 stacks of \textbf{HBM3}, each using a \texttt{1024-bit} wide TSV bus clocked at \texttt{6.4 Gbps/pin}. Contrast pin count vs.\ 8 DDR5 channels (\texttt{64-bit} each).
+    \item Explain why updating a single 4\,KB file sector inside a TLC NAND SSD triggers Garbage Collection and increases Write Amplification (\texttt{WAF}). How does Over-Provisioning help?
+    \item Trace the exact danger if an OS frees physical frame \texttt{0x8000} \textit{before} receiving TLB Shootdown acknowledgments from peer cores \texttt{{1..15}}.
+    \item Why cannot hardware snoop protocols (\texttt{MESI}) automatically keep multi-core TLBs coherent without OS IPIs or dedicated \texttt{TLBI} broadcast instructions?
+\end{enumerate}

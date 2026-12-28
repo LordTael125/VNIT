@@ -1,0 +1,330 @@
+% ==============================================================================
+% CHAPTER 3: ALGEBRAIC STRUCTURES: GROUPS, RINGS, FINITE & GALOIS FIELDS
+% ==============================================================================
+\chapter{Algebraic Structures: Groups, Rings \& Galois Fields}
+\label{ch:algebra}
+
+\begin{corebox}{Why Abstract Algebra Underpins Cryptography}
+Modern symmetric ciphers (especially AES) and public-key cryptosystems (RSA, ElGamal, ECC) operate over finite, discrete mathematical sets where addition, subtraction, multiplication, and division behave cleanly without rounding errors or overflow. Understanding \textbf{Groups}, \textbf{Rings}, \textbf{Fields}, and specifically \textbf{Galois Fields $\GF(2^8)$} is mandatory to understand AES byte arithmetic and modular inversion.
+\end{corebox}
+
+% ==============================================================================
+\section{Divisibility, Euclidean \& Extended Euclidean Algorithms}
+\label{sec:euclid}
+% ==============================================================================
+
+Given integers $a$ and $n > 0$, the Division Algorithm guarantees unique integers $q$ (quotient) and $r$ (remainder) such that:
+\[
+    a = qn + r, \qquad 0 \le r < n.
+\]
+Two integers $a$ and $b$ are \textbf{relatively prime (coprime)} if $\gcd(a, b) = 1$.
+
+\begin{algobox}{Euclidean \& Extended Euclidean Algorithms}
+\textbf{Euclidean Algorithm} computes $\gcd(a, b)$ using $\gcd(a, b) = \gcd(b, a \bmod b)$.\\
+\textbf{Extended Euclidean Algorithm} finds $\gcd(a, b)$ AND integers $(x, y)$ satisfying B\'ezout's Identity $ax + by = \gcd(a, b)$. When $\gcd(a, m) = 1$, it finds the modular inverse $a^{-1} \bmod m$:
+\begin{algorithmic}[1]
+\Require Integers $m > a > 0$
+\Ensure $\gcd(m, a)$ and $a^{-1} \bmod m$ (if $\gcd = 1$)
+\State $(r_1, r_2) \leftarrow (m, a)$, \quad $(t_1, t_2) \leftarrow (0, 1)$
+\While{$r_2 > 0$}
+    \State $q \leftarrow \lfloor r_1 / r_2 \rfloor$
+    \State $r \leftarrow r_1 - q \cdot r_2$, \quad $r_1 \leftarrow r_2$, \quad $r_2 \leftarrow r$
+    \State $t \leftarrow t_1 - q \cdot t_2$, \quad $t_1 \leftarrow t_2$, \quad $t_2 \leftarrow t$
+\EndWhile
+\If{$r_1 = 1$} \Return $(t_1 \bmod m)$ \Else \ \Return ``No Inverse'' \EndIf
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Finding $550^{-1} \bmod 1759$ via Extended Euclid}
+We trace $(q, r_1, r_2, r, t_1, t_2, t)$ step-by-step:
+\begin{center}
+\small
+\begin{tabular}{ccccccc}
+\toprule
+$q$ & $r_1$ & $r_2$ & $r$ & $t_1$ & $t_2$ & $t$ \\
+\midrule
+3 & 1759 & 550 & 109 & 0 & 1 & $-3$ \\
+5 & 550 & 109 & 5 & 1 & $-3$ & $16$ \\
+21 & 109 & 5 & 4 & $-3$ & $16$ & $-339$ \\
+1 & 5 & 4 & 1 & $16$ & $-339$ & $355$ \\
+4 & 4 & 1 & 0 & $-339$ & $355$ & $-1759$ \\
+-- & \textbf{1} & 0 & -- & \textbf{355} & $-1759$ & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+Since $r_1 = 1$, $\gcd(1759, 550) = 1$, and $550^{-1} \equiv \mathbf{355} \pmod{1759}$.\\
+\textit{Verification:} $550 \times 355 = 195250 = 111 \times 1759 + 1 \equiv 1 \pmod{1759}$.
+\end{examplebox}
+
+% ==============================================================================
+\section{Groups, Rings, Integral Domains \& Fields}
+\label{sec:structures}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    \node[blk, minimum width=3.1cm] (grp) {\textbf{Group $\langle G, \bullet \rangle$}\\A1: Closure\\A2: Associativity\\A3: Identity ($e$)\\A4: Inverse ($a^{-1}$)};
+    \node[blkblue, right=0.8cm of grp, minimum width=3.1cm] (ab) {\textbf{Abelian Group}\\+ A5: Commutativity\\($a \bullet b = b \bullet a$)};
+    \node[blkamber, right=0.8cm of ab, minimum width=3.5cm] (ring) {\textbf{Ring $\langle R, +, \times \rangle$}\\Abelian under $+$\\M1--M2: Closure/Assoc. $\times$\\M3: Distributivity};
+    \node[blkgreen, below=0.9cm of ring, minimum width=3.5cm] (idom) {\textbf{Integral Domain}\\Commutative Ring +\\M4: Multiplicative Identity\\M6: No Zero Divisors};
+    \node[blkpurple, left=0.8cm of idom, minimum width=3.6cm] (fld) {\textbf{Field $\langle F, +, \times \rangle$}\\Integral Domain +\\M7: Multiplicative Inverse\\for every $a \neq 0$};
+    \node[blkred, left=0.8cm of fld, minimum width=3.1cm] (gf) {\textbf{Finite / Galois Field}\\$|F| = p^n$ ($p$ prime)\\AES uses $\GF(2^8)$};
+
+    \draw[arr] (grp)--(ab); \draw[arr] (ab)--(ring);
+    \draw[arr] (ring)--(idom); \draw[arr] (idom)--(fld); \draw[arr] (fld)--(gf);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Axiomatic Progression from Groups to Finite Galois Fields.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c X X}
+\toprule
+Structure & Operations & Defining Axioms & Concrete Examples \\
+\midrule
+Group $\langle G, \bullet \rangle$ & 1 ($\bullet$) & Closure, Associativity, Identity $e$, Inverse $a^{-1}$. & $(\Z, +)$, $(\Zp, \times)$, Permutation group $S_n$ \\
+Abelian Group & 1 ($\bullet$) & Group + Commutativity ($a \bullet b = b \bullet a$). & $(\Z_n, +)$, $(\Zn, \times)$ \\
+Cyclic Group & 1 ($\bullet$) & Generated by single element $g$: $G = \{g^k \mid k \in \Z\}$. & $(\Zp, \times)$ for any prime $p$ \\
+Ring $\langle R, +, \times \rangle$ & 2 ($+, \times$) & Abelian under $+$; Closure/Assoc. under $\times$; Distributive laws. & $(\Z, +, \times)$, $M_2(\Z)$, $\Z_n$ \\
+Integral Domain & 2 ($+, \times$) & Commutative ring with unity $1$ and no zero divisors ($ab=0 \implies a=0 \lor b=0$). & $(\Z, +, \times)$, $\Z_p$ ($p$ prime) \\
+Field $\langle F, +, \times \rangle$ & 2 ($+, \times$) & Integral domain where every $a \neq 0$ has $a^{-1}$. & $\mathbb{Q}, \mathbb{R}, \mathbb{C}, \GF(p), \GF(p^n)$ \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Summary of Algebraic Structures and Their Axioms.}
+\end{table}
+
+\begin{mathbox}{Lagrange's Theorem, Subgroups \& Concrete Cayley Table}
+If $H$ is a subgroup of a finite group $G$, then the order (cardinality) $|H|$ divides $|G|$. Consequently, for any element $a \in G$, its multiplicative order $\ord(a)$ divides $|G|$, and $a^{|G|} = e$.
+\end{mathbox}
+
+\begin{mathbox}{Proofs of Uniqueness \& Lagrange's Theorem in Finite Groups}
+\textbf{1. Uniqueness of Identity \& Inverses:} If $e_1, e_2$ are both identities in group $G$, then $e_1 = e_1 \bullet e_2 = e_2$. Similarly, if $b, c$ are both inverses of $a$, then $b = b \bullet (a \bullet c) = (b \bullet a) \bullet c = c$.\\
+\textbf{2. Proof of Lagrange's Theorem ($|H|$ divides $|G|$):} Let $H \le G$ be a subgroup of a finite group $G$. For any $a \in G$, define the \textit{left coset} $aH = \{a \bullet h \mid h \in H\}$.
+\begin{itemize}
+    \item \emph{Equal size:} The map $h \mapsto a \bullet h$ is a bijection (inverse $x \mapsto a^{-1} \bullet x$), so $|aH| = |H|$ for every $a \in G$.
+    \item \emph{Disjoint partition:} If two cosets $aH$ and $bH$ share even one element $x = a h_1 = b h_2$, then $a = b h_2 h_1^{-1} \in bH$, forcing $aH = bH$. Thus distinct cosets partition $G$ into $k$ disjoint blocks each of size $|H|$.
+\end{itemize}
+Therefore $|G| = k \cdot |H|$, proving $|H| \mid |G|$. Setting $H = \langle a \rangle$ immediately proves $\ord(a) \mid |G|$ and $a^{|G|} = e$.
+\end{mathbox}
+
+\begin{examplebox}{Complete Cayley Tables for $\langle \Z_4, + \rangle$, $\langle \Z_5^*, \times \rangle$ \& Subgroups of $\Z_{11}^*$}
+\begin{center}
+\small
+\begin{tabular}{c|cccc}
+\toprule
+$+ \bmod 4$ & 0 & 1 & 2 & 3 \\
+\midrule
+0 & 0 & 1 & 2 & 3 \\
+1 & 1 & 2 & 3 & 0 \\
+2 & 2 & 3 & 0 & 1 \\
+3 & 3 & 0 & 1 & 2 \\
+\bottomrule
+\end{tabular}
+\qquad\qquad
+\begin{tabular}{c|cccc}
+\toprule
+$\times \bmod 5$ & 1 & 2 & 3 & 4 \\
+\midrule
+1 & 1 & 2 & 3 & 4 \\
+2 & 2 & 4 & 1 & 3 \\
+3 & 3 & 1 & 4 & 2 \\
+4 & 4 & 3 & 2 & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Notice $\langle \Z_5^*, \times \rangle$ has order $4$ and is cyclic with generators $2$ and $3$ ($2^1=2, 2^2=4, 2^3=3, 2^4=1$). In $\Z_{11}^*$ (order $10$), subgroup orders must divide $10$: $\{1\}$ (order 1), $\{1, 10\}$ (order 2), $\{1, 3, 4, 5, 9\}$ (order 5), and $\Z_{11}^*$ (order 10, generated by $2$).
+\end{examplebox}
+
+\begin{examplebox}{Verifying Group \& Ring Properties on $\Z_7^*$ and $\Z_6$}
+\begin{itemize}
+    \item \textbf{Multiplicative Group $\langle \Z_7^*, \times \rangle$:} Elements $\{1, 2, 3, 4, 5, 6\}$ of order $|\Z_7^*| = 6$. Every element has an inverse ($2\cdot 4 \equiv 1,\ 3\cdot 5 \equiv 1,\ 6\cdot 6 \equiv 1 \pmod 7$). Subgroups have orders dividing $6$: $\{1\}$ (order 1), $\{1, 6\}$ (order 2), $\{1, 2, 4\}$ (order 3), and $\Z_7^*$ (order 6), generated by primitive root $3$.
+    \item \textbf{Ring $\Z_6$ (Not a Field!):} Under multiplication $\bmod 6$, $2 \times 3 = 6 \equiv 0 \pmod 6$, so $2$ and $3$ are \textbf{zero divisors} and lack multiplicative inverses. Only $\{1, 5\}$ (coprime to 6) form the unit group $\Z_6^*$.
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Finite Fields $\GF(p)$ and Galois Fields $\GF(2^n)$}
+\label{sec:galois}
+% ==============================================================================
+
+A fundamental theorem of algebra states that \textbf{the order of any finite field must be a prime power $p^n$}, where $p$ is a prime and $n \ge 1$ is a positive integer.
+\begin{itemize}
+    \item When $n = 1$: $\GF(p) = \Z_p = \{0, 1, \dots, p-1\}$ with standard addition and multiplication modulo $p$. Note that $\Z_n$ for composite $n$ is a \textit{ring}, NOT a field (e.g., in $\Z_6$, $2 \times 3 \equiv 0 \pmod 6$, so $2$ and $3$ are zero divisors lacking inverses).
+    \item When $n > 1$ (specifically $p = 2$): $\GF(2^n)$ represents elements as polynomials of degree $< n$ with coefficients in $\GF(2) = \{0, 1\}$:
+    \[
+        A(x) = a_{n-1}x^{n-1} + a_{n-2}x^{n-2} + \dots + a_1 x + a_0, \qquad a_i \in \{0, 1\}.
+    \]
+\end{itemize}
+
+\subsection{Polynomial Arithmetic in $\GF(2^n)$}
+In $\GF(2)[x]$, coefficient addition and subtraction are both simply \textbf{bitwise XOR}: $1 + 1 = 0 \pmod 2$, so $-A(x) = A(x)$. To prevent polynomial degrees from growing beyond $n-1$ during multiplication, all products are reduced modulo an \textbf{irreducible polynomial} $m(x)$ of degree $n$ (a polynomial divisible only by $1$ and itself over $\GF(2)$).
+
+\begin{corebox}{The AES Field $\GF(2^8)$}
+AES operates on bytes as elements of $\GF(2^8)$ using the irreducible degree-8 polynomial:
+\[
+    m(x) = x^8 + x^4 + x^3 + x + 1 \quad \Longleftrightarrow \quad \texttt{100011011}_2 \quad (\texttt{0x11B}).
+\]
+Notice that because $x^8 \equiv x^4 + x^3 + x + 1 \pmod{m(x)}$, multiplying any byte by $x$ (i.e., \texttt{0x02}, called \texttt{xtime}) shifts the byte left by 1 bit; if the MSB was 1 (overflow past $x^7$), we simply XOR the shifted byte with $\texttt{0x1B}$ ($x^4 + x^3 + x + 1$)!
+\end{corebox}
+
+\begin{algobox}{Fast $\GF(2^8)$ Multiplication via \texttt{xtime}}
+\begin{algorithmic}[1]
+\Function{xtime}{$a$}
+    \If{MSB$(a) = 0$} \Return $(a \ll 1)$ \textbf{and} $\texttt{0xFF}$
+    \Else \ \Return $((a \ll 1) \textbf{ and } \texttt{0xFF}) \oplus \texttt{0x1B}$
+    \EndIf
+\EndFunction
+\Function{GFMul}{$a, b$}
+    \State $p \leftarrow 0$
+    \For{$i = 0$ to $7$}
+        \If{LSB$(b) = 1$} $p \leftarrow p \oplus a$ \EndIf
+        \State $a \leftarrow \textsc{xtime}(a)$, \quad $b \leftarrow b \gg 1$
+    \EndFor
+    \State \Return $p$
+\EndFunction
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Multiplying $\texttt{0x57} \times \texttt{0x83}$ in $\GF(2^8)$}
+Here $a = \texttt{0x57} = x^6 + x^4 + x^2 + x + 1$ and $b = \texttt{0x83} = x^7 + x + 1$.
+Compute powers of $x$ times $\texttt{0x57}$ using \texttt{xtime}:
+\begin{align*}
+\texttt{0x57} \cdot 1 &= \texttt{0x57} \\
+\texttt{0x57} \cdot x &= \texttt{0x57} \ll 1 = \texttt{0xAE} \quad (\text{MSB was } 0) \\
+\texttt{0x57} \cdot x^2 &= (\texttt{0xAE} \ll 1) \oplus \texttt{0x1B} = \texttt{0x5C} \oplus \texttt{0x1B} = \texttt{0x47} \quad (\text{MSB was } 1) \\
+\texttt{0x57} \cdot x^3 &= \texttt{0x47} \ll 1 = \texttt{0x8E} \\
+\texttt{0x57} \cdot x^4 &= (\texttt{0x8E} \ll 1) \oplus \texttt{0x1B} = \texttt{0x1C} \oplus \texttt{0x1B} = \texttt{0x07} \\
+\texttt{0x57} \cdot x^5 &= \texttt{0x0E}, \quad \texttt{0x57} \cdot x^6 = \texttt{0x1C}, \quad \texttt{0x57} \cdot x^7 = \texttt{0x38}.
+\end{align*}
+Since $b = x^7 + x + 1$, sum (XOR) the terms for $1, x, x^7$:
+\[
+    \texttt{0x57} \otimes \texttt{0x83} = \texttt{0x57} \oplus \texttt{0xAE} \oplus \texttt{0x38} = \texttt{0xF9} \oplus \texttt{0x38} = \mathbf{\texttt{0xC1}}.
+\]
+\end{examplebox}
+
+\subsection{Finding Multiplicative Inverses \& Generator Tables in $\GF(2^n)$}
+Every non-zero polynomial $b(x) \in \GF(2^n)$ has a unique multiplicative inverse $b^{-1}(x)$ computed by running the Extended Euclidean Algorithm over polynomials in $\GF(2)[x]$ with modulus $m(x)$, satisfying $m(x)v(x) + b(x)w(x) = 1 \implies w(x) = b^{-1}(x)$.
+
+\begin{examplebox}{Polynomial GCD Over $\GF(2)[x]$}
+Compute $\gcd(A(x), B(x))$ over $\GF(2)[x]$ for $A(x) = x^6 + x^4 + x^2 + x + 1$ and $B(x) = x^4 + x + 1$:
+\begin{enumerate}
+    \item Divide $A(x)$ by $B(x)$: Quotient $q_1(x) = x^2 + 1$. Since $(x^2+1)(x^4+x+1) = x^6 + x^4 + x^3 + x^2 + x + 1$, remainder $r_1(x) = A(x) \oplus (x^2+1)B(x) = x^3$.
+    \item Divide $B(x) = x^4 + x + 1$ by $r_1(x) = x^3$: Quotient $q_2(x) = x$, remainder $r_2(x) = x + 1$.
+    \item Divide $x^3$ by $x + 1$: $x^3 = (x+1)(x^2 + x + 1) + 1 \implies r_3(x) = 1$.
+    \item Divide $x+1$ by $1$: remainder $0$. Thus $\gcd(A(x), B(x)) = \mathbf{1}$ (coprime!).
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{cccccc}
+\toprule
+Power & Polynomial & Binary (Hex) & Power & Polynomial & Binary (Hex) \\
+\midrule
+$g^0$ & $1$ & \texttt{0001} (\texttt{0x1}) & $g^8$ & $x^2 + 1$ & \texttt{0101} (\texttt{0x5}) \\
+$g^1$ & $x$ & \texttt{0010} (\texttt{0x2}) & $g^9$ & $x^3 + x$ & \texttt{1010} (\texttt{0xa}) \\
+$g^2$ & $x^2$ & \texttt{0100} (\texttt{0x4}) & $g^{10}$ & $x^2 + x + 1$ & \texttt{0111} (\texttt{0x7}) \\
+$g^3$ & $x^3$ & \texttt{1000} (\texttt{0x8}) & $g^{11}$ & $x^3 + x^2 + x$ & \texttt{1110} (\texttt{0xe}) \\
+$g^4$ & $x + 1$ & \texttt{0011} (\texttt{0x3}) & $g^{12}$ & $x^3 + x^2 + x + 1$ & \texttt{1111} (\texttt{0xf}) \\
+$g^5$ & $x^2 + x$ & \texttt{0110} (\texttt{0x6}) & $g^{13}$ & $x^3 + x^2 + 1$ & \texttt{1101} (\texttt{0xd}) \\
+$g^6$ & $x^3 + x^2$ & \texttt{1100} (\texttt{0xc}) & $g^{14}$ & $x^3 + 1$ & \texttt{1001} (\texttt{0x9}) \\
+$g^7$ & $x^3 + x + 1$ & \texttt{1011} (\texttt{0xb}) & $g^{15}$ & $1$ (cycles!) & \texttt{0001} (\texttt{0x1}) \\
+\bottomrule
+\end{tabular}
+\caption{Complete Multiplicative Group of $\GF(2^4)$ Modulo $m(x) = x^4 + x + 1$ Generated by $g = x$.}
+\end{table}
+
+\begin{examplebox}{Concrete Toy Field: $\GF(2^3)$ with $m(x) = x^3 + x + 1$}
+There are $2^3 = 8$ elements: $\{0, 1, x, x+1, x^2, x^2+1, x^2+x, x^2+x+1\}$. Since $x^3 \equiv x + 1$:
+\begin{itemize}
+    \item Multiplication: $(x^2+1)(x^2+x) = x^4 + x^3 + x^2 + x = x(x+1) + (x+1) + x^2 + x = x^2 + x + x + 1 + x^2 + x = x + 1$.
+    \item Multiplicative Inverse of $x^2$: $(x^2)(x^2+x+1) = x^4 + x^3 + x^2 = (x^2+x) + (x+1) + x^2 = 1$, hence $(x^2)^{-1} = x^2+x+1$.
+\end{itemize}
+\end{examplebox}
+
+\subsection{Generator-Based Multiplication (Zech's Logarithms) \& Quotient Rings}
+In any finite field $\GF(p^n)$, the non-zero multiplicative group $\GF(p^n)^*$ is \textbf{cyclic} of order $p^n - 1$. Using a primitive element $g$ (like $g = x$ in Table 3.3), every non-zero element maps to an exponent $g^k$:
+\[
+    A \otimes B = g^{(k_A + k_B) \bmod (2^n - 1)}, \qquad A^{-1} = g^{(2^n - 1 - k_A) \bmod (2^n - 1)}.
+\]
+\textbf{Worked Trace in $\GF(2^4)$ (Table 3.3):} Compute $\texttt{0xB} \otimes \texttt{0x7}$ and $(\texttt{0xB})^{-1}$:
+\begin{itemize}
+    \item From Table 3.3, $\texttt{0xB} = g^7$ and $\texttt{0x7} = g^{10}$.
+    \item Product: $g^{(7 + 10) \bmod 15} = g^2 = x^2 = \mathbf{\texttt{0x4}}$ (saving polynomial multiplication + modular reduction!).
+    \item Inverse: $(\texttt{0xB})^{-1} = g^{15 - 7} = g^8 = x^2 + 1 = \mathbf{\texttt{0x5}}$.
+\end{itemize}
+
+\begin{corebox}{Quotient Rings $\GF(2)[x]/\langle m(x) \rangle$ \& Subgroup Lattice}
+Constructing $\GF(2^n)$ via polynomial remainder arithmetic modulo $m(x)$ is formally taking the \textbf{quotient ring} $\GF(2)[x] / \langle m(x) \rangle$. Just as $\Z / n\Z = \Z_n$ is a field if and only if $n$ is prime, the polynomial quotient ring $\GF(2)[x] / \langle m(x) \rangle$ is a finite field if and only if $m(x)$ is \textbf{irreducible} (a ``prime polynomial'').
+\end{corebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.88\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkpurple, minimum width=3.0cm] (top) {$\langle \Z_{12}, + \rangle$ (Order $12$)};
+    \node[blkblue, below left=0.8cm and 1.4cm of top, minimum width=2.8cm] (h6) {$\langle 2 \rangle = \{0,2,4,6,8,10\}$\\(Order $6$)};
+    \node[blkblue, below right=0.8cm and 1.4cm of top, minimum width=2.6cm] (h4) {$\langle 3 \rangle = \{0,3,6,9\}$\\(Order $4$)};
+    \node[blkgreen, below=0.8cm of h6, xshift=-1.0cm, minimum width=2.4cm] (h3) {$\langle 4 \rangle = \{0,4,8\}$\\(Order $3$)};
+    \node[blkgreen, below=0.8cm of h4, xshift=-1.2cm, minimum width=2.4cm] (h2) {$\langle 6 \rangle = \{0,6\}$\\(Order $2$)};
+    \node[blk, below=1.8cm of top, yshift=-1.5cm, minimum width=2.4cm] (bot) {$\{0\}$ (Order $1$)};
+
+    \draw[arr] (top)--(h6); \draw[arr] (top)--(h4);
+    \draw[arr] (h6)--(h3); \draw[arr] (h6)--(h2); \draw[arr] (h4)--(h2);
+    \draw[arr] (h3)--(bot); \draw[arr] (h2)--(bot);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hasse Subgroup Lattice of Cyclic Group $\langle \Z_{12}, + \rangle$ Illustrating Lagrange's Theorem ($1, 2, 3, 4, 6, 12 \mid 12$).}
+\end{figure}
+
+\subsection{Irreducible Polynomials Over $\GF(2)$ \& Extended Euclid in $\GF(2^8)$}
+An irreducible polynomial $m(x) \in \GF(2)[x]$ plays the exact role of a prime number in $\Z$. Every polynomial of degree $\ge 1$ over $\GF(2)$ factors uniquely into irreducible polynomials. For degree $d$:
+\begin{itemize}
+    \item Degree 1: $x$, $x + 1$ (2 irreducible polynomials).
+    \item Degree 2: $x^2 + x + 1$ (note $x^2+1=(x+1)^2$ is reducible!).
+    \item Degree 3: $x^3 + x + 1$, $x^3 + x^2 + 1$ (note $x^3+x^2+x+1=(x+1)^3$).
+    \item Degree 4: $x^4 + x + 1$, $x^4 + x^3 + 1$, $x^4 + x^3 + x^2 + x + 1$.
+\end{itemize}
+\textbf{Testing Irreducibility:} To test if degree-4 $f(x) = x^4 + x^2 + 1$ is irreducible over $\GF(2)$, check roots ($f(0)=1, f(1)=1$, so no degree-1 factor) and divide by the sole degree-2 irreducible $x^2+x+1$: $(x^2+x+1)^2 = x^4 + x^2 + 1$, so it is \emph{reducible}!
+
+\begin{examplebox}{Step-by-Step Extended Euclid in $\GF(2^8)$: Finding $(\texttt{0x53})^{-1} = \texttt{0xCA}$}
+Compute the multiplicative inverse of $b(x) = \texttt{0x53} = x^6 + x^4 + x + 1$ modulo $m(x) = \texttt{0x11B} = x^8 + x^4 + x^3 + x + 1$:
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{clll}
+\toprule
+Step & Quotient $q_i(x)$ & Remainder $r_i(x)$ & Auxiliary $v_i(x)$ ($v_0=0,\ v_1=1$) \\
+\midrule
+1 & $x^2 + 1$ (\texttt{0x05}) & $x^2$ (\texttt{0x04}) & $0 \oplus (x^2+1)\cdot 1 = x^2 + 1$ (\texttt{0x05}) \\
+2 & $x^4 + x^2$ (\texttt{0x14}) & $x + 1$ (\texttt{0x03}) & $1 \oplus (x^4+x^2)(x^2+1) = x^6 + x^2 + 1$ (\texttt{0x45}) \\
+3 & $x + 1$ (\texttt{0x03}) & $1$ (\texttt{0x01}) & $(x^2+1) \oplus (x+1)(x^6+x^2+1) = \mathbf{x^7 + x^6 + x^3 + x}$ (\textbf{\texttt{0xCA}}) \\
+4 & $x + 1$ (\texttt{0x03}) & $0$ & $m(x)$ (terminates) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Since remainder hit $1$ at Step 3, $(\texttt{0x53})^{-1} = \texttt{0xCA}$ in $\GF(2^8)$ (matching Chapter 4's \texttt{SubBytes} verification!).
+\end{examplebox}
+
+\section*{Chapter 3 Practice Exercises}
+\begin{enumerate}
+    \item Use the Extended Euclidean Algorithm to find $29^{-1} \bmod 100$ and $19^{-1} \bmod 141$.
+    \item List all zero divisors and all invertible units in the ring $\Z_{12}$, and construct the Cayley multiplication table of $\Z_{12}^*$.
+    \item In $\GF(2^8)$ modulo \texttt{0x11B}, compute $\texttt{0x2A} \otimes \texttt{0x13}$ using repeated \texttt{xtime}.
+    \item Verify that $x^4 + x^3 + 1$ is irreducible over $\GF(2)$ and compute $(x^2 + x)^{-1}$ in $\GF(2^4)$ modulo $x^4 + x^3 + 1$.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 3 Key Takeaways}
+\begin{itemize}
+    \item Extended Euclid computes $a^{-1} \bmod m$ in $O(\log m)$ steps whenever $\gcd(a, m) = 1$.
+    \item $\Z_p$ is a finite field only when $p$ is prime; for $2^n$ bytes/bits, we must use polynomial arithmetic in $\GF(2^n)$ modulo an irreducible polynomial.
+    \item AES relies on $\GF(2^8)$ with $m(x) = x^8 + x^4 + x^3 + x + 1$ (\texttt{0x11B}) for both \texttt{SubBytes} (inversion) and \texttt{MixColumns} (matrix multiplication).
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,71 @@
+% ==============================================================================
+% CHAPTER 38: CXL 3.0 DISAGGREGATED MEMORY FABRICS & COHERENT MEMORY POOLING
+% ==============================================================================
+\chapter{CXL Disaggregated Memory Fabrics, Tiering \& Shared Coherence}
+\label{ch:cxl_disaggregated}
+
+Traditional datacenter servers strand terabytes of idle DRAM stranded inside lightly loaded CPU sockets while neighboring memory-hungry LLM/database nodes swap to SSDs! Building atop PCIe 5.0/6.0 electrical links, \textbf{Compute Express Link (\texttt{CXL})} breaks fixed socket-to-DIMM boundaries by disaggregating coherent byte-addressable DRAM pools across rack-level fabrics.
+
+% ==============================================================================
+\section{Three Multiplexed Protocols \& Device Taxonomy (\texttt{Types 1, 2, 3})}
+% ==============================================================================
+
+CXL rides physically atop PCIe differential SerDes lanes yet injects custom low-latency \textbf{Flit Protocols} bypassing bloated PCIe packet transaction overhead:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.3cm} p{2.9cm} p{3.0cm} p{2.9cm} X}
+\toprule
+CXL Type & Protocols Enabled & Hardware Example & Host Coherence & Memory / Cache Semantic \\
+\midrule
+Type 1 Device & \texttt{CXL.io} + \texttt{CXL.cache} & Cache-coherent SmartNIC / Atomics Accel & Caches host DRAM coherently & Zero local device RAM exposed \\
+Type 2 Device & \texttt{CXL.io} + \texttt{.cache} + \texttt{.mem} & Coherent GPU / FPGA Accelerator & Symmetric two-way sharing & Local HBM exposed to CPU load/store \\
+Type 3 Expander & \texttt{CXL.io} + \texttt{CXL.mem} & Terabyte DDR5 Memory Pool Chassis & Host-managed via \texttt{BI} snoops & Direct CPU load/store without drivers \\
+\bottomrule
+\end{tabularx}
+\caption{CXL Architecture Device Types Partitioned Across \texttt{.io}, \texttt{.cache}, and \texttt{.mem} Sub-Protocols.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, text width=3.0cm] (h0) at (0,2.2) {\textbf{Host CPU 0}\\Local DDR5 (Hot)\\NUMA Node 0};
+    \node[blkblue, text width=3.0cm] (h1) at (4.8,2.2) {\textbf{Host CPU 1}\\Local DDR5 (Hot)\\NUMA Node 0};
+    \node[blkamber, text width=8.2cm] (sw) at (2.4,0.6) {\textbf{CXL 3.0 Switch Fabric (Back-Invalidation \texttt{BI} + Port-Based Routing)}};
+    \node[blkgreen, text width=3.4cm] (pool0) at (0,-1.1) {\textbf{Shared CXL Pool A}\\2\,TB Shared Read/Write\\Zero-Copy Tensor Lake};
+    \node[blkpurple, text width=3.4cm] (pool1) at (4.8,-1.1) {\textbf{Type-2 GPU Accelerator}\\Coherent Device HBM3\\(\texttt{CXL.cache + CXL.mem})};
+    \draw[biarr] (h0) -- (h0.south |- sw.north);
+    \draw[biarr] (h1) -- (h1.south |- sw.north);
+    \draw[biarr] (sw.south -| pool0.north) -- (pool0.north);
+    \draw[biarr] (sw.south -| pool1.north) -- (pool1.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{CXL 3.0 Rack-Scale Coherent Memory Pooling and Symmetric Type-2 Accelerator Sharing Fabric.}
+\end{figure}
+
+% ==============================================================================
+\section{OS NUMA Memory Tiering (\texttt{AutoNUMA}) \& CXL 3.0 Back-Invalidation}
+% ==============================================================================
+
+Because CXL pooled DRAM traverses SerDes switches adding $+120\text{--}180\text{ ns}$ beyond local DDR5 ($80\text{ ns}$), OS Linux kernels expose CXL Type-3 pools as \textbf{CPU-less NUMA Nodes} (\texttt{zero compute cores, large capacity!}). Kernel \textbf{Tiering Daemons} scan page-table \texttt{Accessed} bits continuously: cold 4\,KB/2\,MB heap pages demote lazily onto cheap CXL pools while suddenly active hot pages promote automatically into fast local DDR5! Furthermore, \textbf{CXL 3.0} adds hardware \textbf{Back-Invalidation (\texttt{BI})} snoop channels inside \texttt{CXL.mem}, enabling multiple distinct server CPUs to cache \textit{writable shared pages} cleanly out of one pooled memory blade!
+
+\begin{examplebox}{Worked Problem: Quantifying CXL Memory Pooling Cloud TCO \& Tiered Latency}
+A fleet of 16 cloud servers normally installs $1\text{ TB}$ local DDR5 per server ($16\text{ TB}$ total), even though $90\%$ of peak demand only touches $512\text{ GB}$ simultaneously while occasional spikes need $1\text{ TB}$. Compare (a) Over-provisioned $16 \times 1\text{ TB}$ local DRAM vs.\ (b) $16 \times 512\text{ GB}$ local + $4\text{ TB}$ Shared CXL 3.0 Pool ($12\text{ TB}$ total, $\$2/GB$ savings!), plus tiered AMAT if $92\%$ misses stay local ($85\text{ ns}$) and $8\%$ touch CXL ($210\text{ ns}$):
+\begin{itemize}
+    \item \textbf{DRAM Cost Saved:} Eliminates $4\text{ TB}$ of stranded DRAM ($25\%$ cluster memory capex cut cleanly!).
+    \item \textbf{Effective Tiered Latency:} $0.92(85) + 0.08(210) = 78.2 + 16.8 = \mathbf{95.0\text{ ns}}$ (only $11.7\%$ slower latency for $25\%$ hardware DRAM savings!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Distinguish \textbf{CXL Type 1}, \textbf{Type 2}, and \textbf{Type 3} hardware devices across which sub-protocols (\texttt{.io}, \texttt{.cache}, \texttt{.mem}) each must implement.
+    \item How does OS Linux \textbf{CPU-less NUMA Tiering} manage hot vs.\ cold application pages across fast local DDR5 vs.\ slower CXL pooled memory?
+    \item Why did multi-host writable memory sharing require adding hardware \textbf{Back-Invalidation (\texttt{BI})} messages in the \textbf{CXL 3.0} specification?
+    \item Compute effective memory access time if $85\%$ of LLC misses hit local HBM ($35\text{ ns}$), $10\%$ hit DDR5 ($90\text{ ns}$), and $5\%$ traverse a two-hop CXL switch ($240\text{ ns}$).
+\end{enumerate}

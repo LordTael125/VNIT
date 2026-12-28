@@ -1,0 +1,76 @@
+% ==============================================================================
+% CHAPTER 42: ON-CHIP DEBUG, JTAG, TRACE COMPRESSION & SILICON POST-MORTEM
+% ==============================================================================
+\chapter{Hardware Observability: JTAG, Instruction Trace \& Silicon Post-Mortem}
+\label{ch:debug_jtag_trace}
+
+Complementing Chapter~20's PMU performance counters and formal verification, bringing up first-pass physical silicon requires inspecting live signals frozen inside opaque $5\text{ GHz}$ cores without altering cycle timing. This chapter details \textbf{IEEE 1149.1 JTAG Boundary Scan}, \textbf{Real-Time Branch Trace Compression (\texttt{Intel PT / ARM ETM})}, and \textbf{Hardware Scan-Dump Deadlock Recovery}.
+
+% ==============================================================================
+\section{IEEE 1149.1 JTAG Boundary Scan \& Internal Scan Chains}
+% ==============================================================================
+
+Because $1{,}000\text{-pin}$ BGA packages hide microscopic solder balls completely beneath silicon heat spreaders, chips incorporate a dedicated 4-wire serial \textbf{Test Access Port (\texttt{TAP}: \texttt{TCK, TMS, TDI, TDO})} driving a 16-state finite state machine:
+\begin{itemize}
+    \item \textbf{Manufacturing Scan Chains:} During silicon structural test (\texttt{ATPG}), every internal flip-flop links serially into giant shift chains allowing external testers to freeze core clocks, shift out exact internal microarchitectural register/ROB contents bit-by-bit, and diagnose deadlocked coherency queues cleanly!
+    \item \textbf{Interactive Core Halt Debug:} External probes shift halt requests across JTAG into Core Debug Control registers, freezing pipeline fetch cleanly while reading GPR/CSR arrays non-intrusively.
+\end{itemize}
+
+% ==============================================================================
+\section{Instruction Trace Compression (\texttt{Intel PT / ARM CoreSight ETM})}
+% ==============================================================================
+
+Logging full 64-bit retired PCs across a 4-wide $4.0\text{ GHz}$ core generates $4 \times 4\text{B} \times 4\text{ GHz} = \mathbf{128\text{ GB/s}}$ (\texttt{overwhelming PCIe \& DDR5 instantly!}). Hardware \textbf{Execution Trace Units} reconstruct 100\% exact control-flow execution cleanly using \textbf{Delta Branch Compression}:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.8cm} c X}
+\toprule
+Instruction Event & Trace Packet Emitted & Bits Needed & Decoder Software Reconstruction Basis \\
+\midrule
+Sequential ALU/Load & \textbf{None! (Zero bytes emitted)} & $\mathbf{0\text{ bits}}$ & Disassembled ELF binary already knows fixed PC increments! \\
+Conditional Branch (\texttt{TNT}) & \textbf{1 single bit} (\texttt{1 = T}, \texttt{0 = NT}) & \textbf{1 bit} & Packs 6 branches cleanly inside 1 single \texttt{TNT} byte packet! \\
+Indirect Jump / IRQ & Compressed XOR delta vs.\ last target PC (\texttt{TIP}) & 16--64 bits & Needed strictly when target address cannot derive statically from ELF! \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware Execution Trace Compression Achieving $> 50\times$ Reduction Without Dropping Single-Instruction Fidelity.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, text width=2.9cm] (rob) at (0,0) {\textbf{Core ROB Commit}\\Broadcasts Retired\\Branches + Targets};
+    \node[blkamber, text width=3.2cm] (etm) at (4.4,0) {\textbf{Trace Encoder (\texttt{PT/ETM})}\\Emits 1-Bit \texttt{TNT} +\\Target Delta Packets};
+    \node[blkgreen, text width=3.2cm] (etr) at (9.0,0) {\textbf{Circular Trace SRAM}\\Flight-Recorder Ring Buffer\\(\texttt{Saves Last ms Crash!})};
+    \draw[arr] (rob) -- (etm); \draw[arr] (etm) -- (etr);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Non-Intrusive Processor Hardware Flight Recorder Logging Exact Control Flow into Circular Trace RAM.}
+\end{figure}
+
+% ==============================================================================
+\section{PMU Interrupt Skid Mitigation (\texttt{PEBS / IBS})}
+% ==============================================================================
+
+When diagnosing exact cache-missing load PCs using sampling interrupts (\texttt{perf}), standard asynchronous overflow PMIs fire 15--40 instructions \textit{downstream} of the triggering instruction (\textbf{PMU Skid}), blaming completely innocent instructions! Hardware fixes this via \textbf{Precise Event-Based Sampling (\texttt{Intel PEBS / AMD IBS})}: hardware arms an internal microcode snapshot latch recording the \textit{exact} faulting instruction IP, accessed virtual data address, and L1/L2 latency directly at ROB retirement!
+
+\begin{examplebox}{Worked Problem: Sizing Intel PT / ETM Compressed Branch Trace Bandwidth}
+A $4.0\text{ GHz}$ server core runs at $\text{IPC} = 2.0$ ($8.0\text{ BIPS}$), where $18\%$ of committed instructions are conditional branches (\texttt{TNT}) and $2\%$ are indirect calls (\texttt{TIP}, averaging $3\text{ bytes/packet}$). Compute total compressed hardware trace output bandwidth (\texttt{MB/s}) vs.\ uncompressed raw 64-bit PC logging!
+\begin{itemize}
+    \item \textbf{Uncompressed Raw PCs:} $8 \times 10^9 \times 8\text{ B} = \mathbf{64.0\text{ GB/s}}$ (impossible to store!).
+    \item \textbf{Compressed Trace (\texttt{TNT + TIP}):} Conditional branches $= 0.18 \times 8\times 10^9 = 1.44\times 10^9$ bits/s $= \mathbf{180\text{ MB/s}}$. Indirect calls $= 0.02 \times 8\times 10^9 \times 3\text{ B} = \mathbf{480\text{ MB/s}}$. Total $= \mathbf{660\text{ MB/s}}$ ($\mathbf{97\times}$ reduction, fitting cleanly into memory buffers!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can hardware \textbf{Execution Trace Encoders} omit 100\% of ALU/load sequential instructions without losing single-cycle control-flow precision?
+    \item Explain how a \textbf{Circular Trace Buffer} works as an architectural ``black box flight recorder'' during elusive intermittent silicon deadlock bring-up.
+    \item Contrast traditional asynchronous PMU sampling interrupts against \textbf{PEBS / IBS} regarding instruction pointer skid accuracy.
+    \item Compute compressed trace memory rate (\texttt{MB/s}) for a $2.0\text{ GHz}$ embedded core ($\text{IPC} = 1.5$, $20\%$ conditional branches, $1\%$ indirect jumps at $2\text{ B/pkt}$).
+\end{enumerate}

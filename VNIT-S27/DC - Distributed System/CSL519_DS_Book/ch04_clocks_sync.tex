@@ -1,0 +1,302 @@
+% ==============================================================================
+% CHAPTER 4: CLOCK SYNCHRONIZATION, NTP, LOGICAL CLOCKS & VECTOR CLOCKS
+% ==============================================================================
+\chapter{Physical Time, NTP, Logical Clocks \& Vector Clocks}
+\label{ch:clocks}
+
+In a distributed system with no global hardware bus, each host tracks time using its own quartz oscillator, which runs slightly faster or slower than Coordinated Universal Time (UTC). This chapter develops Module 4 (CO1, CO3): physical clock synchronization (Cristian, Berkeley, NTP), Lamport's happened-before logical clocks, and Mattern--Fidge Vector Clocks.
+
+% ==============================================================================
+\section{Physical Clocks, Drift Rate \& Skew Bounds}
+% ==============================================================================
+
+Let real UTC time be $t$ and let host $p$'s software clock read $C_p(t)$. Because quartz oscillators have manufacturing and temperature tolerances, $C_p(t)$ advances at rate $dC_p/dt$:
+\begin{itemize}
+    \item \textbf{Clock Skew:} Instantaneous difference between two clocks: $|C_p(t) - C_q(t)|$.
+    \item \textbf{Clock Drift:} Difference between a clock's frequency and true UTC. If the maximum bounded drift rate is $\rho$ (typically $\rho \approx 10^{-6}\text{ s/s}$, i.e., $1\text{ s}$ every $11.6$ days), then for a non-faulty clock:
+    \[
+        1 - \rho \le \frac{dC_p(t)}{dt} \le 1 + \rho.
+    \]
+\end{itemize}
+
+\begin{corebox}{Maximum Resynchronization Interval Formula}
+Suppose two independent clocks drift in opposite directions (one fast at $1 + \rho$, one slow at $1 - \rho$). After elapsed real time $\Delta t$, their maximum relative skew is $2\rho \Delta t$. To guarantee skew never exceeds tolerance $\delta$, nodes \textbf{must resynchronize at intervals no longer than}:
+\[
+    \Delta t_{\max} = \frac{\delta}{2\rho}.
+\]
+\emph{Example:} If $\rho = 10^{-6}$ and max allowed skew $\delta = 20\text{ ms} = 0.02\text{ s}$, resynchronization must occur at least every $0.02 / (2 \times 10^{-6}) = \mathbf{10{,}000\text{ s}}$ ($\approx 2.78\text{ hours}$).
+\end{corebox}
+
+\textbf{Clock Discipline Rule (Never Jump Backward!):} Setting a fast software clock backward violates monotonic causality (e.g.\ \texttt{make} rebuilds or database timestamps appear corrupted). Operating systems therefore \textit{slew} fast clocks gradually by interrupting more/fewer ticks per second until drift aligns cleanly.
+
+% ==============================================================================
+\section{Internal vs.\ External Physical Clock Synchronization}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{External Synchronization:} Keeps every clock within bound $D$ of an authoritative UTC external source $S$: $|S(t) - C_i(t)| < D$. (Note: implies internal skew $\le 2D$.)
+    \item \textbf{Internal Synchronization:} Keeps pairs of system clocks within bound $D$ of each other ($|C_i(t) - C_j(t)| < D$) without necessarily matching UTC.
+\end{itemize}
+
+\subsection{Cristian's Algorithm (External Passive Time Server)}
+A client $P$ records local send timestamp $T_0$, queries UTC time server $S$, receives $T_s$ at local receipt time $T_1$, measuring $T_{\text{RTT}} = T_1 - T_0$:
+\[
+    T_{\text{set}} = T_s + \frac{T_1 - T_0}{2}, \qquad \text{Accuracy Uncertainty} = \pm \left( \frac{T_{\text{RTT}}}{2} - T_{\min} \right),
+\]
+where $T_{\min}$ is the minimum known one-way link transit delay! Only symmetric paths are accurate; clients take the minimum-$T_{\text{RTT}}$ sample across several probes and ignore outliers.
+
+\subsection{The Berkeley Algorithm (Internal Active Time Daemon)}
+No GPS/UTC receiver is required. An elected \textbf{Coordinator Daemon} polls every peer sequentially, estimates each host's offset $\Delta_i$ via round-trip time, discards \textit{faulty outliers} exceeding tolerance $F$, computes the \textbf{fault-tolerant average offset} $\bar{\Delta}$, and sends relative adjustments $(\bar{\Delta} - \Delta_i)$ back to each host (slewing, never sending absolute time!).
+
+\begin{examplebox}{Berkeley Fault-Tolerant Average Worked Trace}
+Coordinator reads \texttt{3:00}. Peers report raw offsets corrected for RTT: Coordinator \texttt{0}, $P_1$ \texttt{+25 min} (outlier if tolerance $F = 15\text{ min}$!), $P_2$ \texttt{-10 min}, $P_3$ \texttt{+4 min}.
+\begin{enumerate}
+    \item Discard $P_1$ ($+25\text{ min}$); retain \texttt{{0, -10, +4}}.
+    \item Average = $(0 - 10 + 4) / 3 = \mathbf{-2\text{ min}}$ (target time = \texttt{2:58}).
+    \item Send relative commands: Coordinator \texttt{-2 min}, $P_1$ \texttt{-27 min}, $P_2$ \texttt{+8 min}, $P_3$ \texttt{-6 min}.
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Network Time Protocol (NTP)}
+\label{sec:ntp}
+% ==============================================================================
+
+NTP scales external UTC synchronization across the open Internet via a hierarchical tree of \textbf{Strata}: Stratum 0 (atomic/GPS hardware clocks), Stratum 1 (primary servers wired to Stratum 0), and Stratum $2, 3, \dots, 15$ downstream peers. NTP operates in Multicast (high-speed LAN), Procedure-Call (Cristian-like), and \textbf{Symmetric} (peer-to-peer between same-stratum servers) modes.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.2) -- (10.5, 2.2);
+    \draw[thick, dsSecondary] (0, 0.4) -- (10.5, 0.4);
+    \node[left, font=\small\bfseries, dsPrimary] at (0, 2.2) {Client $A$};
+    \node[left, font=\small\bfseries, dsSecondary] at (0, 0.4) {Server $B$};
+
+    \filldraw[dsPrimary] (1.6, 2.2) circle (2.2pt) node[above=3pt, font=\footnotesize] {$T_{i-3}$ (send req)};
+    \filldraw[dsSecondary] (3.9, 0.4) circle (2.2pt) node[below=3pt, font=\footnotesize] {$T_{i-2}$ (recv req)};
+    \filldraw[dsSecondary] (6.3, 0.4) circle (2.2pt) node[below=3pt, font=\footnotesize] {$T_{i-1}$ (send rep)};
+    \filldraw[dsPrimary] (8.9, 2.2) circle (2.2pt) node[above=3pt, font=\footnotesize] {$T_{i}$ (recv rep)};
+
+    \draw[arr, dsAccent] (1.6, 2.2) -- (3.9, 0.4) node[midway, right=4pt, font=\scriptsize]{Transit $t$};
+    \draw[arr, dsGreen] (6.3, 0.4) -- (8.9, 2.2) node[midway, left=4pt, font=\scriptsize]{Transit $t'$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NTP Symmetric 4-Timestamp Packet Exchange Measuring Offset $\theta$ and Round-Trip Delay $\delta$.}
+\end{figure}
+
+\begin{algobox}{NTP Offset ($\theta$) and Delay ($\delta$) Derivation}
+Let true offset of Client $A$ relative to authoritative Server $B$ be $o$ ($T_B = T_A + o$), and let forward/return transit delays be $t, t' \ge 0$. From the four timestamps:
+\[
+    a = T_{i-2} - T_{i-3} = t + o, \qquad b = T_{i-1} - T_i = t' - o.
+\]
+Subtracting and adding yield exact round-trip delay $\delta$ and estimated offset $\theta$:
+\[
+    \delta = a - b = (T_{i-2} - T_{i-3}) + (T_i - T_{i-1}) = t + t',
+\]
+\[
+    \theta = \frac{a + b}{2} = \frac{(T_{i-2} - T_{i-3}) + (T_{i-1} - T_i)}{2} = o + \frac{t - t'}{2}.
+\]
+Because $t, t' \ge 0$, true offset lies within $o \in [\theta - \delta/2,\ \theta + \delta/2]$! Client $A$ keeps an 8-sample filter and selects the offset $\theta$ corresponding to the \textbf{minimum $\delta$} (least congested path asymmetry).
+\end{algobox}
+
+\begin{examplebox}{NTP Four-Timestamp Numerical Calculation}
+Suppose NTP exchange records $T_{i-3} = 1100\text{ ms}$, $T_{i-2} = 1142\text{ ms}$, $T_{i-1} = 1147\text{ ms}$, and $T_i = 1125\text{ ms}$:
+\[
+    a = 1142 - 1100 = 42\text{ ms}, \qquad b = 1147 - 1125 = 22\text{ ms}.
+\]
+\[
+    \delta = a - b = 42 - 22 = \mathbf{20\text{ ms}}, \qquad \theta = \frac{42 + 22}{2} = \mathbf{+32\text{ ms}}.
+\]
+Thus Client $A$ lags Server $B$ by $+32\text{ ms}$ (bounded within $[22, 42]\text{ ms}$) and slews forward by $+32\text{ ms}$.
+\end{examplebox}
+
+% ==============================================================================
+\section{Logical Clocks (Lamport's Happened-Before Relation)}
+\label{sec:lamport_clocks}
+% ==============================================================================
+
+Because physical clock synchronization always retains bounded error $\pm \delta/2$, Leslie Lamport (1978) observed that distributed correctness rarely needs wall-clock UTC---only \textbf{causal ordering}.
+
+\begin{definition}[Happened-Before Relation $\to$]
+On the set of all events across processes, $a \to b$ holds iff:
+\begin{enumerate}
+    \item $a$ and $b$ occur at the same process $P_i$ and $a$ precedes $b$ in program order; OR
+    \item $a$ is the sending of a message $m$ and $b$ is the receipt of $m$; OR
+    \item Transitivity: there exists event $c$ such that $a \to c$ and $c \to b$.
+\end{enumerate}
+If neither $a \to b$ nor $b \to a$ holds, events $a$ and $b$ are \textbf{concurrent} ($a \parallel b$).
+\end{definition}
+
+\begin{algobox}{Lamport Scalar Clock Algorithm}
+Each process $P_i$ maintains a scalar integer $C_i$ initialized to $0$:
+\begin{itemize}
+    \item \textbf{LC1 (Local / Send Event):} Before executing any local or send event at $P_i$, increment $C_i \leftarrow C_i + 1$. When sending message $m$, attach timestamp $ts(m) = C_i$.
+    \item \textbf{LC2 (Receive Event):} Upon receiving $(m, t)$ at $P_j$, update $C_j \leftarrow \max(C_j, t) + 1$, then deliver the event with timestamp $C_j$.
+\end{itemize}
+\textbf{Clock Condition:} $a \to b \implies C(a) < C(b)$.\\
+\textbf{Critical Limitation (Converse Fails!):} $C(a) < C(b) \not\Rightarrow a \to b$! A scalar clock compresses a partial order into a single integer, erasing concurrency distinction.
+\end{algobox}
+
+\textbf{Total Ordering of Distributed Events:} Breaking identical scalar ties using unique process IDs $i < j$ establishes a strict total order $\Rightarrow$:
+\[
+    a \Rightarrow b \iff \bigl(C_i(a) < C_j(b)\bigr) \ \lor\ \bigl(C_i(a) = C_j(b) \land i < j\bigr).
+\]
+
+% ==============================================================================
+\section{Vector Clocks (Mattern--Fidge Isomorphism)}
+\label{sec:vector_clocks}
+% ==============================================================================
+
+To recover the exact converse ($a \to b \iff V(a) < V(b)$), Mattern and Fidge (1988) expanded the scalar integer into an $N$-element array $V_i[1..N]$ at each process $P_i$ (where $N$ is the number of processes).
+
+\begin{algobox}{Vector Clock Update \& Comparison Rules}
+Initialize $V_i[k] = 0$ for all $k \in \{1..N\}$.
+\begin{itemize}
+    \item \textbf{VC1 (Local / Send Event):} Before executing a local or send event at $P_i$, set $V_i[i] \leftarrow V_i[i] + 1$. Piggyback the entire vector $V_i$ on outgoing messages.
+    \item \textbf{VC2 (Receive Event):} Upon receiving $(m, V_m)$ at $P_j$, execute:
+    \[
+        V_j[k] \leftarrow \max(V_j[k], V_m[k]) \quad \forall k \in \{1..N\}, \qquad \text{then } V_j[j] \leftarrow V_j[j] + 1.
+    \]
+\end{itemize}
+\textbf{Vector Comparison Operators:}
+\begin{align*}
+    V(a) \le V(b) &\iff \forall k,\ V(a)[k] \le V(b)[k], \\
+    V(a) < V(b)   &\iff V(a) \le V(b) \ \land\ \exists k,\ V(a)[k] < V(b)[k], \\
+    V(a) \parallel V(b) &\iff \neg(V(a) \le V(b)) \ \land\ \neg(V(b) \le V(a)).
+\end{align*}
+\textbf{Strong Equivalence Theorem:} $a \to b \iff V(a) < V(b)$ and $a \parallel b \iff V(a) \parallel V(b)$.
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.8) -- (11.5, 2.8);
+    \draw[thick, dsPrimary] (0, 1.4) -- (11.5, 1.4);
+    \draw[thick, dsPrimary] (0, 0.0) -- (11.5, 0.0);
+    \node[left, font=\small\bfseries] at (0, 2.8) {$P_1$};
+    \node[left, font=\small\bfseries] at (0, 1.4) {$P_2$};
+    \node[left, font=\small\bfseries] at (0, 0.0) {$P_3$};
+
+    \filldraw[dsSecondary] (1.3, 2.8) circle (2.3pt) node[above=3pt, font=\scriptsize] {$e_{11}\ (1,0,0)$};
+    \filldraw[dsSecondary] (4.0, 2.8) circle (2.3pt) node[above=3pt, font=\scriptsize] {$e_{12}\ (2,0,0)$};
+    \filldraw[dsAccent]    (8.0, 2.8) circle (2.3pt) node[above=3pt, font=\scriptsize] {$e_{13}\ (3,2,1)$};
+
+    \filldraw[dsSecondary] (2.6, 1.4) circle (2.3pt) node[above=3pt, font=\scriptsize] {$e_{21}\ (1,1,0)$};
+    \filldraw[dsSecondary] (5.4, 1.4) circle (2.3pt) node[above=3pt, font=\scriptsize] {$e_{22}\ (1,2,0)$};
+    \filldraw[dsGreen]     (9.8, 1.4) circle (2.3pt) node[below=3pt, font=\scriptsize] {$e_{23}\ (2,3,0)$};
+
+    \filldraw[dsSecondary] (6.8, 0.0) circle (2.3pt) node[below=3pt, font=\scriptsize] {$e_{31}\ (1,2,1)$};
+
+    \draw[arr] (1.3, 2.8) -- (2.6, 1.4);
+    \draw[arr] (5.4, 1.4) -- (6.8, 0.0);
+    \draw[arr] (6.8, 0.0) -- (8.0, 2.8);
+    \draw[arr, dsGreen] (4.0, 2.8) -- (9.8, 1.4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Space-Time Vector Clock Trace: $e_{11}(1,0,0) < e_{13}(3,2,1)$ (Causal), while $e_{13}(3,2,1) \parallel e_{23}(2,3,0)$ (Concurrent).}
+\end{figure}
+
+\subsection{Compression Techniques (Singhal--Kshemkalyani Differential Vector Clocks)}
+For large $N$ ($N \ge 1{,}000$), transmitting full $O(N)$ vectors per message inflates network overhead. \textbf{Singhal--Kshemkalyani Differential Vector Clocks} observe that between consecutive messages sent from $P_i$ to $P_j$, usually only a few entries changed; thus $P_i$ transmits only \texttt{(index, value)} pairs updated since its last send to $P_j$, reducing wire traffic to $O(\text{changed entries})$ amortized over FIFO links (requiring $O(N^2)$ bit/timestamp metadata locally via arrays \texttt{LS[i]} and \texttt{LU[i]}).
+
+\begin{examplebox}{Singhal--Kshemkalyani Differential Encoding Trace ($N = 5$)}
+Suppose $P_1$'s local clock updates since its last send to $P_3$ are reflected by comparing $V_1 = [8, 4, 2, 9, 1]$ against \texttt{LU[1]} (last update time) $= [8, 1, 2, 7, 1]$ vs.\ \texttt{LS[1][3]} (last send time to $P_3$) $= 5$. Only entries updated strictly after $LS_1[3] = 5$ (specifically indices $1$ and $4$ whose \texttt{LU} values $8, 7 > 5$) travel across the wire: \texttt{\{(1, 8), (4, 9)\}} (2 pairs instead of all 5!).
+\end{examplebox}
+
+\subsection{Matrix Clocks (Higher-Order Causal Knowledge)}
+Whereas Vector Clocks capture \textit{what $P_i$ knows directly}, \textbf{Matrix Clocks} track an $N \times N$ array $M_i[1..N][1..N]$ at every node, where row $M_i[k][*]$ mirrors $P_i$'s latest view of peer $P_k$'s vector clock! Consequently, $\min_k M_i[k][j] \ge t$ tells $P_i$ that \textbf{every other process in the system knows} all events at $P_j$ up to sequence $t$---enabling safe autonomous \textbf{garbage collection of stale message logs}!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+Clock Representation & Storage / Node & Msg Payload & Expressiveness / Primary Application \\
+\midrule
+Lamport Scalar & $O(1)$ & $O(1)$ & Captures causal direction ($\to$) only; total ordering via $(C_i, i)$ \\
+Vector Clock & $O(N)$ & $O(N)$ & Strict isomorphism $a \to b \iff V(a)<V(b)$; detects $a \parallel b$ \\
+Singhal--Kshemkalyani Diff VC & $O(N)$ (arrays) & $O(k)$ deltas & Cuts wire cost on sparse interactions over FIFO channels \\
+Matrix Clock & $O(N^2)$ & $O(N^2)$ & Tracks knowledge of peers' knowledge; safe log discarding \\
+\bottomrule
+\end{tabularx}
+\caption{Expressiveness vs.\ Space/Bandwidth Complexity of Logical Clock Schemes.}
+\end{table}
+
+% ==============================================================================
+\section{Side-by-Side Comparison Trace: Scalar vs.\ Vector Clocks}
+\label{sec:clock_trace_table}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}c p{3.8cm} c c X}
+\toprule
+Event & Description & Lamport $C_i$ & Total Tie-Break & Vector Clock $V_i[P_1, P_2, P_3]$ \\
+\midrule
+$e_{11}$ & $P_1$ local compute & $1$ & $(1, 1)$ & $(1, 0, 0)$ \\
+$e_{12}$ & $P_1$ sends $m_1$ to $P_2$ & $2$ & $(2, 1)$ & $(2, 0, 0)$ \\
+$e_{21}$ & $P_2$ local compute & $1$ & $(1, 2)$ & $(0, 1, 0)$ \\
+$e_{22}$ & $P_2$ receives $m_1$ from $P_1$ & $\max(1,2)+1 = 3$ & $(3, 2)$ & $(\max(2,0), 2, 0) = (2, 2, 0)$ \\
+$e_{31}$ & $P_3$ local compute & $1$ & $(1, 3)$ & $(0, 0, 1)$ \\
+$e_{23}$ & $P_2$ sends $m_2$ to $P_3$ & $4$ & $(4, 2)$ & $(2, 3, 0)$ \\
+$e_{32}$ & $P_3$ receives $m_2$ from $P_2$ & $\max(1,4)+1 = 5$ & $(5, 3)$ & $(2, 3, 2)$ \\
+$e_{13}$ & $P_1$ local independent event & $3$ & $(3, 1)$ & $(3, 0, 0)$ \\
+\bottomrule
+\end{tabularx}
+\caption{Complete 8-Event Comparison Trace Showing $C(e_{13}) = 3 < C(e_{32}) = 5$ Even Though $e_{13} \parallel e_{32}$ Exposed by Vector Clocks $(3,0,0) \parallel (2,3,2)$.}
+\end{table}
+
+\begin{examplebox}{Cristian vs.\ Berkeley vs.\ NTP Accuracy Comparison}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.5cm} p{2.9cm} p{3.0cm} X}
+\toprule
+Method & Time Reference & Outlier Handling & Max Achievable Precision \\
+\midrule
+Cristian & External UTC Server & Pick min-$T_{\text{RTT}}$ probe & $\pm (T_{\text{RTT}}/2 - T_{\min})$ ($\sim 1\text{--}10\text{ ms}$ LAN) \\
+Berkeley & Internal Elected Master & Discard peers $> F$ diff & $\pm$ internal LAN skew ($\sim 1\text{--}5\text{ ms}$); no UTC \\
+NTP & Hierarchical Stratum & 8-stage $\delta$-filter & Sub-$1\text{ ms}$ LAN; $5\text{--}30\text{ ms}$ WAN \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\section{Worked Physical-Time Resynchronization \& Slewing Mechanics}
+\label{sec:physical_slewing}
+Suppose three LAN hosts run quartz clocks reading \texttt{12:00:00}, \texttt{12:00:06}, and \texttt{11:59:51} when synchronized by a Stratum-1 time reference at UTC \texttt{12:00:00}. Running Clock $B$ backwards by $-6\text{ s}$ breaks software timers (\texttt{make} timestamps, audit logs, TLS expiry checks). Instead:
+\begin{itemize}
+    \item \textbf{Amortized Slewing on Fast Clock ($B$):} OS kernel ticks reduce logical advance from $1.000\text{ ms/ms}$ to $0.999\text{ ms/ms}$ ($-500\text{ ppm}$ max Linux \texttt{adjtime} slew), taking $6 / 0.0005 = 12{,}000\text{ s}$ smoothly while preserving monotonic monotonicity ($C_p(t_2) > C_p(t_1)$).
+    \item \textbf{Step-Jump Guard:} Only deviations $> 128\text{ ms}$ during cold boot trigger discrete \texttt{settimeofday} step jumps.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.0) -- (10.2, 2.0);
+    \draw[thick, dsSecondary] (0, 0.2) -- (10.2, 0.2);
+    \node[left, font=\small\bfseries] at (0, 2.0) {UTC True};
+    \node[left, font=\small\bfseries] at (0, 0.2) {Local $C_p$};
+
+    \draw[arr, dsAccent] (0.8, 0.2) -- (4.8, 1.4) node[above, font=\scriptsize]{Drifts fast ($1+\rho$)};
+    \draw[darr, dsGreen] (4.8, 1.4) -- (8.8, 0.6) node[below right, font=\scriptsize]{Kernel slew slowly aligns};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Physical Clock Drift Accumulation vs.\ Monotonic Kernel Frequency Slewing Without Time Reversal.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item A system uses clocks with worst-case drift rate $\rho = 2 \times 10^{-6}$. Compute the maximum resynchronization period if pairwise clock skew must never exceed $10\text{ ms}$.
+    \item Using NTP, Client $C$ sends a request at $T_{i-3}=500\text{ ms}$, Server $S$ receives it at $T_{i-2}=555\text{ ms}$, replies at $T_{i-1}=565\text{ ms}$, and Client receives the reply at $T_i=540\text{ ms}$. Calculate round-trip delay $\delta$ and clock offset $\theta$.
+    \item Give an example of two events $a, b$ where Lamport timestamps satisfy $C(a) < C(b)$ even though $a \parallel b$ (not causally ordered). Show why Vector Clocks identify $a \parallel b$.
+    \item What additional state complexity does the Singhal--Kshemkalyani differential compression trade off to avoid sending $O(N)$-sized vectors over the network?
+\end{enumerate}

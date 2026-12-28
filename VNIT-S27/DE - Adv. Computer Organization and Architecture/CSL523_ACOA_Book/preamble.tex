@@ -1,0 +1,174 @@
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.92in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds, chains, shapes.multipart}
+
+% --- Color Palette (Architectural Steel Navy / Cobalt / Crimson / Emerald) ---
+\definecolor{caPrimary}{RGB}{20, 44, 82}       % Deep Silicon Navy
+\definecolor{caSecondary}{RGB}{24, 112, 166}   % Sapphire Signal Blue
+\definecolor{caAccent}{RGB}{180, 40, 48}       % Hazard / Flush Crimson
+\definecolor{caGreen}{RGB}{22, 124, 72}        % Commit / Coherent Emerald
+\definecolor{caAmber}{RGB}{185, 110, 12}       % Cache / Wait Amber
+\definecolor{caPurple}{RGB}{94, 46, 128}       % Quantitative Law Purple
+\definecolor{caLightGray}{RGB}{245, 247, 251}  % Soft Tint Panel
+\definecolor{caDarkText}{RGB}{28, 34, 42}      % Clean Charcoal Prose
+
+\color{caDarkText}
+\setlength{\parskip}{0.44em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2.5pt, topsep=3pt, leftmargin=1.6em}
+
+% --- Hyperref ---
+\usepackage[
+    colorlinks=true,
+    linkcolor=caPrimary,
+    citecolor=caSecondary,
+    urlcolor=caSecondary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true,
+    pdftitle={CSL523: Advanced Computer Organization and Architecture - Complete Textbook (S27)},
+    pdfauthor={Department of CSE, VNIT Nagpur}
+]{hyperref}
+
+% --- Header & Footer (Collision-Safe Parboxes) ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{26pt}
+\addtolength{\topmargin}{-12pt}
+\fancyhead[LE,RO]{\footnotesize\sffamily\color{caPrimary}\textbf{Page \thepage}}
+\fancyhead[RE]{\parbox[b]{0.82\textwidth}{\raggedleft\footnotesize\sffamily\color{caSecondary}\nouppercase{\leftmark}}}
+\fancyhead[LO]{\parbox[b]{0.82\textwidth}{\raggedright\footnotesize\sffamily\color{caDarkText}\nouppercase{\rightmark}}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{caSecondary!60}\leaders\hrule height \headrulewidth\hfill}}
+
+% --- Chapter & Section Typography ---
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\huge\bfseries\color{caPrimary}}
+  {\filleft\Large\color{caSecondary}\MakeUppercase{\chaptertitlename}\ \thechapter}
+  {0.8ex}
+  {\titlerule[1.5pt]\vspace{1.2ex}\filright}
+  [\vspace{1ex}\titlerule]
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}
+  {\normalfont\sffamily\Large\bfseries\color{caPrimary}}
+  {\thesection}{0.8em}{}[\vspace{2pt}\titlerule]
+\titlespacing*{\section}{0pt}{14pt}{7pt}
+
+\titleformat{\subsection}
+  {\normalfont\sffamily\large\bfseries\color{caSecondary}}
+  {\thesubsection}{0.7em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\normalsize\bfseries\color{caDarkText}}
+  {\thesubsubsection}{0.6em}{}
+
+% --- Custom tcolorbox Environments ---
+\newtcolorbox{corebox}[1]{
+    enhanced, breakable,
+    colback=caLightGray, colframe=caPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CORE IDEA: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{algobox}[1]{
+    enhanced, breakable,
+    colback=caSecondary!4!white, colframe=caSecondary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={METHODOLOGY \& ALGORITHM: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{lawbox}[1]{
+    enhanced, breakable,
+    colback=caPurple!5!white, colframe=caPurple,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={QUANTITATIVE LAW \& METRIC: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{examplebox}[1]{
+    enhanced, breakable,
+    colback=caGreen!4!white, colframe=caGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={WORKED EXAMPLE: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{notebox}[1]{
+    enhanced, breakable,
+    colback=caAmber!5!white, colframe=caAmber!90!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={ARCHITECTURAL INSIGHT \& TRAP: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- Code & Assembly Listing Setup ---
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{caLightGray},
+    frame=single,
+    rulecolor=\color{caSecondary!50},
+    keywordstyle=\color{caPrimary}\bfseries,
+    commentstyle=\color{caGreen!80!black}\itshape,
+    stringstyle=\color{caAccent},
+    numberstyle=\tiny\color{gray},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=4,
+    aboveskip=7pt,
+    belowskip=7pt,
+    xleftmargin=4pt,
+    xrightmargin=4pt
+}
+
+% --- TikZ Architectural Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=caPrimary, fill=caLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=caSecondary, fill=caSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=caGreen, fill=caGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=caAmber, fill=caAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=caPurple, fill=caPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=caAccent, fill=caAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    stage/.style={rectangle, draw=caPrimary, fill=caSecondary!10, thick, minimum width=1.4cm, minimum height=0.75cm, align=center, font=\footnotesize\sffamily\bfseries},
+    proc/.style={circle, draw=caPrimary, fill=caSecondary!12, thick, minimum size=0.8cm, align=center, font=\footnotesize\sffamily\bfseries},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=caPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=caSecondary},
+    rarrow/.style={-{Stealth[length=2.1mm]}, thick, color=caAccent},
+    biarr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, color=caPrimary}
+}
+
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{lemma}{Lemma}[chapter]

@@ -1,0 +1,143 @@
+% ==============================================================================
+% CHAPTER 18: COMPUTER ARITHMETIC HARDWARE (KOGGE-STONE, BOOTH & IEEE-754)
+% ==============================================================================
+\chapter{Computer Arithmetic Hardware: Prefix Adders, Booth \& IEEE-754}
+\label{ch:computer_arithmetic}
+
+Arithmetic unit latency and energy directly dictate processor clock ceilings and ALU throughput. Grounded in \textbf{Morris Mano Ch.~10} and \textbf{Patterson \& Hennessy Ch.~3}, this chapter details \textbf{Ripple-Carry vs.\ Carry-Lookahead \& Kogge--Stone Prefix Adders}, \textbf{Radix-2 and Radix-4 Booth Signed Multiplication}, and \textbf{IEEE-754 Standard Special Encodings \& Rounding Rules}.
+
+% ==============================================================================
+\section{Fast Addition: Carry-Lookahead (\texttt{CLA}) \& Kogge--Stone Trees}
+% ==============================================================================
+
+An $n$-bit Ripple-Carry Adder (\texttt{RCA}) chains $n$ Full Adders sequentially, yielding unacceptable $O(n)$ carry delay (\texttt{64 gate delays for 64-bit integer addition!}). Computing carry bits concurrently in logarithmic depth begins by defining bit-level \textbf{Generate ($G_i$)} and \textbf{Propagate ($P_i$)} signals:
+\[
+    G_i = A_i \cdot B_i \quad (\text{carries out regardless}), \qquad P_i = A_i \oplus B_i \quad (\text{passes incoming carry } C_i \text{ forward}).
+\]
+Carry-out recurses cleanly as $C_{i+1} = G_i + P_i \cdot C_i$, which expands in parallel across a 4-bit CLA block as:
+\begin{align*}
+    C_1 &= G_0 + P_0 C_0, \\
+    C_2 &= G_1 + P_1 G_0 + P_1 P_0 C_0, \\
+    C_3 &= G_2 + P_2 G_1 + P_2 P_1 G_0 + P_2 P_1 P_0 C_0, \\
+    C_4 &= G_3 + P_3 G_2 + P_3 P_2 G_1 + P_3 P_2 P_1 G_0 + P_3 P_2 P_1 P_0 C_0.
+\end{align*}
+
+\subsection{Kogge--Stone Parallel Prefix Adder (\texttt{O(log2 N)} Delay)}
+Beyond 4--8 bits, giant 64-input OR/AND gates break fan-in limits! High-GHz CPUs construct \textbf{Parallel Prefix Trees} combining group tuples $(G, P)$ associatively across $\log_2 N$ stages using the \textbf{Dot Operator ($\bullet$)}:
+\[
+    (G_{i:k}, P_{i:k}) \bullet (G_{k-1:j}, P_{k-1:j}) = \bigl( G_{i:k} + P_{i:k} \cdot G_{k-1:j},\ \ P_{i:k} \cdot P_{k-1:j} \bigr).
+\]
+- \textbf{Kogge--Stone:} Achieves minimum $\mathbf{\log_2 64 = 6}$ logic levels and lowest fan-out (\texttt{2}), at higher horizontal wire density (\texttt{dominates modern x86/ARM GHz ALUs!}).
+- \textbf{Brent--Kung:} Halves wire area and transistor count using $2\log_2 N - 1$ levels (\texttt{ideal for low-power IoT ALUs}).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    % Draw 4-bit Kogge-Stone prefix tree conceptually
+    \foreach \i in {0,1,2,3} {
+        \node[blkblue, minimum width=1.1cm] (g\i) at (\i*2.2, 2.2) {\tiny Bit \i\\$(G_\i, P_\i)$};
+        \node[blk, minimum width=1.1cm] (s1\i) at (\i*2.2, 1.0) {\tiny Stage 1};
+        \node[blkgreen, minimum width=1.1cm] (s2\i) at (\i*2.2, -0.2) {\tiny $C_{\i+1}$ Out};
+        \draw[arr] (g\i) -- (s1\i);
+        \draw[arr] (s1\i) -- (s2\i);
+    }
+    \draw[darr, caAccent] (g0.south) -- (s11.north west);
+    \draw[darr, caAccent] (g1.south) -- (s12.north west);
+    \draw[darr, caAccent] (g2.south) -- (s13.north west);
+    \draw[darr, caSecondary] (s10.south) -- (s22.north west);
+    \draw[darr, caSecondary] (s11.south) -- (s23.north west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Logarithmic Parallel Prefix Carry Tree ($\log_2 N$ Logic Levels) Eliminating Linear Carry Ripple.}
+\end{figure}
+
+% ==============================================================================
+\section{Signed Multiplication: Radix-2 \& Radix-4 Booth Recoding}
+% ==============================================================================
+
+Naive unsigned shift-and-add fails directly on negative 2's-complement multipliers (\texttt{1111\_1111\_2 = -1}). \textbf{Booth's Algorithm} multiplies signed numbers uniformly AND accelerates long runs of contiguous \texttt{1}s (\texttt{e.g. 00111100 = +64 - 4}) into just TWO add/sub operations!
+
+\begin{algobox}{Booth Radix-2 Signed Multiplication \& Radix-4 Modified Recoding}
+Initialize $A = 0$, Multiplier $Q$, extra LSB bit $Q_{-1} = 0$, Multiplicand $M$:
+\begin{itemize}
+    \item \textbf{Radix-2 Step (Examine bit pair $(Q_0, Q_{-1})$):}
+    \texttt{00} or \texttt{11}: Shift right arithmetic \texttt{(A, Q, Q\_{-1})} (\texttt{skip!}); \texttt{01}: $A \leftarrow A + M$ then shift; \texttt{10}: $A \leftarrow A - M$ then shift!
+    \item \textbf{Modified Radix-4 Booth Recoding (Cuts Partial Products by $50\%$!):} Inspect overlapping \textbf{3-bit windows} $(q_{2i+1}, q_{2i}, q_{2i-1})$ shifting by \textbf{2 bits} per step using precomputed multiples $\{0, \pm M, \pm 2M\}$ (\texttt{trivial 1-bit wire shift!}):
+    \texttt{000 / 111} $\to 0$; \texttt{001 / 010} $\to +1M$; \texttt{011} $\to +2M$; \texttt{100} $\to -2M$; \texttt{101 / 110} $\to -1M$!
+\end{itemize}
+\end{algobox}
+
+\begin{examplebox}{Worked 4-Bit Booth Signed Multiplication Trace (\texttt{-3 x 5 = -15})}
+Let $M = -3 = \texttt{1101}_2$ (\texttt{-M = +3 = 0011}), $Q = +5 = \texttt{0101}_2$, $A = \texttt{0000}$, $Q_{-1} = 0$:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{c l l l X}
+\toprule
+Cycle & Pair $(Q_0, Q_{-1})$ & Operation & $A$ (4b) & $Q$ (4b) \& $Q_{-1}$ \\
+\midrule
+0 & Init & -- & \texttt{0000} & \texttt{0101\_0} \\
+1 & \texttt{1\_0} & $A \leftarrow A - M$ (\texttt{+3}), ARS & \texttt{0011} $\to$ \texttt{0001} & \texttt{1010\_1} \\
+2 & \texttt{0\_1} & $A \leftarrow A + M$ (\texttt{+ (-3)}), ARS & \texttt{1110} $\to$ \texttt{1111} & \texttt{0101\_0} \\
+3 & \texttt{1\_0} & $A \leftarrow A - M$ (\texttt{+3}), ARS & \texttt{0010} $\to$ \texttt{0001} & \texttt{0010\_1} \\
+4 & \texttt{0\_1} & $A \leftarrow A + M$ (\texttt{-3}), ARS & \texttt{1110} $\to$ \texttt{1111} & \texttt{0001\_0} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Read concatenated 8-bit \texttt{(A, Q)} $= \texttt{1111\_0001}_2 = -16 + 1 = \mathbf{-15}$ (\texttt{exact match!}).
+\end{examplebox}
+
+% ==============================================================================
+\section{IEEE-754 Standard Formats, Denormals \& Rounding Ties}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} c c c X}
+\toprule
+IEEE-754 Format & Sign & Exponent (Bias) & Fraction & Exact Value Formula (Normal Case) \\
+\midrule
+Binary32 (Single) & 1 bit & 8 bits (Bias \texttt{127}) & 23 bits & $(-1)^s \times (1.\text{Frac})_2 \times 2^{E - 127}$ \\
+Binary64 (Double) & 1 bit & 11 bits (Bias \texttt{1023}) & 52 bits & $(-1)^s \times (1.\text{Frac})_2 \times 2^{E - 1023}$ \\
+\bottomrule
+\end{tabularx}
+\caption{IEEE-754 Floating-Point Binary32 and Binary64 Representations.}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Special Encodings:} \texttt{E = 0, F = 0} $\implies \pm 0.0$; \texttt{E = 0, F != 0} $\implies$ \textbf{Subnormal (Denormalized)} numbers ($0.\text{Frac} \times 2^{1 - \text{bias}}$, graceful underflow avoiding sudden gap at $0$!); \texttt{E = All 1s, F = 0} $\implies \pm \infty$; \texttt{E = All 1s, F != 0} $\implies$ \textbf{NaN} (\texttt{Quiet/Signaling Not-a-Number}).
+    \item \textbf{Default Rounding (Round-to-Nearest, Ties to Even):} Prevents statistical upward drift over millions of operations by breaking exact \texttt{.5} midpoints toward whichever neighbor has an \textbf{even LSB (\texttt{0})}!
+\end{itemize}
+
+\subsection{Prefix Adder Topologies, Goldschmidt Division \& IEEE-754 FMA}
+Choosing a 64-bit parallel-prefix tree balances logic gate depth against wire congestion and capacitive fan-out across silicon tracks:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+Prefix Adder Topology & Logic Depth & Max Fan-Out & Wiring Tracks & Primary Silicon Trade-Off \\
+\midrule
+Sklansky & $\log_2 N$ (6) & $N/2 + 1$ (33) & $1$ & Minimum area \& depth, yet huge capacitive fan-out slowdowns! \\
+Kogge--Stone & $\log_2 N$ (6) & \textbf{2} & $N/2$ (32) & Peak clock speed; heavy horizontal routing congestion \\
+Brent--Kung & $2\log_2 N - 1$ (11) & \textbf{2} & \textbf{1} & Tiny wire footprint \& minimal power; suited for embedded/E-cores \\
+\bottomrule
+\end{tabularx}
+\caption{Area--Delay--Wiring Taxonomy Across 64-Bit Parallel-Prefix Adder Trees ($N = 64$).}
+\end{table}
+
+\textbf{Newton--Raphson / Goldschmidt Quadratic Convergence Division:} Rather than retiring $1\text{--}2$ bits/cycle via shift-subtract (SRT), high-throughput FPUs use hardware reciprocal tables plus \textbf{Fused Multiply-Add (\texttt{FMA}, computing $A \times B + C$ with ONE single rounding at output!)}. Letting $x_0$ be an 8-bit ROM seed for $1/D$, iterating Newton--Raphson $x_{k+1} = x_k (2 - D \cdot x_k)$ doubles exact accuracy quadratically every 2 FMA passes: $\mathbf{8\text{ bits} \to 16 \to 32 \to 64\text{ bits}}$ in just $6\text{--}12$ pipeline cycles!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compare total logic gate levels and wire fan-out complexity between a 64-bit Ripple-Carry Adder and a 64-bit \textbf{Kogge--Stone Parallel Prefix Adder}.
+    \item Recode 8-bit signed multiplier \texttt{0011\_1010\_2} (\texttt{+58}) into \textbf{4 Modified Radix-4 Booth digits} (\texttt{+2, -1, ...}) and verify their weighted sum equals $58$.
+    \item Decode the exact decimal value of IEEE-754 Single Precision hex \texttt{0xC1C8\_0000}.
+    \item Why did Intel include \textbf{Subnormal (Denormalized)} IEEE-754 floating-point representations, and why do some GPUs allow flushing subnormals to zero (\texttt{FTZ}) for speed?
+\end{enumerate}

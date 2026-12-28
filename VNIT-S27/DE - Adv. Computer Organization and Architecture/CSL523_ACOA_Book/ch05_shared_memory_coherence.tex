@@ -1,0 +1,290 @@
+% ==============================================================================
+% CHAPTER 5: SHARED MEMORY ORGANIZATIONS, CACHE COHERENCE & CONSISTENCY
+% ==============================================================================
+\chapter{Shared Memory Organizations, Cache Coherence \& Consistency}
+\label{ch:coherence}
+
+When multiple processor cores share a unified physical address space while buffering data inside private L1/L2 caches, stale copies cause silent data corruption unless hardware enforces \textbf{Cache Coherence}. Simultaneously, memory writes observed across distinct cores must follow a well-defined \textbf{Memory Consistency Model}. This chapter completes Unit~2 (CO2, CO3) drawing from Culler--Singh and Hennessy--Patterson.
+
+% ==============================================================================
+\section{Shared Memory Topologies \& Hardware Synchronization Primitives}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.4cm} p{3.4cm} X}
+\toprule
+Organization & Physical Memory Layout & Latency Uniformity & Scalability Ceiling \\
+\midrule
+UMA (SMP) & Centralized global DRAM banks & Uniform latency to all DRAM & Bus / Crossbar limits to $2\text{--}16$ sockets \\
+NUMA / ccNUMA & Local DRAM bank attached per socket/node & Low local latency; $1.5\text{--}3\times$ higher remote hop & Scales smoothly to $64\text{--}512+$ sockets via Directory \\
+COMA & All node memory acts as giant migration cache (Attr.\ Mem.) & Dynamic hardware data migration on access & High hardware tag complexity; rare today \\
+\bottomrule
+\end{tabularx}
+\caption{Shared-Memory Multiprocessor Physical Organizations (UMA vs.\ ccNUMA vs.\ COMA).}
+\end{table}
+
+\subsection{Atomic Primitives \& Spinlock Cache Storm Mitigation}
+Locks built on coherent caches must execute atomic Read-Modify-Write cycles (\texttt{Test-and-Set}, \texttt{Compare-and-Swap CAS}, or \textbf{\texttt{LL/SC} Load-Linked / Store-Conditional}):
+\begin{itemize}
+    \item \textbf{Naive \texttt{Test\&Set} Spinlock Storm:} Every waiting core loops executing \texttt{Test\&Set}, emitting constant \texttt{BusRdX} invalidation traffic even when locked ($O(P^2)$ bus saturation!).
+    \item \textbf{\texttt{Test\&Test\&Set} (TTAS):} Core spins reading locally inside shared cache (\texttt{while(lock == 1);}) generating \textbf{zero bus traffic} while waiting, issuing \texttt{Test\&Set} only once lock drops to \texttt{0} (\texttt{still causes O(P) thundering-herd rush on unlock!}).
+    \item \textbf{Ticket Lock \& MCS Queue Lock:} MCS links each waiter onto its own distinct private cache line (\texttt{next} pointer), generating $O(1)$ bus invalidations per lock handoff!
+\end{itemize}
+
+% ==============================================================================
+\section{Formal Cache Coherence Invariants}
+% ==============================================================================
+
+\begin{corebox}{The Two Axioms of Cache Coherence (Culler \& Singh)}
+A memory system is \textbf{coherent} for any individual memory location $X$ iff:
+\begin{enumerate}
+    \item \textbf{Program Order / Write Propagation:} A read by core $P_i$ to $X$ after a write by $P_i$ to $X$ returns the written value (if no intervening peer writes), AND a write by $P_j$ eventually becomes visible to subsequent reads by $P_i$.
+    \item \textbf{Write Serialization (Single Total Order):} Writes to the \textit{same} location $X$ are serialized identically: all processors observe two conflicting writes $W_1(X), W_2(X)$ in the \textbf{exact same global order}!
+\end{enumerate}
+Equivalently, caches obey the \textbf{SWMR (Single-Writer, Multiple-Reader) Invariant} per epoch: either 1 core holds exclusive Read--Write permission, or $k \ge 1$ cores hold shared Read-Only copies.
+\end{corebox}
+
+% ==============================================================================
+\section{Snooping Cache Coherence Protocols (MSI, MESI, MOESI)}
+\label{sec:snooping}
+% ==============================================================================
+
+On shared-bus SMPs (\texttt{UMA}), every cache controller \textbf{snoops} broadcast address transactions continuously. Two design styles exist: \textbf{Write-Update} (broadcasts modified words on every store --- wastes bandwidth on burst loops, e.g.\ Dragon protocol) vs.\ \textbf{Write-Invalidate} (invalidates peer copies on store before modifying locally --- universally adopted!).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.4cm and 2.5cm]
+    \node[blkred, text width=2.5cm] (inv) at (0, 0) {\textbf{Invalid (I)}\\Data absent/stale};
+    \node[blkgreen, text width=2.7cm] (shr) at (4.5, 2.2) {\textbf{Shared (S)}\\Clean; read-only\\($\ge 1$ copies possible)};
+    \node[blkblue, text width=2.7cm] (exc) at (9.0, 2.2) {\textbf{Exclusive (E)}\\Clean; ONLY copy!\\(Silent E$\to$M write!)};
+    \node[blkamber, text width=2.8cm] (mod) at (6.7, -1.8) {\textbf{Modified (M)}\\Dirty; ONLY valid copy!\\(Must supply DRAM/peers)};
+
+    \draw[arr] (inv) -- node[above left, font=\scriptsize, align=center]{PrRd / BusRd\\(Shared=1)} (shr);
+    \draw[arr] (inv.north) to[bend left=25] node[above, font=\scriptsize]{PrRd / BusRd (Shared=0)} (exc.north);
+    \draw[arr] (inv.south) to[bend right=18] node[below left, font=\scriptsize]{PrWr / BusRdX} (mod.west);
+    \draw[arr] (shr) -- node[left, font=\scriptsize]{PrWr / BusUpgr} (mod);
+    \draw[arr] (exc) -- node[right, font=\scriptsize]{\textbf{PrWr / ZERO Bus!}} (mod);
+    \draw[darr, caAccent] (mod.north) -- node[right, font=\scriptsize, pos=0.6]{BusRd (Flush)} (shr.south east);
+    \draw[darr, caAccent] (shr.south west) to[bend left=18] node[right, font=\scriptsize]{BusRdX / Inv} (inv.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{MESI (Illinois) Four-State Snooping Coherence FSM: Note Zero-Bus-Traffic \texttt{E $\to$ M} Private Write Optimization.}
+\end{figure}
+
+\subsection{Protocol Progression: Why Each State Exists}
+\begin{itemize}
+    \item \textbf{MSI (3 States: Modified, Shared, Invalid):} Whenever a single processor reads a private variable and immediately updates it (\texttt{a = a + 1}), MSI forces \textbf{two} bus transactions: \texttt{BusRd} (\texttt{I -> S}) followed by \texttt{BusUpgr} (\texttt{S -> M}) even though \textit{zero other cores} hold \texttt{a}!
+    \item \textbf{MESI (4 States --- Adds Exclusive \texttt{E}):} Adds a wired-OR \textbf{\texttt{Shared} signal line} on the snoop bus! If no peer owns line $X$ on \texttt{BusRd}, requester loads \texttt{E} (clean sole copy). Subsequent local \texttt{PrWr} silently promotes \texttt{E -> M} with \textbf{zero bus traffic}!
+    \item \textbf{MOESI (5 States --- Adds Owned \texttt{O}):} In MESI, if Core 0 holds dirty \texttt{M} and Core 1 issues \texttt{BusRd}, Core 0 must flush dirty data \textbf{all the way to slow DRAM} (\texttt{M -> S})! Adding \textbf{\texttt{Owned} (\texttt{O})} allows Core 0 to supply data directly cache-to-cache while transitioning \texttt{M -> O} (remaining responsible for future DRAM writeback), avoiding needless DRAM writes!
+    \item \textbf{MESIF (Intel QPI/UPI):} Adds \textbf{\texttt{Forward} (\texttt{F})} among multiple clean sharers so exactly one designated node forwards cache-to-cache replies instead of all sharers racing to respond!
+\end{itemize}
+
+\begin{examplebox}{Step-by-Step MESI Bus Trace Across Three Cores (\texttt{P0, P1, P2})}
+Assume all caches start \texttt{Invalid} for line $X$ (initial memory $X = 10$):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c l l l l X}
+\toprule
+Step & Operation & Bus Transaction & $P_0$ State & $P_1$ State & $P_2$ State \& Action \\
+\midrule
+1 & $P_0$ reads $X$ & \texttt{BusRd(X)} (Shared=0) & \textbf{E} (10) & I & I (Loaded cleanly from DRAM) \\
+2 & $P_0$ writes $X \leftarrow 25$ & \textit{None! (Silent E$\to$M)} & \textbf{M} (25) & I & I (Zero bus overhead!) \\
+3 & $P_1$ reads $X$ & \texttt{BusRd(X)} & \textbf{S} (25) & \textbf{S} (25) & I ($P_0$ intercepts, flushes 25) \\
+4 & $P_2$ writes $X \leftarrow 99$ & \texttt{BusRdX(X)} & \textbf{I} & \textbf{I} & \textbf{M} (99) (Invalidates $P_0, P_1$) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\subsection{True Sharing vs.\ False Sharing Coherence Misses}
+When Thread~0 repeatedly increments \texttt{sum[0]} and Thread~1 increments \texttt{sum[1]} inside a single $64\text{ B}$ cache line, the cache line ping-pongs (\texttt{M -> S/I -> M}) across cores on every iteration despite disjoint array indices! Padding structs to cache-line alignment (\texttt{alignas(64)}) eliminates False Sharing completely.
+
+% ==============================================================================
+\section{Directory-Based Cache Coherence (NUMA Scalability)}
+\label{sec:directory}
+% ==============================================================================
+
+Because snooping requires broadcasting every miss to \textit{all} nodes ($O(P)$ bus bandwidth saturation above $\sim 16$ cores), scalable ccNUMA machines replace the broadcast bus with a distributed \textbf{Directory} co-located with each node's Home DRAM bank!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blkblue, text width=2.8cm] (loc) at (0, 0) {\textbf{Local Requester ($P_1$)}\\Cache Miss (\texttt{PrRd})};
+    \node[blkpurple, text width=3.1cm] (hom) at (5.0, 1.5) {\textbf{Home Node ($H$)}\\Directory: \texttt{State=M, Owner=$P_2$}};
+    \node[blkamber, text width=2.8cm] (rem) at (10.0, 0) {\textbf{Remote Owner ($P_2$)}\\Holds dirty block in \texttt{M}};
+
+    \draw[arr] (loc.north east) -- node[above left, font=\scriptsize]{1. \texttt{ReadMiss(X)}} (hom.south west);
+    \draw[arr, caAccent] (hom.south east) -- node[above right, font=\scriptsize]{2. \texttt{FwdRead(X, req=$P_1$)}} (rem.north west);
+    \draw[arr, caGreen] (rem.west) -- node[below, font=\scriptsize]{3. \texttt{DataResp} (Direct Cache-to-Cache, 3-Hop!)} (loc.east);
+    \draw[darr] (rem.north) -- ++(0, 1.2) -| node[pos=0.25, above, font=\scriptsize]{3b. \texttt{WriteBack(X)} ($P_2 \to S$)} (hom.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Directory-Based 3-Hop Read Miss When Block Is Dirty in a Remote Cache ($P_2$).}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Directory Representations:}
+    \begin{itemize}
+        \item \textit{Full-Map Bitvector ($N$ bits/block):} Stores exact presence bits \texttt{P[0..N-1]}. $O(1)$ point-to-point invalidations; RAM overhead scales as $O(N \times \text{MemSize})$ (\texttt{acceptable up to ~128 sockets}).
+        \item \textit{Limited-Pointer ($Dir_i B / Dir_i NB$):} Stores only $i$ explicit sharer IDs ($O(\log N)$ bits each), falling back to coarse vector/broadcast only when $> i$ cores share simultaneously.
+        \item \textit{Chained Directory (SCI):} Links sharers inside a distributed doubly-linked list stored inside cache tags themselves (\texttt{O(1) directory bits regardless of P!}, higher invalidation hop latency).
+    \end{itemize}
+\end{itemize}
+
+% ==============================================================================
+\section{Memory Consistency Models (Strict, SC, TSO \& Release)}
+\label{sec:consistency}
+% ==============================================================================
+
+\textbf{Cache Coherence} governs accesses to a \textit{single} memory location $X$, whereas \textbf{Memory Consistency} defines the legal interleavings across \textit{different} memory locations (\texttt{A} and \texttt{B}) observed by concurrent threads!
+
+\begin{examplebox}{Classic Litmus Test: Why Hardware Store Buffers Break Sequential Consistency!}
+Suppose initially \texttt{Flag = 0, Data = 0}:
+\begin{center}
+\small
+\begin{tabularx}{0.88\textwidth}{p{5.5cm} p{5.5cm}}
+\toprule
+\textbf{Core 0} & \textbf{Core 1} \\
+\midrule
+\texttt{Data = 42;} & \texttt{Flag = 1;} \\
+\texttt{r1 = Flag;} & \texttt{r2 = Data;} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Under \textbf{Sequential Consistency (SC --- Lamport 1979)}, outcome \texttt{(r1 == 0, r2 == 0)} is \textbf{FORBIDDEN} (whichever write finishes first must be seen by the other core!). Yet on real x86 CPUs equipped with private \textbf{FIFO Store Buffers}, Core~0 buffers \texttt{Data=42} locally and speculatively reads \texttt{Flag=0} \textit{before} draining its store buffer---simultaneously Core~1 buffers \texttt{Flag=1} and reads \texttt{Data=0} $\implies$ \textbf{\texttt{(0, 0)} occurs cleanly!}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{4.2cm} X}
+\toprule
+Consistency Model & Allowed Hardware Reorderings & Synchronization / Architecture Examples \\
+\midrule
+Sequential (SC) & None ($W \to W$, $W \to R$, $R \to R$, $R \to W$ all strictly preserved) & Classic theoretical ideal; disables store buffering unless speculative rollback \\
+Total Store Order (TSO) & Allows \textbf{$W \to R$} bypassing via local Store Buffer (\texttt{sees own writes}) & \textbf{x86-64 / SPARC TSO}; requires \texttt{MFENCE} to enforce $W \to R$ \\
+Partial Store Order / Weak & Allows $W \to W$ plus $W \to R$, $R \to R$ across different addresses & \textbf{ARMv8 / POWER / RISC-V RVWMO}; relies on \texttt{DMB}/\texttt{FENCE} barriers \\
+Release Consistency (RC) & Splits barriers into \texttt{Acquire} (lock) and \texttt{Release} (unlock) & \textbf{C++11 \texttt{memory\_order\_acquire/release}}; maximizes hardware ILP! \\
+\bottomrule
+\end{tabularx}
+\caption{Spectrum of Hardware Memory Consistency Models from Strict SC to Relaxed Release Consistency.}
+\end{table}
+
+% ==============================================================================
+\section{LL/SC Spinlocks, MCS Queue Locks, Full MOESI Table \& Consistency Fences}
+\label{sec:locks_moesi_table}
+% ==============================================================================
+
+\subsection{RISC-V Load-Linked / Store-Conditional (\texttt{lr.w} / \texttt{sc.w}) vs.\ MCS Queue Lock}
+Modern RISC processors replace monolithic atomic \texttt{Test\&Set} instructions with paired \textbf{\texttt{lr.w} / \texttt{sc.w}} reservations, which avoid Aba hazards cleanly:
+\begin{lstlisting}[language={[x86masm]Assembler}]
+spin_lock:
+    lr.w  t0, (a0)        // Load lock word & register cache-line reservation
+    bnez  t0, spin_lock   // TTAS: spin locally on shared line if already 1!
+    li    t1, 1
+    sc.w  t2, t1, (a0)    // Store 1 ONLY if reservation intact (t2=0 success)
+    bnez  t2, spin_lock   // Retry if concurrent core invalidated cache line
+    fence r, rw           // Acquire barrier: prevent later ops reordering earlier!
+\end{lstlisting}
+On 64+ core ccNUMA machines, \textbf{MCS Queue Locks} (Mellor-Crummey \& Scott) avoid the $O(P)$ thundering-herd \texttt{sc.w} failure cascade on unlock by having each waiting core enqueue a heap-local node \texttt{qnode{next, locked=1}} and spin strictly on its \textbf{own private cache line} (\texttt{while(node.locked);}), yielding \textbf{$O(1)$ coherence invalidations} per lock handoff!
+
+\subsection{Complete 5-State MOESI Protocol Stimulus--Action Matrix}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.2cm} p{2.9cm} p{3.1cm} p{3.4cm} X}
+\toprule
+State & \texttt{PrRd} (Local) & \texttt{PrWr} (Local) & Bus \texttt{BusRd} Seen & Bus \texttt{BusRdX / Upgr} Seen \\
+\midrule
+\textbf{I} & Miss $\to$ \texttt{BusRd} (\texttt{E} if unshared, else \texttt{S}) & Miss $\to$ \texttt{BusRdX} (\texttt{M}) & Ignore & Ignore \\
+\textbf{S} & Hit (0 bus) & Hit $\to$ \texttt{BusUpgr} (\texttt{M}) & Ignore (shared) & Transition $\to$ \textbf{I} (Invalidate!) \\
+\textbf{E} & Hit (0 bus) & Hit $\to$ \textbf{M} (\textbf{0 bus!}) & Transition $\to$ \textbf{S} & Transition $\to$ \textbf{I} \\
+\textbf{O} & Hit (0 bus) & Hit $\to$ \texttt{BusUpgr} (\texttt{M}) & Supply dirty data c2c (stay \textbf{O}!) & Supply dirty data (on \texttt{BusRdX}) $\to$ \textbf{I} \\
+\textbf{M} & Hit (0 bus) & Hit (0 bus) & Supply dirty data c2c $\to$ \textbf{O} (no DRAM write!) & Supply dirty data c2c $\to$ \textbf{I} \\
+\bottomrule
+\end{tabularx}
+\caption{Complete 5-State MOESI Coherence Stimulus--Response Table (Processor vs.\ Snooped Bus Events).}
+\end{table}
+
+\subsection{Hardware Ordering Rules Across Consistency Models}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c c p{3.1cm} X}
+\toprule
+Model & $R \to R$ & $R \to W$ & $W \to W$ & $W \to R$ & Dependency Relaxed & Primary Fence Used \\
+\midrule
+Sequential (SC) & Strict & Strict & Strict & Strict & None (store buf invisible) & Implicit everywhere \\
+Total Store Order (TSO) & Strict & Strict & Strict & \textbf{Relaxed} & Store Buffer forwarding & \texttt{MFENCE} (x86) \\
+Partial Store Order & Strict & Strict & \textbf{Relaxed} & \textbf{Relaxed} & Coalescing non-FIFO write buf & \texttt{MEMBAR \#StoreStore} \\
+Weak / Release (RC) & \textbf{Relaxed} & \textbf{Relaxed} & \textbf{Relaxed} & \textbf{Relaxed} & Out-of-order memory issue & \texttt{Acquire} / \texttt{Release} (\texttt{DMB}, \texttt{FENCE}) \\
+\bottomrule
+\end{tabularx}
+\caption{Exact Memory Access Reorderings Permitted Across Hardware Consistency Models.}
+\end{table}
+
+\section{Directory Transient Races \& Three Multi-Core Litmus Tests}
+\label{sec:dir_races_litmus}
+
+\subsection{Transient Directory Writeback--Forward Race Condition}
+In real ccNUMA directories, messages traverse networks asynchronously causing \textbf{Transient Races}: suppose Dirty Owner $P_2$ evicts cache line $X$ cleanly by sending \texttt{WriteBack(X)} toward Home $H$, and simultaneously Requester $P_1$ sends \texttt{ReadMiss(X)} to $H$. If $P_1$'s request arrives at $H$ \textit{just before} $P_2$'s \texttt{WriteBack(X)}, $H$ forwards \texttt{FwdRead(X)} to $P_2$ who no longer holds $X$! Real directories resolve this either via \textbf{Busy Transient States (\texttt{M->S} Wait + NACK/Retry)} or cleanly forcing $P_2$'s \texttt{WriteBack} data to stay buffered in a Writeback ACK tracker until the forwarded request clears!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{5.2cm} c c X}
+\toprule
+Litmus Test & Thread Pattern & Allowed SC? & Allowed TSO? & Hardware Explanation \\
+\midrule
+Store-Buffer Bypass & \texttt{T0: A=1; r1=B} vs.\ \texttt{T1: B=1; r2=A} & No (\texttt{0,0}) & \textbf{Yes (\texttt{0,0})} & Local Store Buffer hides write until drained to L1 \\
+Message Passing (MP) & \texttt{T0: D=42; F=1} vs.\ \texttt{T1: while(!F); r=D} & No (\texttt{r=0}) & No (\texttt{r=0}) & TSO enforces \texttt{W->W} and \texttt{R->R} FIFO order (\texttt{Weak/ARM needs DMB!}) \\
+IRIW (Multi-Copy) & \texttt{T0: A=1}, \texttt{T1: B=1}; \texttt{T2,T3} read \texttt{A,B} oppositely & No & No & Requires non-multi-copy-atomic clusters (\texttt{GPU/old POWER}) \\
+\bottomrule
+\end{tabularx}
+\caption{Three Classic Hardware Memory Consistency Litmus Tests Across SC, TSO, and Weak/ARM Models.}
+\end{table}
+
+\subsection{Directory Coherence Protocol States \& 3-Hop vs.\ 4-Hop Transactions}
+Unlike broadcast buses, scalable ccNUMA directories track each 64\,B line cleanly at its \textbf{Home Node ($H$)} using three stable directory states (\texttt{U}: Uncached, \texttt{S}: Shared + bit-vector, \texttt{EM}: Exclusive/Modified + single Owner ID) paired with per-cache transient states (\texttt{IS\textsuperscript{D}}, \texttt{IM\textsuperscript{AD}}, \texttt{MI\textsuperscript{A}}):
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{4.0cm} c X}
+\toprule
+Miss Scenario & Message Hop Sequence & Hops & Bandwidth / Latency Implication \\
+\midrule
+Clean \texttt{ReadMiss} (\texttt{U -> EM}) & $P_{\text{req}} \to H \to P_{\text{req}}$ & \textbf{2 Hops} & Direct Home DRAM reply; Home marks $P_{\text{req}}$ Owner! \\
+Dirty \texttt{ReadMiss} (\texttt{EM -> S}) & $P_{\text{req}} \to H \xrightarrow{\text{FwdGetS}} P_{\text{own}} \xrightarrow{\text{Data}} P_{\text{req}}$ (+ Writeback $H$) & \textbf{3 Hops} & Peer $P_{\text{own}}$ forwards dirty block directly over NoC! \\
+Write on $N$ Sharers & $P_{\text{req}} \to H \xrightarrow{\text{Inv}} \{P_1..P_N\} \xrightarrow{\text{InvAck}} P_{\text{req}}$ & \textbf{3 Hops (Fanout)} & Requester stalls in \texttt{IM\textsuperscript{AD}} waiting for all $N$ ACKs! \\
+\bottomrule
+\end{tabularx}
+\caption{Directory Coherence Hop Counts Across Clean, Dirty-Owner, and Shared-Invalidation Scenarios.}
+\end{table}
+
+\subsection{Lock-Free Synchronization: \texttt{TTAS}, \texttt{MCS} vs.\ \texttt{CAS} ABA Hazard}
+Naive \texttt{Test\&Set} executes atomic writes every loop iteration, broadcasting continuous invalidations across shared caches! \textbf{Test-and-Test-and-Set (\texttt{TTAS})} spins purely on read-cached local hits (\texttt{while(lock == 1);}), only attempting atomic \texttt{amoswap} once freed---yet still suffers an $O(P^2)$ invalidation stampede upon unlock!
+\begin{itemize}
+    \item \textbf{MCS Linked Queue Lock (Mellor-Crummey \& Scott):} Enqueues waiting cores into private per-core queue nodes so each waiter spins strictly on its \textit{own} local \texttt{locked} boolean, reducing unlock handoff overhead from $O(P)$ broadcasts down to $\mathbf{O(1)}$ single point-to-point write!
+    \item \textbf{Compare-And-Swap (\texttt{CAS}) ABA Problem vs.\ \texttt{LL/SC}:} Value-based \texttt{CAS(addr, A, C)} fails to detect if another thread changed $A \to B \to A$ silently in between (fixed via tagged version counters or hardware \texttt{lr.w}/\texttt{sc.w} reservation monitors cleared on \textit{any} intervening store!).
+\end{itemize}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast \textbf{Cache Coherence} vs.\ \textbf{Memory Consistency} cleanly. Can a system be fully cache-coherent under MESI while still violating Sequential Consistency? Prove with the Store-Buffer litmus test!
+    \item Trace a complete 5-step MESI transaction table (\texttt{P0}, \texttt{P1}) when both cores execute \texttt{PrRd(A) -> PrWr(A)} consecutively. How many bus transactions did the \texttt{Exclusive (E)} state save vs.\ \texttt{MSI}?
+    \item Explain the exact difference between \textbf{MOESI (\texttt{O})} and \textbf{MESIF (\texttt{F})} when two caches read a line previously modified by a third core.
+    \item Why do $1{,}000$-socket supercomputers reject full-map $N$-bit directories in favor of Limited-Pointer or Hierarchical directories? Calculate full-map directory RAM overhead for a $64\text{ TB}$ cluster with $N = 1024$ sockets and $64\text{ B}$ cache lines!
+\end{enumerate}

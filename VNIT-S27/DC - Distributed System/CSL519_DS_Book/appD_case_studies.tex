@@ -1,0 +1,211 @@
+% ==============================================================================
+% APPENDIX D: ARCHITECTURAL CASE STUDIES & TEXTBOOK CROSS-REFERENCE
+% ==============================================================================
+\chapter{End-to-End Systems Case Studies \& Textbook Synthesis}
+\label{app:case_studies}
+
+Synthesizing Singhal \& Shivaratri (\textit{Advanced Concepts in Operating Systems}), Coulouris et al.\ (\textit{Distributed Systems}), and Tanenbaum (\textit{Modern Operating Systems}), this appendix integrates Modules 1--10 into three end-to-end distributed systems architectures and provides a complete textbook cross-reference matrix.
+
+% ==============================================================================
+\section{Case Study 1: Fault-Tolerant Distributed Banking \& Coordination Service}
+% ==============================================================================
+
+A multi-region financial clearinghouse spans Mumbai, Nagpur, and Bengaluru shards executing atomic cross-shard fund transfers (\texttt{DEBIT} Source $\to$ \texttt{CREDIT} Destination) requiring strong causality, zero duplicate debits, deadlock resolution, and survivable crash recovery.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkblue, text width=2.8cm, align=center] (cli) at (0,0) {\textbf{Payment Gateway}\\At-Most-Once RPC\\(\texttt{cid, seq\_id} Cache)};
+    \node[blkamber, text width=3.0cm, align=center] (ord) at (4.2,0) {\textbf{Ordering \& Time}\\NTP Skew $< 10\text{ ms}$ +\\Vector/Causal Checks};
+    \node[blkpurple, text width=3.1cm, align=center] (coord) at (8.6,0) {\textbf{Commit \& Sync}\\2PC (Presumed Abort) +\\Gifford Quorum Logs};
+    \node[blkgreen, text width=3.0cm, align=center] (rec) at (13.0,0) {\textbf{Crash Recovery}\\Undo-Redo WAL +\\Koo--Toueg Ckpts};
+
+    \draw[arr] (cli) -- (ord);
+    \draw[arr] (ord) -- (coord);
+    \draw[arr] (coord) -- (rec);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Integrated CSL519 End-to-End Transaction \& Recovery Pipeline Spanning Modules 2, 4, 6, 8, and 9.}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{IPC Layer (Mod 2):} Clients invoke \textbf{At-Most-Once RPC} over TLS TCP sockets carrying unique idempotency keys \texttt{(cid, seq)} stored in an RRA reply table so network retries never double-debit accounts.
+    \item \textbf{Mutex, Time \& Deadlock (Mod 4, 6, 7):} Shard servers synchronize UTC via Stratum-1 NTP ($\delta \le 10\text{ ms}$) while ledger entries carry Vector Clocks for strict causal audit ordering. Cross-shard deadlocks are detected by \textbf{Chandy--Misra--Haas Edge-Chasing probes} (guaranteeing zero phantom aborts!).
+    \item \textbf{Atomic Commit \& Replication (Mod 8, 9):} Cross-shard transfers execute \textbf{Two-Phase Commit (Presumed Abort)} whose Coordinator state is itself replicated via \textbf{Gifford Weighted Quorums} ($V_R + V_W > V,\ V_W > V/2$), preventing Coordinator single-point blocking! Checkpoints synchronize via \textbf{Koo--Toueg} to prevent Domino Effect rollbacks.
+\end{enumerate}
+
+% ==============================================================================
+\section{Case Study 2: Distributed Storage Engine Selection Matrix (NFS vs.\ AFS vs.\ HDFS)}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} p{2.6cm} X}
+\toprule
+Organization Scenario & Chosen DFS & Engineering Justification from Module 3 \\
+\midrule
+10,000-Student University Campus Home Dirs & \textbf{AFS (Andrew)} & Whole-file caching at Venus + Vice stateful \textbf{Callback Promises} keep server RPC load minimal across $10{,}000$ terminals. \\
+Shared Engineering Build \& POSIX Sandbox Server & \textbf{NFSv4} & Stateful \textbf{Compound RPCs} + Byte-range delegation leases support POSIX compilation updates (\texttt{make}) without whole-file copy delays. \\
+Nightly 500\,TB Spark Log ETL & \textbf{HDFS} & $128\text{ MB}$ contiguous blocks + Rack-aware 3-replica pipeline eliminate seek storms and survive rack switch losses effortlessly. \\
+\bottomrule
+\end{tabularx}
+\caption{Mapping Organizational Storage Requirements to Optimal DFS Architectures.}
+\end{table}
+
+% ==============================================================================
+\section{Case Study 3: Selecting Byzantine-Resilient Agreement Protocols}
+% ==============================================================================
+
+When designing consortium trust services (e.g.\ multi-bank clearing or UAV sensor voters):
+\begin{itemize}
+    \item If links are authenticated hardware planes \textit{without} public-key PKI signatures, tolerating $m$ arbitrary Byzantine faults mandates $\mathbf{N \ge 3m + 1}$ replicas running $\mathbf{OM}(m)$ across $m+1$ rounds (costing $\Theta(N^{m+1})$ messages, practical only for small $N, m$).
+    \item Adding lightweight hardware ECDSA / Ed25519 \textbf{Signed Messages} activates $\mathbf{SM}(m)$, shrinking hardware requirements sharply from $N = 3m+1$ down to $\mathbf{N \ge m + 2}$ for synchronous links (though asynchronous Byzantine consensus like PBFT still retains $3f+1$ to break network-delay indistinguishability!).
+\end{itemize}
+
+% ==============================================================================
+\section{Syllabus-to-Textbooks Cross-Reference Matrix}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{4.2cm} X}
+\toprule
+CSL519 Syllabus Module & Singhal \& Shivaratri (Primary Text) & Coulouris et al.\ / Tanenbaum (References) \\
+\midrule
+1. Intro, Challenges \& Models & Ch. 1, Ch. 4 (Architecture \& Models) & Coulouris Ch. 1--2 (Characteristics, Transparency, Failure/Interaction Models) \\
+2. Sockets, RPC, RMI & Ch. 4 (Message Passing, RPC Foundations) & Coulouris Ch. 4--5 (IPC, Sockets, RPC, Java RMI); Tanenbaum Ch. 4 \\
+3. DFS (NFS, AFS, HDFS) & Ch. 9 (DFS Design, NFS, AFS) \& Ch. 10--12 (DRM, Load Balancing, DSM) & Coulouris Ch. 12 (NFS, AFS) \& Ch. 9; HDFS (Dean/Shvachko GFS/HDFS papers) \\
+4. Clock Sync, NTP, Logical/Vector Clocks & Ch. 5 (Sec. 5.1--5.4: Lamport, Vector, Diff VC, Physical Time) & Coulouris Ch. 14 (Time, NTP, Cristian, Berkeley, Logical/Vector Clocks) \\
+5. Causal Order, Termination \& Leader Election & Ch. 5 (BSS, SES, Chandy--Lamport), Ch. 7.3 (Termination), Election notes & Coulouris Ch. 15.3 (Ring, Bully Election); Franklin Bidirectional Ring \\
+6. Distributed Mutual Exclusion & Ch. 6 (Lamport, Ricart--Agarwala, Maekawa, Suzuki--Kasami, Raymond) & Coulouris Ch. 15.2; Tanenbaum Ch. 6 \\
+7. Distributed Deadlock Detection & Ch. 7 (Resource vs.\ Comm., Ho--Ramamoorthy, CMH AND/OR, Obermarck, Hierarch.) & Coulouris / Elmasri Deadlock recovery foundations \\
+8. Fault Tolerance (2PC, 3PC, ABCAST, Voting) & Ch. 8 (Agreement, 2PC, 3PC Non-Blocking, Gifford \& Dynamic Voting) & Coulouris Ch. 15.4 / Ch. 17 (2PC, Birman--Joseph Virtual Synchrony ABCAST) \\
+9. Recovery \& Checkpointing & Ch. 13 (Undo-Redo WAL, Uncoord./Coord. Koo--Toueg Checkpointing, CIC) & Coulouris / Elmasri Ch. 22 (Forward/Backward Recovery, Stable Storage) \\
+10. Agreement Protocols (Oral \& Signed) & Ch. 8 (Sec. 8.3--8.6: LSP $\text{OM}(m)$ vs.\ Signed $\text{SM}(m)$, $3m+1$ Proof) & Coulouris Ch. 15.5 (Byzantine Generals); Tanenbaum Ch. 8 \\
+\bottomrule
+\end{tabularx}
+\caption{Complete Mapping Between Official CSL519 Modules and Prescribed Textbooks.}
+\end{table}
+\FloatBarrier
+
+% ==============================================================================
+\section{Case Study 4: Cloud Event-Streaming \& Checkpoint Pipeline Architecture}
+% ==============================================================================
+
+A real-time clickstream telemetry and fraud pipeline processes $500{,}000$ events/sec combining:
+\begin{itemize}
+    \item \textbf{Publish--Subscribe Ingestion (Module 1):} Partitioned Kafka topics decouple edge web servers from downstream fraud scorers spatially and temporally.
+    \item \textbf{Causal Ordering \& Skew Tolerance (Modules 4--5):} User session events carry key-partitioned sequence IDs + Vector Clocks so ``Checkout'' is never processed ahead of ``Add-to-Cart'' across cross-rack retries.
+    \item \textbf{Chandy--Lamport Streaming Checkpoints (Modules 5 \& 9):} Periodic \texttt{MARKER} barriers flow through FIFO broker partitions; stateful stream operators snapshot aggregation windows to HDFS ($128\text{ MB}$ blocks, $r=3$ rack-aware replication) achieving exact-once state recovery without stalling live streams!
+\end{itemize}
+
+% ==============================================================================
+\section{Comprehensive CSL519 Technical Glossary (Key Terms A--Z)}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{4.1cm} p{11.0cm}}
+\toprule
+Term & Rigorous Distributed Systems Definition \\
+\midrule
+\endhead
+Asynchronous Model & Distributed model assuming arbitrary finite message delays, arbitrary CPU speeds, and unbounded clock drift; makes crash vs.\ slow link indistinguishable. \\
+Atomic Broadcast (ABCAST) & Reliable group multicast ensuring all non-faulty members deliver messages in identical total order (e.g.\ Birman--Joseph 2-phase priority). \\
+Byzantine Failure & Arbitrary fault where corrupted nodes equivocate, forge contents, drop packets, or collude maliciously. \\
+Callback Promise & Stateful promise attached by an AFS Vice server guaranteeing notification (\texttt{Callback Break}) before another client commits an update. \\
+Causal Order & Delivery guarantee enforcing that if $\text{send}(m_1) \to \text{send}(m_2)$, then $\text{deliver}(m_1) < \text{deliver}(m_2)$ at every common destination (BSS, SES). \\
+Chord Finger Table & $m$-entry routing table storing $\text{successor}((n + 2^{i-1}) \bmod 2^m)$ enabling $O(\log N)$ DHT key lookups. \\
+Clock Drift ($\rho$) & Rate mismatch between a physical quartz clock and UTC ($1-\rho \le dC/dt \le 1+\rho$). \\
+Consistent Cut & Global snapshot line where every received message recorded in the cut also has its corresponding send recorded (zero orphans). \\
+Domino Effect & Unbounded cascading rollback back toward $C_0$ under uncoordinated checkpointing caused by orphan dependency chains. \\
+Edge-Chasing (CMH) & Distributed deadlock detection sending compact 3-integer \texttt{probe(i, j, k)} tuples along WFG blocked edges. \\
+False Sharing & Cache/page thrashing in page-based DSM when two writers update independent variables sharing the same OS virtual page. \\
+FLP Impossibility & Fischer--Lynch--Paterson theorem proving no deterministic asynchronous consensus protocol survives even 1 unannounced crash. \\
+Happened-Before ($\to$) & Lamport irreflexive transitive partial order generated by local execution and send-before-receive pairs. \\
+Idempotent Operation & RPC call satisfying $f(f(x)) = f(x)$, safe to retry blindly under At-Least-Once semantics. \\
+Knot (WFG) & Directed subgraph where every node reachable from $u$ can reach only nodes within that subgraph; necessary and sufficient for OR deadlocks. \\
+NTP Stratum & Hierarchical clock distance from atomic/GPS UTC hardware source (Stratum 0); primary servers run Stratum 1. \\
+Orphan Message & Message whose delivery occurred prior to receiver's checkpoint while its send occurred after sender's checkpoint. \\
+Path-Pushing (Obermarck) & Distributed deadlock detection exchanging external WFG strings \texttt{Ex -> T\_1 -> ... -> T\_k -> Ex} gated by lexical order $T_k > T_1$. \\
+Phantom Deadlock & False deadlock reported when asynchronous monitoring stitches non-simultaneous waits across sites. \\
+Presumed Abort & 2PC optimization omitting forced \texttt{ABORT} logs and \texttt{ACK}s by treating missing coordinator WAL entries as aborts. \\
+Quorum Intersection & Constraint $V_R + V_W > V$ and $V_W > V/2$ ensuring every read observes at least one copy holding the latest write. \\
+Serialization (Marshalling) & Encoding structured memory objects into a platform-independent wire byte stream (XDR, CDR, Protobuf). \\
+Session Semantics & AFS consistency rule delaying visibility of client file writes until \texttt{close()} pushes them atomically to Vice. \\
+Three-Phase Commit (3PC) & Non-blocking commit protocol inserting \texttt{PreCommit} between Uncertain and Commit (failsafe under crash faults without splits). \\
+Vector Clock & $N$-element causal timestamp array satisfying $a \to b \iff V(a) < V(b)$ and exposing concurrency $a \parallel b$. \\
+Virtual Synchrony & Execution guarantee ensuring group view changes and multicast deliveries appear identically ordered to all non-faulty members (Isis / Birman--Joseph). \\
+Wait-For Graph (WFG) & Directed graph where edge $P_i \to P_j$ indicates process $P_i$ is blocked waiting for a lock or message held by $P_j$. \\
+Fencing Token & Monotonically increasing lock epoch number attached to RPC/storage writes preventing zombie lease holders from corrupting files after GC pauses. \\
+Gifford Weighted Quorum & Generalized voting protocol assigning custom integer weights $v_i$ per replica under $V_R + V_W > V$ and $V_W > V/2$. \\
+HDFS SafeMode & Read-only NameNode startup phase held while DataNodes report block inventories until minimal replication thresholds hold across the cluster. \\
+LSP Agreement & Lamport--Shostak--Pease Byzantine consensus framework establishing $N \ge 3m+1$ for Oral Messages and $N \ge m+2$ for Signed Messages. \\
+Maekawa Quorum & Intersection-based distributed mutual exclusion reducing permission messages to $O(\sqrt{N})$ via finite projective planes. \\
+Raymond's Tree & Token-based mutex structuring sites as a dynamic rooted sink tree of \texttt{HOLDER} pointers achieving $O(\log N)$ average message cost. \\
+Ricart--Agarwala & Optimal flat non-token mutual exclusion achieving $2(N-1)$ messages per CS by merging \texttt{RELEASE} into deferred \texttt{REPLY} messages. \\
+Suzuki--Kasami & Token broadcast mutual exclusion tracking monotonically increasing sequence arrays $RN[]$ and $LN[]$ plus FIFO token queue $Q$ ($0$ or $N$ msgs). \\
+Undo--Redo Log & Combined Write-Ahead Log persisting both \texttt{BeforeImage} and \texttt{AfterImage} per update to support crash recovery under Steal/No-Force caches. \\
+\bottomrule
+\caption{Quick-Reference Glossary of Core CSL519 Definitions and Invariants.}
+\end{longtable}
+
+% ==============================================================================
+\section{Case Study 5: End-to-End Distributed Lock Service \& Fencing Tokens}
+% ==============================================================================
+
+Cloud infrastructure services (Google Chubby, Apache ZooKeeper, etcd) protect master-election leases and distributed storage using CSL519 principles across Modules 4, 6, 8, and 10:
+\begin{enumerate}
+    \item \textbf{Problem of Delayed GC Pause:} Suppose Worker $W_1$ acquires an exclusive Lease Lock expiring at $t = 10{:}00{:}10$, stalls during a 15-second JVM stop-the-world Garbage Collection pause, while Master issues the lock to Worker $W_2$ at $t = 10{:}00{:}12$. If $W_1$ resumes and writes stale file blocks directly to HDFS/SAN without knowing its lease expired, data corruption ensues!
+    \item \textbf{Fencing Token Solution (Logical Epoch Monotonicity):} The lock service (backed by Consensus / ABCAST) grants every lock holder a strictly increasing \textbf{Fencing Token} ($W_1$ gets \texttt{epoch=33}, $W_2$ gets \texttt{epoch=34}). Every storage RPC embeds this token; storage servers track \texttt{max\_seen\_epoch = 34} and \textbf{reject} late zombie writes arriving from $W_1$ carrying \texttt{epoch=33}!
+    \item \textbf{Safety Proof Without Physical Clocks:} Even under arbitrary clock skew ($\rho$) or NTP jumps, safety holds \textit{purely logically} via monotonic Lamport/Consensus epochs---illustrating why real-world safety must never rely on synchronized physical wall clocks!
+\end{enumerate}
+
+% ==============================================================================
+\section{Master Fault-Tolerance \& Protocol Selection Matrix (Modules 1--10)}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkblue, text width=4.2cm, align=center] (q1) at (0, 0) {\textbf{1. Expected Fault Model?}\\Crash/Omission vs.\ Byzantine};
+    \node[blkgreen, text width=3.8cm, align=center] (q2) at (-4.1, -1.9) {\textbf{2. Crash Fault Coordination:}\\Atomic Commit vs.\ Mutex vs.\ Recovery};
+    \node[blkred, text width=3.8cm, align=center] (q3) at (4.1, -1.9) {\textbf{2b. Byzantine Agreement:}\\Oral vs.\ Cryptographic Signatures?};
+
+    \node[blkblue, text width=3.0cm, align=center] (com) at (-6.2, -4.0) {\textbf{Commit / Broadcast}\\2PC (Presumed Abort)\\3PC / ABCAST / Quorums};
+    \node[blkgreen, text width=3.0cm, align=center] (rec) at (-2.1, -4.0) {\textbf{Mutex / Ckpt / WFG}\\Ricart--Agarwala / SK\\Koo--Toueg + CMH Probe};
+    \node[blkamber, text width=3.0cm, align=center] (oral) at (2.1, -4.0) {\textbf{Oral Messages}\\LSP $\text{OM}(m)$ ($m+1$ rds)\\Needs $N \ge 3m + 1$};
+    \node[blkpurple, text width=3.0cm, align=center] (sig) at (6.2, -4.0) {\textbf{Signed Messages}\\LSP $\text{SM}(m)$ / PBFT\\Needs $N \ge m + 2$ (sync)};
+
+    \draw[arr] (q1.south west) -- node[above left, font=\scriptsize]{Crash} (q2.north);
+    \draw[arr] (q1.south east) -- node[above right, font=\scriptsize]{Byzantine} (q3.north);
+    \draw[arr] (q2.south west) -- node[above left, font=\scriptsize]{Data Sync} (com.north);
+    \draw[arr] (q2.south east) -- node[above right, font=\scriptsize]{Exec Control} (rec.north);
+    \draw[arr] (q3.south west) -- node[above left, font=\scriptsize]{Oral} (oral.north);
+    \draw[arr] (q3.south east) -- node[above right, font=\scriptsize]{Signed} (sig.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End CSL519 Distributed Protocol Selection Decision Flowchart Across Modules 1--10.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.5cm} X}
+\toprule
+System Layer & Classic Failure Pitfall & Mandatory Architectural Safeguard \\
+\midrule
+IPC \& RPC & Duplicate execution on ACK timeout & Use At-Most-Once RPC with monotonic \texttt{(cid, seq\_id)} reply cache; frame TCP length explicitly. \\
+DFS Storage & Stale polls / RAM metadata overload & Prefer AFS callbacks for read-mostly home dirs; avoid billions of tiny files in HDFS NameNode. \\
+Physical \& Logical Time & Clock jump breaking timers; false order & Slew physical clocks slowly via NTP; enforce causality rigorously with Vector Clocks / BSS / SES. \\
+Deadlock \& Recovery & Phantom cycles; Domino cascading rollback & Use CMH Edge-Chasing (phantom-free) and Coordinated Koo--Toueg Checkpointing + Undo-Redo WAL. \\
+Commit \& Consensus & 2PC Uncertain lock blocking; Byzantine $3m+1$ & Add Quorum Voting / ABCAST (or 3PC without partitions); deploy $\text{SM}(m)$ signatures or PBFT. \\
+\bottomrule
+\end{tabularx}
+\caption{CSL519 Production Distributed Systems Verification Checklist.}
+\end{table}

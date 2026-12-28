@@ -1,0 +1,256 @@
+% ==============================================================================
+% CHAPTER 10: DOCUMENT, COLUMNAR & MAIN-MEMORY DATABASES
+% ==============================================================================
+\chapter{Document, Columnar \& Main-Memory Databases}
+\label{ch:doc_col_imdb}
+
+\begin{corebox}{Specialized Storage Engines Beyond Row-Oriented Disk RDBMSs}
+Traditional row-oriented disk engines (NSM) compromise between OLTP point writes, semi-structured nested entities, analytical column scans, and microsecond latency. Unit 4 introduces three specialized database paradigms: \textbf{Document Databases} (MongoDB/BSON for agile semi-structured hierarchies), \textbf{Columnar Databases} (Vertica/ClickHouse/Parquet for $10\times$--$100\times$ faster OLAP scans via compression and late materialization), and \textbf{Main-Memory Databases} (SAP HANA/VoltDB/Redis eliminating disk buffer-pool overhead).
+\end{corebox}
+
+% ==============================================================================
+\section{Document Databases: BSON Modeling, Sharding \& Analytics (Lab 4)}
+\label{sec:document_db}
+% ==============================================================================
+
+A \textbf{Document Database} (MongoDB, CouchDB) stores self-describing hierarchical objects in JSON or binary \textbf{BSON} (preserving typed integers, dates, ObjectIds, and length prefixes for $O(1)$ field skipping).
+
+\subsection{Data Modeling: Embedding vs. Referencing}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Pattern & Embedding (Denormalized Subdocuments) & Referencing (Normalized \texttt{ObjectId} Links) \\
+\midrule
+Best Cardinality & $1:1$ or $1:\text{few}$ (e.g., User $\to$ Addresses; Order $\to$ LineItems). & $1:\text{many}$ unbounded (Blog $\to$ Millions of Comments) or $M:N$. \\
+Read / Write Profile & Single-disk-seek atomic read and single-document ACID write! & Requires client-side join or \texttt{\$lookup} across collections. \\
+Size / Growth Limit & Bounded by MongoDB's 16\,MB document limit; unbounded arrays cause document relocation. & Unbounded growth; independent updates without document bloat. \\
+\bottomrule
+\end{tabularx}
+\caption{Document Modeling Decision Matrix: Embedding vs. Referencing.}
+\end{table}
+
+\subsection{Horizontal Sharding, Replica Sets \& Aggregation Pipelines}
+\begin{itemize}
+    \item \textbf{Replica Sets:} A group of nodes (1 Primary + $2+$ Secondaries) using Raft-inspired consensus elections and an idempotent \textbf{Oplog} (Operation Log) for automatic failover and tunable \texttt{WriteConcern}/\texttt{ReadConcern}.
+    \item \textbf{Sharded Clusters:} Scales horizontally across shards via query routers (\texttt{mongos}) and Config Servers. Choosing a \textbf{Hashed Shard Key} distributes monotonic timestamps/IDs evenly across shards (preventing hot-spot writes), whereas a \textbf{Ranged Shard Key} optimizes range queries to hit only targeted shards instead of scatter-gather broadcasts.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, minimum width=2.2cm] (app) {App Drivers};
+    \node[blkamber, right=0.8cm of app, minimum width=2.8cm] (mongos) {\textbf{mongos Router}\\(Query Routing \& Merge)};
+    \node[blkpurple, above=0.7cm of mongos, minimum width=3.4cm] (cfg) {\textbf{Config Server Replica Set}\\(Chunk-to-Shard Metadata Map)};
+    \node[blkgreen, right=1.2cm of mongos, yshift=0.75cm, minimum width=3.3cm] (s1) {\textbf{Shard 1 (Replica Set)}\\Primary + 2 Secondaries};
+    \node[blkgreen, right=1.2cm of mongos, yshift=-0.75cm, minimum width=3.3cm] (s2) {\textbf{Shard 2 (Replica Set)}\\Primary + 2 Secondaries};
+
+    \draw[biarr] (app)--(mongos);
+    \draw[darr] (cfg)--(mongos);
+    \draw[biarr] (mongos.east) |- (s1.west);
+    \draw[biarr] (mongos.east) |- (s2.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{MongoDB Horizontally Sharded Cluster Architecture (\texttt{mongos}, Config Servers, and Shard Replica Sets).}
+\end{figure}
+
+\begin{examplebox}{BSON Binary Wire Layout vs. Plaintext JSON}
+Consider document \texttt{\{"id": 101, "dept": "CSE"\}} (25 bytes in compact JSON text). In \textbf{BSON}, each field is prefixed by a 1-byte type tag (\texttt{0x10} = int32, \texttt{0x02} = UTF-8 string), field name, explicit byte length, and value:
+\[
+    \underbrace{\texttt{1B 00 00 00}}_{\text{Total Len 27B}} \;\mid\; \underbrace{\texttt{10} \text{ "id\\0" } \texttt{65 00 00 00}}_{\text{int32 } 101} \;\mid\; \underbrace{\texttt{02} \text{ "dept\\0" } \texttt{04 00 00 00} \text{ "CSE\\0"}}_{\text{UTF-8 len } 4} \;\mid\; \texttt{00}.
+\]
+Why store length prefixes? To let the query engine skip over irrelevant nested subdocuments in $O(1)$ pointer arithmetic without parsing every character!
+\end{examplebox}
+
+\begin{examplebox}{MongoDB Aggregation Pipeline Analytics (Lab Experiment 4)}
+Compute total revenue and order count per category for orders in 2026 using MongoDB's streaming pipeline (\texttt{\$match} $\to$ \texttt{\$unwind} $\to$ \texttt{\$group} $\to$ \texttt{\$sort}):
+\begin{lstlisting}
+db.orders.aggregate([
+  { $match: { orderDate: { $gte: ISODate("2026-01-01") }, status: "PAID" } },
+  { $unwind: "$items" },
+  { $group: {
+      _id: "$items.category",
+      totalRevenue: { $sum: { $multiply: ["$items.qty", "$items.price"] } },
+      avgUnitPrice: { $avg: "$items.price" },
+      itemsSold:    { $sum: "$items.qty" }
+  }},
+  { $sort: { totalRevenue: -1 } }
+]);
+\end{lstlisting}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+MongoDB Index Type & Underlying Mechanism & Primary Use Case \\
+\midrule
+Single / Compound & WiredTiger B+ Tree over scalar fields. & Point queries, range scans, and ESR sort-avoidance. \\
+Multikey Index & Creates an index entry for \emph{every} element of an array field. & Querying embedded arrays (\texttt{tags: "nosql"}). \\
+Hashed Index & Indexes MD5 hash of shard key. & Uniform write distribution across sharded clusters. \\
+TTL (Time-to-Live) & Background thread auto-deletes expired docs. & Session tokens, logs, and sliding-window telemetry. \\
+Text / 2dsphere & Inverted token index / GeoJSON spherical index. & Full-text search and radius/polygon geospatial queries. \\
+\bottomrule
+\end{tabularx}
+\caption{Specialized Indexing Structures in Document Databases (MongoDB).}
+\end{table}
+
+% ==============================================================================
+\section{Columnar Databases: Compression, Late Materialization \& WOS/ROS}
+\label{sec:columnar_db}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    % Row-store NSM
+    \node[blkamber, minimum width=5.6cm] (r1) {\textbf{Row 1:} \texttt{101 | Alice | CSE | 95000}};
+    \node[blkamber, below=0.25cm of r1, minimum width=5.6cm] (r2) {\textbf{Row 2:} \texttt{102 | Bob\ \ \ | CSE | 88000}};
+    \node[blkamber, below=0.25cm of r2, minimum width=5.6cm] (r3) {\textbf{Row 3:} \texttt{103 | Carol | ECE | 92000}};
+    \node[above=0.25cm of r1, font=\footnotesize\sffamily\bfseries\color{dbPrimary}] {N-ary Storage Model (NSM / Row Store)};
+
+    % Column-store DSM
+    \node[blkblue, right=1.8cm of r1, minimum width=1.4cm] (c1) {\textbf{ID}\\101\\102\\103};
+    \node[blkblue, right=0.25cm of c1, minimum width=1.5cm] (c2) {\textbf{Name}\\Alice\\Bob\\Carol};
+    \node[blkgreen, right=0.25cm of c2, minimum width=1.4cm] (c3) {\textbf{Dept}\\CSE\\CSE\\ECE};
+    \node[blkgreen, right=0.25cm of c3, minimum width=1.6cm] (c4) {\textbf{Sal}\\95000\\88000\\92000};
+    \node[above=0.25cm of {$(c2)!0.5!(c3)$}, font=\footnotesize\sffamily\bfseries\color{dbPrimary}] {Decomposition Storage Model (DSM / Columnar)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Row-Oriented (NSM) vs. Column-Oriented (DSM) Physical Page Storage.}
+\end{figure}
+
+When an OLAP query computes \texttt{SELECT AVG(sal) FROM Emp WHERE dept = 'CSE'} on a 100-column table, a row store wastes $98\%$ of disk bandwidth reading unused columns (\texttt{Name}, \texttt{Address}, \texttt{Bio}...). A \textbf{Columnar Database} (Vertica, C-Store, ClickHouse, Apache Parquet) reads \emph{only} the \texttt{Dept} and \texttt{Sal} files!
+
+\subsection{Five Columnar Compression Techniques}
+Because all values in a column share identical data types and exhibit massive repetition when sorted:
+\begin{enumerate}
+    \item \textbf{Run-Length Encoding (RLE):} Compresses contiguous identical values into \texttt{(value, start\_pos, run\_length)} triples.
+    \item \textbf{Dictionary Encoding:} Maps repeated variable-length strings (\texttt{"United States"}, \texttt{"India"}) to compact integer codes (\texttt{0}, \texttt{1}) packed into $\lceil \log_2 D \rceil$ bits.
+    \item \textbf{Bit-Packing:} Stores integers whose range is $[0, 100]$ using 7 bits instead of 64 bits.
+    \item \textbf{Delta / Frame-of-Reference (FOR) Encoding:} Stores differences from a base value ($v_i - v_{\text{min}}$ or $v_i - v_{i-1}$), ideal for timestamps and monotonic IDs.
+\end{enumerate}
+
+\begin{examplebox}{Worked Columnar Compression Ratio Calculation}
+Suppose a sorted table of $1{,}000{,}000$ rows stores a 20-byte \texttt{country} string column across 50 distinct countries (average run length $= 20{,}000$):
+\begin{itemize}
+    \item \textbf{Uncompressed Row Store:} $1{,}000{,}000 \times 20\text{ B} = \mathbf{20{,}000{,}000\text{ bytes}}$ ($\approx 19.1\text{ MB}$).
+    \item \textbf{Dictionary + Bit-Packing:} 50 strings ($1\text{ KB}$ dictionary) + $10^6 \times 6\text{ bits} = \mathbf{751\text{ KB}}$ ($26\times$ smaller!).
+    \item \textbf{Sorted RLE:} Only 50 \texttt{(dict\_id[1B], run\_len[4B])} entries $= \mathbf{250\text{ bytes}}$ ($80{,}000\times$ reduction!)---allowing queries to sum directly over RLE counts without decompressing!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Late Materialization, Vectorized Execution \& WOS/ROS Architecture}
+\begin{itemize}
+    \item \textbf{Late Materialization:} Evaluates filters (\texttt{dept = 'CSE'}) on compressed columns to produce a compact \textbf{Position Bitvector}, intersects bitvectors for multiple predicates via SIMD, and reconstructs full tuple values \emph{only at the very end} for surviving rows!
+    \item \textbf{WOS + ROS Hybrid Ingestion (Vertica / C-Store):} Columnar compressed blocks cannot be updated in-place easily. Therefore, incoming inserts buffer in an uncompressed in-memory/row \textbf{Write-Optimized Store (WOS)}, and a background \textbf{Tuple Mover} periodically sorts, compresses, and merges them into immutable disk \textbf{Read-Optimized Store (ROS)} containers!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, minimum width=2.3cm] (col1) {Col \texttt{dept}\\(RLE Compressed)};
+    \node[blkpurple, right=0.8cm of col1, minimum width=2.5cm] (bv1) {Position Bitvector\\$\texttt{0 1 0 1 1 0}$};
+    \node[blkblue, below=0.7cm of col1, minimum width=2.3cm] (col2) {Col \texttt{status}\\(Dict Encoded)};
+    \node[blkpurple, right=0.8cm of col2, minimum width=2.5cm] (bv2) {Position Bitvector\\$\texttt{1 1 0 1 0 0}$};
+    \node[op, right=0.9cm of {$(bv1)!0.5!(bv2)$}] (andop) {$\land$};
+    \node[blkamber, right=0.8cm of andop, minimum width=2.5cm] (surv) {Surviving Rows\\$\{1, 3\}$ Only};
+    \node[blkgreen, right=0.8cm of surv, minimum width=2.5cm] (mat) {Fetch \texttt{sal} Only\\at Rows $\{1, 3\}$};
+
+    \draw[arr] (col1)--(bv1); \draw[arr] (col2)--(bv2);
+    \draw[arr] (bv1.east) -| (andop.north); \draw[arr] (bv2.east) -| (andop.south);
+    \draw[arr] (andop)--(surv); \draw[arr] (surv)--(mat);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Late Materialization in Columnar Databases: Bitwise Filtering Prior to Tuple Reconstruction.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blk, minimum width=2.2cm] (ins) {Streaming Inserts\\\& Updates};
+    \node[blkamber, right=0.8cm of ins, minimum width=3.1cm] (wos) {\textbf{Write-Optimized Store (WOS)}\\In-Memory Uncompressed\\Row/Hybrid Buffers};
+    \node[blkpurple, right=0.9cm of wos, minimum width=2.8cm] (tm) {\textbf{Tuple Mover}\\Sort + RLE/Dict\\Compress};
+    \node[blkgreen, right=0.9cm of tm, minimum width=3.1cm] (ros) {\textbf{Read-Optimized Store (ROS)}\\Immutable Sorted Columnar\\Disk Containers};
+    \draw[arr] (ins)--(wos); \draw[arr] (wos)--(tm); \draw[arr] (tm)--(ros);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Vertica / C-Store WOS-to-ROS Tuple Mover Hybrid Ingestion Pipeline.}
+\end{figure}
+
+% ==============================================================================
+\section{Main-Memory Databases (IMDB): Indexes, Concurrency \& Durability}
+\label{sec:imdb}
+% ==============================================================================
+
+In traditional disk DBMSs (Stonebraker's *Harizopoulos et al.* breakdown), only $\sim 12\%$ of CPU cycles execute useful tuple logic---while $\sim 88\%$ is burned on buffer-pool hash lookups, page latching, lock manager overhead, and WAL formatting! \textbf{Main-Memory Databases} (SAP HANA, VoltDB, MemSQL/SingleStore, Redis) assume the entire active dataset fits in DRAM:
+\begin{itemize}
+    \item \textbf{No Buffer Pool Indirection:} Pointers reference memory addresses directly instead of \texttt{(PageID, SlotID)} buffer lookups.
+    \item \textbf{CPU Cache-Conscious Indexes:} Optimizing L1/L2/L3 cache-line misses (64\,B) replaces disk page optimizations:
+    \begin{itemize}
+        \item \textbf{T-Trees:} Binary search trees storing multiple sorted keys per node (historical IMDB index, though poor cache locality compared to B+ Trees on modern CPUs).
+        \item \textbf{CSB+ Trees \& Adaptive Radix Trees (ART):} Pack child arrays contiguously to eliminate child pointers (doubling fan-out per cache line); ART adapts radix node sizes (Node4, Node16, Node48, Node256) with SIMD lookups in $O(k)$ key length!
+        \item \textbf{Bw-Tree:} Latch-free B+ Tree using atomic Compare-And-Swap (\texttt{CAS}) delta chains to eliminate lock contention on 64+ core servers.
+    \end{itemize}
+    \item \textbf{Lock-Free Partitioned Execution (VoltDB / H-Store):} Shards data across CPU cores; one dedicated single-threaded engine executes stored procedures sequentially per partition with \textbf{zero locks and zero latches}!
+    \item \textbf{Durability in Volatile RAM:} Combines \textbf{Group Commit WAL} (flushing only compact logical SQL/redo records to SSD/NVMe) with asynchronous \textbf{Fuzzy Snapshots} (Copy-on-Write / Fork) or byte-addressable \textbf{Non-Volatile Memory (PMEM/NVRAM)}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} X p{4.2cm}}
+\toprule
+IMDB Index & Memory \& Cache Design & Concurrency \& Scan Support \\
+\midrule
+T-Tree & Binary tree of sorted key arrays; saves pointer RAM vs. classic binary trees. & Poor CPU cache-line locality compared to B+ Trees on modern CPUs. \\
+CSB+ Tree & Stores all child nodes contiguously in memory, keeping only \emph{one} base pointer per parent! & Doubles cache-line fan-out; fast read scans; slower splits. \\
+Adaptive Radix Tree (ART) & Prefix trie dynamically resizing nodes (\texttt{Node4}, \texttt{Node16}, \texttt{Node48}, \texttt{Node256}) using SIMD compare. & $O(k)$ lookup independent of $N$; ideal for string/composite keys. \\
+Bw-Tree & Latch-free B+ Tree replacing in-place node edits with atomic \texttt{CAS} delta chains. & Zero latch contention across 64+ CPU cores. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Main-Memory Database Index Structures.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkpurple, minimum width=2.8cm] (n16) {\textbf{ART \texttt{Node16}} (Root)\\Prefix: \texttt{"dept\_"} (Path Compression)};
+    \node[blkblue, below left=0.7cm and 0.6cm of n16, minimum width=2.6cm] (n4) {\textbf{\texttt{Node4}} (Child \texttt{'c'})\\Keys: \texttt{['s', 'e']} (4 slots max)};
+    \node[blkgreen, below right=0.7cm and 0.6cm of n16, minimum width=2.8cm] (n256) {\textbf{\texttt{Node256}} (Child \texttt{'e'})\\Dense 256-slot byte array ($O(1)$)};
+    \draw[arr] (n16)--(n4) node[midway, left, font=\scriptsize] {\texttt{'c'}};
+    \draw[arr] (n16)--(n256) node[midway, right, font=\scriptsize] {\texttt{'e'}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Adaptive Radix Tree (ART) Dynamically Resizing Prefix Nodes (\texttt{Node4} $\to$ \texttt{Node16} $\to$ \texttt{Node256}).}
+\end{figure}
+
+\begin{examplebox}{Main-Memory Durability: Group Commit WAL + Fuzzy Snapshots}
+Suppose a single-threaded VoltDB partition commits $50{,}000$ small transfers/sec in RAM. Flushing an individual WAL \texttt{fsync()} per transaction ($0.5\text{ ms}$ on NVMe) would cap throughput at $2{,}000\text{ tx/s}$. Instead, \textbf{Group Commit} batches $200$ transactions over $4\text{ ms}$ into a single sequential \texttt{fsync()} ($50{,}000\text{ tx/s}$!), while background \textbf{Copy-on-Write Fuzzy Snapshots} dump consistent RAM checkpoints to disk every few minutes to bound recovery replay time.
+\end{examplebox}
+
+\section*{Chapter 10 Practice Exercises}
+\begin{enumerate}
+    \item When designing a MongoDB schema for an e-commerce platform, justify which relationships should be embedded (\texttt{Order -> Items}) versus referenced (\texttt{Product -> Reviews}).
+    \item Why do columnar databases achieve both higher compression ratios and lower CPU cache misses than row stores on OLAP aggregations?
+    \item Explain Late Materialization in C-Store/Vertica and how a Tuple Mover bridges WOS and ROS.
+    \item Why did the Harizopoulos et al. (OLTP Through the Looking Glass) study show that removing disk I/O alone still left traditional DBMSs spending $\sim 88\%$ of CPU time on overhead?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 10 Key Takeaways}
+\begin{itemize}
+    \item Document stores (MongoDB) optimize developer agility and single-document atomicity via BSON embedding, sharding, and aggregation pipelines.
+    \item Columnar stores exploit RLE/Dictionary/Bit-packing compression, Late Materialization, and WOS $\to$ ROS Tuple Movers for petabyte OLAP speed.
+    \item Main-Memory DBs eliminate buffer pools and locks using cache-conscious ART/Bw-Trees, single-threaded partitions, and Group-Commit WAL + Snapshots.
+\end{itemize}
+\end{summarybox}

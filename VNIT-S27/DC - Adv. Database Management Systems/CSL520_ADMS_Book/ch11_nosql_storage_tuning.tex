@@ -1,0 +1,257 @@
+% ==============================================================================
+% CHAPTER 11: NOSQL STORAGE ARCHITECTURE & PERFORMANCE OPTIMIZATION
+% ==============================================================================
+\chapter{NoSQL Storage Architecture \& Cross-Paradigm Performance Optimization}
+\label{ch:nosql_tuning}
+
+\begin{corebox}{Distributed Consensus, LSM Internals \& End-to-End Query Tuning}
+Unit 5 (CO5) and Lab Experiment 6 unify two pillars of modern data engineering: (1) how distributed NoSQL databases (\textbf{Dynamo/Cassandra}, \textbf{Bigtable/HBase}, \textbf{RocksDB}) organize replicated storage across unreliable networks using \textbf{CAP/PACELC}, \textbf{Consistent Hashing}, \textbf{Quorums}, and \textbf{LSM-Trees}, and (2) systematic \textbf{Performance Optimization} of joins, \texttt{GROUP BY}, \texttt{ORDER BY}, and set operations across both RDBMS and NoSQL engines.
+\end{corebox}
+
+% ==============================================================================
+\section{Distributed NoSQL Foundations: CAP, PACELC, Consistent Hashing \& Quorums}
+\label{sec:cap_dynamo}
+% ==============================================================================
+
+\subsection{The CAP and PACELC Theorems}
+Brewer's \textbf{CAP Theorem} (proved by Gilbert \& Lynch, 2002) states that a distributed data store can simultaneously guarantee at most two of:
+\begin{itemize}
+    \item \textbf{Consistency (Linearizability):} Every read receives the most recent completed write or an error.
+    \item \textbf{Availability:} Every non-failing node returns a non-error response (without guaranteeing latest write).
+    \item \textbf{Partition Tolerance:} System continues operating despite arbitrary network packet drops/splits between nodes.
+\end{itemize}
+Because network partitions ($P$) are inevitable in real data centers, architects must choose between \textbf{CP} (reject writes/reads on the minority side during a split, e.g., HBase, ZooKeeper, MongoDB primary-only writes) and \textbf{AP} (accept writes on both sides and reconcile conflicts later, e.g., Cassandra, DynamoDB).\\
+Abadi's \textbf{PACELC Theorem} refines CAP for normal operation: \textit{If there is a Partition ($P$), choose $A$ or $C$; \textbf{Else ($E$)}, even without partitions, trade off Latency ($L$) vs. Consistency ($C$)!} (E.g., Dynamo/Cassandra are \texttt{PA/EL}; Spanner is \texttt{PC/EC}.)
+
+\subsection{Consistent Hashing with Virtual Nodes (Dynamo Ring)}
+Naive \texttt{hash(key) \% N} sharding causes catastrophic reshuffling of almost $100\%$ of keys whenever a node is added or crashes ($N \to N \pm 1$). \textbf{Consistent Hashing} maps both nodes and keys onto a circular $[0, 2^{128}-1)$ hash ring:
+\begin{itemize}
+    \item Each key is owned by the first node encountered moving clockwise (and replicated onto the next $N - 1$ distinct physical nodes).
+    \item Adding or removing a node moves only $O(K / N)$ keys belonging to that single neighbor!
+    \item \textbf{Virtual Nodes (vnodes):} Assigning $V$ virtual tokens per physical server balances skewed hash distributions and speeds up parallel recovery across all surviving servers.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.2cm]
+    % Ring
+    \draw[thick, color=dbPrimary] (0,0) circle (2.2cm);
+    \node[blkblue, minimum width=1.1cm] (n1) at (90:2.2cm) {Node A};
+    \node[blkamber, minimum width=1.1cm] (n2) at (330:2.2cm) {Node B};
+    \node[blkgreen, minimum width=1.1cm] (n3) at (210:2.2cm) {Node C};
+    \node[blkred, minimum width=0.9cm] (k1) at (35:2.2cm) {$K_1$};
+    \draw[arr, color=dbAccent] (48:2.55cm) arc (48:-20:2.55cm);
+    \node[font=\scriptsize\sffamily\color{dbAccent}, align=center] at (25:3.3cm) {Replicate clockwise\\($N=3$ nodes)};
+
+    % Quorum box
+    \node[blk, right=3.8cm of n1, yshift=-2.1cm, minimum width=6.4cm, align=left] (qbox) {
+        \textbf{Dynamo Tunable Quorum ($N$ replicas):}\\
+        $\bullet$ \textbf{Strict Quorum ($R + W > N$):} Read set and Write set\\
+        \quad overlap by $\ge 1$ node $\implies$ guarantees latest version!\\
+        $\bullet$ Example ($N=3$): $W=2, R=2 \implies 2+2 > 3$ (Strong);\\
+        \quad $W=1, R=1 \implies$ Eventual Consistency (Ultra-fast!).\\
+        $\bullet$ \textbf{Anti-Entropy:} Read Repair + Hinted Handoff + \textbf{Merkle Trees}.
+    };
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Consistent Hashing Ring, Clockwise Replication ($N=3$), and Quorum Overlap ($R+W>N$).}
+\end{figure}
+
+\textbf{Anti-Entropy via Merkle Trees:} Replicas periodically exchange cryptographic hash trees (\textbf{Merkle Trees}) over key ranges. If the root hashes match, both nodes are 100\% synchronized in $O(1)$ network message; if they differ, nodes descend only the mismatched branches in $O(\log K)$ steps to repair divergent keys! Meanwhile, \textbf{Vector Clocks} detect concurrent conflicting writes for client-side or CRDT reconciliation.
+
+\begin{examplebox}{Vector Clock Causality vs. Concurrent Siblings in Dynamo}
+Suppose Coordinator nodes $A, B, C$ handle cart updates for key \texttt{cart\_42}:
+\begin{enumerate}
+    \item Client writes $V_1$ at node $A \implies$ clock \texttt{[A:1]}.
+    \item Client updates $V_1 \to V_2$ at node $A \implies$ clock \texttt{[A:2]} (strictly dominates \texttt{[A:1]}: overwrite!).
+    \item Network partition splits clients: Client 1 reads \texttt{[A:2]} and writes $V_3$ at $B$ (\texttt{[A:2, B:1]}); Client 2 reads \texttt{[A:2]} and writes $V_4$ at $C$ (\texttt{[A:2, C:1]}).
+    \item Because neither \texttt{[A:2, B:1]} nor \texttt{[A:2, C:1]} dominates the other in every component, Dynamo preserves \textbf{both siblings} $(V_3, V_4)$ and returns them on the next read for union-merge reconciliation!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{NoSQL Storage Internals: LSM-Trees, Bloom Filters \& Compaction}
+\label{sec:lsm_internals}
+% ==============================================================================
+
+Most write-intensive NoSQL databases (Cassandra, RocksDB, LevelDB, HBase) replace B+ Trees with \textbf{Log-Structured Merge-Trees (LSM-Trees)}:
+\begin{enumerate}
+    \item \textbf{Write Path:} Appends \texttt{(key, val)} sequentially to an on-disk \textbf{WAL} (for durability) and inserts into an in-memory sorted \textbf{MemTable} (SkipList).
+    \item \textbf{Flush to $L_0$:} When MemTable fills (e.g., 64\,MB), it freezes as immutable and flushes sequentially to disk as an immutable sorted \textbf{SSTable (Sorted String Table)} at Level $L_0$, accompanied by a \textbf{Sparse Fence-Pointer Index} and a \textbf{Bloom Filter}.
+    \item \textbf{Read Path:} Checks MemTable $\to$ Immutable MemTable $\to$ $L_0$ SSTables (newest first) $\to$ $L_1 \dots L_k$. \textbf{Bloom Filters} answer ``is key $k$ definitely NOT in this SSTable?'' in $O(1)$ RAM, eliminating $99\%$ of wasted disk seeks on negative lookups!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.85cm]
+    \node[blkblue, minimum width=2.2cm] (w) {Write $(K, V)$};
+    \node[blkred, below=0.7cm of w, minimum width=2.4cm] (wal) {Append WAL\\(Disk Durability)};
+    \node[blkamber, right=0.9cm of w, minimum width=2.8cm] (mem) {\textbf{MemTable (RAM)}\\SkipList + Imm. Table};
+    \node[blkgreen, right=1.0cm of mem, minimum width=2.9cm] (l0) {\textbf{$L_0$ SSTables}\\(Overlapping Ranges)};
+    \node[blkpurple, right=1.0cm of l0, minimum width=3.2cm] (l1) {\textbf{$L_1 \dots L_k$ SSTables}\\($T = 10\times$ Size Ratio,\\Non-Overlapping Keys)};
+    \node[blk, below=0.7cm of l0, minimum width=3.4cm] (bf) {In-Memory \textbf{Bloom Filters}\\+ Sparse Fence Pointers};
+
+    \draw[arr] (w)--(wal); \draw[arr] (w)--(mem);
+    \draw[arr] (mem)--(l0) node[midway, above, font=\scriptsize] {Seq Flush};
+    \draw[arr] (l0)--(l1) node[midway, above, font=\scriptsize] {Compaction};
+    \draw[darr] (bf)--(l0); \draw[darr] (bf)--(l1);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Complete LSM-Tree Write Path, Sequential Flush, Leveled Compaction, and Bloom-Filtered Reads.}
+\end{figure}
+
+\begin{examplebox}{Worked Leveled Compaction Write Amplification ($T = 10$, 4 Levels)}
+Suppose MemTable size is $64\text{ MB}$ and Leveled Compaction uses fan-out ratio $T = 10$ ($L_1 = 640\text{ MB},\ L_2 = 6.4\text{ GB},\ L_3 = 64\text{ GB}$). Every byte flushed to $L_0$ gets merged into $L_1$, and as $L_i$ fills, it merges with $T$ overlapping SSTables in $L_{i+1}$! Thus across $L = 3$ compaction boundaries, total \textbf{Write Amplification} is $\approx T \cdot L = 10 \times 3 = \mathbf{30\times}$, whereas \textbf{Read Amplification} drops to at most $O(L_0) + 3$ SSTables (further cut by Bloom Filters) and \textbf{Space Amplification} stays near $\mathbf{1.11\times}$!
+\end{examplebox}
+
+\begin{theorybox}{Bloom Filter Sizing \& False-Positive Probability}
+A Bloom filter uses an $m$-bit array initialized to $0$ and $k$ independent hash functions $h_1 \dots h_k$. After inserting $n$ keys, the false-positive probability is:
+\[
+    p \approx \left(1 - e^{-kn/m}\right)^k, \qquad \text{minimized at } k_{\text{opt}} = \frac{m}{n}\ln 2 \approx 0.693\frac{m}{n}.
+\]
+\textbf{Worked Example:} For an SSTable holding $n = 10{,}000{,}000$ keys targeting $p = 1\%$ ($0.01$):
+\[
+    m = -\frac{n \ln p}{(\ln 2)^2} \approx 9.59\, n \approx 9.59 \times 10^7\text{ bits} \approx \mathbf{11.43\text{ MB}}, \qquad k = \lceil 0.693 \times 10 \rceil = \mathbf{7}\text{ hashes}.
+\]
+Using $10\text{ bits/key}$ and $k = 7$ yields actual false-positive rate $(1 - e^{-0.7})^7 \approx \mathbf{0.82\%}$ in just $\sim 12\text{ MB}$ of RAM!
+\end{theorybox}
+
+\subsection{Size-Tiered vs. Leveled Compaction (RUM Conjecture)}
+Every storage engine trades off \textbf{R}ead Amplification, \textbf{U}pdate/Write Amplification, and \textbf{M}emory/Space Amplification:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} c c c X}
+\toprule
+Compaction Strategy & Write Amp. & Read Amp. & Space Amp. & Workload Fit \& Examples \\
+\midrule
+Size-Tiered (STCS) & Low ($O(\log N)$) & High (many runs) & High ($2\times$ temp during merge) & Write-heavy logging/time-series (Cassandra default). \\
+Leveled (LCS) & High ($10\times$--$30\times$) & Low ($1$ SST/lvl $\ge L_1$) & Low ($\sim 1.1\times$) & Read-heavy point/range lookups \& SSDs (RocksDB, LevelDB). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of LSM-Tree Compaction Strategies.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c c X}
+\toprule
+Storage Engine & Write Amp & Read Amp & Space Amp & Optimal Workload Profile \\
+\midrule
+B+ Tree (In-Place) & High & Low ($O(\log_B N)$) & Medium ($\sim 1.5\times$) & Read-heavy OLTP \& range scans with moderate updates. \\
+Size-Tiered LSM & Low & High & High ($2\times$) & Massive ingest logging, telemetry, time-series. \\
+Leveled LSM & Medium--High & Low & Low ($\sim 1.1\times$) & Balanced read/write NoSQL on NVMe SSDs. \\
+Bitcask (Hash Log) & Minimal ($1\times$) & Minimal ($1\times$) & Medium & Small keyspaces where \emph{all} keys fit in RAM (Riak). \\
+\bottomrule
+\end{tabularx}
+\caption{The RUM Conjecture Trade-Off Across Storage Engines.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    % STCS
+    \node[blkamber, minimum width=4.8cm] (s1) {\textbf{Size-Tiered Compaction (STCS)}\\Merges $k$ similar-sized SSTables into 1 large SSTable\\(Low Write Amp, High $2\times$ Temp Space)};
+    % Leveled
+    \node[blkgreen, right=1.0cm of s1, minimum width=5.6cm] (l1) {\textbf{Leveled Compaction (LCS)}\\Each level $L_i$ partitioned into non-overlapping SSTables\\(Low Read Amp $\le 1$ SST/level, Low Space Amp)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Size-Tiered (Write-Optimized) vs. Leveled (Read/Space-Optimized) LSM Compaction.}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, minimum width=2.4cm] (cli) {Client \texttt{GET(K)}};
+    \node[blkamber, right=0.8cm of cli, minimum width=2.7cm] (coord) {\textbf{Coordinator Node}\\Queries $R=2$ Replicas};
+    \node[blkgreen, right=1.0cm of coord, yshift=0.7cm, minimum width=2.8cm] (r1) {\textbf{Replica 1 (Fresh)}\\Returns $(V_2, ts=10)$};
+    \node[blkred, right=1.0cm of coord, yshift=-0.7cm, minimum width=2.8cm] (r2) {\textbf{Replica 2 (Stale)}\\Returns $(V_1, ts=4)$};
+
+    \draw[arr] (cli)--(coord);
+    \draw[arr] (coord.east) |- (r1.west);
+    \draw[arr] (coord.east) |- (r2.west);
+    \draw[darr] (coord.south east) -- node[below, sloped, font=\scriptsize] {Async Read Repair $(V_2, 10)$} (r2.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dynamo Read Repair Mechanism Synchronizing Stale Replicas Lazily During Reads.}
+\end{figure}
+
+% ==============================================================================
+\section{Cross-Paradigm Performance Optimization (Lab Experiment 6)}
+\label{sec:perf_tuning}
+% ==============================================================================
+
+Directly addressing Indicative Lab Experiment 6 (\textit{Optimization of joins, \texttt{GROUP BY}, \texttt{ORDER BY}, set operations in RDBMS/NoSQL}):
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} X X}
+\toprule
+Operation & RDBMS Optimization Techniques & NoSQL (MongoDB / Cassandra) Optimization \\
+\midrule
+Joins & Filter early (push $\sel$ down); index join FKs; pick Hash Join for large unsorted tables or Merge Join for pre-sorted indexes; avoid N+1 app loops. & Pre-join via \textbf{document embedding} or denormalized query-specific tables; run \texttt{\$match} \emph{before} \texttt{\$lookup}; use broadcast lookup for small dimensions. \\
+\texttt{GROUP BY} & Use \textbf{HashAggregate} when memory fits; create covering index \texttt{(grp\_col, agg\_col)} for streaming GroupAggregate; precompute via \textbf{Materialized Views}. & Place \texttt{\$match} at stage 1 to use B-tree index; ensure \texttt{\$group} keys fit RAM (\texttt{allowDiskUse}); pre-aggregate via incremental \texttt{\$merge} or Cassandra counters. \\
+\texttt{ORDER BY} & Avoid explicit $O(N \log N)$ sort by creating a B+ Tree index matching \texttt{(filter\_col, sort\_col DESC)}; push \texttt{LIMIT} (\textit{Top-N Heap Sort} in $O(N \log K)$!). & Align MongoDB compound index \textbf{ESR Rule} (\textbf{Equality} $\to$ \textbf{Sort} $\to$ \textbf{Range}) so \texttt{\$sort} streams directly from index; in Cassandra use \textbf{Clustering Columns} (\texttt{WITH CLUSTERING ORDER BY}). \\
+Set Operations & Replace \texttt{UNION} with \texttt{UNION ALL} whenever duplicates are impossible/acceptable (eliminates expensive sort/hash deduplication!); prefer \texttt{EXISTS} over \texttt{IN/DISTINCT} joins. & Run parallel async multi-partition queries and merge client-side (\texttt{UNION ALL} semantics) rather than expensive server-side cross-shard deduplication. \\
+\bottomrule
+\end{tabularx}
+\caption{Optimization Playbook for Joins, \texttt{GROUP BY}, \texttt{ORDER BY}, and Set Operations (Lab 6).}
+\end{table}
+
+\subsection{Interpreting Execution Plans (\texttt{EXPLAIN ANALYZE} \& MongoDB \texttt{explain})}
+When diagnosing slow queries in Lab 6, engineers inspect execution plan nodes from bottom-up:
+\begin{itemize}
+    \item \textbf{RDBMS Plan Nodes:} Prefer \texttt{Index Only Scan} $>$ \texttt{Index Scan} $>$ \texttt{Bitmap Heap Scan} $>$ \texttt{Seq Scan} (unless selectivity $> 15\%$); watch for huge discrepancies between \texttt{rows=estimated} and \texttt{actual rows} (indicating stale \texttt{ANALYZE} statistics!), or \texttt{External Merge Disk} inside \texttt{Sort} nodes (indicating \texttt{work\_mem} is too small!).
+    \item \textbf{MongoDB Plan Stages:} Look for \texttt{IXSCAN} $\to$ \texttt{FETCH} (ideally \texttt{PROJECTION\_COVERED} with zero \texttt{FETCH}); eliminate \texttt{COLLSCAN} (full collection scan) and blocking in-memory \texttt{SORT} stages using ESR compound indexes!
+\end{itemize}
+
+\begin{pitfallbox}{Top Five Query \& Schema Optimization Anti-Patterns}
+\begin{enumerate}
+    \item \textbf{Non-SARGable Predicates:} Writing \texttt{WHERE YEAR(order\_date) = 2026} or \texttt{WHERE salary + 5000 > 90000} prevents index usage! Always rewrite as \texttt{WHERE order\_date >= '2026-01-01' AND order\_date < '2027-01-01'}.
+    \item \textbf{Leading Wildcard \texttt{LIKE}:} \texttt{WHERE name LIKE '\%son'} forces a full scan; use full-text/trigram GIN indexes instead.
+    \item \textbf{\texttt{SELECT *} on Wide/Columnar Tables:} Defeats Covering Indexes (Index-Only Scans) in RDBMSs and destroys columnar I/O pruning!
+    \item \textbf{Unbounded \texttt{OFFSET} Pagination:} \texttt{OFFSET 1000000 LIMIT 20} scans and discards 1M rows; use \textbf{Keyset (Seek) Pagination} (\texttt{WHERE id > last\_seen\_id ORDER BY id LIMIT 20}).
+    \item \textbf{Missing Bind Variables / No Connection Pooling:} Triggers constant hard parses in Shared Pool and exhausts OS process limits.
+\end{enumerate}
+\end{pitfallbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.65cm]
+    \node[blkred, minimum width=2.2cm] (sym) {Slow Query /\\High CPU};
+    \node[blkblue, right=0.6cm of sym, minimum width=2.6cm] (exp) {Run \texttt{EXPLAIN ANALYZE}\\Inspect Actual vs. Est Rows};
+    \node[blkamber, right=0.6cm of exp, minimum width=2.7cm] (idx) {Fix Scan / SARGability\\Add Covering or ESR Index};
+    \node[blkpurple, right=0.6cm of idx, minimum width=2.6cm] (mem) {Eliminate Temp Spills\\Tune \texttt{work\_mem} / Sharding};
+    \node[blkgreen, right=0.6cm of mem, minimum width=2.3cm] (mv) {Pre-Aggregate via\\MV / Cache / Denorm};
+    \draw[arr] (sym)--(exp); \draw[arr] (exp)--(idx); \draw[arr] (idx)--(mem); \draw[arr] (mem)--(mv);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Systematic Performance Optimization Diagnostic Workflow Across RDBMS and NoSQL.}
+\end{figure}
+
+\section*{Chapter 11 Practice Exercises}
+\begin{enumerate}
+    \item Under PACELC, classify Cassandra, Google Spanner, and PostgreSQL Streaming Replication, justifying each label.
+    \item Given $N = 5$ replicas, propose $(W, R)$ quorum settings for (a) write-heavy strong consistency, and (b) read-heavy strong consistency.
+    \item Compute the required Bloom filter memory (MB) and optimal hash count $k$ for $n = 50{,}000{,}000$ keys at false-positive rate $p = 0.005$ ($0.5\%$).
+    \item Explain the MongoDB \textbf{ESR (Equality--Sort--Range)} index ordering rule and show how it eliminates in-memory blocking sorts on \texttt{ORDER BY}.
+    \item Why does replacing \texttt{UNION} with \texttt{UNION ALL} dramatically reduce execution time and temp-tablespace spills?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 11 Key Takeaways}
+\begin{itemize}
+    \item CAP/PACELC dictate fundamental distributed trade-offs; Consistent Hashing + Virtual Nodes + Quorums ($R+W>N$) + Merkle Trees power Dynamo-style NoSQL stores.
+    \item LSM-Trees convert random writes into sequential WAL + SSTable appends, accelerating reads via Bloom Filters and compaction.
+    \item Systematic optimization across RDBMS and NoSQL targets SARGable predicates, index-aligned sorts (ESR / Clustering Columns), covering indexes, \texttt{UNION ALL}, and Early Filtering.
+\end{itemize}
+\end{summarybox}

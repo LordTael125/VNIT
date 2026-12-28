@@ -1,0 +1,217 @@
+% ==============================================================================
+% CHAPTER 10: DEPENDENCE ANALYSIS, PARALLELISM EXTRACTION & BRANCH PREDICTION
+% ==============================================================================
+\chapter{Dependence Theory, Parallelism Extraction \& Branch Prediction}
+\label{ch:dep_branch}
+
+Entering Unit~5 (CO4, CO5), extracting Instruction-Level Parallelism (ILP) safely without altering program results demands rigorous mathematical reasoning over instruction dependences and accurate speculative steering past conditional branches. This chapter develops \textbf{Bernstein's Parallelism Conditions}, \textbf{Data/Name/Control Dependences}, \textbf{Loop-Carried GCD \& Banerjee Tests}, \textbf{Compiler Loop Transformations}, and \textbf{Modern Hardware Branch Predictors}.
+
+% ==============================================================================
+\section{Elementary Theory of Dependence Analysis}
+% ==============================================================================
+
+\subsection{Bernstein's Conditions for Concurrent Execution}
+Let $P_1, P_2$ be two statement blocks with input read sets $I_1, I_2$ and output write sets $O_1, O_2$. By \textbf{Bernstein (1966)}, $P_1$ and $P_2$ can execute simultaneously (or in reversed order) producing identical final state iff \textbf{ALL THREE conditions} hold:
+\[
+    I_1 \cap O_2 = \emptyset \quad (\text{Anti/WAR}), \qquad O_1 \cap I_2 = \emptyset \quad (\text{Flow/RAW}), \qquad O_1 \cap O_2 = \emptyset \quad (\text{Output/WAW}).
+\]
+
+\subsection{Taxonomy of Instruction Dependences}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.9cm} p{3.2cm} X}
+\toprule
+Dependence Type & Formal Pattern & Fundamental / Name? & Hardware / Compiler Resolution \\
+\midrule
+True Data (\textbf{RAW}) & $S_1: x \leftarrow \dots$; $S_2: \dots \leftarrow x$ & \textbf{True Dependence} (Irreducible) & Must execute in order (or forward via bypass/CDB); cannot be renamed away \\
+Anti-Dependence (\textbf{WAR}) & $S_1: \dots \leftarrow x$; $S_2: x \leftarrow \dots$ & Name Dependence (Register reuse) & Eliminated completely by Register Renaming / SSA renaming! \\
+Output Dependence (\textbf{WAW}) & $S_1: x \leftarrow \dots$; $S_2: x \leftarrow \dots$ & Name Dependence (Register reuse) & Eliminated completely by Register Renaming / ROB tags! \\
+Control Dependence & \texttt{if (c) S\_1;} & Ordering invariant & Preserved via Speculation + Reorder Buffer commit validation \\
+\bottomrule
+\end{tabularx}
+\caption{Exact Classification of Data, Name, and Control Dependences.}
+\end{table}
+
+% ==============================================================================
+\section{Loop-Level Parallelism, GCD Test \& Banerjee Inequality}
+\label{sec:loop_dep}
+% ==============================================================================
+
+Loops hold massive ILP, provided consecutive iterations do not read/write conflicting array addresses:
+\begin{itemize}
+    \item \textbf{Loop-Independent Dependence:} Conflict occurs strictly within the \textit{same} iteration (\texttt{A[i] = B[i] + 1; C[i] = A[i] * 2;}). Iterations remain 100\% parallel across cores!
+    \item \textbf{Loop-Carried Dependence:} Statement in iteration $i_2$ depends on an array write from earlier iteration $i_1 < i_2$ (\texttt{A[i+1] = A[i] + C[i];}).
+\end{itemize}
+
+\begin{algobox}{Greatest Common Divisor (GCD) \& Banerjee Dependence Tests}
+Consider a normalized \texttt{for (i = L; i <= U; i++)} loop writing array index $f(i) = a \cdot i + b$ and reading $g(i) = c \cdot i + d$ (where $a, b, c, d \in \mathbb{Z}$):
+\begin{enumerate}
+    \item \textbf{The GCD Necessary Test:} A loop-carried or shared integer solution $a \cdot i_1 + b = c \cdot i_2 + d \iff a i_1 - c i_2 = d - b$ exists iff:
+    \[
+        \mathbf{\gcd(a, c) \ \big|\ (d - b)} \qquad (\text{divides evenly without remainder!}).
+    \]
+    \emph{Crucial logic:} If $\gcd(a, c) \nmid (d - b)$, \textbf{ZERO integer dependence exists} (100\% parallelizable!). If it divides cleanly, a solution \textit{may} exist inside $[L, U]$ (check bounds via Banerjee!).
+    \item \textbf{Banerjee Inequality Test (Bounds Check):} Verifies whether any Diophantine solution actually falls inside loop bounds $[L, U]$ by bounding the linear sum $S = a i_1 - c i_2$ between $\min_{[L,U]}(a i_1 - c i_2) \le (d - b) \le \max_{[L,U]}(a i_1 - c i_2)$.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Applying the GCD Dependence Test to Two Loops}
+\begin{itemize}
+    \item \textbf{Loop 1 (\texttt{for (i=1; i<=100; i++) A[2*i + 1] = A[2*i] + 5;}):}
+    Here $a = 2, b = 1, c = 2, d = 0$. Evaluate $\gcd(2, 2) = 2$ and $d - b = 0 - 1 = -1$. Since $2 \nmid (-1)$, \textbf{zero dependence exists}---all 100 iterations execute concurrently!
+    \item \textbf{Loop 2 (\texttt{for (i=1; i<=10; i++) A[4*i + 1] = A[2*i + 3];}):}
+    Here $a = 4, b = 1, c = 2, d = 3 \implies \gcd(4, 2) = 2$ divides $d - b = 2$. Check $4i_1 - 2i_2 = 2 \implies i_2 = 2i_1 - 1$: for $i_1 = 2$, $i_2 = 3 \in [1, 10]$ confirms a true carried dependence (\texttt{A[9]} written at $i=2$, read at $i=3$)!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Compiler Techniques: Loop Unrolling \& Software Pipelining}
+\begin{itemize}
+    \item \textbf{Loop Unrolling:} Replicating the loop body $k$ times shrinks loop branch/counter overhead (\texttt{ADDUI/BNE}) by $k\times$ and exposes independent operations for compiler rescheduling (using distinct registers to erase WAR/WAW name conflicts!).
+    \item \textbf{Software Pipelining (Modulo Scheduling):} Forms a single steady-state \textbf{Kernel} interleaving instructions from $k$ consecutive iterations (\texttt{Iter i Load}, \texttt{Iter i-1 Add}, \texttt{Iter i-2 Store}) separated by Prologue warmup and Epilogue drain---achieving maximal ILP without unrolling code bloat!
+\end{itemize}
+
+% ==============================================================================
+\section{Hardware Branch Prediction \& Target Speculation}
+\label{sec:branch_pred}
+% ==============================================================================
+
+Branches execute every $4\text{--}6$ instructions ($\sim 15\%\text{--}20\%$ dynamic mix). On a 15-stage 4-wide OoO CPU, each mispredicted branch wastes up to $15 \times 4 = 60$ issue slots!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.2cm and 1.8cm]
+    \node[blkblue, text width=2.4cm] (st) at (0, 0) {\textbf{11: Strongly Taken}};
+    \node[blkgreen, right=1.3cm of st, text width=2.4cm] (wt) {\textbf{10: Weakly Taken}};
+    \node[blkamber, right=1.3cm of wt, text width=2.5cm] (wnt) {\textbf{01: Weakly Not-Taken}};
+    \node[blkred, right=1.3cm of wnt, text width=2.5cm] (snt) {\textbf{00: Strongly Not-Taken}};
+
+    \draw[arr] (st) to[loop above] node[above, font=\scriptsize]{T} (st);
+    \draw[arr, caAccent] (st) to[bend left=22] node[above, font=\scriptsize]{NT} (wt);
+    \draw[arr, caGreen] (wt) to[bend left=22] node[below, font=\scriptsize]{T} (st);
+    \draw[arr, caAccent] (wt) to[bend left=22] node[above, font=\scriptsize]{NT} (wnt);
+    \draw[arr, caGreen] (wnt) to[bend left=22] node[below, font=\scriptsize]{T} (wt);
+    \draw[arr, caAccent] (wnt) to[bend left=22] node[above, font=\scriptsize]{NT} (snt);
+    \draw[arr, caGreen] (snt) to[bend left=22] node[below, font=\scriptsize]{T} (wnt);
+    \draw[arr] (snt) to[loop above] node[above, font=\scriptsize]{NT} (snt);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{2-Bit Saturating Bimodal Counter Predictor: Requires Two Consecutive Mispredictions Before Flipping Decision.}
+\end{figure}
+
+\subsection{Evolution of Dynamic Predictors}
+\begin{enumerate}
+    \item \textbf{1-Bit Branch History Table (BHT):} Stores last outcome only. Mispredicts \textbf{twice} on every inner loop boundary (exiting loop turns bit \texttt{NT}, then re-entering next pass mispredicts entry too!).
+    \item \textbf{2-Bit Saturating Counter (Bimodal BHT):} Adds hysteresis (\texttt{11 <-> 10 <-> 01 <-> 00}): a single anomalous loop exit stays inside \texttt{Weakly Taken} (\texttt{10}), reducing loop mispredicts cleanly by $50\%$!
+    \item \textbf{Correlating $(m, n)$ Predictor:} Uses an $m$-bit \textbf{Global Branch History Register (BHR)} recording the last $m$ global branch outcomes (\texttt{shift-left T=1/NT=0}) to pick among $2^m$ separate $n$-bit predictor tables! Captures \texttt{if (aa == 2) ... if (bb == 2) ... if (aa != bb)} inter-branch correlations cleanly!
+    \item \textbf{GShare Predictor (McFarling):} XORs lower PC address bits with the $m$-bit global BHR (\texttt{Index = PC[m+1:2] \textasciicircum{} BHR}), achieving $(m, 2)$ correlating power within $1\times$ table SRAM area!
+    \item \textbf{Tournament Predictor (Alpha 21264) \& TAGE:} Pairs a Local history predictor and Global/GShare predictor alongside a 2-bit \textbf{Meta-Selector (Chooser)} adapting dynamically per branch PC! Modern CPUs use \textbf{TAGE} (multiple geometrically scaled global history tables matching longest context match).
+\end{enumerate}
+
+\subsection{Zero-Cycle Target Delivery: BTB \& Return Address Stack (RAS)}
+Knowing a branch is \textit{Taken} in \texttt{IF} is useless without its destination address! A \textbf{Branch Target Buffer (BTB)} caches \texttt{(Branch PC Tag -> Predicted Target PC)} read simultaneously during \texttt{IF}. Because function \texttt{RET} instructions jump to dynamic call sites, a tiny hardware \textbf{Return Address Stack (RAS)} (8--32 entries) pushes \texttt{PC + 4} on \texttt{CALL} and pops the exact return target on \texttt{RET} with $\sim 99\%$ accuracy!
+
+\begin{examplebox}{$(1, 1)$ Correlating Predictor Trace on Alternating Branch Loop}
+Suppose a branch alternates \texttt{T, NT, T, NT, T, NT...} indefinitely.
+\begin{itemize}
+    \item \textbf{1-Bit / 2-Bit Local Bimodal Counter:} Achieves \textbf{0\%} accuracy (1-bit flips wrong every cycle!) or \textbf{50\%} steady accuracy (2-bit stalls forever in \texttt{10/01}).
+    \item \textbf{$(1, 1)$ Correlating Predictor (2 tables indexed by \texttt{last\_outcome} bit $0$ or $1$):} Table[\texttt{last=1}] quickly learns \texttt{NT} and Table[\texttt{last=0}] quickly learns \texttt{T}, achieving \textbf{100\% steady-state prediction accuracy} after warmup!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Banerjee Inequality Proof, Loop Unrolling Schedule \& TAGE Predictors}
+\label{sec:banerjee_unroll_tage}
+% ==============================================================================
+
+\begin{examplebox}{Worked Banerjee Inequality Test (When GCD Passes Yet Loop Is Safe!)}
+Consider \texttt{for (i=1; i<=5; i++) A[i + 10] = A[i];}.
+\begin{itemize}
+    \item \textbf{GCD Check:} Write $f(i_1) = 1\cdot i_1 + 10$ vs.\ Read $g(i_2) = 1\cdot i_2 + 0 \implies a=1, b=10, c=1, d=0$. Since $\gcd(1, 1) = 1$ divides $d - b = -10$, the GCD Test says \textit{``possible dependence''}!
+    \item \textbf{Banerjee Exact Iteration Bounds Check ($1 \le i_1, i_2 \le 5$):}
+    Equation: $i_1 - i_2 = d - b = -10$. Over $i_1 \in [1, 5]$ and $i_2 \in [1, 5]$:
+    \[
+        \min(i_1 - i_2) = 1 - 5 = \mathbf{-4}, \qquad \max(i_1 - i_2) = 5 - 1 = \mathbf{+4}.
+    \]
+    Since target RHS $-10 \notin [-4, +4]$, \textbf{Banerjee's Test mathematically proves ZERO dependence exists inside bounds $[1, 5]$} (\texttt{Write indices [11..15]} never touch \texttt{Read indices [1..5]}!)!
+\end{itemize}
+\end{examplebox}
+
+\subsection{4x Loop Unrolling \& Software Pipelining Schedule}
+Consider summing scalar \texttt{F2} into array \texttt{X[i]}: \texttt{LD F0, 0(R1); ADDD F4, F0, F2; SD F4, 0(R1); DADDUI R1, R1, -8; BNE R1, Loop}. On a 1-issue machine (\texttt{LD->ADDD=1 stall, ADDD->SD=2 stalls, DADDUI=0, BNE=1 stall}), 1 naive iteration consumes \textbf{9 cycles} (\texttt{3 useful ops, 6 stalls/overhead!}). Unrolling \textbf{4 times} using distinct registers (\texttt{F0, F6, F10, F14}) and grouping all 4 \texttt{LD}s ahead of all 4 \texttt{ADDD}s ahead of all 4 \texttt{SD}s compresses 4 iterations into \textbf{14 total cycles = 3.5 cycles/element (\texttt{2.57x} pure compiler speedup!)}. \textbf{Software Pipelining} achieves equal throughput within compact code size by running \texttt{SD [i-2]; ADDD [i-1]; LD [i]} inside one steady kernel!
+
+\subsection{TAGE Tagged Geometric History Branch Prediction}
+Modern 15--20 stage CPUs replace single-history GShare with \textbf{TAGE} (Seznec): combining a small bimodal base predictor $T_0$ with 4--12 partially tagged banks $T_1 \dots T_k$ indexed using geometrically increasing global BHR history lengths ($L(i) = \alpha^{i-1} L_1$, e.g.\ \texttt{4, 12, 32, 80, 200} past branches!). At lookup, the \textbf{longest matching tagged table entry} supplies the prediction, capturing tiny loops AND deep 200-branch algorithmic correlations cleanly!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.75cm]
+    \node[blk, text width=2.4cm] (t0) {\textbf{Base $T_0$}\\Bimodal 2-Bit\\Default fallback};
+    \node[blkblue, right=0.6cm of t0, text width=2.4cm] (t1) {\textbf{Tagged $T_1$}\\Hist Len $L_1 = 4$\\Tag Match?};
+    \node[blkamber, right=0.6cm of t1, text width=2.4cm] (t2) {\textbf{Tagged $T_2$}\\Hist Len $L_2 = 16$\\Tag Match?};
+    \node[blkpurple, right=0.6cm of t2, text width=2.4cm] (tk) {\textbf{Tagged $T_k$}\\Hist Len $L_k = 64$\\Tag Match?};
+    \node[blkgreen, below=0.75cm of t2, text width=6.2cm] (mux) {\textbf{Longest-Match Priority Selector}\\Selects prediction from highest $i$ with matching tag!};
+
+    \draw[arr] (t0.south) |- (mux.west);
+    \draw[arr] (t1.south) -- (mux.north west);
+    \draw[arr] (t2.south) -- (mux.north);
+    \draw[arr] (tk.south) |- (mux.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TAGE (TAgged GEometric) Multi-Table Branch Predictor Architecture.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}c p{5.4cm} c c X}
+\toprule
+Iter / Opt & Scheduled Instruction Window (Unrolled 4x Kernel) & Cycle & Stalls & Key Compiler Optimization \\
+\midrule
+1 & \texttt{L.D F0,0(R1); L.D F6,-8(R1); L.D F10,-16(R1); L.D F14,-24(R1)} & 1--4 & 0 & Batch all independent loads first + distinct regs! \\
+2 & \texttt{ADD.D F4,F0,F2; ADD.D F8,F6,F2; ADD.D F12,F10,F2; ADD.D F16,F14,F2} & 5--8 & 0 & Zero Load-Use bubbles (\texttt{LD} completed 3 cyc ago!) \\
+3 & \texttt{DADDUI R1,R1,-32; S.D F4,32(R1); S.D F8,24(R1); ...; BNE R1,Loop} & 9--14 & 0 & Adjust store offsets past decremented \texttt{R1}! \\
+\bottomrule
+\end{tabularx}
+\caption{4x Loop Unrolled \& Software-Scheduled Trace Cutting Loop Latency From $9 \to 3.5$ Cycles/Element.}
+\end{table}
+
+\subsection{Dependence Direction Vectors \& Loop Interchange Legality}
+In nested loops \texttt{for (i=1..N) for (j=1..M)}, a dependence from source iteration $\mathbf{I} = (i_1, j_1)$ to sink iteration $\mathbf{J} = (i_2, j_2)$ carries a \textbf{Direction Vector} $(d_i, d_j)$ where each component is \texttt{$<$' (if $i\_1 < i\_2$), }$=$' (if $i_1 = i_2$), or \texttt{$>$' (if $i\_1 > i\_2$). A nested loop execution is \textbf{lexicographically valid} iff the first non-}$=$' entry is `$<$'!
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} c c X}
+\toprule
+Array Reference Pattern & Original Vector $(i,j)$ & Swapped Vector $(j,i)$ & Loop Interchange Legal? \\
+\midrule
+\texttt{A[i][j] = A[i-1][j] + 1} & $(<, =)$ & $(=, <)$ & \textbf{Yes!} First non-\texttt{=} stays \texttt{<} (safe vectorization!) \\
+\texttt{A[i][j] = A[i-1][j-1]} & $(<, <)$ & $(<, <)$ & \textbf{Yes!} Both strictly \texttt{<}; swap unlocks stride-1 L1 cache! \\
+\texttt{A[i][j] = A[i-1][j+1]} & $(<, >)$ & $(>, <)$ & \textbf{ILLEGAL!} First entry flips to \texttt{>} (violates causality!) \\
+\bottomrule
+\end{tabularx}
+\caption{Direction Vector Legality Criteria Governing Compiler Loop Interchange Optimizations.}
+\end{table}
+
+\subsection{Perceptron Branch Predictor (Jiménez--Lin Hardware Neural Unit)}
+To predict deeply correlated branches up to $H = 64+$ history bits without exponential SRAM tables, the \textbf{Perceptron Predictor} associates each branch PC with an integer weight vector $\mathbf{w} = [w_0, w_1, \dots, w_h]$ updated online via signed Global History bits $x_i \in \{+1\text{ (T)}, -1\text{ (NT)}\}$:
+\begin{equation}
+    y = w_0 + \sum_{i=1}^{h} w_i x_i \implies \text{Predict Taken iff } y \ge 0; \qquad \text{On Mispredict or } |y| \le \theta:\;\; w_i \leftarrow w_i + t_{\text{actual}} \cdot x_i!
+\end{equation}
+Notice how $w_i x_i$ reduces to trivial conditional addition/subtraction (\texttt{2's complement mux}---zero hardware multipliers!) computing deep history correlations linearly in $O(h)$ weights!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Apply Bernstein's Conditions to determine whether \texttt{S1: A = B + C;} and \texttt{S2: D = A + E;} and \texttt{S3: B = F + 1;} can execute in parallel after Register Renaming.
+    \item Apply the \textbf{GCD Test} to \texttt{for (i=0; i<50; i++) X[3*i + 2] = X[6*i + 5] + 1;}. Is there any potential loop-carried dependence?
+    \item Explain why a 2-bit bimodal saturating counter avoids double mispredictions on nested \texttt{for} loops compared to a 1-bit history bit.
+    \item Compute total SRAM table size in bits for a \textbf{GShare predictor} indexing 4{,}096 entries with 2-bit counters and a 12-bit global BHR. How does a BTB complement this predictor during the \texttt{IF} stage?
+\end{enumerate}

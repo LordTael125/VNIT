@@ -1,0 +1,135 @@
+% ==============================================================================
+% APPENDIX A: MASTER FORMULAS, PROTOCOL MATRICES & HARDWARE QUICK-REFERENCE CARDS
+% ==============================================================================
+\chapter{Master Formulas, Taxonomy Matrices \& Microarchitecture Reference Cards}
+\label{app:formulas}
+
+% ==============================================================================
+\section{Master Quantitative Governing Equations (Units 1--5)}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{3.4cm} p{5.8cm} p{5.8cm}}
+\toprule
+\textbf{Architectural Topic} & \textbf{Governing Formula / Law} & \textbf{Parameters \& Exam Notes} \\
+\midrule
+\endhead
+CMOS Dynamic \& Static Power & $P_{\text{dyn}} = \alpha \cdot \frac{1}{2} C V_{dd}^2 f$, \quad $P_{\text{tot}} = P_{\text{dyn}} + I_{\text{leak}} V_{dd}$ & Raising $f$ with $V_{dd} \propto f$ scales power roughly cubically ($P \propto f^3$). \\
+Wafer Die Yield \& Cost & $\text{DPW} = \frac{\pi r^2}{A} - \frac{\pi d_w}{\sqrt{2A}}$, \quad $Y = Y_w\left(1 + \frac{D \cdot A}{\alpha}\right)^{-\alpha}$ & Cost per good die scales as $O(A^2 \dots A^4)$; $\alpha = 4$ standard cluster factor. \\
+Availability \& FIT Rate & $A = \frac{\text{MTTF}}{\text{MTTF}+\text{MTTR}}$, \quad $\lambda = 1/\text{MTTF}$, \quad $\text{FIT} = 10^9 \lambda$ & Series modules add $\lambda_i$; parallel active pair squares unavailability $U^2$. \\
+Iron Law \& CPI & $T_{\text{CPU}} = \text{IC} \times \text{CPI}_{\text{eff}} \times T_{\text{clk}}$, \quad $\text{CPI}_{\text{eff}} = \text{CPI}_0 + \text{Stalls}$ & Unambiguous wall-clock performance; ignore raw MHz or MIPS alone. \\
+SPEC Geometric Mean & $\text{GM} = \left(\prod_{i=1}^N \frac{T_{\text{ref},i}}{T_{\text{tgt},i}}\right)^{1/N}$ & Ratio of GMs is invariant to choice of baseline reference machine. \\
+Amdahl's Speedup Law & $S = \dfrac{1}{(1-f) + f/S_f}$, \quad $S_{\max} = \dfrac{1}{1-f}$ & Fixed-problem-size limit imposed by sequential bottleneck $(1-f)$. \\
+Gustafson Scaled Law & $S(P) = P - \alpha(P - 1) = \alpha + (1-\alpha)P$ & Fixed-time scaled workload linear speedup; $\alpha$: serial fraction. \\
+Sun--Ni Memory-Bounded & $S(P) = \dfrac{\alpha + (1-\alpha)G(P)}{\alpha + (1-\alpha)G(P)/P}$ & Generalizes Amdahl ($G=1$) and Gustafson ($G=P$). \\
+Karp--Flatt Serial Fraction & $e = \dfrac{1/S(P) - 1/P}{1 - 1/P}$ & Constant $e \implies$ Amdahl code; rising $e \implies$ coherence/sync overhead. \\
+Roofline Attainable Perf & $\text{Perf} = \min(\text{Peak GFLOP/s},\ \text{Mem BW} \times I)$ & Ridge point $I_{\text{ridge}} = \text{Peak} / \text{BW}$; $I$: Operational Intensity (FLOP/B). \\
+2-Level Cache AMAT & $\text{AMAT} = \text{HT}_{L1} + \text{MR}_{L1}\left(\text{HT}_{L2} + \text{MR}_{L2,\text{loc}} \text{MP}_{L2}\right)$ & $\text{MR}_{\text{global}, L2} = \text{MR}_{L1} \times \text{MR}_{L2,\text{loc}}$. \\
+Cache Bit Breakdown & $b = \log_2 B$, \quad $s = \log_2\left(\frac{C}{B \cdot A}\right)$, \quad $\text{Tag} = P - s - b$ & $P$: phys addr bits; VIPT aliasing-free iff $C / A \le \text{Page Size}$. \\
+Linear Pipeline Metrics & $\tau = \max(\tau_i) + d$, \quad $S_k = \frac{nk}{k+n-1}$, \quad $k_{\text{opt}} = \sqrt{\frac{TG}{dL}}$ & Balanced throughput $H_k \to 1/\tau$ as task stream $n \to \infty$. \\
+Collision Transition & $C' = (C \gg k) \lor C_0$ (for permissible $c_k = 0$) & $\text{MAL} \ge \max_i(\text{marks in stage } S_i)$; $\text{MAL} \le \text{ones}(C_0) + 1$. \\
+Hypercube $Q_n$ ($N=2^n$) & Degree $= n$, Diameter $= n$, $B_W = N/2$, Links $= \frac{N}{2}n$ & E-Cube XOR routing ($S \oplus D$) is minimal and deadlock-free. \\
+2D Mesh vs.\ 2D Torus & Mesh: $D=2(\sqrt{N}-1), B_W=\sqrt{N}$; Torus: $D \approx \sqrt{N}, B_W=2\sqrt{N}$ & Torus needs 2 Virtual Channels ($VC_0/VC_1$) to prevent wraparound deadlock. \\
+Wormhole Routing Latency & $T_{\text{WH}} = D \cdot t_r + L / B$ & Tiny 1--4 flit buffers; packet serialization $L/B$ paid once, not $D\times$! \\
+Vector Bank Conflicts & Conflict-free if $\gcd(\text{stride}, M_{\text{banks}}) = 1$ (coprime) & Chaining merges dependent vector ops into single convoy ($1\text{ chime} \approx \text{VL}$). \\
+GCD Array Dependence & $\gcd(a, c) \mid (d - b)$ for writes $ai+b$, reads $cj+d$ & If $\gcd(a,c) \nmid (d-b) \implies$ \textbf{zero carried dependence} (100\% parallel!). \\
+\bottomrule
+\caption{Master CSL523 Formula Reference Across All 5 Syllabus Units.}
+\end{longtable}
+
+% ==============================================================================
+\section{Microarchitectural Paradigm \& Protocol Taxonomy Matrix}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.8cm} X}
+\toprule
+Subsystem & Leading Protocols / Classes & Core Engineering Distinction \\
+\midrule
+Coherence (Snooping) & MSI $\to$ MESI $\to$ MOESI $\to$ MESIF & \texttt{E} saves upgrade bus write; \texttt{O} forwards dirty data without DRAM flush; \texttt{F} picks single responder. \\
+Memory Consistency & SC $\to$ TSO (x86) $\to$ Weak $\to$ Release (RC) & Coherence orders 1 address; Consistency orders reads/writes across distinct addresses (store buffer bypass in TSO). \\
+Dynamic Scheduling & Scoreboard (CDC 6600) $\to$ Tomasulo $\to$ Speculative ROB & Tomasulo renames via RS tags (erases WAR/WAW); ROB enforces in-order commit (enables branch rollback \& precise exceptions). \\
+Branch Prediction & 1-Bit $\to$ 2-Bit $\to$ $(m,n)$ Correlating $\to$ GShare $\to$ TAGE & 2-bit avoids double loop exits; GShare (\texttt{PC XOR BHR}) tracks global branch correlation efficiently. \\
+Multithreading (TLP) & CGMT $\to$ FGMT $\to$ SMT (Hyper-Threading) & Only SMT eliminates \textbf{both} Vertical and Horizontal pipeline slot waste in the same clock cycle. \\
+\bottomrule
+\end{tabularx}
+\caption{Quick-Reference Architectural Comparison Matrix.}
+\end{table}
+
+% ==============================================================================
+\section{Hardware Verification \& State-Machine Pocket Cards}
+% ==============================================================================
+
+\begin{algobox}{Card 1: 5-Stage RISC Forwarding, Load-Use Stall \& Pipeline Reservation Rules}
+\begin{itemize}
+    \item \textbf{EX/MEM Forward Condition:} \texttt{if (EX/MEM.RegWrite \&\& EX/MEM.rd != 0 \&\& EX/MEM.rd == ID/EX.rs1)} $\implies$ \texttt{ForwardA = 10}.
+    \item \textbf{MEM/WB Forward Condition (Only if EX/MEM didn't match!):} \texttt{MEM/WB.rd == ID/EX.rs1} $\implies$ \texttt{ForwardA = 01}.
+    \item \textbf{Load--Use 1-Cycle Bubble Trigger:} \texttt{if (ID/EX.MemRead \&\& (ID/EX.rd == IF/ID.rs1 || IF/ID.rd == IF/ID.rs2))} $\implies$ stall \texttt{PC}, freeze \texttt{IF/ID}, inject zero-control \texttt{NOP} into \texttt{ID/EX}.
+    \item \textbf{Nonlinear Collision Shift Formula:} Permissible latency $k$ ($c_k == 0$ in state $C$) transitions via $C' = (C \gg k) \lor C_0$.
+\end{itemize}
+\end{algobox}
+
+\begin{algobox}{Card 2: Speculative Tomasulo ROB Lifecycle \& GCD Dependence Card}
+\begin{itemize}
+    \item \textbf{ROB Issue:} Wait for empty RS + empty \texttt{ROB[tail]}. Copy values from RF (or from \texttt{ROB[h].Val} if ready, else wait on tag \texttt{\#h}). Set \texttt{RegStat[rd] = \#tail}.
+    \item \textbf{CDB Broadcast:} Send \texttt{(\#b, res)} to matching \texttt{Qj/Qk} and set \texttt{ROB[b].Val = res, ROB[b].Ready = Yes}.
+    \item \textbf{In-Order Commit (\texttt{ROB[head]}):} When \texttt{Ready == Yes}: if Mispredicted Branch $\implies$ flush ROB, clear \texttt{RegStat}; else write \texttt{ROB[head].Val} to RF/\texttt{Mem} and clear \texttt{RegStat[rd]} iff \texttt{RegStat[rd] == \#head}.
+    \item \textbf{GCD Parallel Check:} Write \texttt{A[a*i + b]} vs.\ Read \texttt{A[c*j + d]} $\implies$ independent iff $\gcd(a, c) \nmid (d - b)$.
+\end{itemize}
+\end{algobox}
+
+
+% ==============================================================================
+\section{Master Quantitative Formulas: Chapters 13--30 Extension Bank}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{3.4cm} p{5.8cm} p{5.8cm}}
+\toprule
+\textbf{Architectural Topic} & \textbf{Governing Formula / Law} & \textbf{Parameters \& Exam Notes} \\
+\midrule
+\endhead
+Control Store ROM Size & $B_{\text{ROM}} = N_{\mu} \times (\lceil \log_2 N_{\mu} \rceil + C_{\text{cond}} + S_{\text{ctrl}})$ & Nanoprogramming splits $N_\mu$ pointers from wide unique control vectors. \\
+NAND Write Amplification & $\text{WAF} = \dfrac{\text{Host Writes} + \text{GC Relocations}}{\text{Host Writes}}$ & Approaches $1.0$ under large SSD Over-Provisioning (\texttt{OP}). \\
+Rabenseifner AllReduce & $T_{\text{Rab}} = 2\alpha\log_2 P + 2\left(\frac{P-1}{P}\right) m \beta$ & Beats Ring $2(P-1)\alpha$ cleanly across large multi-rack clusters. \\
+Hockney Collective Bound & $T_{\text{msg}}(m) = \alpha + \beta \cdot m$ & $\alpha$: zero-byte network latency; $\beta = 1/\text{BW}$ per byte. \\
+PCIe Net Payload BW & $\text{BW} = N_{\text{lanes}} \times \text{Rate} \times \text{Eff}_{\text{enc}}$ & Gen~3/4/5: $128/130$; Gen~6: PAM4 ($2\text{ bits/UI}$) + FLIT. \\
+Pollaczek--Khinchin M/G/1 & $T_q = T_s \left(\frac{\rho}{1-\rho}\right)\left(\frac{1 + C_v^2}{2}\right)$ & Shrinks by $2\times$ at deterministic reads ($C_v^2=0$); explodes under GC spikes. \\
+Fanout Tail Amplification & $P(\text{Slow}) = 1 - (1 - p)^N$ & At $N=100, p=0.01 \implies 63.4\%$ slow queries! Mitigated by Hedged Requests. \\
+$k$-ary Fat-Tree Scaling & $N_{\text{hosts}} = \frac{k^3}{4}$, \quad $\text{Switches} = \frac{5k^2}{4}$ & Full 1:1 non-blocking Clos bisection using uniform $k$-port switches. \\
+TMAM Slot Decomposition & $\text{FE} + \text{BadSpec} + \text{BE} + \text{Retiring} = 100\%$ & Orthogonal PMU decomposition at Superscalar Rename boundary. \\
+Surface Code QEC Scaling & $N_{\text{phys}}(d) = 2d^2 - 1$ per Logical Qubit & Logical error drops exponentially as $(p/p_{\text{th}})^{(d+1)/2}$. \\
+Merkle Integrity Depth & $h = \lceil \log_8(M / 64\text{ B}) \rceil$ & Each uncached DRAM read triggers up to $h$ LLC hash checks. \\
+Thermal RC Steady Junction & $T_j = T_a + P_{\text{avg}} \cdot R_{\theta JA}$ & Thermal runaway arises as $V_T \propto T_j$ lowers effective $V_{th}$. \\
+C6 Sleep Break-Even & $T_{\text{BE}} = \dfrac{E_{\text{trans}}}{P_{\text{C1}} - P_{\text{C6}}}$ & Power-gate core strictly when idle intervals exceed $T_{\text{BE}}$. \\
+LLM KV-Cache Memory & $M_{\text{KV}} = 2 \cdot L \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot B \cdot S \cdot b$ & \texttt{GQA} shrinks $n_{\text{kv}}$; Decode sits memory-BW-bound left of Ridge. \\
+LLM Pipeline Bubble & $f_{\text{bubble}} = \dfrac{p - 1}{m + p - 1}$ & Keep micro-batches $m \gg p$ and use \texttt{1F1B} scheduling. \\
+2D Nested EPT Walk & $\text{Refs} = (d_{\text{guest}} + 1)(d_{\text{host}} + 1) - 1$ & $4$-level Guest $\times$ Host $= 24$ DRAM reads mitigated via 2\,MB pages + PWC. \\
+Landauer Erasure Bound & $E_{\min} = k_B T \ln 2 \approx 2.87 \times 10^{-21}\text{ J}$ & Reversible Toffoli gates + resonant LC clocks evade ground dump! \\
+\bottomrule
+\caption{Extended Formula Reference Matrix Spanning Chapters 13--30 Architectural Domains.}
+\end{longtable}
+
+% ==============================================================================
+\section{Commercial Microarchitecture Comparison Matrix (Silicon Reference)}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c p{2.9cm} X}
+\toprule
+Processor / Chip & Width / Cores & ROB / Window & Cache / Memory & Defining Microarchitectural Signature \\
+\midrule
+Apple M3 Max & $8\text{-wide}$ Dec / 16C & $\sim 600+$ uOps & $192\text{ KB}$ L1I + Unified LPDDR5 ($400\text{ GB/s}$) & Giant instruction window + hardware TSO Rosetta bit + Unified Memory \\
+AMD Zen~4 (EPYC) & $6\text{-wide}$ / 96C Chiplets & 320 ROB & $32\text{ KB}$ L1, $1\text{ MB}$ L2, $384\text{ MB}$ L3 + 12 DDR5 & 12 compute chiplets + 6\,nm I/O Hub (\texttt{100\%} AMBA/IF coherent) \\
+Intel Golden Cove & $6\text{-wide}$ / P+E Hybrid & 512 ROB & $48\text{ KB}$ L1D, $2\text{ MB}$ L2, \texttt{DSB} Op-Cache & Deepest x86 ROB + on-die FIVR + asymmetric P/E Thread Director \\
+NVIDIA H100 (Hopper) & 132 SMs / Tensor & SIMT Warps & $50\text{ MB}$ L2 + $3.35\text{ TB/s}$ HBM3 & FP8 Transformer Engine + NVSwitch 900\,GB/s coherent scale-up \\
+Google TPU v5p & $128\times 128$ MXUs & Systolic WS & $95\text{ GB}$ HBM + 3D Torus ICI & Zero tag caches; compiler-scheduled static weight-stationary arrays \\
+Cerebras WSE-3 & $900{,}000$ Cores & Dataflow PE & $44\text{ GB}$ On-Wafer SRAM ($21\text{ PB/s}$) & Undivided $46{,}225\text{ mm}^2$ wafer + redundant defect routing \\
+\bottomrule
+\end{tabularx}
+\caption{Microarchitectural Benchmark Parameters Across Flagship Contemporary Silicon.}
+\end{table}

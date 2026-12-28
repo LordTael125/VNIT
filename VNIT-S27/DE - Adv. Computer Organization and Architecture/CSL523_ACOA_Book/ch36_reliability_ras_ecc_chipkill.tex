@@ -1,0 +1,67 @@
+% ==============================================================================
+% CHAPTER 36: HARDWARE DEPENDABILITY: CHIPKILL ECC, RAS & AGING PHYSICS
+% ==============================================================================
+\chapter{Hardware Dependability: Chipkill ECC, RAS \& Silicon Aging}
+\label{ch:dependability_chipkill_ras}
+
+Expanding Chapter~1's MTTF metrics and Chapter~3's $(72, 64)$ SECDED memory protection, enterprise mainframes and hyperscale fleets protect terabytes of DRAM against catastrophic entire-chip failures using \textbf{Chipkill ECC}, orchestrate predictive OS recovery via \textbf{Machine Check Architecture (\texttt{MCA})}, and combat nanoscale transistor wear-out mechanisms via \textbf{Razor Timing Speculation}.
+
+% ==============================================================================
+\section{Beyond SECDED: Symbol-Based \texttt{Chipkill} / \texttt{SDDC} ECC}
+% ==============================================================================
+
+Standard $(72, 64)$ SECDED corrects 1 flipped bit and detects 2 bits per 64-bit word. Unfortunately, if a single \textbf{$\times 4$-organized DRAM chip} on a DDR4/DDR5 DIMM suffers a row-driver burn or ESD failure, \textbf{all 4 bits} delivered by that chip corrupt simultaneously—overwhelming SECDED and silently crashing the OS kernel!
+\begin{algobox}{Single Device Data Correction (\texttt{SDDC / Chipkill} Across 18 $\times 4$ Chips)}
+Construct an error-correcting \textbf{Reed--Solomon symbol code} over $4\text{-bit}$ nibble symbols across an 18-chip DIMM rank ($16\text{ data chips} + 2\text{ ECC chips} = 72\text{ bits wide}$):
+\begin{enumerate}
+    \item Treat every 4-bit chip output as a single \textbf{Symbol} inside finite Galois field $\mathbb{GF}(2^4)$ (or $\mathbb{GF}(2^8)$ across 2 transfers).
+    \item With \textbf{2 check symbols} ($12.5\%$ overhead, \textit{identical} to legacy 72-bit SECDED!), RS codes detect and \textbf{100\% correct ANY arbitrary 4-bit multi-error pattern originating from ANY 1 dead DRAM chip}!
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Hardware RAS, Machine Check Architecture (\texttt{MCA}) \& Poisoning}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.6cm} p{3.1cm} X}
+\toprule
+RAS Mechanism & Hardware Action & OS Kernel Interaction & Cloud Fleet Reliability Benefit \\
+\midrule
+Memory Patrol Scrub & Background controller reads every DRAM line during idle cycles & Logs Correctable Error (\texttt{CE}) banks into \texttt{MCA} MSRs & Prevents latent silent single-bit errors turning into uncorrectable double flips! \\
+Predictive Page Offlining & Counts per-4\,KB page CEs crossing threshold (e.g.\ $> 10\text{/day}$) & Kernel unmaps failing physical frame transparently! & Eliminates $70\%+$ unplanned VM crashes before fatal fail! \\
+Data Poison Tagging & Marks uncorrectable line \texttt{Poison=1} instead of panicking globally & Traps ONLY specific process touching poisoned line! & Isolates 1 dying tenant VM cleanly without crashing 63 peer VMs! \\
+\bottomrule
+\end{tabularx}
+\caption{Enterprise Reliability, Availability \& Serviceability (\texttt{RAS}) Stack Protecting Multi-Tenant Cloud Hosts.}
+\end{table}
+
+% ==============================================================================
+\section{Nanoscale Silicon Aging Physics \& \texttt{Razor} Timing Speculation}
+% ==============================================================================
+
+Below $7\text{ nm}$, continuous electric-field stress gradually degrades CMOS circuits over years of 24/7 operation:
+\begin{itemize}
+    \item \textbf{Bias Temperature Instability (\texttt{BTI}) \& Hot Carrier Injection (\texttt{HCI}):} Traps electric charge inside gate dielectrics, drifting threshold voltage $V_{th}$ upward and slowing critical combinational paths by $10\%\text{--}15\%$ over 5 years!
+    \item \textbf{Electromigration (\texttt{EM}):} High DC current density pushes copper wire atoms gradually along interconnect paths, carving open-circuit voids or metal shorts!
+    \item \textbf{Razor Error-Resilient Speculation:} Instead of padding clock frequency cleanly by $15\%$ worst-case voltage/aging margin (\texttt{wasting 30\% power permanently!}), \textbf{Razor} pairs every critical-path Flip-Flop with a \textbf{Delayed Shadow Latch} verifying whether late aging transitions crossed cleanly; if a timing error catches a late transition, Razor asserts rollback in 1 cycle and down-scales clock frequency dynamically!
+\end{itemize}
+
+\begin{examplebox}{Worked Problem: Quantifying Razor Margin Recovery vs.\ Guardband}
+A $3.0\text{ GHz}$ server requires a pessimistic $18\%$ clock/voltage guardband ($V_{dd} = 1.00\text{ V}$) solely to tolerate worst-case 5-year BTI aging + sudden $dI/dt$ voltage droop spikes occurring $< 0.01\%$ of cycles. Under \textbf{Razor} speculative timing ($V_{dd} = 0.85\text{ V}$, $0.01\%$ 4-cycle replay rate), compute net power savings!\\
+\textbf{Solution:} Dynamic power drops by $(0.85 / 1.00)^2 = \mathbf{0.7225}$ ($\mathbf{27.75\%}$ power reduction!), while negligible $10^{-4} \times 4 = \mathbf{0.04\%}$ CPI replay penalty leaves throughput nearly $100\%$ untouched!
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can a 4-bit chip meltdown inside one DDR5 DRAM device bypass $(72, 64)$ SECDED yet remain 100\% silently recoverable under \textbf{Chipkill SDDC}?
+    \item Explain how \textbf{Memory Patrol Scrubbing} prevents long-lived idle pages from accumulating uncorrectable multi-bit cosmic-ray soft errors.
+    \item How does hardware \textbf{Data Poison Tagging} convert a fatal machine-wide kernel panic into an isolated single-process page fault?
+    \item Contrast \textbf{BTI Threshold Drift} against \textbf{Copper Electromigration} aging physics, and explain how \textbf{Razor Shadow Latches} eliminate worst-case frequency guardbands cleanly.
+\end{enumerate}

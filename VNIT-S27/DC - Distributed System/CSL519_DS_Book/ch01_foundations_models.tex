@@ -1,0 +1,336 @@
+% ==============================================================================
+% CHAPTER 1: FOUNDATIONS, CHARACTERISTICS, ARCHITECTURES & FUNDAMENTAL MODELS
+% ==============================================================================
+\chapter{Foundations, Architectures \& Fundamental Models of Distributed Systems}
+\label{ch:foundations}
+
+% ==============================================================================
+\section{Introduction \& Motivation (CO1)}
+% ==============================================================================
+
+A \textbf{distributed system} is formally defined by Coulouris et al.\ as a system in which hardware or software components located at networked computers communicate and coordinate their actions exclusively by passing messages. Tanenbaum complements this operational view with the user-centric perspective: a collection of autonomous computing elements that appears to its users as a single coherent system. Unlike tightly coupled shared-memory multiprocessors (SMPs), nodes in a distributed system possess independent memory, independent OS kernels, and autonomous local hardware clocks.
+
+\begin{corebox}{Why Build Distributed Systems? (First-Principles Motivation)}
+No single physical server can satisfy infinite throughput, global geographic low latency, and continuous availability under hardware destruction:
+\begin{enumerate}
+    \item \textbf{Resource Sharing \& Inherent Distribution:} Printers, GPU clusters, sensor feeds, and organizational databases reside across distinct physical locations and administrative domains.
+    \item \textbf{Horizontal Scalability (Scale-Out vs.\ Scale-Up):} Vertical scaling hits thermal and diminishing economic walls; horizontal scaling aggregates commodity nodes linearly to handle petabyte datasets and millions of concurrent requests.
+    \item \textbf{Fault Tolerance \& High Availability:} Redundant replication across independent failure domains (racks, availability zones, continents) ensures partial node crashes do not halt global service.
+    \item \textbf{Performance via Locality:} Placing data replicas and compute close to users minimizes propagation latency ($d / c$).
+\end{enumerate}
+\end{corebox}
+
+\subsection{Defining Characteristics \& Consequent Complications}
+Three irreducible physical realities distinguish distributed computation from sequential or single-node concurrent programming:
+\begin{itemize}
+    \item \textbf{Concurrency of Components:} Multiple processes execute simultaneously on separate CPUs without centralized thread scheduling, creating non-deterministic interleavings across network links.
+    \item \textbf{No Global Clock:} Quartz crystal oscillators on separate motherboards drift at slightly different rates ($\rho \approx 10^{-6}$). Consequently, physical timestamps alone cannot determine exact causal ordering across machines.
+    \item \textbf{Independent (Partial) Failures:} One node or network switch can crash or drop packets while peers remain alive; furthermore, because network delays are unbounded in asynchronous links, a slow node is indistinguishable from a dead node.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.6cm} p{3.6cm} X}
+\toprule
+Dimension & Tightly Coupled (SMP) & Loosely Coupled Multicomputer & Distributed System (LAN / WAN) \\
+\midrule
+Memory Model & Shared physical RAM (UMA / NUMA) & Private local memory per CPU & Completely disjoint RAM per node \\
+Interconnect & High-speed memory bus / crossbar & Proprietary switch fabric & Switched Ethernet / WAN IP routing \\
+Time Synchronization & Single hardware clock signal & Shared chassis clock or fast sync & Separate drifting oscillators (NTP needed) \\
+Administrative Control & Single OS kernel image & Single cluster scheduler & Autonomous heterogeneous OSs \\
+Failure Mode & Whole machine panics together & Graceful rack degradation & Arbitrary partial failures \& partitions \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware and Systems Comparison: Tightly Coupled Multiprocessors vs.\ Distributed Systems.}
+\end{table}
+
+% ==============================================================================
+\section{Transparency Taxonomy \& Design Challenges}
+% ==============================================================================
+
+A central goal of middleware is providing \textbf{distribution transparency}---concealing the physical dispersion of resources behind a unified abstraction. Table~\ref{tab:transparency} summarizes the eight ISO Reference Model for Open Distributed Processing (RM-ODP) transparency dimensions.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X p{4.2cm}}
+\toprule
+Transparency Type & What Is Concealed from Users \& Applications & Representative Mechanism \\
+\midrule
+Access & Differences in data representation (endianness) and invocation syntax & XDR/Protobuf stubs, standard REST/RPC APIs \\
+Location & Physical network address/host where a resource currently resides & DNS, logical URIs, AFS FIDs \\
+Migration & Movement of a resource/object to another node without changing its name & Mobile IP, Kubernetes Service Virtual IPs \\
+Relocation & Movement of a resource \textit{while in active use} by clients & Live VM migration, TCP proxy handoff \\
+Replication & Existence of multiple redundant copies of a service or data object & Primary-backup syncing, quorum reads \\
+Concurrency & Concurrent shared access by multiple independent clients & Distributed 2PL, MVCC, leases \\
+Failure & Crash/recovery of servers or communication links & Automatic retries, Raft/Paxos failover \\
+Persistence & Whether an object currently lives in volatile RAM or on disk & Page faulting, database buffer pools \\
+\bottomrule
+\end{tabularx}
+\caption{The Eight Dimensions of Distribution Transparency (ISO RM-ODP).}
+\label{tab:transparency}
+\end{table}
+
+\begin{notebox}{The Limits of Transparency (Waldo et al.'s Pitfall)}
+Full transparency is sometimes undesirable or impossible. Attempting to disguise a $100\text{ ms}$ cross-continent RPC as a $10\text{ ns}$ local function call hides partial failure semantics, network timeouts, and retry costs. Similarly, hiding exact geographic replication creates stale reads or excessive coordination latency. Modern distributed architectures therefore expose controlled hints (timeouts, consistency levels, partition keys) rather than chasing absolute transparency.
+\end{notebox}
+
+\subsection{Eight Core Design Challenges}
+\begin{enumerate}
+    \item \textbf{Heterogeneity:} Systems span diverse CPU ISAs (x86-64, ARM64), operating systems (Linux, Windows), programming languages, and network protocols. Middleware + architecture-neutral wire formats bridge this gap.
+    \item \textbf{Openness:} Extending hardware or software without disrupting existing components demands published, standardized interface contracts (IDL, POSIX sockets, HTTP/2).
+    \item \textbf{Security:} Distributed messages cross untrusted links, demanding confidentiality (TLS), integrity (MAC/signatures), authentication (Kerberos, OAuth/mTLS), and authorization.
+    \item \textbf{Scalability:} Scaling across size (users/nodes), geography (latency), and administration (multiple orgs) requires avoiding centralized bottlenecks, single-lock tables, and $O(N^2)$ broadcasts.
+    \item \textbf{Failure Handling:} Systems must detect faults (heartbeats, timeouts), mask faults (retransmission, replication, ECC), tolerate faults (quorums, BFT), and recover cleanly (checkpointing, WAL).
+    \item \textbf{Concurrency:} Interleaved operations from concurrent clients must preserve safety invariants without serializing the entire cluster.
+    \item \textbf{Transparency Trade-Offs:} Balancing unified abstractions against predictable latency and failure visibility.
+    \item \textbf{Quality of Service (QoS):} Meeting latency SLAs ($p_{99} < 50\text{ ms}$), bandwidth guarantees, and reliability targets under fluctuating load.
+\end{enumerate}
+
+\subsection{Major Real-World Applications}
+Distributed architectures power global cloud infrastructure (AWS/GCP/Azure), Content Delivery Networks (Akamai, Cloudflare), web search and massive batch/stream frameworks (MapReduce, Apache Spark, Kafka), distributed file/storage fabrics (NFS, AFS, HDFS, Ceph), financial clearing and distributed transaction ledgers, and IoT/cyber-physical telemetry grids.
+
+% ==============================================================================
+\section{Software \& System Architecture Types}
+\label{sec:arch_types}
+% ==============================================================================
+
+A system's \textbf{software architecture} organizes logical components and connectors, whereas its \textbf{system architecture} decides where those components execute physically.
+
+\subsection{Canonical Software Architecture Styles}
+\begin{itemize}
+    \item \textbf{Layered Architecture:} Components are stacked vertically; layer $L_i$ invokes only $L_{i-1}$ via clean interfaces (e.g., OSI / TCP-IP stack, SQL engine over storage engine).
+    \item \textbf{Object-Based (Component) Architecture:} Loosely coupled objects interact via method calls across proxies/stubs (CORBA, Java RMI, microservices with gRPC).
+    \item \textbf{Data-Centered Architecture:} Processes communicate indirectly by reading and modifying a shared persistent repository (shared distributed file system, Blackboard, Tuple Spaces/ZooKeeper).
+    \item \textbf{Event-Based (Publish--Subscribe) Architecture:} Producers publish tagged events to an event bus/broker; subscribers register interest predicates, achieving \textit{decoupling in space and time} (Apache Kafka, MQTT).
+\end{itemize}
+
+\subsection{Physical System Architectures: Client-Server vs.\ P2P}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    % Panel A: Multi-tier Client Server
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (1.5, 2.7) {(a) Three-Tier Client--Server};
+    \node[blkblue, text width=2.3cm] (ui) at (1.5, 1.9) {\textbf{Presentation Tier}\\Web Browser / Thin Client};
+    \node[blkgreen, text width=2.3cm] (app) at (1.5, 0.7) {\textbf{Application Tier}\\Stateless Compute / Logic};
+    \node[blkamber, text width=2.3cm] (db) at (1.5, -0.5) {\textbf{Data Tier}\\Replicated DBMS / Storage};
+    \draw[biarr] (ui) -- (app);
+    \draw[biarr] (app) -- (db);
+
+    % Panel B: Unstructured P2P
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (6.6, 2.7) {(b) Unstructured P2P (Flooding)};
+    \node[proc] (u1) at (5.3, 1.7) {$P_1$};
+    \node[proc] (u2) at (7.9, 1.7) {$P_2$};
+    \node[proc] (u3) at (6.6, 0.7) {$P_3$};
+    \node[proc] (u4) at (5.3, -0.4) {$P_4$};
+    \node[proc] (u5) at (7.9, -0.4) {$P_5$};
+    \draw[thick, dsPrimary] (u1)--(u2) (u1)--(u3) (u2)--(u3) (u3)--(u4) (u3)--(u5) (u4)--(u5);
+
+    % Panel C: Structured DHT Ring (Chord)
+    \node[font=\bfseries\sffamily\small, dsPrimary] at (12.0, 2.7) {(c) Structured DHT (Chord Ring)};
+    \draw[thick, dashed, dsSecondary] (12.0, 0.7) circle (1.45cm);
+    \node[proc, fill=dsGreen!15] (c0) at (12.0, 2.15) {$N_0$};
+    \node[proc, fill=dsGreen!15] (c1) at (13.45, 0.7) {$N_4$};
+    \node[proc, fill=dsGreen!15] (c2) at (12.0, -0.75) {$N_8$};
+    \node[proc, fill=dsGreen!15] (c3) at (10.55, 0.7) {$N_{12}$};
+    \draw[arr] (c0) to[bend left=18] (c1);
+    \draw[arr] (c1) to[bend left=18] (c2);
+    \draw[arr] (c2) to[bend left=18] (c3);
+    \draw[arr] (c3) to[bend left=18] (c0);
+    \draw[darr, dsAccent] (c0) -- node[right, font=\tiny]{Finger $+2^i$} (c2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Physical System Architectures: Three-Tier Client--Server, Unstructured P2P, and Chord Structured DHT.}
+\end{figure}
+
+\subsubsection{Peer-to-Peer (P2P) Variants}
+\begin{itemize}
+    \item \textbf{Unstructured P2P (e.g., Gnutella):} Overlay edges form randomly; lookups flood queries with Time-To-Live (TTL) limits or random walks. Resilient to high churn but cannot guarantee finding rare items ($O(N)$ lookup traffic).
+    \item \textbf{Structured P2P / Distributed Hash Tables (e.g., Chord, CAN, Pastry):} Nodes and keys hash into an $m$-bit identifier ring ($[0, 2^m - 1]$). In \textbf{Chord}, key $k$ maps to $\text{successor}(k)$ (the first node clockwise with ID $\ge k$). Each node maintains a \textit{finger table} with entry $i \in [1, m]$ pointing to $\text{successor}((n + 2^{i-1}) \bmod 2^m)$, halving remaining distance per hop and bounding lookup hops to $O(\log N)$!
+    \item \textbf{Hybrid P2P (e.g., BitTorrent):} Uses a central tracker / directory node for initial peer discovery while bulk block exchange executes directly peer-to-peer (tit-for-tat rarest-first choking).
+\end{itemize}
+
+\begin{examplebox}{Chord Finger Table Routing Trace ($m = 4$, $N = 16$ Space)}
+Suppose nodes $\{1, 4, 7, 10, 14\}$ populate a 4-bit Chord ring ($0..15$). What is Node $1$'s finger table, and how does Node $1$ look up key $k = 13$?
+\begin{itemize}
+    \item \textbf{Finger Table at Node 1:}
+    Entry $i=1$: $\text{succ}(1 + 2^0) = \text{succ}(2) = \mathbf{4}$;
+    Entry $i=2$: $\text{succ}(1 + 2^1) = \text{succ}(3) = \mathbf{4}$;
+    Entry $i=3$: $\text{succ}(1 + 2^2) = \text{succ}(5) = \mathbf{7}$;
+    Entry $i=4$: $\text{succ}(1 + 2^3) = \text{succ}(9) = \mathbf{10}$.
+    \item \textbf{Lookup($13$) from Node 1:} $13 \notin (1, 4]$, so Node 1 picks the closest preceding finger $\le 13$, which is \textbf{Node 10}. Node 10's finger table contains $\text{succ}(10 + 1) = \mathbf{14}$; since $13 \in (10, 14]$, Node 10 returns \textbf{Node 14} directly in 2 hops!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Fundamental Distributed Models}
+\label{sec:models}
+% ==============================================================================
+
+Formal reasoning about distributed algorithms relies on three abstract models defined by Coulouris et al.:
+
+\subsection{Interaction Model (Timing Assumptions)}
+Every process executes steps at its own rate and messages cross channels with delay $d$. Two extreme timing regimes govern protocol feasibility:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Property & Synchronous Distributed System & Asynchronous Distributed System \\
+\midrule
+Step Execution Time & Known bounded min/max limits per step & Arbitrary finite speed (no upper bound) \\
+Message Delay & Known upper bound $D$ on link transit & Unbounded (arbitrary finite delay) \\
+Local Clock Drift & Known bounded drift rate $\rho$ vs.\ UTC & No guaranteed bound on drift rate \\
+Timeout Reliability & Exact failure detection possible after $D$ & \textbf{Impossible} to distinguish slow node from crashed node \\
+Consensus Feasibility & Solvable deterministically & \textbf{FLP Impossibility:} No deterministic consensus survives even 1 crash! \\
+\bottomrule
+\end{tabularx}
+\caption{Synchronous vs.\ Asynchronous Interaction Models.}
+\end{table}
+
+\begin{corebox}{Partially Synchronous Systems (Dwork--Lynch--Stockmeyer)}
+Real-world networks (Internet, cloud VPCs) behave mostly synchronously (typical RTT $< 5\text{ ms}$) yet occasionally suffer GC pauses, BGP flaps, or congestion spikes violating bounds. Partially synchronous models assume unknown bounds that hold eventually after a Global Stabilization Time (GST)---allowing safety to hold \textit{always} while liveness resumes once synchrony returns.
+\end{corebox}
+
+\subsection{Failure Model (Fault Hierarchy)}
+Figure~\ref{fig:failure_hierarchy} orders distributed failure classes from benign crash faults to worst-case adversarial Byzantine behavior.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \node[blkpurple, text width=11.8cm, minimum height=5.0cm, anchor=south west] (byz) at (0,0) {};
+    \node[font=\bfseries\sffamily\small, dsPurple, anchor=north west] at (0.2, 4.85) {Arbitrary / Byzantine Failure (Equivocation, Forged Data, Collusion)};
+
+    \node[blkred, text width=10.4cm, minimum height=3.8cm, anchor=south west] (tim) at (0.7, 0.25) {};
+    \node[font=\bfseries\sffamily\small, dsAccent, anchor=north west] at (0.9, 3.9) {Timing Failure (Clock Drift or Late Response $> \Delta$)};
+
+    \node[blkamber, text width=9.0cm, minimum height=2.6cm, anchor=south west] (omi) at (1.4, 0.5) {};
+    \node[font=\bfseries\sffamily\small, dsAmber!90!black, anchor=north west] at (1.6, 2.95) {Omission Failure (Send-Omission / Receive-Omission / Channel Drop)};
+
+    \node[blkgreen, text width=7.2cm, minimum height=1.35cm, anchor=south west] (cr) at (2.3, 0.75) {};
+    \node[font=\bfseries\sffamily\small, dsGreen!90!black, align=center] at (5.9, 1.42) {\textbf{Crash-Stop / Fail-Stop / Crash-Recovery}\\Halts cleanly (or loses volatile RAM on reboot)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Inclusion Hierarchy of Distributed Failure Models: Every Crash Fault Is an Omission Fault, and Every Omission Fault Is a Special Case of Byzantine Failure.}
+\label{fig:failure_hierarchy}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Fail-Stop vs.\ Crash-Stop:} In \textit{Crash-Stop}, a process halts silently; peers cannot reliably observe the halt in asynchronous links. In \textit{Fail-Stop}, a failure detector reliably signals the halt to all peers.
+    \item \textbf{Crash-Recovery:} A crashed node later restarts, preserving stable disk state while losing volatile RAM.
+    \item \textbf{Omission Failures:} Process drops outgoing messages (buffer overflow $\to$ \textit{send omission}) or incoming messages (\textit{receive omission}), or channel drops packets (\textit{channel omission}).
+    \item \textbf{Byzantine (Arbitrary) Failures:} Nodes violate protocol specification arbitrarily---sending conflicting votes to different peers, mutating payloads, or colluding maliciously.
+\end{itemize}
+
+\subsection{Security Model}
+Processes act on behalf of \textit{principals} communicating across public/insecure channels controlled by an active adversary capable of eavesdropping, replaying, tampering, or spoofing messages. Cryptographic primitives (TLS channels, HMAC integrity tags, public-key signatures) isolate logical principals from unauthorized access.
+
+% ==============================================================================
+\section{Fundamental Impossibility Results: FLP Theorem, CAP \& Middleware}
+\label{sec:flp_cap}
+% ==============================================================================
+
+When designing distributed protocols, theoretical bounds strictly constrain what any algorithm can guarantee:
+\begin{theorem}[Fischer--Lynch--Paterson (FLP) Impossibility Result (1985)]
+In a purely asynchronous distributed system (unbounded message delays and execution speeds), \textbf{no deterministic consensus protocol can guarantee both Safety and Liveness if even a single process can undergo an unannounced crash failure}.
+\end{theorem}
+\textbf{Core Proof Intuition:} Because an asynchronous peer cannot distinguish a crashed node from an arbitrarily slow link, any protocol execution can be trapped in an endlessly undecided (\textit{bivalent}) configuration by an adversarial network scheduler delaying the decisive vote message. Real-world systems sidestep FLP via \textbf{randomization} (Ben-Or), \textbf{unreliable failure detectors} (Chandra--Toueg), or \textbf{partial synchrony timeouts} (Paxos, Raft).
+
+\begin{corebox}{Brewer's CAP Theorem vs.\ Event-Based Decoupling}
+Under a network partition (\textbf{P}), a replicated data store must choose between serving stale data (\textbf{Availability --- AP}) or stalling/rejecting requests until quorums reconnect (\textbf{Consistency --- CP}). Complementary middleware styles (such as \textbf{Publish--Subscribe} brokers) achieve temporal and spatial decoupling: producers emit topic events asynchronously while subscribers receive filtered streams independently of producer lifetimes.
+\end{corebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Paradigm & Control \& Data Topology & Fault \& Scalability Bottleneck \\
+\midrule
+Centralized Client--Server & Asymmetric: N clients call 1 master & Single-node CPU/RAM exhaustion unless scaled horizontally \\
+Unstructured P2P & Symmetric peer gossip flooding & Flooding traffic $O(N \cdot \text{deg})$ or unindexed rare misses \\
+Structured DHT (Chord) & Balanced $O(\log N)$ ring routing & Ring maintenance overhead (\texttt{stabilize} + \texttt{fix\_fingers}) under heavy node churn \\
+Publish--Subscribe Bus & Broker / Distributed log topic routing & Broker replication bottleneck without topic sharding \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Trade-Offs Across Distributed Interaction Paradigms.}
+\end{table}
+
+% ==============================================================================
+\section{Middleware Evolution \& Event-Driven Publish--Subscribe Routing}
+\label{sec:middleware_pubsub}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkblue, text width=2.7cm] (p1) at (0, 1.4) {\textbf{Publisher $P_1$}\\Emits \texttt{(topic=SYS, alert)}};
+    \node[blkblue, text width=2.7cm] (p2) at (0, -0.4) {\textbf{Publisher $P_2$}\\Emits \texttt{(topic=DB, commit)}};
+    \node[blkpurple, text width=3.2cm] (bus) at (5.0, 0.5) {\textbf{Distributed Event Broker}\\Topic / Content Filter Table\\Decouples Space \& Time};
+    \node[blkgreen, text width=2.9cm] (s1) at (10.2, 1.4) {\textbf{Subscriber $S_1$}\\Subscribed: \texttt{topic=SYS}};
+    \node[blkgreen, text width=2.9cm] (s2) at (10.2, -0.4) {\textbf{Subscriber $S_2$}\\Subscribed: \texttt{topic=DB, SYS}};
+
+    \draw[arr] (p1.east) -- node[above, font=\scriptsize]{\texttt{publish()}} (bus.north west);
+    \draw[arr] (p2.east) -- node[below, font=\scriptsize]{\texttt{publish()}} (bus.south west);
+    \draw[arr, dsSecondary] (bus.north east) -- node[above, font=\scriptsize]{Matched Events} (s1.west);
+    \draw[arr, dsSecondary] (bus.south east) -- node[below, font=\scriptsize]{Matched Events} (s2.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Event-Based Publish--Subscribe Architecture Decoupling Producers and Consumers Across Space and Time.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{3.1cm} X}
+\toprule
+Middleware Era & Communication Style & Failure Masking & Canonical Systems \\
+\midrule
+1. Raw POSIX Sockets & Explicit send/recv bytes & App retries everything manually & Web proxies, custom C servers (Labs 3--4) \\
+2. Procedural RPC & Synchronous call/return stubs & Timers + At-Most-Once history & Sun NFSv3, ONC RPC, modern gRPC \\
+3. Distributed Objects & Remote proxy references & Leases + Distributed GC & Java RMI, CORBA IIOP, DCOM \\
+4. Event / Pub--Sub & Async topic/log streams & Persistent broker WAL + consumer offsets & Apache Kafka, MQTT, ActiveMQ \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution of Distributed Middleware Abstractions From Raw Sockets to Streaming Brokers.}
+\end{table}
+
+\section{Unreliable Failure Detectors (\texorpdfstring{$\mathcal{P}, \mathcal{S}, \diamond\mathcal{P}, \diamond\mathcal{S}$}{Failure Detectors})}
+\label{sec:failure_detectors}
+Because asynchronous links cannot prove whether an unresponsive host crashed, Chandra and Toueg (1996) formalized \textbf{Unreliable Failure Detectors} characterized by \textit{Completeness} (every crash is eventually suspected) and \textit{Accuracy} (healthy processes are rarely falsely suspected):
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{4.1cm} p{4.1cm} X}
+\toprule
+Detector Class & Completeness & Accuracy & Key Consensus Role \\
+\midrule
+Perfect ($\mathcal{P}$) & Strong (every crashed peer suspected by all alive peers) & Strong (never falsely suspects healthy peer) & Ideal fail-stop synchronous systems \\
+Strong ($\mathcal{S}$) & Strong & Weak (at least 1 healthy peer never suspected) & Deterministic consensus without $f < N/2$ restriction \\
+Eventually Perfect ($\diamond\mathcal{P}$) & Strong & Eventual Strong (false suspicions stop after GST) & Models partially synchronous networks \\
+Eventually Weak ($\diamond\mathcal{S}$) & Strong & Eventual Weak & Minimal failure detector solving async consensus ($N > 2f$)! \\
+\bottomrule
+\end{tabularx}
+\caption{Chandra--Toueg Failure Detector Taxonomy Bridging Asynchronous Links and Consensus.}
+\end{table}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast \textit{Location Transparency}, \textit{Migration Transparency}, and \textit{Relocation Transparency} with a concrete web microservice example.
+    \item In a 5-bit Chord DHT ring ($0..31$) with active nodes $\{2, 6, 11, 18, 25, 29\}$, construct Node $6$'s complete 5-entry finger table and trace the lookup path from Node $6$ for key $k = 27$.
+    \item Explain why an asynchronous system with reliable TCP links still cannot reliably distinguish a crashed process from a severely delayed process. Which failure class models this?
+    \item Compare the inclusion relationship between Omission, Timing, and Byzantine faults. Can a send-omission bug violate a protocol designed only assuming crash-stop faults? Justify.
+\end{enumerate}

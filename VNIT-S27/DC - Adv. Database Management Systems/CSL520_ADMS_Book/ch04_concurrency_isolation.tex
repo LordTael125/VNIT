@@ -1,0 +1,272 @@
+% ==============================================================================
+% CHAPTER 4: CONCURRENCY CONTROL PROTOCOLS & ISOLATION LEVELS
+% ==============================================================================
+\chapter{Concurrency Control Protocols \& SQL Isolation Levels}
+\label{ch:concurrency_isolation}
+
+\begin{corebox}{Maximizing Throughput Without Corrupting Data}
+Executing transactions strictly one-by-one (serial execution) guarantees correctness but leaves multi-core CPUs idle waiting on disk I/O. Concurrency control interleaves transactions to maximize throughput while preserving serializability (or weaker, bounded isolation guarantees). Modern DBMSs span three families: \textbf{Pessimistic Locking (2PL)}, \textbf{Timestamp / Optimistic Validation}, and \textbf{Multi-Version Concurrency Control (MVCC)}.
+\end{corebox}
+
+% ==============================================================================
+\section{Two-Phase Locking (2PL) \& Multiple Granularity Locks}
+\label{sec:2pl}
+% ==============================================================================
+
+A transaction requests a \textbf{Shared Lock ($S$)} before reading and an \textbf{Exclusive Lock ($X$)} before writing. Under \textbf{Two-Phase Locking (2PL)}, every transaction passes through two distinct phases:
+\begin{enumerate}
+    \item \textbf{Growing Phase:} May acquire new locks, but may \emph{not} release any lock.
+    \item \textbf{Shrinking Phase:} May release locks, but may \emph{not} acquire any new lock (the lock point determines the exact serialization order!).
+\end{enumerate}
+Because basic 2PL allows cascading aborts if a transaction unlocks dirty data early, production engines enforce \textbf{Strict 2PL} (hold all $X$-locks until \texttt{COMMIT}/\texttt{ABORT}) or \textbf{Rigorous 2PL} (hold \emph{all} $S$ and $X$ locks until \texttt{COMMIT}/\texttt{ABORT}).
+
+\subsection{Multiple Granularity Locking (Intention Locks)}
+Locking individual rows is fine for OLTP point updates, whereas a bulk \texttt{UPDATE} over 1 million rows would flood the lock table unless it can acquire one single table-level $X$-lock. To allow row locks and table locks to coexist without scanning every child row, \textbf{Intention Locks} signal intent at ancestor nodes ($\text{DB} \to \text{Table} \to \text{Page} \to \text{Tuple}$):
+\begin{itemize}
+    \item \textbf{\texttt{IS} (Intention Shared):} Descendant nodes will be $S$-locked.
+    \item \textbf{\texttt{IX} (Intention Exclusive):} Descendant nodes will be $X$- or $S$-locked.
+    \item \textbf{\texttt{SIX} (Shared + Intention Exclusive):} Whole subtree is read-locked ($S$), while some descendant nodes will be $X$-locked.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{c|ccccc}
+\toprule
+\textbf{Requested \textbackslash\ Held} & \textbf{\texttt{IS}} & \textbf{\texttt{IX}} & \textbf{\texttt{S}} & \textbf{\texttt{SIX}} & \textbf{\texttt{X}} \\
+\midrule
+\textbf{\texttt{IS}} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & \textbf{Yes} & No \\
+\textbf{\texttt{IX}} & \textbf{Yes} & \textbf{Yes} & No & No & No \\
+\textbf{\texttt{S}} & \textbf{Yes} & No & \textbf{Yes} & No & No \\
+\textbf{\texttt{SIX}} & \textbf{Yes} & No & No & No & No \\
+\textbf{\texttt{X}} & No & No & No & No & No \\
+\bottomrule
+\end{tabular}
+\caption{Multiple Granularity Lock Compatibility Matrix.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.9\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkpurple, minimum width=2.8cm] (db) {Database (\texttt{IX})};
+    \node[blkamber, below=0.65cm of db, minimum width=2.8cm] (tbl) {Table \texttt{Employees} (\texttt{IX})};
+    \node[blkblue, below left=0.7cm and 0.6cm of tbl, minimum width=2.4cm] (p1) {Page 12 (\texttt{IX})};
+    \node[blk, below right=0.7cm and 0.6cm of tbl, minimum width=2.4cm] (p2) {Page 19 (\texttt{IS})};
+    \node[blkred, below=0.65cm of p1, minimum width=2.2cm] (r1) {Row 42 (\texttt{X})};
+    \node[blkgreen, below=0.65cm of p2, minimum width=2.2cm] (r2) {Row 88 (\texttt{S})};
+
+    \draw[arr] (db)--(tbl); \draw[arr] (tbl)--(p1); \draw[arr] (tbl)--(p2);
+    \draw[arr] (p1)--(r1); \draw[arr] (p2)--(r2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Multiple Granularity Locking Hierarchy: Root-to-Leaf Intention Acquisition, Leaf-to-Root Release.}
+\end{figure}
+
+\subsection{Lock Manager Internals \& Lock Upgrade Deadlocks}
+Inside the DBMS, a shared hash table maps each \texttt{ResourceID} to a \textbf{Lock Head} containing a \textit{Granted List} and a FIFO \textit{Wait Queue} protected by a fast spinlock/latch. Note a common trap: if $T_1$ and $T_2$ both hold \texttt{S} locks on row $X$ and both execute \texttt{UPDATE} (requesting an upgrade \texttt{S $\to$ X}), $T_1$ waits for $T_2$ to release \texttt{S} while $T_2$ waits for $T_1$ to release \texttt{S}---an instant \textbf{Conversion Deadlock}! Using \texttt{SELECT ... FOR UPDATE} (acquiring an \texttt{U} Update lock or \texttt{X} lock upfront) eliminates conversion deadlocks.
+
+% ==============================================================================
+\section{Deadlock Detection, Prevention \& Timestamp / OCC Protocols}
+\label{sec:deadlocks_occ}
+% ==============================================================================
+
+Because 2PL waits on conflicting locks, cycles of waiting can arise (\textbf{Deadlock}: $T_1$ holds $A$ and waits for $B$, while $T_2$ holds $B$ and waits for $A$).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.4cm]
+    % Wait-For Graph
+    \node[blkblue, minimum width=1.6cm] (t1) {$T_1$};
+    \node[blkamber, right=1.8cm of t1, minimum width=1.6cm] (t2) {$T_2$};
+    \node[blkred, below=1.0cm of $(t1)!0.5!(t2)$, minimum width=1.6cm] (t3) {$T_3$};
+    \draw[arr] (t1) -- (t2) node[midway, above, font=\scriptsize] {waits $B$};
+    \draw[arr] (t2) -- (t3) node[midway, right, font=\scriptsize] {waits $C$};
+    \draw[arr] (t3) -- (t1) node[midway, left, font=\scriptsize] {waits $A$};
+    \node[above=0.35cm of {$(t1)!0.5!(t2)$}, font=\footnotesize\sffamily\bfseries\color{dbPrimary}] {Wait-For Graph Cycle ($T_1 \to T_2 \to T_3 \to T_1$)};
+
+    % Wait-Die / Wound-Wait
+    \node[blk, right=3.2cm of t2, yshift=-0.4cm, minimum width=6.2cm, align=left] (prev) {
+        \textbf{Timestamp Deadlock Prevention (Older $TS(T_i) < TS(T_j)$):}\\
+        $\bullet$ \textbf{Wait-Die (Non-preemptive):} Older waits for younger;\\
+        \quad younger requesting older's lock \textbf{dies} (aborts).\\
+        $\bullet$ \textbf{Wound-Wait (Preemptive):} Older \textbf{wounds} (aborts) younger;\\
+        \quad younger waits for older.
+    };
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Deadlock Detection (Wait-For Graph) vs. Timestamp-Based Deadlock Prevention.}
+\end{figure}
+
+\begin{examplebox}{Worked Deadlock Prevention Trace: Wait-Die vs. Wound-Wait}
+Suppose $T_1$ ($TS = 10$, older) and $T_2$ ($TS = 20$, younger):
+\begin{itemize}
+    \item \textbf{Case A ($T_1$ requests lock held by $T_2$):} Under \textbf{Wait-Die}, $T_1$ is older so $T_1$ \textbf{waits}. Under \textbf{Wound-Wait}, $T_1$ is older so $T_1$ \textbf{wounds (aborts) $T_2$} and takes the lock immediately!
+    \item \textbf{Case B ($T_2$ requests lock held by $T_1$):} Under \textbf{Wait-Die}, $T_2$ is younger so $T_2$ \textbf{dies (aborts)} (and restarts keeping its original $TS=20$ to prevent starvation!). Under \textbf{Wound-Wait}, $T_2$ is younger so $T_2$ \textbf{waits}.
+\end{itemize}
+\end{examplebox}
+
+\subsection{Timestamp Ordering \& Optimistic Concurrency Control (OCC)}
+\begin{itemize}
+    \item \textbf{Basic Timestamp Ordering (BTO):} Each transaction receives a unique timestamp $TS(T)$; every item $X$ tracks $\mathrm{readTS}(X)$ and $\mathrm{writeTS}(X)$. If $T$ attempts an out-of-order read/write (e.g., $TS(T) < \mathrm{writeTS}(X)$), $T$ aborts and restarts. The \textbf{Thomas Write Rule} optimizes obsolete writes: if $TS(T) < \mathrm{writeTS}(X)$ and $TS(T) \ge \mathrm{readTS}(X)$, $T$'s write can simply be ignored without aborting!
+    \item \textbf{Optimistic Concurrency Control (Kung--Robinson):} Best when conflicts are rare. Transactions execute completely lock-free across three phases: (1) \textbf{Read Phase} (buffer all writes in private workspace), (2) \textbf{Validation Phase} (check that $\mathrm{ReadSet}(T_j)$ does not overlap $\mathrm{WriteSet}(T_i)$ of concurrently committing transactions), and (3) \textbf{Write Phase} (apply private writes atomically).
+\end{itemize}
+
+\begin{examplebox}{Worked Basic Timestamp Ordering (BTO) \& Thomas Write Rule Trace}
+Suppose $\mathrm{readTS}(X) = 10$, $\mathrm{writeTS}(X) = 10$, and two transactions $T_1 (TS = 8)$ and $T_2 (TS = 12)$ execute:
+\begin{enumerate}
+    \item $T_2 (12)$ performs $R_2(X)$: Since $12 \ge \mathrm{writeTS}(X) = 10$, read succeeds; update $\mathrm{readTS}(X) \leftarrow \max(10, 12) = \mathbf{12}$.
+    \item $T_1 (8)$ performs $W_1(X)$: Note $TS(T_1) = 8 < \mathrm{readTS}(X) = 12$! Because $T_2$ (newer) already read the $TS=10$ value, $T_1$ cannot retroactively change $X$ before $T_2$ $\implies$ $T_1$ \textbf{aborts and restarts} with a newer timestamp!
+    \item Now contrast: if $T_2$ had done $W_2(X)$ instead of $R_2(X)$ (so $\mathrm{readTS}(X) = 10,\ \mathrm{writeTS}(X) = 12$), and $T_3 (TS = 11)$ attempts $W_3(X)$: since $11 \ge \mathrm{readTS}(X)=10$ and $11 < \mathrm{writeTS}(X)=12$, under the \textbf{Thomas Write Rule}, $T_3$'s obsolete write is safely \textbf{ignored} without aborting $T_3$!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Optimistic Concurrency Control (OCC) Validation Conditions}
+In OCC (Kung--Robinson), when $T_j$ enters the Validation Phase at timestamp $\mathrm{ValTS}(T_j)$, for every concurrently overlapping transaction $T_i$ with $\mathrm{ValTS}(T_i) < \mathrm{ValTS}(T_j)$, at least one of the following must hold:
+\begin{enumerate}
+    \item $T_i$ completed its Write Phase \emph{before} $T_j$ started its Read Phase (serial execution); OR
+    \item $\mathrm{WriteSet}(T_i) \cap \mathrm{ReadSet}(T_j) = \emptyset$ and $T_i$ completed its Write Phase before $T_j$ entered its Write Phase; OR
+    \item $\mathrm{WriteSet}(T_i) \cap \mathrm{ReadSet}(T_j) = \emptyset$ and $\mathrm{WriteSet}(T_i) \cap \mathrm{WriteSet}(T_j) = \emptyset$.
+\end{enumerate}
+If none hold, $T_j$ aborts cleanly with zero rollback overhead (since its writes stayed in private workspace!).
+
+% ==============================================================================
+\section{Multi-Version Concurrency Control (MVCC), Snapshot Isolation \& SSI}
+\label{sec:mvcc}
+% ==============================================================================
+
+Under 2PL, readers block writers and writers block readers. \textbf{MVCC} (used by PostgreSQL, Oracle, MySQL InnoDB, SQL Server) eliminates read-write blocking completely: \emph{``Readers never block writers, and writers never block readers.''}
+\begin{itemize}
+    \item \textbf{How MVCC Works:} Every write creates a new physical tuple version tagged with creation/expiration transaction IDs (e.g., PostgreSQL \texttt{xmin}, \texttt{xmax}) or links prior images in Undo Rollback Segments (Oracle/InnoDB). Each read receives a consistent point-in-time \textbf{Snapshot} ignoring versions created after its snapshot timestamp.
+    \item \textbf{Garbage Collection (Vacuum):} Old dead tuple versions no longer visible to any active snapshot must be reclaimed asynchronously by PostgreSQL \texttt{VACUUM} / InnoDB purge threads.
+\end{itemize}
+
+\subsection{MVCC Tuple Visibility Rules (PostgreSQL \texttt{xmin}/\texttt{xmax} Model)}
+In PostgreSQL MVCC, every heap tuple header embeds two 32-bit transaction IDs: \texttt{xmin} (TxID that inserted it) and \texttt{xmax} (TxID that deleted/updated it, or $0$ if live). When transaction $T$ begins, it captures a snapshot $(\texttt{snap.xmin}, \texttt{snap.xmax}, \texttt{active\_list})$. A tuple version $v$ is \textbf{visible} to $T$ if and only if:
+\begin{enumerate}
+    \item $v.\texttt{xmin}$ committed \emph{and} $v.\texttt{xmin} < \texttt{snap.xmax}$ \emph{and} $v.\texttt{xmin} \notin \texttt{active\_list}$ (created before snapshot); AND
+    \item Either $v.\texttt{xmax} = 0$, OR $v.\texttt{xmax}$ aborted, OR $v.\texttt{xmax} \ge \texttt{snap.xmax}$, OR $v.\texttt{xmax} \in \texttt{active\_list}$ (not yet deleted as of snapshot!).
+\end{enumerate}
+
+\begin{pitfallbox}{The Write Skew Anomaly Under Snapshot Isolation (SI)}
+Snapshot Isolation prevents Dirty Reads, Dirty Writes, Non-Repeatable Reads, and Phantom Reads---yet it is \textbf{NOT Serializable}!\\
+\textbf{Classic On-Call Doctors Example:} Table \texttt{Doctors} requires at least 1 doctor on call. Initially Alice and Bob are both \texttt{on\_call = TRUE}.
+\begin{enumerate}
+    \item $T_1$ (Alice) reads snapshot: sees 2 doctors on call $\implies$ updates Alice's row to \texttt{FALSE}.
+    \item $T_2$ (Bob) concurrently reads the \emph{same} snapshot: sees 2 doctors on call $\implies$ updates Bob's row to \texttt{FALSE}.
+    \item Because $T_1$ and $T_2$ modified \emph{disjoint rows}, SI's First-Committer-Wins check allows \textbf{BOTH} to commit---leaving \textbf{0 doctors on call}!
+\end{enumerate}
+\textbf{Solution --- Serializable Snapshot Isolation (SSI):} Introduced in PostgreSQL 9.1+, SSI tracks \texttt{rw}-antidependency edges ($T_1$ reads $X$ written by $T_2$) using lightweight \texttt{SIREAD} predicate locks and aborts a transaction whenever two consecutive \texttt{rw}-edges form a dangerous structure!
+\end{pitfallbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.88\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.8cm]
+    \node[blkblue, minimum width=2.4cm] (t1) {$T_1$ (Alice)\\Reads Bob=\texttt{TRUE}\\Writes Alice=\texttt{FALSE}};
+    \node[blkamber, right=2.6cm of t1, minimum width=2.4cm] (t2) {$T_2$ (Bob)\\Reads Alice=\texttt{TRUE}\\Writes Bob=\texttt{FALSE}};
+    \draw[arr, color=dbAccent] ($(t1.east)+(0,0.22)$) -- node[above, font=\scriptsize] {\texttt{rw}-antidependency (Bob)} ($(t2.west)+(0,0.22)$);
+    \draw[arr, color=dbAccent] ($(t2.west)+(0,-0.22)$) -- node[below, font=\scriptsize] {\texttt{rw}-antidependency (Alice)} ($(t1.east)+(0,-0.22)$);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dangerous \texttt{rw}-Antidependency Cycle in Write Skew Detected by SSI.}
+\end{figure}
+
+% ==============================================================================
+\section{SQL Isolation Levels, Concurrency Anomalies \& Phantoms}
+\label{sec:isolation_levels}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.5cm} c c c c c X}
+\toprule
+Isolation Level & Dirty & Lost Upd. & Non-Rep. & Phantom & Write Skew & Engine Implementation \\
+\midrule
+Read Uncommitted & Yes & Yes & Yes & Yes & Yes & No read locks (PostgreSQL upgrades to Read Committed). \\
+Read Committed & No & Yes* & Yes & Yes & Yes & Short $S$-locks or per-statement MVCC snapshot. \\
+Repeatable Read & No & No & No & Yes (2PL) / No (MVCC) & Yes (SI) & Long $S$-locks (2PL) or Tx-level Snapshot (MVCC). \\
+Serializable & No & No & No & No & No & Strict 2PL + Next-Key locks or SSI. \\
+\bottomrule
+\end{tabularx}
+\caption{Comprehensive SQL Isolation Levels vs. Concurrency Anomalies (*under Read Committed, explicit \texttt{SELECT ... FOR UPDATE} or atomic \texttt{SET x = x + 1} avoids lost updates).}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Dirty Read:} $T_2$ reads a row modified by uncommitted $T_1$, which then aborts.
+    \item \textbf{Non-Repeatable (Fuzzy) Read:} $T_1$ reads row $X$, $T_2$ modifies/commits $X$, and $T_1$ re-reads $X$ getting a different value.
+    \item \textbf{Phantom Read:} $T_1$ runs \texttt{SELECT * WHERE dept='CS'}, $T_2$ inserts a \emph{new} CS row and commits, and $T_1$ re-runs the query seeing an extra phantom row! Defeated by \textbf{Predicate / Next-Key Locking} (InnoDB locks both the index record and the gap preceding it).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.6cm]
+    \node[blk, minimum width=2.3cm] (g1) {Gap $(-\infty, 10)$};
+    \node[blkblue, right=0.35cm of g1, minimum width=1.6cm] (r1) {Key \texttt{10}};
+    \node[blkamber, right=0.35cm of r1, minimum width=2.3cm] (g2) {Gap $(10, 20)$};
+    \node[blkblue, right=0.35cm of g2, minimum width=1.6cm] (r2) {Key \texttt{20}};
+    \node[blk, right=0.35cm of r2, minimum width=2.3cm] (g3) {Gap $(20, +\infty)$};
+
+    \draw[decorate, decoration={brace, amplitude=6pt, mirror}, thick, color=dbAccent] ($(r1.south west)+(0,-0.15)$) -- ($(g2.south east)+(0,-0.15)$) node[midway, below=7pt, font=\scriptsize\sffamily\color{dbAccent}] {Next-Key Lock $(10, 20]$ blocks inserts of \texttt{15} (Stopping Phantoms!)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{InnoDB Next-Key Locking Combining Record Locks and Gap Locks to Prevent Phantom Reads.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Deadlock Strategy & Mechanism & Starvation Risk \& Best Workload \\
+\midrule
+Wait-For Detection & Periodically scans Wait-For Graph for cycles; aborts youngest/cheapest victim. & Low abort rate when deadlocks are rare; standard in PostgreSQL, Oracle, InnoDB. \\
+Lock Timeout & Aborts any transaction waiting longer than $T_{\text{max}}$ ms. & Simple to implement, but risks false aborts during slow legitimate queries. \\
+Wait-Die & Non-preemptive timestamp rule (older waits, younger dies). & Starvation-free if restarted transactions keep their original timestamp! \\
+Wound-Wait & Preemptive timestamp rule (older wounds younger, younger waits). & Fewer restarts than Wait-Die; starvation-free with original timestamps. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Deadlock Handling Strategies.}
+\end{table}
+
+\begin{examplebox}{Side-by-Side Traces of Four Classic Concurrency Anomalies}
+\begin{itemize}
+    \item \textbf{Dirty Read:} $W_1(A=50) \to R_2(A=50) \to \mathrm{Abort}_1$ ($T_2$ acted on $50$ which never existed!).
+    \item \textbf{Lost Update:} $R_1(A=100) \to R_2(A=100) \to W_1(A=110) \to W_2(A=120)$ ($+10$ from $T_1$ vanishes!).
+    \item \textbf{Non-Repeatable Read:} $R_1(A=100) \to W_2(A=200) \to \mathrm{Commit}_2 \to R_1(A=200)$ ($T_1$ reads two different values!).
+    \item \textbf{Phantom Read:} $T_1$ runs \texttt{COUNT(*) WHERE d=5} ($=3$) $\to T_2$ inserts row with \texttt{d=5} and commits $\to T_1$ re-runs \texttt{COUNT(*)} ($=4$).
+\end{itemize}
+\end{examplebox}
+
+\subsection{B+ Tree Latch Crabbing (Coupling) \& Lock Escalation}
+While logical SQL rows use 2PL \textbf{Locks} held until commit, concurrent threads traversing shared in-memory B+ Tree pages use lightweight \textbf{Latches} released immediately during traversal via \textbf{Latch Crabbing}:
+\begin{algobox}{B+ Tree Latch Crabbing Protocol (Search, Insert, Delete)}
+\begin{enumerate}
+    \item \textbf{Search:} Acquire \texttt{S}-latch on Root $\to$ acquire \texttt{S}-latch on Child $\to$ immediately release \texttt{S}-latch on Parent (repeat down to leaf).
+    \item \textbf{Insert / Delete:} Acquire \texttt{X}-latch on Root $\to$ acquire \texttt{X}-latch on Child. If Child is \textbf{safe} (will \emph{not} split on insert, i.e., $< \text{max}$ keys; or will \emph{not} merge/borrow on delete, i.e., $> \text{min}$ keys), immediately release \emph{all} ancestor \texttt{X}-latches!
+    \item \textbf{Optimistic Crabbing Optimization:} Because internal-node splits are rare ($< 1\%$), acquire \texttt{S}-latches down to the leaf and \texttt{X}-latch only the leaf; if the leaf turns out unsafe, abort and retry with full pessimistic \texttt{X}-latching!
+\end{enumerate}
+\end{algobox}
+Meanwhile, \textbf{Lock Escalation} automatically promotes thousands of row-level \texttt{X}-locks on a single table into one table-level \texttt{X}-lock when lock-manager memory exceeds a threshold (e.g., 5000 locks in SQL Server).
+
+\section*{Chapter 4 Practice Exercises}
+\begin{enumerate}
+    \item Explain why an \texttt{IX} lock at the table level is compatible with another transaction's \texttt{IS} lock, yet incompatible with a table-level \texttt{S} lock.
+    \item Trace what happens under Wait-Die vs. Wound-Wait when $T_1 (TS=5)$ holds item $X$ and $T_2 (TS=12)$ requests an $X$-lock, and vice versa.
+    \item Construct a two-transaction schedule demonstrating a \textbf{Lost Update} anomaly under Read Committed and show how \texttt{SELECT ... FOR UPDATE} fixes it.
+    \item Why does Snapshot Isolation permit Write Skew, and how does Serializable Snapshot Isolation (SSI) prevent it without blocking readers?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 4 Key Takeaways}
+\begin{itemize}
+    \item Strict 2PL guarantees conflict serializability and strictness; Multiple Granularity Locking uses \texttt{IS}, \texttt{IX}, and \texttt{SIX} intention locks.
+    \item MVCC keeps readers and writers non-blocking, but standard Snapshot Isolation allows Write Skew unless upgraded to SSI.
+    \item Phantom reads require Index-Range / Next-Key Gap Locking or SSI predicate tracking.
+\end{itemize}
+\end{summarybox}

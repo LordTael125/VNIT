@@ -1,0 +1,264 @@
+% ==============================================================================
+% APPENDIX A: MASTER FORMULA, CONSTANTS & PROTOCOL REFERENCE SHEET
+% ==============================================================================
+\chapter{Master Formula, Constants \& Protocol Reference}
+\label{app:reference}
+
+This appendix consolidates every mathematical formula, standard lookup table (DES $S_1$--$S_8$, AES S-Box \& Inverse S-Box, SHA-512 constants $K_0$--$K_{79}$), small-prime primitive root table, and network port specification required across CSL528.
+
+% ==============================================================================
+\section{Complete Cryptographic Equation Summary}
+\label{app:eq_sheet}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries}p{3.4cm} p{5.5cm} p{5.7cm}}
+\toprule
+Primitive & Core Equations & Key Parameters / Conditions \\
+\midrule
+\endfirsthead
+\toprule
+Primitive & Core Equations & Key Parameters / Conditions \\
+\midrule
+\endhead
+Caesar / Affine & $C \equiv (ap + b) \bmod 26$ & $\gcd(a, 26)=1$; $P \equiv a^{-1}(C-b) \bmod 26$ \\
+Hill Cipher ($m\times m$) & $\mathbf{c} \equiv \mathbf{K}\mathbf{p} \bmod 26$ & $\gcd(\det\mathbf{K}, 26)=1$; $\mathbf{K}^{-1} \equiv (\det\mathbf{K})^{-1}\operatorname{adj}(\mathbf{K})$ \\
+Vigen\`ere & $c_i \equiv (p_i + k_{i \bmod m}) \bmod 26$ & Period $m$; broken by Kasiski + IoC \\
+DES & $L_i = R_{i-1},\ R_i = L_{i-1} \oplus F(R_{i-1}, K_i)$ & 64b block, 56b key, 16 rounds, 48b subkeys \\
+2DES & $C = E_{K_2}(E_{K_1}(P))$ & Vulnerable to MITM ($2^{57}$) \\
+3DES (EDE) & $C = E_{K_3}(D_{K_2}(E_{K_1}(P)))$ & 168b key (112b effective); 64b block \\
+AES & \texttt{SubBytes}, \texttt{ShiftRows}, \texttt{MixColumns}, \texttt{AddRoundKey} & $\GF(2^8)$ mod $x^8+x^4+x^3+x+1$ (\texttt{0x11B}) \\
+ECB Mode & $C_i = E_K(P_i)$ & Deterministic; leaks block patterns \\
+CBC Mode & $C_i = E_K(P_i \oplus C_{i-1}),\ C_0 = \mathrm{IV}$ & Random unpredictable $\mathrm{IV}$ \\
+CFB Mode & $C_i = P_i \oplus \mathrm{MSB}_s(E_K(\text{ShiftReg}))$ & Self-synchronizing stream mode \\
+OFB Mode & $O_i = E_K(O_{i-1}),\ C_i = P_i \oplus O_i$ & Precomputable keystream; no error prop. \\
+CTR Mode & $C_i = P_i \oplus E_K(\mathrm{Nonce} \parallel i)$ & Unique $(\mathrm{Key},\mathrm{Nonce})$; 100\% parallel \\
+Fermat / Euler & $a^{p-1}\equiv 1 \pmod p$;\ $a^{\phi(n)}\equiv 1 \pmod n$ & $\gcd(a,n)=1$ \\
+CRT & $x \equiv \sum a_i M_i (M_i^{-1} \bmod m_i) \pmod M$ & Pairwise coprime $m_i$ \\
+RSA Encryption & $C = M^e \bmod n,\ M = C^d \bmod n$ & $ed \equiv 1 \pmod{(p-1)(q-1)}$ \\
+ElGamal Encryption & $C_1 = g^k \bmod p,\ C_2 = My^k \bmod p$ & $y=g^x \bmod p$; $M = C_2 (C_1^x)^{-1} \bmod p$ \\
+HMAC & $H((K^+ \oplus \texttt{opad}) \parallel H((K^+ \oplus \texttt{ipad}) \parallel M))$ & $\texttt{ipad}=\texttt{0x36}$, $\texttt{opad}=\texttt{0x5C}$ \\
+RSA Signature & $\sigma = H(M)^d \bmod n$ & Verify $\sigma^e \equiv H(M) \pmod n$ \\
+ElGamal Signature & $r = g^k \bmod p,\ s = k^{-1}(h - xr) \bmod (p-1)$ & Verify $y^r r^s \equiv g^h \pmod p$ \\
+Schnorr Signature & $r = g^k \bmod p,\ e = H(M \parallel r),\ s = (k-xe) \bmod q$ & Verify $H(M \parallel g^s y^e) = e$ \\
+DSA / DSS & $r = (g^k \bmod p)\bmod q,\ s = k^{-1}(z+xr)\bmod q$ & Verify $(g^{zw} y^{rw} \bmod p)\bmod q = r$ \\
+Diffie--Hellman & $A = g^a \bmod p,\ B = g^b \bmod p,\ K = g^{ab} \bmod p$ & Authenticate to defeat MitM \\
+\bottomrule
+\caption{Master Equation Sheet Across All CSL528 Modules.}
+\end{longtable}
+
+% ==============================================================================
+\section{Complete FIPS 46-3 DES S-Boxes ($S_1$--$S_8$) \& $IP^{-1}$}
+\label{app:des_tables}
+% ==============================================================================
+
+Each row $r \in \{0,1,2,3\}$ is indexed by outer bits $(b_1 b_6)_2$ and each column $c \in \{0 \dots 15\}$ by inner bits $(b_2 b_3 b_4 b_5)_2$.
+
+\begin{longtable}{c|cccccccccccccccc}
+\toprule
+\textbf{Row} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{10} & \textbf{11} & \textbf{12} & \textbf{13} & \textbf{14} & \textbf{15} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Row} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{10} & \textbf{11} & \textbf{12} & \textbf{13} & \textbf{14} & \textbf{15} \\
+\midrule
+\endhead
+\multicolumn{17}{l}{\textbf{S-Box $S_1$}} \\
+R0 & 14 & 4 & 13 & 1 & 2 & 15 & 11 & 8 & 3 & 10 & 6 & 12 & 5 & 9 & 0 & 7 \\
+R1 & 0 & 15 & 7 & 4 & 14 & 2 & 13 & 1 & 10 & 6 & 12 & 11 & 9 & 5 & 3 & 8 \\
+R2 & 4 & 1 & 14 & 8 & 13 & 6 & 2 & 11 & 15 & 12 & 9 & 7 & 3 & 10 & 5 & 0 \\
+R3 & 15 & 12 & 8 & 2 & 4 & 9 & 1 & 7 & 5 & 11 & 3 & 14 & 10 & 0 & 6 & 13 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_2$}} \\
+R0 & 15 & 1 & 8 & 14 & 6 & 11 & 3 & 4 & 9 & 7 & 2 & 13 & 12 & 0 & 5 & 10 \\
+R1 & 3 & 13 & 4 & 7 & 15 & 2 & 8 & 14 & 12 & 0 & 1 & 10 & 6 & 9 & 11 & 5 \\
+R2 & 0 & 14 & 7 & 11 & 10 & 4 & 13 & 1 & 5 & 8 & 12 & 6 & 9 & 3 & 2 & 15 \\
+R3 & 13 & 8 & 10 & 1 & 3 & 15 & 4 & 2 & 11 & 6 & 7 & 12 & 0 & 5 & 14 & 9 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_3$}} \\
+R0 & 10 & 0 & 9 & 14 & 6 & 3 & 15 & 5 & 1 & 13 & 12 & 7 & 11 & 4 & 2 & 8 \\
+R1 & 13 & 7 & 0 & 9 & 3 & 4 & 6 & 10 & 2 & 8 & 5 & 14 & 12 & 11 & 15 & 1 \\
+R2 & 13 & 6 & 4 & 9 & 8 & 15 & 3 & 0 & 11 & 1 & 2 & 12 & 5 & 10 & 14 & 7 \\
+R3 & 1 & 10 & 13 & 0 & 6 & 9 & 8 & 7 & 4 & 15 & 14 & 3 & 11 & 5 & 2 & 12 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_4$}} \\
+R0 & 7 & 13 & 14 & 3 & 0 & 6 & 9 & 10 & 1 & 2 & 8 & 5 & 11 & 12 & 4 & 15 \\
+R1 & 13 & 8 & 11 & 5 & 6 & 15 & 0 & 3 & 4 & 7 & 2 & 12 & 1 & 10 & 14 & 9 \\
+R2 & 10 & 6 & 9 & 0 & 12 & 11 & 7 & 13 & 15 & 1 & 3 & 14 & 5 & 2 & 8 & 4 \\
+R3 & 3 & 15 & 0 & 6 & 10 & 1 & 13 & 8 & 9 & 4 & 5 & 11 & 12 & 7 & 2 & 14 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_5$}} \\
+R0 & 2 & 12 & 4 & 1 & 7 & 10 & 11 & 6 & 8 & 5 & 3 & 15 & 13 & 0 & 14 & 9 \\
+R1 & 14 & 11 & 2 & 12 & 4 & 7 & 13 & 1 & 5 & 0 & 15 & 10 & 3 & 9 & 8 & 6 \\
+R2 & 4 & 2 & 1 & 11 & 10 & 13 & 7 & 8 & 15 & 9 & 12 & 5 & 6 & 3 & 0 & 14 \\
+R3 & 11 & 8 & 12 & 7 & 1 & 14 & 2 & 13 & 6 & 15 & 0 & 9 & 10 & 4 & 5 & 3 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_6$}} \\
+R0 & 12 & 1 & 10 & 15 & 9 & 2 & 6 & 8 & 0 & 13 & 3 & 4 & 14 & 7 & 5 & 11 \\
+R1 & 10 & 15 & 4 & 2 & 7 & 12 & 9 & 5 & 6 & 1 & 13 & 14 & 0 & 11 & 3 & 8 \\
+R2 & 9 & 14 & 15 & 5 & 2 & 8 & 12 & 3 & 7 & 0 & 4 & 10 & 1 & 13 & 11 & 6 \\
+R3 & 4 & 3 & 2 & 12 & 9 & 5 & 15 & 10 & 11 & 14 & 1 & 7 & 6 & 0 & 8 & 13 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_7$}} \\
+R0 & 4 & 11 & 2 & 14 & 15 & 0 & 8 & 13 & 3 & 12 & 9 & 7 & 5 & 10 & 6 & 1 \\
+R1 & 13 & 0 & 11 & 7 & 4 & 9 & 1 & 10 & 14 & 3 & 5 & 12 & 2 & 15 & 8 & 6 \\
+R2 & 1 & 4 & 11 & 13 & 12 & 3 & 7 & 14 & 10 & 15 & 6 & 8 & 0 & 5 & 9 & 2 \\
+R3 & 6 & 11 & 13 & 8 & 1 & 4 & 10 & 7 & 9 & 5 & 0 & 15 & 14 & 2 & 3 & 12 \\
+\midrule
+\multicolumn{17}{l}{\textbf{S-Box $S_8$}} \\
+R0 & 13 & 2 & 8 & 4 & 6 & 15 & 11 & 1 & 10 & 9 & 3 & 14 & 5 & 0 & 12 & 7 \\
+R1 & 1 & 15 & 13 & 8 & 10 & 3 & 7 & 4 & 12 & 5 & 6 & 11 & 0 & 14 & 9 & 2 \\
+R2 & 7 & 11 & 4 & 1 & 9 & 12 & 14 & 2 & 0 & 6 & 10 & 13 & 15 & 3 & 5 & 8 \\
+R3 & 2 & 1 & 14 & 7 & 4 & 10 & 8 & 13 & 15 & 12 & 9 & 0 & 3 & 5 & 6 & 11 \\
+\bottomrule
+\caption{All Eight Standard DES Substitution Boxes ($S_1$--$S_8$, FIPS 46-3).}
+\end{longtable}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{l|p{12.6cm}}
+\toprule
+\textbf{Table} & \textbf{64-Bit Mapping} \\
+\midrule
+\textbf{$IP^{-1}$} & \texttt{40 8 48 16 56 24 64 32 | 39 7 47 15 55 23 63 31 | 38 6 46 14 54 22 62 30 | 37 5 45 13 53 21 61 29 | 36 4 44 12 52 20 60 28 | 35 3 43 11 51 19 59 27 | 34 2 42 10 50 18 58 26 | 33 1 41 9 49 17 57 25} \\
+\bottomrule
+\end{tabular}
+\caption{DES Inverse Initial Permutation ($IP^{-1}$).}
+\end{table}
+
+% ==============================================================================
+\section{Complete FIPS-197 AES Inverse S-Box \& $\GF(2^8)$ Guide}
+\label{app:aes_invsbox}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{c|cccccccccccccccc}
+\toprule
+\textbf{x \textbackslash y} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{a} & \textbf{b} & \textbf{c} & \textbf{d} & \textbf{e} & \textbf{f} \\
+\midrule
+\textbf{0} & 52 & 09 & 6a & d5 & 30 & 36 & a5 & 38 & bf & 40 & a3 & 9e & 81 & f3 & d7 & fb \\
+\textbf{1} & 7c & e3 & 39 & 82 & 9b & 2f & ff & 87 & 34 & 8e & 43 & 44 & c4 & de & e9 & cb \\
+\textbf{2} & 54 & 7b & 94 & 32 & a6 & c2 & 23 & 3d & ee & 4c & 95 & 0b & 42 & fa & c3 & 4e \\
+\textbf{3} & 08 & 2e & a1 & 66 & 28 & d9 & 24 & b2 & 76 & 5b & a2 & 49 & 6d & 8b & d1 & 25 \\
+\textbf{4} & 72 & f8 & f6 & 64 & 86 & 68 & 98 & 16 & d4 & a4 & 5c & cc & 5d & 65 & b6 & 92 \\
+\textbf{5} & 6c & 70 & 48 & 50 & fd & ed & b9 & da & 5e & 15 & 46 & 57 & a7 & 8d & 9d & 84 \\
+\textbf{6} & 90 & d8 & ab & 00 & 8c & bc & d3 & 0a & f7 & e4 & 58 & 05 & b8 & b3 & 45 & 06 \\
+\textbf{7} & d0 & 2c & 1e & 8f & ca & 3f & 0f & 02 & c1 & af & bd & 03 & 01 & 13 & 8a & 6b \\
+\textbf{8} & 3a & 91 & 11 & 41 & 4f & 67 & dc & ea & 97 & f2 & cf & ce & f0 & b4 & e6 & 73 \\
+\textbf{9} & 96 & ac & 74 & 22 & e7 & ad & 35 & 85 & e2 & f9 & 37 & e8 & 1c & 75 & df & 6e \\
+\textbf{a} & 47 & f1 & 1a & 71 & 1d & 29 & c5 & 89 & 6f & b7 & 62 & 0e & aa & 18 & be & 1b \\
+\textbf{b} & fc & 56 & 3e & 4b & c6 & d2 & 79 & 20 & 9a & db & c0 & fe & 78 & cd & 5a & f4 \\
+\textbf{c} & 1f & dd & a8 & 33 & 88 & 07 & c7 & 31 & b1 & 12 & 10 & 59 & 27 & 80 & ec & 5f \\
+\textbf{d} & 60 & 51 & 7f & a9 & 19 & b5 & 4a & 0d & 2d & e5 & 7a & 9f & 93 & c9 & 9c & ef \\
+\textbf{e} & a0 & e0 & 3b & 4d & ae & 2a & f5 & b0 & c8 & eb & bb & 3c & 83 & 53 & 99 & 61 \\
+\textbf{f} & 17 & 2b & 04 & 7e & ba & 77 & d6 & 26 & e1 & 69 & 14 & 63 & 55 & 21 & 0c & 7d \\
+\bottomrule
+\end{tabular}
+\caption{Complete FIPS-197 AES Inverse S-Box (\texttt{InvSubBytes}, e.g., Row \texttt{e}, Col \texttt{d} $\to \texttt{53}$).}
+\end{table}
+
+% ==============================================================================
+\section{Complete SHA-512 80 Round Constants ($K_0$--$K_{79}$)}
+\label{app:sha512_k}
+% ==============================================================================
+
+Each constant $K_t$ is the first 64 bits of the fractional part of $\sqrt[3]{p_{t+1}}$ for the first 80 prime numbers $2, 3, 5, \dots, 409$:
+
+\begingroup
+\footnotesize
+\begin{longtable}{>{\bfseries}p{1.9cm} cccc}
+\toprule
+Indices & $K_t$ & $K_{t+1}$ & $K_{t+2}$ & $K_{t+3}$ \\
+\midrule
+\endfirsthead
+\toprule
+Indices & $K_t$ & $K_{t+1}$ & $K_{t+2}$ & $K_{t+3}$ \\
+\midrule
+\endhead
+$K_{0}..K_{3}$ & \texttt{428a2f98d728ae22} & \texttt{7137449123ef65cd} & \texttt{b5c0fbcfec4d3b2f} & \texttt{e9b5dba58189dbbc} \\
+$K_{4}..K_{7}$ & \texttt{3956c25bf348b538} & \texttt{59f111f1b605d019} & \texttt{923f82a4af194f9b} & \texttt{ab1c5ed5da6d8118} \\
+$K_{8}..K_{11}$ & \texttt{d807aa98a3030242} & \texttt{12835b0145706fbe} & \texttt{243185be4ee4b28c} & \texttt{550c7dc3d5ffb4e2} \\
+$K_{12}..K_{15}$ & \texttt{72be5d74f27b896f} & \texttt{80deb1fe3b1696b1} & \texttt{9bdc06a725c71235} & \texttt{c19bf174cf692694} \\
+$K_{16}..K_{19}$ & \texttt{e49b69c19ef14ad2} & \texttt{efbe4786384f25e3} & \texttt{0fc19dc68b8cd5b5} & \texttt{240ca1cc77ac9c65} \\
+$K_{20}..K_{23}$ & \texttt{2de92c6f592b0275} & \texttt{4a7484aa6ea6e483} & \texttt{5cb0a9dcbd41fbd4} & \texttt{76f988da831153b5} \\
+$K_{24}..K_{27}$ & \texttt{983e5152ee66dfab} & \texttt{a831c66d2db43210} & \texttt{b00327c898fb213f} & \texttt{bf597fc7beef0ee4} \\
+$K_{28}..K_{31}$ & \texttt{c6e00bf33da88fc2} & \texttt{d5a79147930aa725} & \texttt{06ca6351e003826f} & \texttt{142929670a0e6e70} \\
+$K_{32}..K_{35}$ & \texttt{27b70a8546d22ffc} & \texttt{2e1b21385c26c926} & \texttt{4d2c6dfc5ac42aed} & \texttt{53380d139d95b3df} \\
+$K_{36}..K_{39}$ & \texttt{650a73548baf63de} & \texttt{766a0abb3c77b2a8} & \texttt{81c2c92e47edaee6} & \texttt{92722c851482353b} \\
+$K_{40}..K_{43}$ & \texttt{a2bfe8a14cf10364} & \texttt{a81a664bbc423001} & \texttt{c24b8b70d0f89791} & \texttt{c76c51a30654be30} \\
+$K_{44}..K_{47}$ & \texttt{d192e819d6ef5218} & \texttt{d69906245565a910} & \texttt{f40e35855771202a} & \texttt{106aa07032bbd1b8} \\
+$K_{48}..K_{51}$ & \texttt{19a4c116b8d2d0c8} & \texttt{1e376c085141ab53} & \texttt{2748774cdf8eeb99} & \texttt{34b0bcb5e19b48a8} \\
+$K_{52}..K_{55}$ & \texttt{391c0cb3c5c95a63} & \texttt{4ed8aa4ae3418acb} & \texttt{5b9cca4f7763e373} & \texttt{682e6ff3d6b2b8a3} \\
+$K_{56}..K_{59}$ & \texttt{748f82ee5defb2fc} & \texttt{78a5636f43172f60} & \texttt{84c87814a1f0ab72} & \texttt{8cc702081a6439ec} \\
+$K_{60}..K_{63}$ & \texttt{90befffa23631e28} & \texttt{a4506cebde82bde9} & \texttt{bef9a3f7b2c67915} & \texttt{c67178f2e372532b} \\
+$K_{64}..K_{67}$ & \texttt{ca273eceea26619c} & \texttt{d186b8c721c0c207} & \texttt{eada7dd6cde0eb1e} & \texttt{f57d4f7fee6ed178} \\
+$K_{68}..K_{71}$ & \texttt{06f067aa72176fba} & \texttt{0a637dc5a2c898a6} & \texttt{113f9804bef90dae} & \texttt{1b710b35131c471b} \\
+$K_{72}..K_{75}$ & \texttt{28db77f523047d84} & \texttt{32caab7b40c72493} & \texttt{3c9ebe0a15c9bebc} & \texttt{431d67c49c100d4c} \\
+$K_{76}..K_{79}$ & \texttt{4cc5d4becb3e42b6} & \texttt{597f299cfc657e2a} & \texttt{5fcb6fab3ad6faec} & \texttt{6c44198c4a475817} \\
+\bottomrule
+\caption{All 80 Standard 64-Bit SHA-512 Round Constants (FIPS 180-4).}
+\end{longtable}
+\endgroup
+
+% ==============================================================================
+\section{Alphabet Mapping, Small Primes \& Network Ports}
+\label{app:misc_ref}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{cccccccccccccc}
+\toprule
+A & B & C & D & E & F & G & H & I & J & K & L & M \\
+0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 \\
+\midrule
+N & O & P & Q & R & S & T & U & V & W & X & Y & Z \\
+13 & 14 & 15 & 16 & 17 & 18 & 19 & 20 & 21 & 22 & 23 & 24 & 25 \\
+\bottomrule
+\end{tabular}
+\caption{Standard Mod-26 Letter-to-Integer Encoding Table for Classical Ciphers.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{c c c X}
+\toprule
+\textbf{Prime $p$} & \textbf{$\phi(p)=p-1$} & \textbf{$\phi(p-1)$ (\# Generators)} & \textbf{All Primitive Roots Modulo $p$} \\
+\midrule
+7 & 6 & 2 & $3,\ 5$ \\
+11 & 10 & 4 & $2,\ 6,\ 7,\ 8$ \\
+13 & 12 & 4 & $2,\ 6,\ 7,\ 11$ \\
+17 & 16 & 8 & $3,\ 5,\ 6,\ 7,\ 10,\ 11,\ 12,\ 14$ \\
+19 & 18 & 6 & $2,\ 3,\ 10,\ 13,\ 14,\ 15$ \\
+23 & 22 & 10 & $5,\ 7,\ 10,\ 11,\ 14,\ 15,\ 17,\ 19,\ 20,\ 21$ \\
+\bottomrule
+\end{tabularx}
+\caption{Primitive Roots (Generators) for Common Exam Primes.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{c l X}
+\toprule
+\textbf{TCP/UDP Port} & \textbf{Protocol} & \textbf{Security / Firewall Relevance} \\
+\midrule
+22 / TCP & SSH & Encrypted remote shell \& SCP (replaces cleartext Telnet port 23). \\
+25 / TCP & SMTP & Email relay (often placed on DMZ Mail Bastion; paired with STARTTLS/PGP). \\
+53 / UDP, TCP & DNS & Domain resolution (DNSSEC adds asymmetric authenticity). \\
+80 / TCP & HTTP & Unencrypted web traffic (redirected to 443). \\
+88 / TCP, UDP & Kerberos & AS-REQ / TGS-REQ ticket exchanges in enterprise SSO. \\
+443 / TCP & HTTPS & HTTP over TLS (ECDHE + AES-GCM + X.509 certificates). \\
+\bottomrule
+\end{tabularx}
+\caption{Essential Network Ports Referenced in Key Management and Firewall Rules.}
+\end{table}

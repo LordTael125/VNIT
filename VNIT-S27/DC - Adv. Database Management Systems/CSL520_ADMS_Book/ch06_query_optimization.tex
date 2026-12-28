@@ -1,0 +1,272 @@
+% ==============================================================================
+% CHAPTER 6: QUERY PROCESSING & COST-BASED QUERY OPTIMIZATION
+% ==============================================================================
+\chapter{Query Processing, Relational Equivalences \& Cost-Based Optimization}
+\label{ch:query_opt}
+
+\begin{corebox}{From Declarative SQL to Optimal Physical Execution}
+SQL specifies \emph{what} result is desired without specifying \emph{how} to access tables, which indexes to probe, or in what order to join relations. A single 4-table SQL query can have thousands of algebraically equivalent execution plans differing by $10{,}000\times$ in runtime! The \textbf{Query Optimizer} bridges this gap by combining heuristic algebraic transformations with statistical \textbf{Cost-Based Plan Enumeration}.
+\end{corebox}
+
+% ==============================================================================
+\section{Query Processing Pipeline \& Volcano Iterator Model}
+\label{sec:query_pipeline}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.75cm]
+    \node[blkblue, minimum width=2.1cm] (sql) {SQL Query};
+    \node[blk, right=0.65cm of sql, minimum width=2.5cm] (parse) {Parser \& Binder\\(Syntax + Catalog\\Type Check)};
+    \node[blkamber, right=0.65cm of parse, minimum width=2.7cm] (rew) {Logical Rewriter\\(RA Equivalences +\\MV Matching)};
+    \node[blkgreen, right=0.65cm of rew, minimum width=2.9cm] (opt) {Cost-Based Optimizer\\(System R DP +\\Access Paths)};
+    \node[blkpurple, right=0.65cm of opt, minimum width=2.5cm] (exec) {Execution Engine\\(Volcano Iterator\\Pull Pipeline)};
+
+    \node[blkred, below=0.8cm of opt, minimum width=3.6cm] (cat) {System Catalog \& Statistics\\($n_r,\ b_r,\ V(A,r)$, Histograms)};
+
+    \draw[arr] (sql)--(parse); \draw[arr] (parse)--(rew);
+    \draw[arr] (rew)--(opt); \draw[arr] (opt)--(exec);
+    \draw[arr] (cat)--(opt);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End SQL Compilation, Heuristic Rewriting, Cost-Based Optimization, and Execution Pipeline.}
+\end{figure}
+
+\subsection{The Volcano (Iterator) Execution Model}
+Physical operators implement a uniform three-method pull interface---\texttt{open()}, \texttt{next()}, and \texttt{close()}---allowing operators to be composed into arbitrary pipelines without materializing intermediate results to disk (except at blocking operators like \texttt{Sort} or \texttt{Hash Build}). Modern analytical engines also vectorize \texttt{next()} to return batches of $1024$ column values at once to eliminate per-tuple virtual-call overhead.
+
+% ==============================================================================
+\section{Heuristic Optimization \& Relational Algebra Equivalences}
+\label{sec:ra_equiv}
+% ==============================================================================
+
+Before enumerating physical join algorithms, the logical rewriter applies equivalence rules to shrink intermediate relation sizes:
+\begin{enumerate}
+    \item \textbf{Cascade of Selections:} $\sel_{c_1 \land c_2}(E) \equiv \sel_{c_1}(\sel_{c_2}(E))$.
+    \item \textbf{Commutativity of Selections:} $\sel_{c_1}(\sel_{c_2}(E)) \equiv \sel_{c_2}(\sel_{c_1}(E))$.
+    \item \textbf{Cascade of Projections:} $\proj_{L_1}(\proj_{L_2}(\dots(\proj_{L_n}(E))\dots)) \equiv \proj_{L_1}(E)$ when $L_1 \subseteq L_2 \subseteq \dots \subseteq L_n$.
+    \item \textbf{Commutativity \& Associativity of Joins:} $E_1 \njoin E_2 \equiv E_2 \njoin E_1$ and $(E_1 \njoin E_2) \njoin E_3 \equiv E_1 \njoin (E_2 \njoin E_3)$.
+    \item \textbf{Selection Push-Down Across Joins:} If predicate $c$ references attributes only in $E_1$, then $\sel_c(E_1 \njoin E_2) \equiv \sel_c(E_1) \njoin E_2$. If $c = c_1 \land c_2$ splits cleanly, $\sel_{c_1 \land c_2}(E_1 \njoin E_2) \equiv \sel_{c_1}(E_1) \njoin \sel_{c_2}(E_2)$.
+    \item \textbf{Projection Push-Down:} Keep only output attributes plus join/filter keys below a join to narrow intermediate tuples.
+    \item \textbf{Replacing Cartesian Product + Selection:} $\sel_\theta(E_1 \times E_2) \equiv E_1 \njoin_\theta E_2$.
+\end{enumerate}
+
+\begin{examplebox}{Heuristic Query Tree Optimization Trace}
+Optimize SQL: \texttt{SELECT e.ename FROM Emp e, Dept d WHERE e.did = d.did AND d.loc = 'Nagpur' AND e.sal > 80000;}
+\begin{itemize}
+    \item \textbf{Initial Canonical Tree:} $\proj_{\text{ename}}\Big(\sel_{\text{e.did=d.did} \land \text{d.loc='Nagpur'} \land \text{e.sal>80000}}(\text{Emp} \times \text{Dept})\Big)$ --- materializes the entire Cartesian product $|\text{Emp}| \times |\text{Dept}|$ first!
+    \item \textbf{Optimized Tree:} Push selections below the join and combine join condition into an equi-join, plus push projections to keep only \texttt{(ename, did)} from \texttt{Emp} and \texttt{(did)} from \texttt{Dept}:
+    \[
+        \proj_{\text{ename}}\Big( \proj_{\text{ename, did}}\big(\sel_{\text{sal}>80000}(\text{Emp})\big) \;\njoin_{\text{did}=\text{did}}\; \proj_{\text{did}}\big(\sel_{\text{loc='Nagpur'}}(\text{Dept})\big) \Big).
+    \]
+\end{itemize}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.7cm]
+    % Unoptimized
+    \node[blkred, minimum width=2.3cm] (u1) {$\proj_{\text{ename}}$};
+    \node[blkred, below=0.4cm of u1, minimum width=3.4cm] (u2) {$\sel_{\text{e.did=d.did} \land \text{loc} \land \text{sal}}$};
+    \node[blk, below=0.4cm of u2, minimum width=1.6cm] (u3) {$\times$};
+    \node[blk, below left=0.4cm and 0.1cm of u3, minimum width=1.4cm] (u4) {\texttt{Emp}};
+    \node[blk, below right=0.4cm and 0.1cm of u3, minimum width=1.4cm] (u5) {\texttt{Dept}};
+    \draw[arr] (u2)--(u1); \draw[arr] (u3)--(u2); \draw[arr] (u4)--(u3); \draw[arr] (u5)--(u3);
+    \node[above=0.2cm of u1, font=\footnotesize\sffamily\bfseries\color{dbAccent}] {Canonical Tree (Slow $\times$)};
+
+    % Optimized
+    \node[blkgreen, right=4.6cm of u1, minimum width=2.3cm] (o1) {$\proj_{\text{ename}}$};
+    \node[blkgreen, below=0.4cm of o1, minimum width=2.6cm] (o2) {$\njoin_{\text{did=did}}$};
+    \node[blkblue, below left=0.45cm and 0.3cm of o2, minimum width=2.4cm] (o3) {$\proj_{\text{ename,did}}(\sel_{\text{sal}>80k})$};
+    \node[blkblue, below right=0.45cm and 0.3cm of o2, minimum width=2.4cm] (o4) {$\proj_{\text{did}}(\sel_{\text{loc='Nagpur'}})$};
+    \node[blk, below=0.4cm of o3, minimum width=1.5cm] (o5) {\texttt{Emp}};
+    \node[blk, below=0.4cm of o4, minimum width=1.5cm] (o6) {\texttt{Dept}};
+    \draw[arr] (o2)--(o1); \draw[arr] (o3)--(o2); \draw[arr] (o4)--(o2);
+    \draw[arr] (o5)--(o3); \draw[arr] (o6)--(o4);
+    \node[above=0.2cm of o1, font=\footnotesize\sffamily\bfseries\color{dbGreen}] {Pushed-Down Algebraic Plan};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Heuristic Relational Algebra Tree Transformation Pushing Selections and Projections Below Joins.}
+\end{figure}
+
+% ==============================================================================
+\section{External Merge Sort \& Physical Join Algorithms (Cost Models)}
+\label{sec:join_costs}
+% ==============================================================================
+
+\subsection{External Multi-Way Merge Sort}
+To sort a relation occupying $B$ disk blocks when only $M$ buffer frames are available ($B > M$):
+\begin{itemize}
+    \item \textbf{Pass 0 (Sort Runs):} Read $M$ blocks at a time into RAM, sort via Quicksort, and write out $N_0 = \lceil B / M \rceil$ sorted runs ($2B$ I/Os).
+    \item \textbf{Passes $1 \dots k$ (Merge):} Merge up to $(M - 1)$ runs simultaneously using 1 input frame per run and 1 output frame. Total number of merge passes $= \lceil \log_{M-1}(B / M) \rceil$.
+\end{itemize}
+\[
+    \text{Total External Sort I/O Cost} = 2 B \cdot \Big( 1 + \lceil \log_{M-1} \lceil B / M \rceil \rceil \Big).
+\]
+For example, sorting $B = 10{,}000$ pages with $M = 101$ buffer frames yields $\lceil 10000/101 \rceil = 100$ initial runs merged in $1$ pass ($100$-way merge), costing $2 \times 10{,}000 \times (1 + 1) = \mathbf{40{,}000}$ I/Os.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blk, minimum width=2.3cm] (in) {Unsorted File\\($B$ Disk Pages)};
+    \node[blkamber, right=0.7cm of in, minimum width=2.8cm] (p0) {\textbf{Pass 0: Sort Runs}\\Read $M$ pages $\to$ Quicksort\\Write $N_0 = \lceil B/M \rceil$ runs};
+    \node[blkblue, right=0.8cm of p0, minimum width=3.1cm] (p1) {\textbf{Pass 1..k: $(M-1)$-Way Merge}\\1 Input Frame per Run\\+ 1 Output Frame};
+    \node[blkgreen, right=0.8cm of p1, minimum width=2.3cm] (out) {Sorted Output\\($B$ Disk Pages)};
+    \draw[arr] (in)--(p0); \draw[arr] (p0)--(p1); \draw[arr] (p1)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{External Multi-Way Merge Sort Architecture ($M$ Buffer Pool Frames).}
+\end{figure}
+
+\subsection{Physical Join Algorithms \& Exact I/O Cost Comparison}
+Let outer relation $r$ occupy $b_r$ blocks ($n_r$ tuples), inner relation $s$ occupy $b_s$ blocks ($n_s$ tuples), and buffer memory hold $M$ pages:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} p{4.2cm} X}
+\toprule
+Join Algorithm & Disk I/O Cost Formula & Best Applicability \& Requirements \\
+\midrule
+Tuple Nested Loop (SNLJ) & $b_r + n_r \cdot b_s$ & Worst case; only usable if inner relation is tiny ($1$ page) or indexed. \\
+Block Nested Loop (BNLJ) & $b_r + \lceil \frac{b_r}{M - 2} \rceil \cdot b_s$ & Works for non-equi ($\theta$) joins; always choose smaller relation ($b_r < b_s$) as outer! \\
+Index Nested Loop (INLJ) & $b_r + n_r \cdot c_{\text{idx}}$ & Ideal when outer $r$ is small/filtered and inner $s$ has a B+ Tree or Hash index on join key ($c_{\text{idx}} \approx 1\text{--}3$ I/Os). \\
+Sort-Merge Join (SMJ) & $3(b_r + b_s)$ (if $M > \sqrt{\max(b_r, b_s)}$) & Optimal when inputs are already sorted (e.g., clustered B+ tree) or output needs \texttt{ORDER BY} on join key! \\
+Grace Hash Join (GHJ) & $3(b_r + b_s)$ (assuming $M > \sqrt{b_r}$) & Fastest for unsorted large equi-joins; partitions both inputs into $M-1$ buckets, then builds in-memory hash table per bucket. \\
+\bottomrule
+\end{tabularx}
+\caption{Disk I/O Cost Models of Physical Join Operators (Ignoring Final Output Write).}
+\end{table}
+
+\begin{examplebox}{Worked Numerical Comparison of Physical Join Algorithms}
+Suppose $R$ has $b_r = 1000$ pages ($n_r = 100{,}000$), $S$ has $b_s = 500$ pages ($n_s = 20{,}000$), and buffer allocation is $M = 102$ pages. Compare I/O counts:
+\begin{enumerate}
+    \item \textbf{Simple Nested Loop Join} (with smaller $S$ as outer): $b_s + n_s \cdot b_r = 500 + 20{,}000(1000) = \mathbf{20{,}000{,}500}$ I/Os.
+    \item \textbf{Block Nested Loop Join} (smaller $S$ as outer, chunk size $M - 2 = 100$ pages):
+    \[
+        b_s + \left\lceil \frac{b_s}{M - 2} \right\rceil b_r = 500 + \left\lceil \frac{500}{100} \right\rceil \times 1000 = 500 + 5(1000) = \mathbf{5{,}500\text{ I/Os}}.
+    \]
+    \item \textbf{Sort-Merge Join:} Since $M = 102 > \sqrt{1000} \approx 31.6$, each relation sorts in 2 passes, or better: Pass 0 writes sorted runs of $R$ ($1000$) and $S$ ($500$), and the final merge joins directly on the fly in $1$ pass! Total $= 3(b_r + b_s) = 3(1000 + 500) = \mathbf{4{,}500\text{ I/Os}}$.
+    \item \textbf{Grace Hash Join:} Partition $R$ and $S$ into $100$ disk buckets ($1000+500$ read + $1000+500$ write), then read each bucket pair into RAM to hash-join ($1000+500$ read): Total $= 3(b_r + b_s) = \mathbf{4{,}500\text{ I/Os}}$.
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{System R Dynamic Programming \& Catalog Selectivity Estimation}
+\label{sec:system_r}
+% ==============================================================================
+
+\subsection{Selinger (System R) Join Ordering Algorithm}
+For $k$ relations, considering arbitrary bushy join trees creates $\frac{(2k-2)!}{(k-1)!}$ plans (over $1.7 \times 10^7$ plans for $k = 8$!). \textbf{System R} reduces this dramatically by restricting search to \textbf{left-deep join trees} (where the right child is always a base relation, maximizing pipelining) and applying dynamic programming over $2^k$ subsets:
+\begin{itemize}
+    \item \textbf{Pass 1:} Find cheapest single-table access path (Sequential Scan vs. each Index Scan) for every relation $R_i$, keeping the cheapest plan \emph{plus} any slightly costlier plan that produces an \textbf{Interesting Order} (e.g., already sorted on a join or \texttt{GROUP BY} attribute, saving a future sort!).
+    \item \textbf{Pass $m = 2 \dots k$:} For every subset $S$ of size $m$, compute $\min_{R_j \in S} \big(\mathrm{BestCost}(S \setminus \{R_j\}) + \mathrm{JoinCost}(S \setminus \{R_j\}, R_j)\big)$.
+\end{itemize}
+
+\subsection{Selectivity Estimation \& Catalog Histograms}
+The optimizer estimates result cardinality ($n_{\text{out}} = \mathrm{sel} \cdot n_r$) using catalog statistics:
+\begin{itemize}
+    \item \textbf{Equality ($A = c$):} Assuming uniform distribution, selectivity $= 1 / V(A, r)$, so estimated rows $= n_r / V(A, r)$.
+    \item \textbf{Range ($A > v$):} Using min/max bounds, $\mathrm{sel} = (\max(A) - v) / (\max(A) - \min(A))$.
+    \item \textbf{Conjunction ($P_1 \land P_2$):} Assuming independence, $\mathrm{sel}(P_1 \land P_2) = \mathrm{sel}(P_1) \cdot \mathrm{sel}(P_2)$; for disjunction, $1 - (1 - \mathrm{sel}(P_1))(1 - \mathrm{sel}(P_2))$.
+    \item \textbf{Equi-Join ($R \njoin_{R.A = S.A} S$):} Containment of value sets yields $\frac{n_r \cdot n_s}{\max(V(A, r),\ V(A, s))}$.
+    \item \textbf{Skewed Data (Histograms):} Because real data is skewed (Zipfian), DBMSs maintain \textbf{Equi-Width} (equal value intervals) and \textbf{Equi-Depth / Equi-Height} (equal tuple counts per bucket) histograms, plus Most-Common-Value (MCV) lists!
+\end{itemize}
+
+\begin{examplebox}{Worked System R Dynamic Programming 3-Way Join Enumeration ($A \njoin B \njoin C$)}
+Suppose base tables have sizes $|A| = 100,\ |B| = 10{,}000,\ |C| = 500$, and predicates connect $A\text{--}B$ and $B\text{--}C$ (while $A\text{--}C$ has no join predicate $\implies$ Cartesian product!).
+\begin{enumerate}
+    \item \textbf{Pass 1 (1-table):} Compute best access path for $\{A\}$, $\{B\}$, $\{C\}$.
+    \item \textbf{Pass 2 (2-table):} Evaluate $\{A, B\}$ (cost $\sim 100 + 10k$) and $\{B, C\}$ (cost $\sim 500 + 10k$). \textbf{Prune $\{A, C\}$} (System R avoids Cartesian products unless unavoidable!).
+    \item \textbf{Pass 3 (3-table $\{A, B, C\}$):} Compare left-deep extensions $(A \njoin B) \njoin C$ vs. $(B \njoin C) \njoin A$ (using both Hash Join and Sort-Merge Join) and pick the minimum total cost!
+\end{enumerate}
+\textbf{Hybrid Hash Join Optimization:} Improves Grace Hash Join when memory $M > \sqrt{b_r}$: keeps Bucket 0's hash table permanently in RAM during Pass 1, probing Bucket 0 tuples of $S$ on the fly and avoiding writing/re-reading Bucket 0 to temp disk!
+\end{examplebox}
+
+\subsection{Equi-Width vs. Equi-Depth Histogram Worked Skew Comparison}
+\begin{examplebox}{Why Equi-Depth Histograms Outperform Equi-Width on Skewed Data}
+Suppose 100 tuples have values: ninety tuples equal $1$, and ten tuples span $[2..100]$ ($V=11$). Partition into 2 buckets:
+\begin{itemize}
+    \item \textbf{Equi-Width ($[1..50]$ and $[51..100]$):} Bucket 1 holds $95$ tuples; Bucket 2 holds $5$ tuples. Uniformity inside Bucket 1 estimates $\text{count}(x = 1) \approx 95/50 \approx \mathbf{2}$ (off by $45\times$ from true $90$!).
+    \item \textbf{Equi-Depth (50 tuples per bucket):} Bucket 1 has boundaries $[1..1]$ (50 tuples, all equal $1$), and Bucket 2 has $[1..100]$ (40 ones + 10 others). The optimizer immediately sees value $1$ is a high-frequency skew spike, avoiding disastrous Nested Loop Join plans!
+\end{itemize}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.8cm} p{2.4cm} X}
+\toprule
+Physical Operator & Pipeline Blocking? & Memory & Execution Behavior \\
+\midrule
+Seq Scan / Index Scan & Streaming (Non-blocking) & $O(1)$ buffer page & Yields rows one-by-one via \texttt{next()} immediately. \\
+Nested Loop Join & Streaming (Outer/Inner) & $O(1)$--$O(M)$ & First output tuple arrives immediately (great for \texttt{LIMIT 10}). \\
+Hash Join & Blocking (Build side) & $O(\min(b_r, b_s))$ & Must consume entire Build relation before emitting first match. \\
+Sort / Sort-Merge Join & Blocking (Both sides) & $O(M)$ + Temp disk & Must finish Pass 0 external runs before emitting sorted stream. \\
+\bottomrule
+\end{tabularx}
+\caption{Pipeline Blocking vs. Streaming Behavior of Physical Operators.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.8cm,
+    xlabel={Query Selectivity (\% of Table Matched)},
+    ylabel={Disk Page I/Os (Normalized)},
+    xmin=0, xmax=30, ymin=0, ymax=3.0,
+    grid=major,
+    legend pos=north west,
+    title={\sffamily\bfseries Selectivity Crossover: Unclustered Index Scan vs. Sequential Scan}
+]
+\addplot[domain=0:30, samples=20, ultra thick, color=dbSecondary] {1.0};
+\addlegendentry{Sequential Table Scan ($b_r$ pages)}
+\addplot[domain=0:30, samples=20, ultra thick, color=dbAccent] {0.10*x};
+\addlegendentry{Unclustered Index Scan ($n_r \cdot \mathrm{sel}$ random I/Os)}
+\draw[dashed, thick, color=dbGreen] (axis cs:10,0) -- (axis cs:10,1.0);
+\node[fill=white, font=\scriptsize\sffamily, color=dbGreen] at (axis cs:15.5,0.55) {Crossover ($\sim 10\%$ selectivity)};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cost-Based Optimizer Crossover Between Unclustered Index Scan and Sequential Scan.}
+\end{figure}
+
+\subsection{Subquery Unnesting (Decorrelation) \& Selectivity Derivations}
+Correlated subqueries (\texttt{WHERE EXISTS (SELECT 1 FROM Dept d WHERE d.did = e.did)}) appear row-by-row logically, which would degrade to $O(n_r \cdot n_s)$ nested loops if executed literally. Modern optimizers apply \textbf{Subquery Unnesting} (decorrelating inner references into a Hash Semi-Join or flattened Inner Join when \texttt{did} is unique), turning $10^9$ row probes into a linear $O(n_r + n_s)$ pass!
+
+\begin{examplebox}{Worked Combined Selectivity \& Cardinality Derivation}
+Relation \texttt{Orders} has $n_r = 500{,}000$ tuples, $V(\text{status}, r) = 5$, $V(\text{region}, r) = 4$, and \texttt{total} uniformly distributed in $[0, 10{,}000]$. Estimate output rows for:
+\begin{center}
+\texttt{WHERE (status = 'PAID' AND total > 7500) OR region = 'West'}
+\end{center}
+\begin{itemize}
+    \item $P_1$: $\mathrm{sel}(\text{status='PAID'}) = 1/5 = 0.20$; \quad $\mathrm{sel}(\text{total}>7500) = \frac{10000 - 7500}{10000 - 0} = 0.25$.
+    \item $P_1 \land P_2$: $\mathrm{sel}(P_1 \land P_2) = 0.20 \times 0.25 = 0.05$.
+    \item $P_3$: $\mathrm{sel}(\text{region='West'}) = 1/4 = 0.25$.
+    \item Disjunction ($\mathrm{sel}(A \lor B) = 1 - (1 - s_A)(1 - s_B)$): $1 - (1 - 0.05)(1 - 0.25) = 1 - 0.95(0.75) = 1 - 0.7125 = \mathbf{0.2875}$.
+    \item Estimated Tuples $= 500{,}000 \times 0.2875 = \mathbf{143{,}750\text{ rows}}$ (optimizer chooses Sequential Scan or Bitmap Scan over unclustered B+ Tree!).
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 6 Practice Exercises}
+\begin{enumerate}
+    \item Apply relational algebra equivalence rules to push selections and projections as far down as possible for \texttt{SELECT p.pname FROM Project p, Works w WHERE p.pid=w.pid AND w.hours > 20 AND p.city='Pune'}.
+    \item How many I/Os does External Merge Sort take to sort a $32{,}000$-page file using $M = 65$ buffer frames?
+    \item Suppose $b_r = 2000,\ b_s = 400,\ M = 52$. Compute exact I/O costs for BNLJ (both join orders!) vs. Grace Hash Join.
+    \item Explain why System R retains a slower plan if it produces an \textit{Interesting Order}, and why Equi-Depth histograms outperform Equi-Width histograms on skewed columns.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 6 Key Takeaways}
+\begin{itemize}
+    \item Heuristic rewriting pushes $\sel$ and $\proj$ down before joins to shrink intermediate cardinality.
+    \item Always put the smaller relation on the outside of Block Nested Loop Join; Sort-Merge and Grace Hash Joins cost $3(b_r + b_s)$ I/Os when $M > \sqrt{\max}$.
+    \item System R uses DP over left-deep trees while tracking interesting orders and histogram statistics.
+\end{itemize}
+\end{summarybox}

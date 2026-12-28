@@ -1,0 +1,117 @@
+% ==============================================================================
+% CHAPTER 16: DOMAIN-SPECIFIC ARCHITECTURES (TPUs), CHIPLETS & AI CO-DESIGN
+% ==============================================================================
+\chapter{Domain-Specific Architectures (TPUs), Chiplets \& Hardware Co-Design}
+\label{ch:dsa_chiplets}
+
+As \textbf{Hennessy \& Patterson (6th Ed., Ch.~7 --- "The New Golden Age for Computer Architecture")} emphasize, the twin collapse of Dennard Scaling (Power Wall) and Single-Thread ILP limits pushed modern architecture toward \textbf{Domain-Specific Architectures (DSAs)} and \textbf{Multi-Chiplet Integration}. This capstone chapter completes Units 1--5 by analyzing \textbf{Google TPU Systolic Engines}, \textbf{Chiplet Packaging Economics (\texttt{UCIe} / \texttt{CoWoS})}, and \textbf{Sparsity/Quantization Co-Design}.
+
+% ==============================================================================
+\section{Why Domain-Specific Architectures (\texttt{DSAs}) Outperform CPUs/GPUs}
+% ==============================================================================
+
+General-purpose CPUs burn $> 90\%$ of every instruction's energy on \textit{overhead}: fetching instructions, branch speculation, ROB tag matching, register renaming, and multi-level coherent cache snoop lookups (\texttt{100--1000x overhead vs. raw 32-bit FMA arithmetic energy}!). Removing general-purpose caches/speculation frees die area and TDP to pack thousands of dense arithmetic MACs dedicated strictly to one target domain (Deep Learning, Video Codecs, Cryptography).
+
+\begin{corebox}{The Five Hardware Design Principles for DSAs (Hennessy \& Patterson Ch.~7)}
+\begin{enumerate}
+    \item \textbf{Dedicated Software-Managed Scratchpad Memories (\texttt{Unified Buffer}):} Replace unpredictable hardware tag-checked caches with compiler-scheduled multi-MB local SRAMs feeding ALUs directly!
+    \item \textbf{Invest Saved Area into Dense Arithmetic Units:} Systolic 2D MAC grids (\texttt{65,536 MACs} in TPUv1!) share local neighbor wires eliminating global register-file port pressure.
+    \item \textbf{Use Minimal Precision Needed (\texttt{INT8 / BF16 / FP8}):} Cutting multiplier bitwidth from \texttt{FP64} $\to$ \texttt{FP16}/\texttt{INT8} shrinks multiplier silicon area and energy quadratically ($\propto b^2$!).
+    \item \textbf{Tailor Parallelism Model Explicitly:} Match explicit 2D Matrix/Tensor instructions (\texttt{1 CISC-like MMU op runs 4,096 cycles!}) instead of per-scalar fetch decode!
+    \item \textbf{Explicitly Exploit Domain Sparsity:} Zero-skipping compressors double effective compute density cleanly.
+\end{enumerate}
+\end{corebox}
+
+\subsection{Google Tensor Processing Unit (\texttt{TPU v1 / v4}) Hardware Architecture}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkamber, text width=2.8cm] (host) {\textbf{PCIe / ICI Host}\\Streams Matrix Instructions};
+    \node[blkblue, right=0.8cm of host, text width=3.1cm] (ub) {\textbf{Unified Buffer SRAM}\\24\,MB Software-Managed\\Activation Scratchpad};
+    \node[blkgreen, right=0.8cm of ub, text width=3.4cm] (mmu) {\textbf{Matrix Multiply Unit (\texttt{MXU})}\\$256 \times 256$ Systolic Grid\\(\textbf{65,536} 8-bit MACs / cyc!)};
+    \node[blkpurple, below=0.75cm of mmu, text width=3.4cm] (acc) {\textbf{32-bit Accumulators + ReLU}\\Pooling / Normalization Pipe};
+    \node[blk, left=0.8cm of acc, text width=3.1cm] (wf) {\textbf{Weight FIFO + Off-Chip HBM}\\Streams quantized weights};
+
+    \draw[arr] (host) -- (ub); \draw[arr] (ub) -- (mmu);
+    \draw[arr] (wf) -| (mmu.south west); \draw[arr] (mmu) -- (acc);
+    \draw[arr, caSecondary] (acc.west) -- ++(-1.5cm, 0) |- (ub.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Google TPU Domain-Specific Systolic Matrix Architecture (\texttt{65,536} Parallel Systolic MACs Fed by Local Scratchpads).}
+\end{figure}
+
+% ==============================================================================
+\section{Chiplet Disaggregation Economics (\texttt{2.5D Interposer} \& \texttt{UCIe})}
+\label{sec:chiplets}
+% ==============================================================================
+
+When server chips require $800\text{ mm}^2+$ reticle-limit dies, monolithic wafer defect yield drops sharply (Chapter~1), while analog SerDes/DDR PHY circuitry refuses to shrink cleanly at $3\text{ nm}$ nodes! \textbf{Chiplet Packaging} disaggregates one giant monolithic die into multiple small \texttt{compute chiplets} manufactured at cutting-edge $3\text{ nm}/5\text{ nm}$ plus a central \texttt{I/O Die} manufactured at mature inexpensive $6\text{ nm}/12\text{ nm}$ wired via \textbf{UCIe (Universal Chiplet Interconnect Express)}!
+
+\begin{examplebox}{Quantifying Monolithic vs.\ 4-Chiplet Yield Savings ($A_{\text{total}} = 8.0\text{ cm}^2$)}
+Compare 1 giant $8.0\text{ cm}^2$ monolithic die vs.\ four modular $2.0\text{ cm}^2$ chiplets cut from $300\text{ mm}$ wafers ($D = 0.08/\text{cm}^2, \alpha = 4, Y_w = 1.0$, wafer $\$8{,}000$):
+\begin{itemize}
+    \item \textbf{Monolithic $8.0\text{ cm}^2$:} $\text{DPW} = \frac{706.86}{8} - \frac{94.25}{4} = 88 - 23 = 65$ dies; $Y = (1 + \frac{0.64}{4})^{-4} = 0.552$; Good-die cost $= \frac{8000}{65 \times 0.552} = \mathbf{\$222.97}$.
+    \item \textbf{4 Modular Chiplets ($2.0\text{ cm}^2$ each):} $\text{DPW} = 353 - 47 = 306$; $Y = (1 + 0.04)^{-4} = 0.855 \implies$ per-chiplet cost $= \frac{8000}{306 \times 0.855} = \$30.58$. Cost of 4 chiplets + $\$25$ interposer assembly $= 4(30.58) + 25 = \mathbf{\$147.32}$ (\textbf{$34\%$ cheaper}, plus enabling mix-and-match SKUs cleanly!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Sparsity \& Mixed-Precision Quantization Hardware Co-Design}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+Numeric Format & Total Bits & Exponent Bits & Mantissa Bits & Primary Microarchitectural Advantage \\
+\midrule
+IEEE FP32 & 32 & 8 & 23 & Standard high-precision scientific baseline \\
+NVIDIA TF32 & 19 & 8 & 10 & Preserves exact FP32 dynamic range ($8\text{b}$ exp) with $5\times$ smaller multiplier! \\
+Google \textbf{bfloat16} & 16 & \textbf{8} & 7 & Exact drop-in range match to FP32 without loss scaling headaches! \\
+IEEE FP16 & 16 & 5 & 10 & Higher precision, narrower exponent range (needs gradient scaling) \\
+INT8 / FP8 & 8 & 0 / 4--5 & 7 / 2--3 & $4\times$ smaller SRAM/HBM bandwidth \& $16\times$ dense Tensor MAC throughput! \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware Floating-Point \& Quantized Numeric Representations Used in Modern AI/DSA Accelerators.}
+\end{table}
+
+\textbf{Structured 2:4 Sparsity Hardware Multiplexing:} Modern GPU/NPU Tensor Cores mandate that out of every 4 contiguous weights, at least 2 equal zero (\texttt{50\% sparse}). Hardware stores only the 2 non-zero weights + a compact 2-bit index mask per pair, utilizing a 4:2 input selector multiplexer right before the MAC array to achieve an exact \textbf{$2\times$ speedup} with negligible control overhead!
+
+\subsection{Systolic Dataflow Taxonomy: Weight-, Output- \& Row-Stationary}
+Domain-specific AI accelerators differ sharply in \textit{which} operand remains parked inside PE registers to maximize energy-saving data reuse:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{2.7cm} p{2.8cm} p{2.3cm} X}
+\toprule
+Dataflow Regime & Stationary PE State & Moving Operands & Canonical Architecture & Strengths \\
+\midrule
+Weight-Stationary (\texttt{WS}) & Preloaded filter weights $W$ inside PEs & Inputs $\to$, Partial Sums $\downarrow$ & Google \textbf{TPU v1--v5} & Amortizes giant weight loads over batched tokens \\
+Output-Stationary (\texttt{OS}) & Partial sums accumulate in-place inside PE & Weights $\downarrow$, Inputs $\to$ & Intel NNP / Cambricon & Zero partial-sum memory movement; ideal for wide reduction \\
+Row-Stationary (\texttt{RS}) & 1D convolution rows cached in PE SRAM & Shifts across 2D spatial diagonals & MIT \textbf{Eyeriss} & Co-optimizes weights, activations \& partial sums cleanly ($2.5\times$ DRAM energy savings!) \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Spatial Systolic Array Dataflow Mappings Across Commercial ML Accelerators.}
+\end{table}
+
+\subsection{Die-to-Die Chiplet Interconnect Standards (\texttt{UCIe} vs.\ Package Substrate)}
+Connecting chiplets cleanly without turning inter-chiplet hops into memory walls hinges on \textbf{Shoreline Bandwidth Density} ($\text{GB/s per mm}$ of die edge) and energy efficiency ($\text{pJ/bit}$):
+\begin{itemize}
+    \item \textbf{Standard Organic Substrate (\texttt{2D Packaging}, e.g.\ AMD IFOP):} $130\,\mu\text{m}$ bump pitch delivers $\sim 100\text{--}250\text{ Gbps/mm}$ at $\sim 1.5\text{ pJ/bit}$, cheap enough for server CPU/IO splits.
+    \item \textbf{Advanced 2.5D Silicon Interposer / Bridge (\texttt{UCIe-A} / Intel \texttt{EMIB} / TSMC \texttt{CoWoS}):} $35\text{--}55\,\mu\text{m}$ microbumps pack $> \mathbf{1{,}300\text{ Gbps/mm}}$ at $\mathbf{< 0.25\text{ pJ/bit}}$---making coherent multi-chiplet GPU/TPU tiles run indistinguishably from a giant impossible monolithic silicon reticle!
+\end{itemize}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain clearly why replacing hardware tag-associative L1/L2 caches with software-managed scratchpad SRAM boosts Performance/Watt inside Google TPUs.
+    \item Contrast \textbf{bfloat16} vs.\ \textbf{IEEE FP16} bit layouts (\texttt{exponent vs. mantissa bits}). Why does deep neural training prefer \texttt{bfloat16}?
+    \item Compute total silicon cost savings if a manufacturer replaces a $6.0\text{ cm}^2$ monolithic server die with 4 chiplets of $1.5\text{ cm}^2$ each ($D = 0.10/\text{cm}^2, \alpha=4$, wafer $\$10{,}000$, interposer assembly $+\$30$).
+    \item How does 2:4 Structured Sparsity avoid the irregular control divergence and memory bank conflicts suffered by unstructured sparse matrix compression (\texttt{CSR})?
+\end{enumerate}

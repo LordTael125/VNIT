@@ -1,0 +1,78 @@
+% ==============================================================================
+% CHAPTER 32: STORAGE SYSTEMS, RAID-6 GALOIS, ZNS NVMe & PERSISTENT MEMORY
+% ==============================================================================
+\chapter{Storage Systems: RAID-6 Galois Codes, ZNS NVMe \& Persistent Memory}
+\label{ch:storage_raid6_pmem}
+
+Expanding Chapter~1's RAID reliability and Chapter~14's Flash FTL foundations, enterprise storage clusters must survive concurrent multi-drive crashes during terabyte rebuild windows, slash SSD DRAM overhead via host-managed \textbf{Zoned Namespaces (\texttt{ZNS})}, and expose byte-addressable \textbf{Persistent Memory (\texttt{PMEM})} directly inside CPU memory controllers.
+
+% ==============================================================================
+\section{Dual-Parity RAID-6 Mathematics: Reed--Solomon $\mathbb{GF}(2^8)$}
+% ==============================================================================
+
+Because $24\text{ TB}$ HDD rebuilds take $20\text{--}40\text{ hours}$, the statistical probability of encountering an Unrecoverable Read Error (\texttt{URE}, $10^{-14}$ bit rate!) on a surviving disk \textit{mid-rebuild} destroys single-parity RAID-5 arrays! \textbf{RAID-6} stores \textbf{two independent syndromes ($P$ and $Q$)} tolerating \textbf{any 2 arbitrary failed disks concurrently}:
+\begin{equation}
+    P = D_0 \oplus D_1 \oplus \dots \oplus D_{n-1}, \qquad Q = g^0 D_0 \oplus g^1 D_1 \oplus \dots \oplus g^{n-1} D_{n-1},
+\end{equation}
+where multiplication $g^i \cdot D_i$ occurs cleanly inside the finite \textbf{Galois Field $\mathbb{GF}(2^8)$} modulo irreducible polynomial $x^8 + x^4 + x^3 + x^2 + 1$. Notice: $P$ relies solely on XOR parity, whereas if two data drives $D_x$ and $D_y$ die simultaneously, hardware/OS solves a $2 \times 2$ linear Galois system $(P^*, Q^*)$ directly to recover both lost sectors algebraically without silent data corruption!
+
+% ==============================================================================
+\section{Zoned Namespaces (\texttt{ZNS}) vs.\ Legacy Flash FTL SSDs}
+% ==============================================================================
+
+Standard NVMe SSDs expose flat random-write 4\,KB LBA namespaces, forcing internal controllers to pay two steep taxes: \textbf{1 GB of expensive internal DRAM per 1 TB NAND} holding dynamic FTL page-mapping tables, plus heavy \textbf{Over-Provisioning ($20\%\text{--}28\%$ hidden flash) + Background Garbage Collection (\texttt{GC})} doubling \texttt{WAF}!
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.6cm} p{3.1cm} X}
+\toprule
+SSD Interface Mode & Host Write Constraint & Internal Controller DRAM & Typical Write Amplification (\texttt{WAF}) \& Tail Latency \\
+\midrule
+Legacy Block FTL & Arbitrary random 4\,KB LBA writes & $\mathbf{1\text{ GB DRAM / TB}}$ & $\text{WAF} \approx 2.0\text{--}4.0$; severe GC $p_{99}$ latency jitter! \\
+Zoned Namespaces (\texttt{ZNS}) & Sequential append-only writes aligned to physical Flash Erase Zones & $\mathbf{< 128\text{ MB / TB}}$ ($8\times$ smaller!) & $\mathbf{\text{WAF} = 1.0}$! Zero device GC storms; $100\%$ raw capacity usable! \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware Efficiency Gains of Host-Managed \texttt{ZNS} SSDs Over Legacy Transparent FTL Controllers.}
+\end{table}
+
+% ==============================================================================
+\section{Byte-Addressable Persistent Memory (\texttt{PMEM}) \& Crash Ordering}
+% ==============================================================================
+
+Non-volatile technologies (\texttt{PCM Phase-Change Memory, STT-MRAM, ReRAM}) sit directly on DDR/CXL memory channels offering DRAM-scale nanosecond reads alongside disk persistence across power loss. However, standard CPU store instructions land inside \textbf{volatile L1/L2/L3 SRAM caches} long before touching non-volatile media!
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.7cm]
+    \node[blkred, text width=3.1cm] (cpu) at (0,0) {\textbf{CPU Core + L1/L2/L3}\\Volatile SRAM Caches\\(\texttt{Lost on Power Off!})};
+    \node[blkamber, text width=3.4cm] (mc) at (4.5,0) {\textbf{Write Pending Queue (\texttt{WPQ})}\\ADR Battery-Backed Domain\\(\texttt{Guaranteed Flush!})};
+    \node[blkgreen, text width=3.3cm] (pmem) at (9.2,0) {\textbf{Non-Volatile DIMM / CXL}\\Persistent Media Array\\($\sim 150\text{ ns}$ Read / Write)};
+    \draw[arr] (cpu) -- node[above,font=\scriptsize]{\texttt{clwb} + \texttt{sfence}} (mc);
+    \draw[arr] (mc) -- node[above,font=\scriptsize]{Power-Fail Safe} (pmem);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Persistent Memory Crash-Consistency Pipeline Requiring Explicit Cache Line Writeback (\texttt{clwb}) and Store Fence (\texttt{sfence}) Ahead of Power-Fail Safe ADR Domains.}
+\end{figure}
+
+Unless the system supports full \textbf{eADR} (battery/capacitor backing all CPU L1/L2/L3 caches on power loss!), lockless persistent B-Trees must insert explicit \texttt{clwb(addr)} + \texttt{sfence} instructions to force dirty cache lines safely out of volatile SRAM into the \textbf{Asynchronous DRAM Refresh (\texttt{ADR})} persistence domain \textit{before} committing metadata root pointers!
+
+\begin{examplebox}{Worked Problem: Sizing Enterprise RAID-6 Array Reliability \& Effective Capacity}
+An enterprise archive bundles $N = 12$ SSDs of $16\text{ TB}$ each in \textbf{RAID-6 ($10\text{ Data} + 2\text{ Parity}$)}. (a) Compute usable storage capacity. (b) If raw single-SSD URE risk makes a $12$-drive RAID-5 rebuild hit a $12\%$ double-fault probability per year, explain why adding the second Galois parity drive ($Q$) reduces annual array loss by orders of magnitude!\\
+\textbf{Solution:}
+\begin{itemize}
+    \item (a) Usable capacity $= (12 - 2) \times 16\text{ TB} = \mathbf{160\text{ TB}}$ ($83.3\%$ space efficiency!).
+    \item (b) Tolerating 2 faults forces \textbf{3 independent failures} inside one rebuild window ($\text{MTTDL}_6 \propto \text{MTTF}^3 / (N(N-1)(N-2)\text{MTTR}^2)$), making simultaneous rebuild UREs survivable completely!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why cannot RAID-6 simply compute two identical XOR parities over the same row of drives? How does Galois multiplication $g^i D_i$ solve two simultaneous failures uniquely?
+    \item Compute internal FTL DRAM saved across a $100\text{ TB}$ flash server array when transitioning from legacy random-LBA SSDs ($1\text{ GB DRAM/TB}$) to host-managed \texttt{ZNS} SSDs ($128\text{ MB/TB}$).
+    \item Why does omitting \texttt{clwb} or \texttt{sfence} between writing a new B-Tree node payload and flipping its root pointer corrupt a Persistent Memory filesystem upon sudden power outage?
+    \item Contrast \textbf{ADR} vs.\ \textbf{eADR} power-fail persistence boundaries regarding software cache-flush overhead.
+\end{enumerate}

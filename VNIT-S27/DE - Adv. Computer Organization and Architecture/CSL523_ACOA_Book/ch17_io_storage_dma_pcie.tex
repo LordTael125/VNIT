@@ -1,0 +1,139 @@
+% ==============================================================================
+% CHAPTER 17: I/O SUBSYSTEMS, DMA, PCIe SERDES & STORAGE QUEUEING THEORY
+% ==============================================================================
+\chapter{I/O Architectures, DMA, PCIe Fabrics \& Storage Queueing Theory}
+\label{ch:io_pcie_queueing}
+
+Processor and memory speeds are meaningless if peripheral storage and network controllers bottleneck system throughput (\texttt{Amdahl's I/O Law}: balanced I/O bandwidth must match compute!). Drawing from \textbf{Hennessy \& Patterson Ch.~6}, \textbf{Morris Mano Ch.~11}, and \textbf{Patterson \& Hennessy}, this chapter develops \textbf{Programmed I/O vs.\ DMA Engines}, \textbf{PCIe Packetized Fabrics}, \textbf{NVMe Multi-Queue Rings}, and \textbf{Storage Queueing Theory ($M/M/1$ \& Little's Law)}.
+
+% ==============================================================================
+\section{CPU--I/O Transfer Protocols: Polling, Interrupts \& DMA}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.6cm} p{3.1cm} X}
+\toprule
+I/O Mechanism & CPU Intervention & Hardware Overhead & Primary System Suitability \\
+\midrule
+Programmed I/O (Polling) & Loops reading status register continuously (\texttt{100\textbackslash{}\% CPU waste}) & Minimal (status mux only) & Tiny microcontrollers (\texttt{RT} deterministic jitter-free sensors!) \\
+Interrupt-Driven I/O & Executes IRQ handler per arrived word/packet & APIC interrupt controller + context save & Low-bandwidth peripherals (\texttt{keyboard, UART, mouse}) \\
+DMA Engine & CPU sets \texttt{(Src, Dst, Len)} once; IRQ ONLY on block completion! & Dedicated Bus Master DMA controller & High-speed NVMe disks, 100\,GbE NICs, GPU Host--Device transfers! \\
+Scatter--Gather DMA & Traverses linked list of non-contiguous RAM descriptors & Descriptor ring parser in hardware & Avoids physically contiguous kernel memory allocations (\texttt{zero copy!}) \\
+\bottomrule
+\end{tabularx}
+\caption{Progression of CPU--Peripheral Data Movement Mechanisms.}
+\end{table}
+
+\subsection{Cache Coherence Hazards with DMA (\texttt{Cacheable vs.\textbackslash{} Uncacheable I/O})}
+When a PCIe NIC writes an incoming network packet directly into main DRAM via DMA while Core~0 holds a stale copy of that page inside its L1 Data Cache, software reads corrupt stale data! Architectures resolve \textbf{DMA--Cache Coherence} in two ways:
+\begin{enumerate}
+    \item \textbf{Hardware Cache-Coherent I/O (Intel DDIO / PCIe Snoop):} Root Complex snoops (or injects straight into shared L3 cache slices via \texttt{Data Direct I/O}), invalidating/updating core caches automatically!
+    \item \textbf{Software Flush / Uncacheable Mapping:} Embedded SoCs require OS drivers to explicitly flush/invalidate L1/L2 lines (\texttt{dma\_sync\_for\_cpu()}) around DMA descriptors.
+\end{enumerate}
+
+% ==============================================================================
+\section{PCIe Packetized Interconnects \& NVMe Multi-Queue Rings}
+% ==============================================================================
+
+Modern motherboards replaced wide parallel shared-clock buses (\texttt{PCI 33MHz}) with point-to-point full-duplex serial differential lanes (\textbf{PCIe}):
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkpurple, text width=3.2cm] (rc) {\textbf{CPU Root Complex}\\IOMMU + DDIO Injector\\Memory Mapped \texttt{BARs}};
+    \node[blkblue, right=0.8cm of rc, text width=2.8cm] (sw) {\textbf{PCIe Switch}\\Point-to-Point Crossbar\\Split TLP Routing};
+    \node[blkgreen, above right=0.3cm and 0.9cm of sw, text width=3.2cm] (nvme) {\textbf{NVMe M.2 SSD (x4)}\\Up to 64K Submission\\\& Completion Rings!};
+    \node[blkamber, below right=0.3cm and 0.9cm of sw, text width=3.2cm] (nic) {\textbf{400GbE RDMA NIC (x16)}\\Scatter--Gather DMA\\Zero-Copy Bypass};
+
+    \draw[biarr] (rc) -- (sw);
+    \draw[biarr] (sw.north east) -- (nvme.west);
+    \draw[biarr] (sw.south east) -- (nic.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PCIe Point-to-Point Root Complex Architecture Supporting Direct NVMe Multi-Queue Parallelism.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.3cm} c c c X}
+\toprule
+PCIe Gen & Raw Bit Rate / Lane & Line Encoding & Effective x16 BW (1 Dir) & Modulation / Physical Advancements \\
+\midrule
+PCIe 3.0 & $8.0\text{ GT/s}$ & $128\text{b}/130\text{b}$ ($1.5\%$ ovh) & $15.75\text{ GB/s}$ & Eliminated $20\%$ overhead of PCIe 2.0 $8\text{b}/10\text{b}$! \\
+PCIe 4.0 & $16.0\text{ GT/s}$ & $128\text{b}/130\text{b}$ & $31.51\text{ GB/s}$ & Equalized short-reach NRZ signaling \\
+PCIe 5.0 & $32.0\text{ GT/s}$ & $128\text{b}/130\text{b}$ & $63.02\text{ GB/s}$ & Doubles SerDes speed (\texttt{backbone of CXL 2.0!}) \\
+PCIe 6.0 & $64.0\text{ GT/s}$ & \textbf{PAM4} + FLIT (236/256B) & $121.0\text{ GB/s}$ & 2 bits/UI PAM4 amplitude levels + lightweight FEC! \\
+\bottomrule
+\end{tabularx}
+\caption{PCIe Generations, Line-Encoding Efficiency, and Unidirectional x16 Slot Bandwidth.}
+\end{table}
+
+\textbf{NVMe vs.\ Legacy SATA AHCI:} Legacy AHCI exposed \textbf{1 single command queue holding 32 slots}, forcing all 64 CPU cores to lock-contend for one HDD controller! NVMe exploits PCIe directly with up to \textbf{64{,}000 lockless per-core Submission/Completion Queues}, each holding 64{,}000 commands, boosting SSD IOPS $> 100\times$ cleanly!
+
+% ==============================================================================
+\section{Storage \& Bus Queueing Theory ($M/M/1$ \& Little's Law)}
+\label{sec:queueing_theory}
+% ==============================================================================
+
+Because I/O arrivals follow random Poisson bursts rather than uniform spacing, waiting queues saturate dramatically as server utilization approaches $100\%$:
+
+\begin{lawbox}{Little's Law \& $M/M/1$ Exponential Storage Queue Equations}
+Given Poisson arrival rate $\lambda$ (\texttt{reqs/sec}) and exponential mean service time $T_s = 1 / \mu$:
+\begin{enumerate}
+    \item \textbf{Server Utilization:} $\rho = \lambda \cdot T_s = \dfrac{\lambda}{\mu} \in [0, 1)$.
+    \item \textbf{Little's Law:} Average items in system $L = \lambda \cdot W$ (universal for \textit{any} arrival/service distribution!).
+    \item \textbf{Mean Queue Wait Time ($T_q$) \& Total Response Time ($T_{\text{sys}}$) in $M/M/1$:}
+    \[
+        T_q = T_s \cdot \left(\frac{\rho}{1 - \rho}\right), \qquad T_{\text{sys}} = T_s + T_q = \frac{T_s}{1 - \rho}.
+    \]
+\end{enumerate}
+\end{lawbox}
+
+\begin{examplebox}{M/M/1 SSD Queueing Response Time Calculation}
+An NVMe SSD processes random 4\,KB reads with mean service time $T_s = 100\,\mu\text{s}$ ($\mu = 10{,}000\text{ IOPS}$). Compare queueing delay and total latency at $50\%$ vs.\ $90\%$ load:
+\begin{itemize}
+    \item \textbf{At $\rho = 50\%$ ($\lambda = 5{,}000\text{ IOPS}$):} $T_q = 100 \times \frac{0.5}{0.5} = \mathbf{100\,\mu\text{s}} \implies T_{\text{sys}} = \mathbf{200\,\mu\text{s}}$.
+    \item \textbf{At $\rho = 90\%$ ($\lambda = 9{,}000\text{ IOPS}$):} $T_q = 100 \times \frac{0.9}{0.1} = \mathbf{900\,\mu\text{s}} \implies T_{\text{sys}} = \mathbf{1{,}000\,\mu\text{s}}$ (\textbf{$5\times$ latency spike} cleanly justifying the rule of thumb capping production disk utilization $< 70\%$!).
+\end{itemize}
+\end{examplebox}
+
+\subsection{NVMe Doorbell Protocol Sequence \& IOMMU Address Isolation}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.7cm]
+    \node[blkblue, text width=2.8cm] (sq) at (0,0) {\textbf{1. Submission Ring}\\CPU Core writes 64\,B SQE to Host RAM};
+    \node[blkamber, text width=2.9cm] (db) at (3.8,0) {\textbf{2. MMIO Doorbell}\\Core rings tail register via PCIe BAR0};
+    \node[blkgreen, text width=2.9cm] (dma) at (7.6,0) {\textbf{3. IOMMU + DMA}\\SSD reads SQE + Data via VT-d check};
+    \node[blkpurple, text width=2.9cm] (cq) at (11.4,0) {\textbf{4. CQ + MSI-X}\\SSD posts Completion + core IRQ};
+    \draw[arr] (sq) -- (db); \draw[arr] (db) -- (dma); \draw[arr] (dma) -- (cq);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Zero-Lock NVMe Submission/Completion Lifecycle Using Per-Core Memory Rings and MSI-X Core-Pinned Interrupts.}
+\end{figure}
+
+Every DMA transfer initiated by the SSD in Step~3 carries a PCIe \texttt{Requester ID} checked transparently by the CPU Root Complex's \textbf{IOMMU (\texttt{Intel VT-d / AMD-Vi})}: hardware walks an isolated Device Page Table mapping Device Virtual Addresses (\texttt{IOVA}) to approved Host Physical Pages (\texttt{HPA}), ensuring buggy peripherals or untrusted VM passthrough NICs can never corrupt foreign kernel memory!
+
+\subsection{General Service Queueing (\texttt{M/G/1} Pollaczek--Khinchin Formula)}
+Real storage workloads deviate from exponential service times (\texttt{e.g.\ NVMe Flash GC stalls create high variance}). The \textbf{Pollaczek--Khinchin Equation} expresses general \texttt{M/G/1} mean wait delay via squared Coefficient of Variation $C_v^2 = \sigma_s^2 / T_s^2$:
+\begin{equation}
+    T_q = T_s \cdot \left(\frac{\rho}{1 - \rho}\right) \cdot \left(\frac{1 + C_v^2}{2}\right).
+\end{equation}
+Notice: for deterministic constant reads ($C_v^2 = 0$, $M/D/1$), queueing cuts cleanly in \textbf{half} vs.\ $M/M/1$ ($C_v^2 = 1$)! Conversely, when SSD background Garbage Collection spikes tail service variance to $C_v^2 = 5$, mean queue latency surges $\mathbf{3\times}$ worse than textbook $M/M/1$ predictions!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compare \textbf{Interrupt-Driven I/O} vs.\ \textbf{Scatter--Gather DMA} for transferring $1{,}000$ non-contiguous $4\text{ KB}$ Ethernet buffers. Estimate interrupt overhead saved.
+    \item Compute effective net payload bandwidth (\texttt{GB/s}) of an x8 \textbf{PCIe 4.0} link (\texttt{16 GT/s per lane}, \texttt{128b/130b} encoding).
+    \item An HDD averages $T_s = 8\text{ ms}$ service time under Poisson reads arriving at $\lambda = 90\text{ reqs/s}$. Compute utilization $\rho$, mean queue wait $T_q$, and total latency $T_{\text{sys}}$.
+    \item Why did switching from PCIe 2.0 ($8\text{b}/10\text{b}$) to PCIe 3.0 ($128\text{b}/130\text{b}$) deliver $\sim 23\%$ free usable payload bandwidth gain per bit transition?
+\end{enumerate}

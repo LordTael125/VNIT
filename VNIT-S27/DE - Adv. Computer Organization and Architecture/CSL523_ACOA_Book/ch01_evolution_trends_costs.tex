@@ -1,0 +1,367 @@
+% ==============================================================================
+% CHAPTER 1: EVOLUTION, CLASSES OF COMPUTERS, TRENDS, POWER, COST & DEPENDABILITY
+% ==============================================================================
+\chapter{Computer Classes, Technology Trends, Power, Cost \& Dependability}
+\label{ch:trends_costs}
+
+Modern computer architecture bridges abstract software semantics and physical CMOS silicon constraints. Rather than merely maximizing raw peak clock frequency, architects optimize balanced multi-dimensional envelopes bounded by \textbf{Instruction-Level Parallelism (ILP)}, \textbf{Thermal Design Power (TDP)}, \textbf{Memory Latency}, \textbf{Silicon Cost/Yield}, and \textbf{System Dependability}. This chapter establishes Unit~1 (CO1) foundations following Hennessy--Patterson and Kai Hwang.
+
+% ==============================================================================
+\section{Classes of Computers \& Architectural Paradigms}
+% ==============================================================================
+
+Contemporary computing workloads fall into five primary hardware classes (plus emerging domain-specific accelerators), each imposing starkly different design constraints:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.7cm} p{2.8cm} X}
+\toprule
+Computer Class & Typical System Cost & Power Envelope & Critical Design Constraints \& Objectives \\
+\midrule
+Personal Mobile Device (PMD) & \$100--\$1{,}200 & $1\text{--}8\text{ W}$ (battery) & Energy efficiency per op, thermal skin limit, heterogeneous big.LITTLE + NPU SoCs, responsive multimedia \\
+Desktop / Workstation & \$500--\$4{,}000 & $35\text{--}250\text{ W}$ & Balanced single-thread latency, integrated/discrete GPU throughput, cost-performance \\
+Enterprise Server & \$5{,}000--\$100{,}000 & $300\text{--}2{,}000\text{ W}$ & High reliability (ECC RAM, dual PSU), multi-socket cache coherence, I/O bandwidth, TCO \\
+Cluster / Warehouse-Scale (WSC) & \$10M--\$200M+ & $5\text{--}50\text{ MW}$ & Price-performance, Power Usage Effectiveness (PUE $\approx 1.1$), graceful node failover, scale-out networking \\
+Embedded / Real-Time & \$2--\$500 & $1\text{ mW--}25\text{ W}$ & Deterministic worst-case execution time (WCET), minimal silicon cost, tight I/O interrupt response \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Computing Classes Across Cost, Power, and Primary Architectural Priorities.}
+\end{table}
+
+\begin{corebox}{Parallelism Across Data \& Execution: Flynn's Preview}
+Architecture exploits two orthogonal forms of parallelism across applications:
+\begin{itemize}
+    \item \textbf{Data-Level Parallelism (DLP):} Many array pixels, tensor elements, or database tuples processed identically and concurrently (exploited via Vector pipelines, AVX-512 SIMD lanes, and GPU SIMT warps).
+    \item \textbf{Task/Thread-Level Parallelism (TLP):} Independent instruction streams executing concurrently across multiple cores or cluster sockets.
+\end{itemize}
+Flynn (1966) partitions computing engines into \textbf{SISD}, \textbf{SIMD}, \textbf{MISD} (rare outside systolic fault checking), and \textbf{MIMD}, alongside modern \textbf{Domain-Specific Architectures (DSAs)} such as TPUs that strip general-purpose caches/speculation to pack dense systolic MAC arrays.
+\end{corebox}
+
+% ==============================================================================
+\section{Trends in Silicon Technology, Dennard Scaling \& The Power Wall}
+% ==============================================================================
+
+Four foundational hardware trends govern every microarchitectural decision over multi-year semiconductor nodes:
+\begin{enumerate}
+    \item \textbf{Integrated Circuit Logic Technology (Moore's Law):} Transistor count per chip historically doubled roughly every 18--24 months as feature size shrank ($\sim 0.7\times$ per node $\implies 2\times$ density). Today, lithography reaches single-digit-nanometer FinFET/GAAFET dimensions where quantum tunneling and wiring RC delays challenge continued scaling.
+    \item \textbf{Semiconductor DRAM Memory (The Memory Wall):} DRAM capacity grows $25\%\text{--}40\%$ per year, whereas DRAM access latency shrinks by $< 7\%$ annually! Because CPU performance grew $50\%+$ per year during the 1990s, the diverging CPU--DRAM gap created the \textbf{Memory Wall}, making multi-level SRAM cache hierarchies mandatory.
+    \item \textbf{Magnetic Disk vs.\ NVMe Flash Storage:} NVMe PCIe SSDs deliver $> 500\times$ higher IOPS and $20\times$ lower read latency than rotational HDDs, yet HDDs retain a $\sim 5\times\text{--}8\times$ cost-per-TB advantage for cold bulk archives.
+    \item \textbf{Network Bandwidth vs.\ Latency:} High-speed Ethernet ($100\text{--}800\text{ GbE}$) and InfiniBand double bandwidth faster than optical propagation latency shrinks (bounded fundamentally by speed of light in fiber $\approx 5\ \mu\text{s/km}$).
+\end{enumerate}
+
+\subsection{Physics of Power: Collapse of Dennard Scaling}
+Robert Dennard observed in 1974 that as transistor gate length scaled by $1/\kappa$, oxide thickness, voltage $V_{dd}$, and gate capacitance $C$ also scaled proportionally, keeping \textbf{power density constant}. Around 2004--2005 ($< 90\text{ nm}$), threshold voltage $V_{th}$ could no longer drop without causing catastrophic \textbf{static subthreshold leakage current}---ending Dennard Scaling and triggering the \textbf{Power Wall}.
+
+\begin{lawbox}{CMOS Dynamic \& Static Power Governing Equations}
+Total processor power splits into active capacitive switching power plus static transistor leakage:
+\[
+    P_{\text{dynamic}} = \alpha \cdot \frac{1}{2} C_{\text{load}} \cdot V_{dd}^2 \cdot f_{\text{clk}}, \qquad
+    P_{\text{static}} = I_{\text{leak}} \cdot V_{dd}, \qquad
+    P_{\text{total}} = P_{\text{dynamic}} + P_{\text{static}},
+\]
+where $\alpha \in [0, 1]$ is the activity factor, $C_{\text{load}}$ is total switched capacitance, $V_{dd}$ is supply voltage, and $f_{\text{clk}}$ is clock frequency.\\
+\textbf{Cubic Scaling Trap:} Raising clock frequency $f_{\text{clk}}$ typically requires boosting voltage $V_{dd}$ roughly linearly ($f \propto V_{dd}$), making dynamic power scale nearly \textbf{cubically} ($P \propto f^3$)! Conversely, slowing 1 core slightly while deploying 2 parallel cores at lower $V_{dd}$ delivers higher total throughput within identical TDP!
+\end{lawbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.8cm,
+    xlabel={Relative Clock Frequency ($f / f_0$)},
+    ylabel={Relative Dynamic Power ($P / P_0$)},
+    xmin=0.5, xmax=1.6, ymin=0.1, ymax=4.2,
+    grid=major,
+    legend pos=north west,
+    legend style={font=\scriptsize}
+]
+\addplot[domain=0.5:1.6, samples=40, ultra thick, caAccent] {x^3};
+\addlegendentry{Fixed-Voltage+Freq Scale ($P \propto (V \propto f)^2 f = f^3$)}
+\addplot[domain=0.5:1.6, samples=40, thick, caSecondary, dashed] {x};
+\addlegendentry{Constant Voltage Only ($P \propto f$)}
+\addplot[domain=0.5:1.6, samples=40, thick, caGreen] {2*(x/2)^3};
+\addlegendentry{Dual-Core Half-Freq ($2 \times (0.5 f)^3 = f^3 / 4$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Why Clock Frequency Hit the Power Wall: $f^3$ Single-Core Power Surge vs.\ Multi-Core Energy Efficiency.}
+\end{figure}
+
+\begin{examplebox}{Voltage/Frequency Scaling Trade-Off Calculation}
+A desktop CPU runs at $f_1 = 4.0\text{ GHz}$, $V_1 = 1.2\text{ V}$, consuming $100\text{ W}$ dynamic power. What is the new dynamic power if a chip architect replaces 1 core with \textbf{two cores} running at $f_2 = 2.4\text{ GHz}$ and reduced voltage $V_2 = 0.85\text{ V}$ (same capacitance per core $C$)?
+\begin{itemize}
+    \item Total dynamic throughput rises: $2 \times 2.4 = \mathbf{4.8\text{ GHz-eq}}$ ($+20\%$ throughput on parallel tasks!).
+    \item Total power across 2 cores:
+    \[
+        P_2 = 2 \times 100 \times \left(\frac{0.85}{1.20}\right)^2 \times \left(\frac{2.4}{4.0}\right) = 200 \times 0.5017 \times 0.60 = \mathbf{60.2\text{ W}}.
+    \]
+\end{itemize}
+Two cooler cores achieve $20\%$ higher parallel throughput while consuming $39.8\%$ less active power!
+\end{examplebox}
+
+\subsection{Dark Silicon \& Modern Cooling Mitigations}
+Even when transistors keep doubling ($2\times$), power density stays trapped under air cooling ($\sim 100\text{ W/cm}^2$). Because all transistors cannot switch simultaneously without melting the package, increasingly large fractions of modern multi-core chips must remain power-gated (\textbf{Dark Silicon}), driving architectures toward specialized accelerators, dynamic voltage--frequency scaling (\textbf{DVFS}), and chiplet disaggregation.
+
+% ==============================================================================
+\section{Integrated Circuit Cost, Wafer Yield \& Die Economics}
+\label{sec:cost_yield}
+% ==============================================================================
+
+Architecture decisions directly impact silicon manufacturing economics: larger caches, wider superscalar issue queues, and giant vector registers expand \textbf{Die Area ($A_{\text{die}}$)}, which drives cost up \textbf{super-linearly}!
+
+\begin{lawbox}{Wafer Yield, Dies per Wafer \& Silicon Die Cost Equations}
+For a circular silicon wafer of diameter $d_w$ ($300\text{ mm}$ standard) and rectangular die area $A_{\text{die}}$:
+\begin{enumerate}
+    \item \textbf{Dies per Wafer (Boundary Correction Included):}
+    \[
+        \text{Dies/Wafer} = \frac{\pi (d_w / 2)^2}{A_{\text{die}}} - \frac{\pi d_w}{\sqrt{2 A_{\text{die}}}}.
+    \]
+    \item \textbf{Bose--Einstein / Empirical Die Yield Model:}
+    \[
+        \text{Die Yield} = Y_{\text{wafer}} \times \left( 1 + \frac{\text{Defect Density} \times A_{\text{die}}}{\alpha} \right)^{-\alpha},
+    \]
+    where $Y_{\text{wafer}}$ is wafer test yield ($\approx 1.0$) and complexity parameter $\alpha \approx 4\text{--}13.5$ models defect clustering ($\alpha = 4$ in Hennessy--Patterson 5th/6th ed.).
+    \item \textbf{Final Die Cost:}
+    \[
+        \text{Cost per Good Die} = \frac{\text{Cost of Wafer}}{\text{Dies/Wafer} \times \text{Die Yield}}.
+    \]
+\end{enumerate}
+Because both $\text{Dies/Wafer} \propto A^{-1}$ and $\text{Yield} \propto A^{-\alpha}$, overall die cost scales roughly between \textbf{$A_{\text{die}}^2$ and $A_{\text{die}}^4$}!
+\end{lawbox}
+
+\begin{examplebox}{Complete Wafer Cost \& Yield Numerical Calculation}
+Suppose a $300\text{ mm}$ silicon wafer costs $\$5{,}000$, defect density is $D = 0.03\text{ defects/cm}^2$, $Y_{\text{wafer}} = 1.0$, and $\alpha = 4$. Compare a compact \textbf{$1.5\text{ cm}^2$} die vs.\ a massive \textbf{$3.0\text{ cm}^2$} monolithic server die ($d_w = 30\text{ cm},\ r = 15\text{ cm}$):
+\begin{itemize}
+    \item \textbf{Die 1 ($A = 1.5\text{ cm}^2$):}
+    \begin{align*}
+        \text{Dies/Wafer} &= \frac{\pi (15)^2}{1.5} - \frac{\pi (30)}{\sqrt{2 \times 1.5}} = 471.2 - 54.4 = 416 \text{ dies}, \\
+        \text{Yield} &= \left(1 + \frac{0.03 \times 1.5}{4}\right)^{-4} = (1.01125)^{-4} = 0.9562 \ (95.6\%), \\
+        \text{Good Die Cost} &= \frac{5{,}000}{416 \times 0.9562} = \mathbf{\$12.57}.
+    \end{align*}
+    \item \textbf{Die 2 ($A = 3.0\text{ cm}^2$ --- Double Area):}
+    \begin{align*}
+        \text{Dies/Wafer} &= \frac{706.86}{3.0} - \frac{94.25}{\sqrt{6}} = 235.6 - 38.5 = 197 \text{ dies}, \\
+        \text{Yield} &= \left(1 + \frac{0.03 \times 3.0}{4}\right)^{-4} = (1.0225)^{-4} = 0.9148 \ (91.5\%), \\
+        \text{Good Die Cost} &= \frac{5{,}000}{197 \times 0.9148} = \mathbf{\$27.74}.
+    \end{align*}
+\end{itemize}
+Doubling silicon area increased per-die cost by \textbf{$2.21\times$} (and at higher defect density $D = 0.25/\text{cm}^2$, doubling area explodes cost by $> 3.4\times$!), explaining why AMD/Intel adopt multi-chiplet packaging instead of giant monolithic dies!
+\end{examplebox}
+
+% ==============================================================================
+\section{Dependability, Availability, Fault Models \& Redundancy}
+\label{sec:dependability}
+% ==============================================================================
+
+A system alternates between \textbf{Service Accomplishment} (conforms to Service Level Agreement SLA) and \textbf{Service Interruption} (violates SLA):
+\begin{itemize}
+    \item \textbf{Module Reliability $R(t)$:} Probability a component functions continuously from $0$ to $t$. Under constant exponential failure rate $\lambda$ (expressed in \textbf{FIT} = Failures In Time per $10^9\text{ hours}$): $R(t) = e^{-\lambda t}$ and $\text{MTTF} = 1 / \lambda$.
+    \item \textbf{Mean Time Between Failures (MTBF):} $\text{MTBF} = \text{MTTF} + \text{MTTR}$ (Mean Time To Failure + Mean Time To Repair).
+    \item \textbf{Module Availability ($A$):} Fraction of time the system delivers valid service:
+    \[
+        \text{Availability} = \frac{\text{MTTF}}{\text{MTTF} + \text{MTTR}}.
+    \]
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}c c c X}
+\toprule
+Availability ("Nines") & Percent Uptime & Downtime / Year & Architectural Recovery Mechanism Required \\
+\midrule
+Three Nines ($99.9\%$) & $0.999$ & $8.76\text{ hours}$ & Standard redundant PSUs, ECC RAM, RAID-1/5 storage \\
+Four Nines ($99.99\%$) & $0.9999$ & $52.6\text{ mins}$ & Hot-standby dual nodes, automated failover clustering \\
+Five Nines ($99.999\%$) & $0.99999$ & $5.26\text{ mins}$ & Dual-modular active lockstep, geographic disaster mirrors \\
+Six Nines ($99.9999\%$) & $0.999999$ & $31.5\text{ secs}$ & Fault-tolerant telecom / flight triple-modular redundancy (TMR) \\
+\bottomrule
+\end{tabularx}
+\caption{Service Availability ("Nines") Tiers and Maximum Annual Unplanned Downtime.}
+\end{table}
+
+\begin{examplebox}{Series Failure Rate Summation vs.\ Parallel Redundant Availability}
+A storage node contains 1 CPU ($\text{MTTF} = 500{,}000\text{ h}$), 2 memory DIMMs ($\text{MTTF} = 200{,}000\text{ h}$ each), 1 motherboard ($\text{MTTF} = 400{,}000\text{ h}$), and 2 mirrored RAID-1 power supplies (each PSU alone has $\text{MTTF}_{\text{psu}} = 100{,}000\text{ h}$ and $\text{MTTR}_{\text{psu}} = 24\text{ h}$).
+\begin{itemize}
+    \item \textbf{Single PSU Unavailability:} $U_1 = \frac{24}{100{,}000 + 24} \approx 2.4 \times 10^{-4}$.
+    \item \textbf{Parallel Dual PSUs (fails ONLY when BOTH fail concurrently):} $U_{\text{dual}} \approx U_1^2 = 5.76 \times 10^{-8} \implies \text{effective } \text{MTTF}_{\text{dual}} \approx \frac{24/2}{U_{\text{dual}}} \approx \mathbf{2.08 \times 10^8\text{ hours}}$ (virtually negligible failure rate compared to series components!).
+    \item \textbf{System Series Failure Rate (SUM of $\lambda_i = 1/\text{MTTF}_i$):}
+    \[
+        \lambda_{\text{sys}} = \frac{1}{500{,}000} + \frac{2}{200{,}000} + \frac{1}{400{,}000} = (2 + 10 + 2.5) \times 10^{-6} = \mathbf{1.45 \times 10^{-5}\text{ failures/hr}},
+    \]
+    yielding system $\text{MTTF}_{\text{sys}} = 1 / (1.45 \times 10^{-5}) \approx \mathbf{68{,}965\text{ hours}}$ ($\sim 7.87\text{ years}$)!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Silicon Packaging Economics, WSC TCO \& Storage RAID Reliability}
+\label{sec:raid_wsc}
+% ==============================================================================
+
+\subsection{From Raw Silicon Die Cost to System Retail Price}
+A common misconception equates silicon manufacturing cost with retail CPU price. Between the foundry wafer and consumer motherboard stand four physical and economic multipliers (Hennessy \& Patterson Ch.~1):
+\begin{enumerate}
+    \item \textbf{Die Testing \& Packaging Cost:} Known-good dies undergo wafer probe testing ($\text{Test Time} \times \text{Tester Rate}$) and organic substrate/heat-spreader packaging (\texttt{BGA / LGA}, adding $\$10\text{--}\$80$ depending on pin count $1{,}000\text{--}6{,}000+$).
+    \item \textbf{Final System Assembly \& Margin Multiplier:} Component Cost $\to$ Direct Manufacturing $\to$ Gross Margin ($2\times\text{--}3\times$ covering R\&D, software drivers, validation, and distribution).
+\end{enumerate}
+
+\subsection{Warehouse-Scale Computer (WSC) Power, PUE \& Total Cost of Ownership}
+At Google/Meta hyperscale clusters ($50{,}000+$ servers), hardware architects optimize \textbf{Total Cost of Ownership (TCO)} rather than raw peak SPEC score:
+\begin{itemize}
+    \item \textbf{Power Usage Effectiveness (PUE):} $\text{PUE} = \dfrac{\text{Total Facility Power}}{\text{IT Server Load Power}}$. Modern evaporative-cooled WSCs achieve $\text{PUE} \approx 1.09\text{--}1.12$ vs.\ legacy enterprise closets at $2.0+$.
+    \item \textbf{Energy Proportionality (Barroso--Hölzle):} Because real datacenter servers spend most hours at $10\%\text{--}50\%$ CPU utilization, ideal architectures scale power consumption linearly with load rather than idling at $50\%$ peak wattage!
+\end{itemize}
+
+\subsection{Dependable Storage Architecture: RAID Levels 0, 1, 4, 5, 6 \& 10}
+Because mechanical disks and high-write SSDs wear out independently, storage controllers band $N$ physical drives into redundant \textbf{RAID (Redundant Array of Inexpensive Disks)} arrays:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.8cm} c c p{3.6cm} X}
+\toprule
+RAID Level & Min Drives & Usable Cap. ($N$ disks) & Faults Survived & Mechanics \& Trade-Off \\
+\midrule
+RAID 0 & 2 & $100\%$ ($N$) & $0$ (Data loss!) & Pure block striping; $N\times$ sequential bandwidth; MTTF divides by $N$ \\
+RAID 1 & 2 & $50\%$ ($N/2$) & 1 per mirror pair & Exact byte mirroring; $2\times$ read speed, zero parity write math \\
+RAID 4 & 3 & $N - 1$ & 1 disk & Dedicated single parity disk (\texttt{bottlenecks small random writes!}) \\
+RAID 5 & 3 & $N - 1$ & 1 disk & Rotating distributed parity (\texttt{XOR}); eliminates RAID 4 hot-disk bottleneck (\texttt{4 IOs per small write}) \\
+RAID 6 & 4 & $N - 2$ & \textbf{Any 2 disks!} & Dual $P$ (XOR) + $Q$ (Galois Field Reed--Solomon) parity; mandatory for huge 20\,TB arrays! \\
+RAID 10 & 4 & $50\%$ ($N/2$) & $\ge 1$ per mirror & Striped mirrors; fastest rebuild \& best small-write OLTP IOPS \\
+\bottomrule
+\end{tabularx}
+\caption{RAID Storage Redundancy Taxonomy Across Capacity Efficiency, Fault Survival, and Write Penalty.}
+\end{table}
+
+\begin{examplebox}{Why Giant Drives Require RAID 6 (Double Parity Math)}
+Consider reconstructing a degraded 12-drive RAID~5 array built from $20\text{ TB}$ HDDs ($\text{Unrecoverable Bit Error Rate UBER} = 10^{-14}$ bits). Reading $11 \times 20\text{ TB} = 220\text{ TB} \approx 1.76 \times 10^{15}\text{ bits}$ during rebuild guarantees encountering $\sim 1.76$ uncorrectable sector errors \textit{before rebuild completes}---destroying the entire RAID~5 array! Adding second independent Galois parity $Q$ (\textbf{RAID~6}) recovers seamlessly from a second drive failure OR latent UBER read error during rebuild!
+\end{examplebox}
+
+% ==============================================================================
+\section{DVFS Thermal Control, Modern Silicon Comparison \& RAID Write Penalty}
+\label{sec:dvfs_silicon_raid}
+% ==============================================================================
+
+\subsection{Dynamic Voltage--Frequency Scaling (DVFS) \& Power Breakdown}
+Modern processors dynamically throttle \texttt{(V\_dd, f\_clk)} operating points across P-states (\texttt{Performance states}) to enforce thermal TDP envelopes while stretching battery/datacenter efficiency:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkred, text width=2.8cm] (p0) at (0, 0) {\textbf{P0 (Turbo Boost)}\\$f=5.2\text{ GHz}, V=1.35\text{ V}$\\High $P \propto V^2 f$ (Burst)};
+    \node[blkblue, text width=2.8cm] (p1) at (4.5, 0) {\textbf{P1 (Nominal All-Core)}\\$f=3.6\text{ GHz}, V=1.05\text{ V}$\\Sustained Compute};
+    \node[blkgreen, text width=2.8cm] (p2) at (9.0, 0) {\textbf{P2 (Efficiency / Low)}\\$f=1.8\text{ GHz}, V=0.75\text{ V}$\\Minimal Power/Op};
+    \node[blk, text width=2.8cm] (c6) at (4.5, -1.8) {\textbf{C6 (Power-Gated Sleep)}\\$f=0\text{ GHz}, V \approx 0\text{ V}$\\Cuts $P_{\text{static}}$ leakage!};
+
+    \draw[arr, caAccent] (p0) -- node[above, font=\scriptsize]{Thermal Limit} (p1);
+    \draw[arr] (p1) -- node[above, font=\scriptsize]{Low Util} (p2);
+    \draw[darr] (p2.south west) -- node[below right, font=\scriptsize]{Idle C-State} (c6.east);
+    \draw[darr] (c6.west) -- node[below left, font=\scriptsize]{Interrupt Wake} (p1.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hardware DVFS (P-State) and Power-Gated Sleep (C-State) Transitions Managing Both Dynamic and Static Leakage Power.}
+\end{figure}
+
+\subsection{Cross-Paradigm Commercial Silicon Snapshot}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.9cm} p{2.8cm} X}
+\toprule
+Processor Class & Architecture Style & Peak Issue / Bandwidth & Core Silicon Trade-Off \\
+\midrule
+High-Freq Server Core & 6-wide OoO + 2-way SMT & $\sim 3.5\text{ GHz}$, 64\,MB L3 & Deep BPU/ROB accelerates single-thread code (\texttt{CO1}); complex bypass \\
+GPU Streaming MP & Massive SIMT + HBM3 & $> 3\text{ TB/s}$ memory BW & Strips huge caches/speculation to pack dense FP32/Tensor ALUs \\
+Cloud Tensor DSA & Systolic Weight Array & $> 250\text{ TFLOP/s}$ BF16 & Zero general branch logic; feeds MAC grid directly from local SRAM \\
+Low-Power IoT MCU & 2--3 stage in-order & $\sim 100\text{ MHz}$, $< 10\text{ mW}$ & Zero cache/TLB/OoO logic; maximizes cost yield ($> 99\%$) \& predictability \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Allocation of Die Area and Power Across Commercial Computing Classes.}
+\end{table}
+
+\subsection{RAID Small-Write IOPS Penalty \& Mean Time to Data Loss (MTTDL)}
+Whereas sequential streaming strips efficiently across all $N$ drives, a \textbf{random 4\,KB update} in parity RAID incurs a costly \textbf{Read--Modify--Write (RMW) parity penalty}:
+\begin{itemize}
+    \item \textbf{RAID 1 / RAID 10:} \textbf{2 Disk I/Os} per logical write (write Data drive + write Mirror drive concurrently!).
+    \item \textbf{RAID 5 ($P$ parity):} \textbf{4 Disk I/Os} (\texttt{Read Old Data}, \texttt{Read Old Parity}, compute $P_{\text{new}} = P_{\text{old}} \oplus D_{\text{old}} \oplus D_{\text{new}}$, \texttt{Write New Data}, \texttt{Write New Parity})!
+    \item \textbf{RAID 6 ($P + Q$ dual parity):} \textbf{6 Disk I/Os} (\texttt{Read Old D, P, Q} $\to$ \texttt{Write New D, P, Q}). Notice also a subtle \textbf{RAID Write Hole}: crashing between writing \texttt{New D} and \texttt{New P} leaves parity out of sync (\texttt{solved cleanly via Battery-Backed NVRAM Write Journals or ZFS Copy-on-Write}).
+\end{itemize}
+
+\begin{examplebox}{Computing RAID-5 vs.\ RAID-0 Array Reliability (\texttt{MTTDL} Approximation)}
+Consider an array of $N = 10$ disks, each having $\text{MTTF}_d = 500{,}000\text{ hours}$ ($\lambda_d = 2\times 10^{-6}/\text{h}$) and rebuild/repair time $\text{MTTR} = 10\text{ hours}$:
+\begin{itemize}
+    \item \textbf{RAID 0 (Any 1 disk loss loses data):} $\text{MTTDL}_0 = \dfrac{\text{MTTF}_d}{N} = \dfrac{500{,}000}{10} = \mathbf{50{,}000\text{ hours}}$ ($\approx 5.7\text{ years}$).
+    \item \textbf{RAID 5 (Requires a 2nd disk among remaining $N-1=9$ to fail \textit{within} $\text{MTTR} = 10\text{ h}$):} Using Markov two-state transition approximation:
+    \begin{align*}
+        \text{MTTDL}_5 &\approx \frac{\text{MTTF}_d^2}{N(N-1) \cdot \text{MTTR}} \\
+        &= \frac{(5\times 10^5)^2}{10 \times 9 \times 10} = \frac{2.5 \times 10^{11}}{900} \approx \mathbf{2.78 \times 10^8\text{ hours}} \ (\sim 31{,}700\text{ years!}).
+    \end{align*}
+\end{itemize}
+\end{examplebox}
+
+\subsection{Wafer Yield Model Comparison \& Negative Binomial Scaling}
+Different semiconductor fabrication models capture spatial clustering of wafer defects at varying fidelity across die areas $A$:
+\begin{itemize}
+    \item \textbf{Poisson Random Yield (Uniform Unclustered Defects):} $Y_{\text{Poisson}} = e^{-D \cdot A}$ (\textit{unduly pessimistic} for large chips because real cleanroom dust defects cluster!).
+    \item \textbf{Murphy Model (Triangular Defect Distribution):} $Y_{\text{Murphy}} = \left(\dfrac{1 - e^{-DA}}{DA}\right)^2$.
+    \item \textbf{Bose--Einstein Clustered Model ($\alpha = 1$ limit):} $Y_{\text{BE}} = \dfrac{1}{(1 + DA)^n}$ (across $n$ critical lithography mask layers).
+    \item \textbf{Negative Binomial Yield ($\alpha = 4.0$ standard):} $Y_{\text{NB}} = Y_w \left(1 + \dfrac{DA}{\alpha}\right)^{-\alpha}$ (Hennessy--Patterson benchmark).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.4cm,
+    xlabel={Die Area $A$ ($\text{cm}^2$) --- from Tiny Edge MCU to Reticle-Limit GPU},
+    ylabel={Fabricated Die Yield $Y$},
+    xmin=0.5, xmax=6.5, ymin=0.0, ymax=1.0,
+    grid=major,
+    legend pos=north east,
+    legend style={font=\scriptsize}
+]
+\addplot[domain=0.5:6.5, samples=40, ultra thick, caPrimary] {(1 + 0.4*x/4)^(-4)};
+\addlegendentry{Negative Binomial ($D=0.4/\text{cm}^2, \alpha=4$)}
+\addplot[domain=0.5:6.5, samples=40, thick, dashed, caSecondary] {((1 - exp(-0.4*x))/(0.4*x))^2};
+\addlegendentry{Murphy Clustered Yield}
+\addplot[domain=0.5:6.5, samples=40, thick, dotted, caAccent] {exp(-0.4*x)};
+\addlegendentry{Poisson Unclustered ($e^{-DA}$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Fabrication Yield Decay vs.\ Die Area Across Defect Clustering Models ($D = 0.4\text{ defects/cm}^2$).}
+\end{figure}
+
+\subsection{Series--Parallel Reliability, TMR Voting \& Standby Redundancy}
+When individual subsystem components have reliability $R_i(t) = e^{-\lambda_i t}$ over mission duration $t$:
+\begin{enumerate}
+    \item \textbf{Series Configuration ($N$ essential stages):} $R_{\text{sys}}(t) = \prod_{i=1}^N R_i(t) = e^{-(\sum \lambda_i) t}$ (\texttt{failure rates add directly!}).
+    \item \textbf{Parallel Active Redundancy ($N$ hot replicas):} System fails only when \textit{all} $N$ modules fail simultaneously: $R_{\text{par}}(t) = 1 - \prod_{i=1}^N (1 - R_i(t))$.
+    \item \textbf{Triple Modular Redundancy (\texttt{TMR}):} Three identical modules execute in lockstep into a $2\text{-of-}3$ majority voter (\texttt{tolerates any 1 faulty unit!}):
+    \begin{equation}
+        R_{\text{TMR}}(t) = R^3 + 3 R^2 (1 - R) = \mathbf{3R^2 - 2R^3}.
+    \end{equation}
+    Crucially, $R_{\text{TMR}} > R$ holds strictly when single-module reliability satisfies $R > 0.5$ (\texttt{short-mission reliability boost}); for very long missions where $R < 0.5$, extra failing modules push \texttt{TMR} reliability \textit{below} a single simplex unit!
+\end{enumerate}
+
+\begin{examplebox}{Worked Derivation: Cold Standby vs.\ Dual Active Parallel Availability}
+Compare two identical RAID/Power controllers each having $\text{MTTF} = 40{,}000\text{ h}$ ($\lambda = 2.5 \times 10^{-5}/\text{h}$) running continuously without repair for $t = 2{,}000\text{ h}$:
+\begin{itemize}
+    \item \textbf{Single Simplex Unit:} $R(2000) = e^{-0.05} = \mathbf{0.9512}$ ($4.88\%$ mission failure probability).
+    \item \textbf{Dual Active Parallel ($N=2$):} $R_{\text{par}}(2000) = 1 - (1 - 0.9512)^2 = \mathbf{0.9976}$ ($20\times$ drop in mission failure risk!).
+    \item \textbf{TMR Majority Voter ($R=0.9512$):} $R_{\text{TMR}} = 3(0.9512)^2 - 2(0.9512)^3 = \mathbf{0.9931}$ (\texttt{Tolerates Byzantine corrupted wrong answer, unlike Dual-Parallel!}).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain clearly why Dennard Scaling stopped around 2005 and derive why replacing one high-clock core ($4\text{ GHz}, 1.2\text{ V}$) with four slower cores ($2\text{ GHz}, 0.75\text{ V}$) raises parallel throughput while staying under the thermal envelope.
+    \item Compute the cost per good die for a $2.0\text{ cm}^2$ processor chip cut from a $300\text{ mm}$ wafer costing $\$6{,}000$ with defect density $D = 0.04\text{ defects/cm}^2$, $Y_w = 0.98$, and $\alpha = 4$.
+    \item A server uses 4 series disk drives in RAID-0 (zero parity redundancy), each with $\text{FIT} = 5{,}000$. Calculate the system MTTF and explain how switching to RAID-10 alters availability.
+    \item Differentiate \textit{Fault}, \textit{Error}, and \textit{Failure} using a single bit-flip inside an L1 data cache tag array vs.\ an ECC-protected L2 DRAM DIMM.
+\end{enumerate}

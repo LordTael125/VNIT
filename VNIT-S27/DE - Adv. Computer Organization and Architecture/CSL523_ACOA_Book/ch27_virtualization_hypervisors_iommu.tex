@@ -1,0 +1,98 @@
+% ==============================================================================
+% CHAPTER 27: HARDWARE VIRTUALIZATION (VT-x / AMD-V), NESTED PAGING & SR-IOV
+% ==============================================================================
+\chapter{Hardware Virtualization, Hypervisors, Nested Paging \& SR-IOV}
+\label{ch:virtualization_arch}
+
+Modern cloud infrastructure multiplexes untrusted multi-tenant Operating Systems safely over shared bare-metal servers without paying software trap-emulation penalties. Expanding Unit~2's Memory Hierarchy and Virtual Memory mechanics, this chapter details \textbf{Popek--Goldberg Virtualization Criteria}, \textbf{Hardware Root/Non-Root VMX Execution}, \textbf{2D Nested Page Tables (\texttt{EPT/NPT})}, and \textbf{SR-IOV Bypass}.
+
+% ==============================================================================
+\section{Popek--Goldberg Theorem \& Classic Trap-and-Emulate}
+% ==============================================================================
+
+In 1974, Popek and Goldberg proved mathematically when a CPU ISA can support efficient \textbf{Trap-and-Emulate} virtualization cleanly at near-native hardware speeds:
+\begin{lawbox}{Popek--Goldberg Virtualizability Condition}
+Let $S$ be the set of \textbf{Sensitive Instructions} (modifying MMU/interrupt/privilege config registers or leaking physical hardware mode) and $P$ be \textbf{Privileged Instructions} (trapping deterministically when run outside Supervisor/Ring-0). A machine ISA is classically virtualizable iff:
+\[
+    \mathbf{S \subseteq P} \qquad (\text{Every Sensitive instruction MUST trap in User Mode!}).
+\]
+\end{lawbox}
+
+Because legacy x86-32 evolved prior to server virtualization, roughly $17$ instructions were \textbf{Sensitive yet Unprivileged} (e.g.\ \texttt{POPF} silently dropped interrupt flag updates without trapping in Ring-1/3; \texttt{SGDT/SIDT} exposed real host hardware descriptor base registers to unprivileged guests!). Until hardware fixes arrived, pioneers (\texttt{VMware}) relied on dynamic binary rewriting of Ring-0 guest code before execution!
+
+% ==============================================================================
+\section{Hardware CPU Virtualization (\texttt{Intel VT-x / AMD-V})}
+% ==============================================================================
+
+To execute unmodified guest kernels cleanly at Ring-0 privilege without software binary translation, Intel \texttt{VT-x} (2005) and AMD \texttt{AMD-V} added an orthogonal privilege dimension:
+\begin{itemize}
+    \item \textbf{VMX Root Operation (Hypervisor / VMM):} Full bare-metal host control running Linux KVM/Xen; launches guests via \texttt{VMLAUNCH} / \texttt{VMRESUME}.
+    \item \textbf{VMX Non-Root Operation (Guest VM Rings 0--3):} Guest OS runs natively inside its own Guest Ring-0! Whenever the guest touches sensitive I/O ports, MSRs, or unmapped host pages, hardware saves guest CPU state automatically inside the \textbf{Virtual Machine Control Structure (\texttt{VMCS})} and traps upward into VMX Root (\textbf{\texttt{VM-Exit}}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkpurple, text width=3.8cm] (vmm) at (0,0) {\textbf{VMX Root Mode}\\Hypervisor (KVM / ESXi)\\Emulates I/O or EPT Fault};
+    \node[blkblue, text width=3.6cm] (vmcs) at (4.8,0) {\textbf{Hardware VMCS Area}\\Snapshots Registers,\\CR3, Bitmap Controls};
+    \node[blkgreen, text width=3.8cm] (guest) at (9.6,0) {\textbf{VMX Non-Root Mode}\\Unmodified Guest OS + Apps\\Run at 100\% Native Speed!};
+    \draw[arr, thick] (vmm.15) -- node[above,font=\scriptsize]{\texttt{VMRESUME}} (vmcs.165);
+    \draw[arr, thick] (vmcs.15) -- node[above,font=\scriptsize]{Load Guest} (guest.165);
+    \draw[arr, thick, caAccent] (guest.195) -- node[below,font=\scriptsize]{\texttt{VM-Exit} (CPUID/MMIO)} (vmcs.345);
+    \draw[arr, thick, caAccent] (vmcs.195) -- node[below,font=\scriptsize]{Restore VMM} (vmm.345);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hardware \texttt{VT-x} Dual-Mode Execution Flow Using \texttt{VMCS} Hardware Context Switching.}
+\end{figure}
+
+% ==============================================================================
+\section{Shadow Page Tables vs.\ 2D Nested Paging (\texttt{EPT / NPT})}
+% ==============================================================================
+
+Because guest applications generate \textbf{Guest Virtual Addresses (\texttt{GVA})}, Guest OS maps $\text{GVA} \to \text{GPA}$ (\texttt{Guest Physical}), and the Hypervisor maps $\text{GPA} \to \text{HPA}$ (\texttt{Host Physical}):
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.6cm} p{3.0cm} X}
+\toprule
+MMU Design & Walk Hardware Overhead & VM-Exit Trigger Rate & Primary Performance Bottleneck \\
+\midrule
+Shadow Page Tables & Standard 4-access native walk & \textbf{Extreme!} Traps every \texttt{CR3} flush, \texttt{INVLPG}, page fault & Hypervisor burns CPU synchronizing thousands of hidden shadow PTEs \\
+Nested Paging (\texttt{EPT/NPT}) & \textbf{2D 24-Access Worst Walk} ($\text{GVA} \to \text{GPA} \to \text{HPA}$) & \textbf{Zero!} Guest edits its own CR3 natively! & Heavy cold TLB miss penalty without 2\,MB EPT Huge Pages \& VPIDs! \\
+\bottomrule
+\end{tabularx}
+\caption{Shadow Page Tables vs.\ Hardware 2-Dimensional Extended Page Tables (\texttt{EPT}).}
+\end{table}
+
+\textbf{VPIDs \& Posted Interrupts:} Tagging TLB lines with \textbf{16-bit Virtual Processor IDs (\texttt{VPID})} prevents wiping native TLB translations on every \texttt{VM-Exit/VM-Entry} round trip, while hardware \textbf{APICv / Posted Interrupts} deliver virtual timer/network IRQs directly into running Guest VMs without triggering costly hypervisor \texttt{VM-Exit} traps!
+
+% ==============================================================================
+\section{I/O Virtualization: \texttt{virtio} Paravirtual vs.\ Hardware \texttt{SR-IOV}}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Device Emulation (\texttt{QEMU e1000}):} Every single guest register MMIO read/write triggers a $\sim 1{,}000$-cycle \texttt{VM-Exit}, capping throughput at $< 100\text{ Mbps}$.
+    \item \textbf{Paravirtual Ring Buffers (\texttt{virtio-net/blk}):} Guest driver shares lockless circular memory rings with KVM backend and batches thousands of packets behind one single hypercall doorbell.
+    \item \textbf{Single-Root I/O Virtualization (\texttt{SR-IOV}):} A single $400\text{ GbE}$ NIC or NVMe controller exposes 1 privileged \textbf{Physical Function (\texttt{PF})} managed by Host VMM alongside $64\text{--}256$ lightweight hardware \textbf{Virtual Functions (\texttt{VFs})}, each assigned directly into Guest VMs via \textbf{IOMMU DMA Remapping}---achieving \textbf{bare-metal wire-speed latency with zero hypervisor involvement}!
+\end{enumerate}
+
+\begin{examplebox}{Worked Problem: Quantifying \texttt{VM-Exit} Tax vs.\ \texttt{VPID} Savings}
+A network-intensive VM receives $200{,}000\text{ interrupts/sec}$ on a $3.0\text{ GHz}$ core. Under legacy trap virtualization, each IRQ costs one \texttt{VM-Exit} + \texttt{VM-Entry} ($1{,}200\text{ cycles}$) plus $1{,}800\text{ cycles}$ of cold non-VPID TLB refill. Compare CPU overhead before vs.\ after enabling \textbf{VPID + Posted Interrupts} (cutting exits by $95\%$!):
+\begin{itemize}
+    \item \textbf{Legacy Trap Overhead:} $200{,}000 \times (1{,}200 + 1{,}800) = 6.0 \times 10^8\text{ cyc/s} = \mathbf{20.0\%}$ of core burnt purely in VMM overhead!
+    \item \textbf{With Hardware Posted IRQs + VPID:} Only $10{,}000\text{ exits/s} \times 1{,}200\text{ cyc} = 1.2 \times 10^7\text{ cyc/s} = \mathbf{0.40\%}$ overhead ($\mathbf{50\times}$ hypervisor overhead reduction!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item State the \textbf{Popek--Goldberg Virtualizability Condition} and explain why x86's legacy \texttt{POPF} instruction violated $S \subseteq P$.
+    \item Compare \textbf{Shadow Page Tables} against \textbf{Hardware Nested EPT} across context-switch \texttt{VM-Exit} frequency vs.\ cold TLB miss walk latency.
+    \item How do \textbf{VPIDs} complement \textbf{ASIDs} to protect multi-level TLBs across hypervisor/VM boundary transitions?
+    \item Distinguish paravirtual \textbf{\texttt{virtio}} shared rings from hardware \textbf{SR-IOV Virtual Functions} (\texttt{PF/VF}) paired with \textbf{IOMMU} remapping.
+\end{enumerate}

@@ -1,0 +1,283 @@
+% ==============================================================================
+% CHAPTER 9: DIGITAL SIGNATURES: RSA, ELGAMAL, SCHNORR & DSS
+% ==============================================================================
+\chapter{Digital Signatures: RSA, ElGamal, Schnorr \& DSS}
+\label{ch:signatures}
+
+\begin{corebox}{Authenticity, Integrity \& Non-Repudiation}
+While a MAC proves message authenticity to someone sharing the secret key $K$, a recipient can forge a MAC themselves and therefore cannot prove origin to a third party (judge). A \textbf{Digital Signature} uses the signer's \emph{private} key $K_{\text{priv}}$ to bind a digest $H(M)$ to the signer's identity so that \emph{anyone} with $K_{\text{pub}}$ can verify it---providing authentication, integrity, and cryptographic \textbf{non-repudiation}.
+\end{corebox}
+
+% ==============================================================================
+\section{Generic Digital Signature Model \& Forgery Taxonomy}
+\label{sec:sig_model}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blk, minimum width=2.0cm] (m) {Message $M$};
+    \node[blkblue, right=0.8cm of m, minimum width=2.5cm] (h1) {Hash Function\\$h = H(M)$};
+    \node[blkamber, right=0.8cm of h1, minimum width=2.8cm] (sign) {Signing Algorithm\\$\sigma = \mathrm{Sign}(h, K_{\text{priv}})$};
+    \node[blkpurple, right=1.0cm of sign, minimum width=3.1cm] (ver) {Verification Algorithm\\$\mathrm{Verify}(H(M), \sigma, K_{\text{pub}})$};
+    \node[blkgreen, right=0.8cm of ver, minimum width=2.0cm] (res) {Valid / Invalid};
+
+    \draw[arr] (m)--(h1); \draw[arr] (h1)--(sign);
+    \draw[arr] (sign)--(ver) node[midway, above=2pt, font=\scriptsize] {$(M, \sigma)$};
+    \draw[arr] (ver)--(res);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Generic Hash-and-Sign Digital Signature Pipeline.}
+\end{figure}
+
+Why always \textbf{hash-and-sign} ($H(M)$) instead of signing $M$ directly?
+(1) Performance: signing a fixed 256/512-bit hash is orders of magnitude faster than modular exponentiation on gigabyte files; (2) Security: prevents algebraic/existential forgery on raw message space.
+
+\begin{itemize}
+    \item \textbf{Total Break:} Adversary recovers $K_{\text{priv}}$.
+    \item \textbf{Universal Forgery:} Adversary can forge a valid signature for \emph{any} message $M$.
+    \item \textbf{Selective Forgery:} Adversary forges a valid signature for a specific chosen message $M^*$.
+    \item \textbf{Existential Forgery:} Adversary produces at least one valid pair $(M^*, \sigma^*)$ not signed by the owner (even if $M^*$ is gibberish). Standard security target is \textbf{EUF-CMA} (Existential Unforgeability under Chosen-Message Attack).
+\end{itemize}
+
+% ==============================================================================
+\section{RSA Digital Signature \& PSS}
+\label{sec:rsa_sig}
+% ==============================================================================
+
+With RSA keys $(e, n)$ public and $d$ private:
+\[
+    \text{Sign: } \sigma = H(M)^d \bmod n, \qquad \text{Verify: } H(M) \stackrel{?}{\equiv} \sigma^e \pmod n.
+\]
+
+\begin{securitybox}{Textbook RSA Signature Forgeries \& Why RSA-PSS Is Required}
+Without hashing and randomized padding, raw RSA signatures suffer from:
+\begin{enumerate}
+    \item \textbf{Existential Forgery:} Pick an arbitrary $\sigma^*$ and publish $M^* = (\sigma^*)^e \bmod n$; then $(M^*, \sigma^*)$ verifies!
+    \item \textbf{Multiplicative Forgery:} Given signatures $\sigma_1 = M_1^d$ and $\sigma_2 = M_2^d$, the product $\sigma_1\sigma_2 \bmod n$ is a valid signature for $M_1 M_2 \bmod n$.
+\end{enumerate}
+\textbf{RSA-PSS (Probabilistic Signature Scheme)} salts $H(M)$ with random bits and a mask generation function (MGF1) prior to raising to power $d$, eliminating existential and multiplicative forgeries.
+\end{securitybox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blk, minimum width=2.0cm] (m) {Message $M$};
+    \node[blkblue, right=0.6cm of m, minimum width=2.0cm] (h1) {$mHash = H(M)$};
+    \node[blkamber, right=0.6cm of h1, minimum width=2.4cm] (salt) {Prepend Pad1 +\\Random Salt $\to H'$};
+    \node[blkpurple, right=0.6cm of salt, minimum width=2.4cm] (mgf) {$\mathrm{DB} \oplus \mathrm{MGF1}(H')$\\$\to EM = \mathrm{maskedDB} \parallel H' \parallel \texttt{0xBC}$};
+    \node[blkgreen, right=0.6cm of mgf, minimum width=2.2cm] (rsa) {$\sigma = EM^d \bmod n$};
+    \draw[arr] (m)--(h1); \draw[arr] (h1)--(salt); \draw[arr] (salt)--(mgf); \draw[arr] (mgf)--(rsa);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{RSA-PSS (Probabilistic Signature Scheme) Randomized Encoding Pipeline.}
+\end{figure}
+
+\begin{examplebox}{Worked RSA Signature Multiplicative Forgery}
+Suppose Bob uses unpadded textbook RSA with $n = 77,\ e = 7,\ d = 43$ ($\phi(77) = 60$, $7\cdot 43 = 301 \equiv 1$).
+If Eve intercepts valid signatures for $M_1 = 2$ ($\sigma_1 = 2^{43} \bmod 77 = 51$) and $M_2 = 3$ ($\sigma_2 = 3^{43} \bmod 77 = 31$), Eve immediately forges a valid signature for $M^* = M_1 \cdot M_2 = 6$ without knowing $d$:
+\[
+    \sigma^* = \sigma_1 \cdot \sigma_2 \bmod 77 = (51 \times 31) \bmod 77 = 1581 \bmod 77 = \mathbf{41}.
+\]
+Verify: $\sigma^{*e} \bmod 77 = 41^7 \bmod 77 = \mathbf{6} = M^*$!
+\end{examplebox}
+
+% ==============================================================================
+\section{ElGamal Digital Signature Scheme}
+\label{sec:elgamal_sig}
+% ==============================================================================
+
+Proposed by Taher ElGamal (1985), this scheme creates a signature pair $(r, s)$ based on the Discrete Logarithm Problem in $\Zp$.
+
+\begin{algobox}{ElGamal Digital Signature: Keygen, Sign \& Verify}
+\textbf{Key Generation:} Prime $p$, primitive root $g \in \Zp$, private $x \in \{2, \dots, p-2\}$, public $y = g^x \bmod p$.\\
+\textbf{Signing Message $M$ (with $h = H(M)$):}
+\begin{algorithmic}[1]
+\State Choose random ephemeral $k \in \{1, \dots, p-2\}$ such that $\gcd(k, p - 1) = 1$.
+\State Compute $r \leftarrow g^k \bmod p$.
+\State Compute $s \leftarrow k^{-1}(h - x \cdot r) \bmod (p - 1)$. (If $s = 0$, pick new $k$.)
+\State Output signature pair $(r, s)$.
+\end{algorithmic}
+\textbf{Verification (given $M, r, s$ and public $(p, g, y)$):}
+\begin{algorithmic}[1]
+\State Verify $1 \le r < p$ and $0 \le s < p - 1$.
+\State Accept iff $y^r \cdot r^s \equiv g^{H(M)} \pmod p$.
+\end{algorithmic}
+\end{algobox}
+
+\begin{mathbox}{Correctness Proof of ElGamal Signature}
+Since $s \equiv k^{-1}(H(M) - xr) \pmod{p-1}$, multiplying by $k$ gives $ks \equiv H(M) - xr \pmod{p-1}$, or $H(M) \equiv xr + ks \pmod{p-1}$. By Fermat's Little Theorem ($g^{p-1} \equiv 1 \pmod p$):
+\[
+    y^r \cdot r^s = (g^x)^r (g^k)^s = g^{xr + ks} \equiv g^{H(M)} \pmod p.
+\]
+\end{mathbox}
+
+\begin{examplebox}{ElGamal Signature Numerical Trace}
+Let $p = 19,\ g = 10,\ x = 16 \implies y = 10^{16} \bmod 19 = 4$. Sign digest $h = H(M) = 14$ using $k = 5$ ($\gcd(5, 18) = 1$):
+\begin{enumerate}
+    \item $k^{-1} \bmod 18 = 5^{-1} \bmod 18 = 11$ (since $5 \times 11 = 55 = 3\cdot 18 + 1$).
+    \item $r = 10^5 \bmod 19 = \mathbf{3}$.
+    \item $s = 11(14 - 16 \cdot 3) \bmod 18 = 11(-34) \bmod 18 = 11(2) \bmod 18 = \mathbf{4}$.
+    \item \textbf{Signature:} $(3, 4)$.
+    \item \textbf{Verification:}
+    \begin{align*}
+        \text{LHS} &= y^r r^s \bmod 19 = 4^3 \cdot 3^4 \bmod 19 = 64 \cdot 81 \bmod 19 \equiv 7 \cdot 5 = 35 \equiv \mathbf{16} \pmod{19}, \\
+        \text{RHS} &= g^{14} \bmod 19 = 10^{14} \bmod 19 \equiv \mathbf{16} \pmod{19}.
+    \end{align*}
+    Since $\text{LHS} = \text{RHS} = 16$, signature $(3, 4)$ is \textbf{VALID}.
+\end{enumerate}
+\end{examplebox}
+
+\begin{securitybox}{Catastrophic Nonce Reuse \& Existential Forgery in ElGamal / DSA}
+\begin{enumerate}
+    \item \textbf{Nonce Reuse ($k$ Reuse):} If a signer ever uses the \textbf{same $k$} to sign two different messages $M_1, M_2$ (yielding $(r, s_1)$ and $(r, s_2)$ with identical $r = g^k \bmod p$), an attacker recovers $k$ and the \textbf{long-term private key $x$} immediately:
+    \[
+        s_1 - s_2 \equiv k^{-1}(h_1 - h_2) \pmod{p-1} \implies k \equiv (h_1 - h_2)(s_1 - s_2)^{-1} \pmod{p-1},
+    \]
+    and then $x \equiv r^{-1}(h_1 - k s_1) \pmod{p-1}$! (Famous real-world failure: Sony PS3 ECDSA root key breach, 2010.)
+    \item \textbf{Textbook ElGamal Existential Forgery:} Without hashing ($h = H(M)$), for \emph{any} $(p, g, y)$, an attacker picks $u, v$ with $\gcd(v, p-1) = 1$, sets $r = g^u y^v \bmod p$, $s = -r v^{-1} \bmod (p-1)$, and $h = s u \bmod (p-1)$. For $(p=19, g=10, y=4)$ and $(u,v)=(3,5)$: $r = 10^3 4^5 \bmod 19 = 14$, $s = -14(11) \bmod 18 = 8$, $h = 8(3) \bmod 18 = 6$, verifying $4^{14} 14^8 \equiv 11 \equiv 10^6 \pmod{19}$! Hashing $H(M)$ stops this because finding $M$ matching $H(M)=h$ requires breaking preimage resistance.
+\end{enumerate}
+\end{securitybox}
+
+% ==============================================================================
+\section{Schnorr Digital Signature Scheme}
+\label{sec:schnorr}
+% ==============================================================================
+
+Claus-Peter Schnorr (1989) minimized both computation and signature length by working inside a prime-order subgroup $G_q \subset \Zp$ of order $q \mid (p-1)$ (e.g., 256-bit $q$ inside 2048-bit $p$) and deriving $(e, s)$ via the Fiat--Shamir heuristic.
+
+\begin{algobox}{Schnorr Signature Generation \& Verification}
+\textbf{Parameters:} Primes $p, q$ with $q \mid (p-1)$, subgroup generator $g$ of order $q$ ($g^q \equiv 1 \pmod p$).\\
+\textbf{Keys:} Private $x \in \Z_q^*$, Public $y = g^x \bmod p$.\\
+\textbf{Sign ($M$):}
+\begin{algorithmic}[1]
+\State Pick random $k \in \{1, \dots, q-1\}$ and compute $r \leftarrow g^k \bmod p$.
+\State Compute hash challenge $e \leftarrow H(M \parallel r) \bmod q$.
+\State Compute $s \leftarrow (k - x \cdot e) \bmod q$.
+\State Output compact signature $(e, s)$ (only $2|q|$ bits, e.g., 512 bits!).
+\end{algorithmic}
+\textbf{Verify ($M, e, s$):}
+\begin{algorithmic}[1]
+\State Reconstruct $r' \leftarrow g^s \cdot y^e \bmod p$.
+\State Accept iff $H(M \parallel r') \bmod q \stackrel{?}{=} e$.
+\end{algorithmic}
+\end{algobox}
+
+\begin{mathbox}{Correctness Proof \& Numerical Example for Schnorr}
+\textbf{Proof:} $r' = g^s y^e = g^{k-xe} (g^x)^e = g^k = r \pmod p$, hence $H(M \parallel r') = H(M \parallel r) = e$.\\
+\textbf{Worked Example:} Let $p = 23,\ q = 11$ ($11 \mid 22$), subgroup generator $g = 4$ ($4^{11} \equiv 1 \pmod{23}$). Choose $x = 3 \implies y = 4^3 \bmod 23 = 18$.
+With $k = 7$: $r = 4^7 \bmod 23 = 8$. Suppose $e = H(M \parallel 8) \bmod 11 = 4$.
+Then $s = (7 - 3\cdot 4) \bmod 11 = -5 \bmod 11 = \mathbf{6}$. Signature is $(4, 6)$.\\
+\textbf{Verify:} $r' = 4^6 \cdot 18^4 \bmod 23 \equiv 2 \cdot 4 = \mathbf{8} = r \implies H(M \parallel 8) = 4 = e$.
+\end{mathbox}
+
+\subsection{From Zero-Knowledge Identification to Schnorr Signatures}
+Schnorr's signature originates from the \textbf{3-move Schnorr Zero-Knowledge Proof of Knowledge} (Prover proves knowledge of $x = \operatorname{dlog}_g(y)$ without revealing $x$):
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.92\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.2cm]
+    \node[blkblue, minimum width=2.8cm] (p) {\textbf{Prover (knows $x$)} \\ Picks random $k$, $r = g^k$};
+    \node[blkamber, right=4.4cm of p, minimum width=2.8cm] (v) {\textbf{Verifier (knows $y$)} \\ Picks random $e \in \Z_q$};
+
+    \draw[arr] ($(p.east)+(0,0.22)$) -- node[above, font=\scriptsize] {1. Commitment $r = g^k \bmod p$} ($(v.west)+(0,0.22)$);
+    \draw[arr, color=cisSecondary] ($(v.west)+(0,0.0)$) -- node[above, font=\scriptsize] {2. Challenge $e$} ($(p.east)+(0,0.0)$);
+    \draw[arr] ($(p.east)+(0,-0.22)$) -- node[below, font=\scriptsize] {3. Response $s = (k - xe)\bmod q$} ($(v.west)+(0,-0.22)$);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Schnorr Interactive Identification Protocol (Fiat--Shamir Replaces Step 2 with $e = H(M \parallel r)$).}
+\end{figure}
+Notice also that Schnorr signatures are \textbf{linear in $(k, x)$}, enabling native multi-signatures (\textbf{MuSig}) where $n$ signers combine $R = \prod r_i$ and $s = \sum s_i$ into one single 64-byte signature!
+
+% ==============================================================================
+\section{Digital Signature Standard (DSS / DSA)}
+\label{sec:dss}
+% ==============================================================================
+
+Standardized by NIST (FIPS 186, 1994), the \textbf{Digital Signature Algorithm (DSA)} adapts ElGamal to a prime-order subgroup $q$ (like Schnorr) so signatures $(r, s)$ are compact ($2|q|$ bits) and signing avoids computing modular inverses modulo $p-1$.
+
+\begin{algobox}{DSA / DSS Parameter, Signing \& Verification Algorithm}
+\textbf{Domain Parameters:} Primes $p$ (1024--3072 bits), $q$ (160--256 bits) with $q \mid (p-1)$, and $g = h^{(p-1)/q} \bmod p > 1$ (so $\ord_p(g) = q$).\\
+\textbf{Keys:} Private $x \in \{1, \dots, q-1\}$, Public $y = g^x \bmod p$.\\
+\textbf{Signing $M$ (with $z = H(M)$):}
+\begin{algorithmic}[1]
+\State Pick fresh random $k \in \{1, \dots, q-1\}$.
+\State Compute $r \leftarrow (g^k \bmod p) \bmod q$. (Restart if $r = 0$.)
+\State Compute $s \leftarrow k^{-1}(z + x \cdot r) \bmod q$. (Restart if $s = 0$.)
+\State Output signature $(r, s)$.
+\end{algorithmic}
+\textbf{Verification (given $M, r, s$):}
+\begin{algorithmic}[1]
+\State Check $0 < r < q$ and $0 < s < q$.
+\State Compute $w \leftarrow s^{-1} \bmod q$.
+\State Compute $u_1 \leftarrow (z \cdot w) \bmod q$ and $u_2 \leftarrow (r \cdot w) \bmod q$.
+\State Compute $v \leftarrow \big((g^{u_1} \cdot y^{u_2}) \bmod p\big) \bmod q$.
+\State Accept iff $v = r$.
+\end{algorithmic}
+\end{algobox}
+
+\begin{mathbox}{Proof of DSA Verification Correctness}
+From $s \equiv k^{-1}(z + xr) \pmod q$ and $w \equiv s^{-1} \pmod q$:
+\[
+    k \equiv w(z + xr) \equiv zw + (rw)x \equiv u_1 + u_2 x \pmod q.
+\]
+Since $g^q \equiv 1 \pmod p$ and $y = g^x \bmod p$:
+\[
+    g^{u_1} y^{u_2} \equiv g^{u_1 + u_2 x} \equiv g^k \pmod p \implies v = (g^k \bmod p)\bmod q = r.
+\]
+\end{mathbox}
+
+\begin{examplebox}{DSA Signing \& Verification Numerical Trace}
+Use $p = 23,\ q = 11,\ g = 4,\ x = 3,\ y = 18$, message hash $z = H(M) = 5$, and random $k = 7$.
+\begin{itemize}
+    \item $r = (4^7 \bmod 23) \bmod 11 = 8 \bmod 11 = \mathbf{8}$.
+    \item $k^{-1} \bmod 11 = 7^{-1} \bmod 11 = 8$ ($7 \times 8 = 56 \equiv 1$).
+    \item $s = 8(5 + 3\cdot 8) \bmod 11 = 8(29) \bmod 11 = 8(7) \bmod 11 = \mathbf{1}$.
+    \item \textbf{Signature:} $(8, 1)$.
+    \item \textbf{Verification:} $w = 1^{-1} \bmod 11 = 1$; $u_1 = 5\cdot 1 = 5$; $u_2 = 8\cdot 1 = 8$.
+    \begin{align*}
+        v &= (4^5 \cdot 18^8 \bmod 23) \bmod 11 \\
+          &= (12 \cdot 16 \bmod 23) \bmod 11 = (192 \bmod 23) \bmod 11 = 8 \bmod 11 = \mathbf{8} = r.
+    \end{align*}
+\end{itemize}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{2.8cm} c c X}
+\toprule
+Scheme & Hard Problem & Sig. Size & Nonce $k$? & Key Distinctions \\
+\midrule
+RSA-PSS & Factorization & $|n|$ (2048b) & Salt only & Fast verification ($e=65537$); slower signing ($d$). \\
+ElGamal Sig. & DLP in $\Zp$ & $2|p|$ (4096b) & Yes (Fatal reuse!) & Large signature; computes $\bmod(p-1)$. \\
+Schnorr & DLP in $G_q \subset \Zp$ & $2|q|$ (512b) & Yes (Fatal reuse!) & Shortest/fastest DLP signature; linear combination (multisig-friendly). \\
+DSA / DSS & DLP in $G_q \subset \Zp$ & $2|q|$ (512b) & Yes (Fatal reuse!) & NIST FIPS 186 standard; signature-only (cannot encrypt). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Digital Signature Algorithms Covered in CSL528.}
+\end{table}
+
+\subsection{DSA Domain Parameter Generation \& Deterministic RFC 6979}
+To construct valid $(p, q, g)$ for DSA: (1) choose a $160$- or $256$-bit prime $q$; (2) search random multipliers $L$ until $p = L \cdot q + 1$ is prime (e.g., 2048--3072 bits); (3) pick any $h \in \{2, \dots, p-2\}$ and set $g = h^{(p-1)/q} \bmod p$; if $g > 1$, then $g$ has exact prime order $q$ since $g^q \equiv h^{p-1} \equiv 1 \pmod p$!\\
+\textbf{Deterministic DSA (RFC 6979):} To eliminate catastrophic RNG failures (like Sony PS3's constant $k$), RFC 6979 derives $k$ deterministically from the private key and message hash: $k = \mathrm{HMAC\text{-}DRBG}(x, H(M))$, guaranteeing unique $k$ per message without needing runtime entropy!
+
+\section*{Chapter 9 Practice Exercises}
+\begin{enumerate}
+    \item Compare a MAC and a Digital Signature with respect to key symmetry, verification scope, and non-repudiation.
+    \item Using ElGamal signature parameters $(p = 23, g = 5, x = 7)$, sign hash $h = 11$ with ephemeral $k = 5$ and verify $(r, s)$.
+    \item For Schnorr parameters $(p = 23, q = 11, g = 4, x = 6)$, generate a signature for $H(M \parallel r) \bmod 11 = 9$ with $k = 4$, and verify $r' = g^s y^e \bmod p$.
+    \item Verify the DSA signature $(r=8, s=1)$ in Example 9.4 step-by-step and explain why $r = 0$ or $s = 0$ must trigger a restart with a new $k$.
+    \item Derive how knowing two DSA signatures $(r, s_1), (r, s_2)$ sharing the same nonce $k$ allows immediate recovery of $k$ and $x$.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 9 Key Takeaways}
+\begin{itemize}
+    \item Always hash before signing; textbook RSA signatures suffer existential/multiplicative forgeries without PSS.
+    \item ElGamal, Schnorr, and DSA all require a fresh, unpredictable ephemeral $k$ per signature---reusing $k$ immediately leaks private key $x$.
+    \item Master the verification equations: RSA ($\sigma^e \equiv H(M)$), ElGamal ($y^r r^s \equiv g^{H(M)}$), Schnorr ($r' = g^s y^e$), and DSA ($v = (g^{u_1}y^{u_2} \bmod p) \bmod q$).
+\end{itemize}
+\end{summarybox}

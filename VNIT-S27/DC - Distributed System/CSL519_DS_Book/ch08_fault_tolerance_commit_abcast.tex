@@ -1,0 +1,247 @@
+% ==============================================================================
+% CHAPTER 8: FAULT TOLERANCE, ATOMIC COMMIT, ATOMIC BROADCAST & VOTING
+% ==============================================================================
+\chapter{Fault Tolerance: 2PC, 3PC, Atomic Broadcast \& Voting}
+\label{ch:fault_tolerance}
+
+To preserve atomicity and consensus across crashing nodes and unreliable links, distributed systems rely on atomic commit protocols, fault-tolerant group multicast, and quorum voting. This chapter develops Module 8 (CO4): crash fault handling, \textbf{Two-Phase Commit (2PC)}, \textbf{Non-Blocking Three-Phase Commit (3PC)}, \textbf{Birman--Joseph Atomic Broadcast (ABCAST)}, and \textbf{Quorum / Dynamic Voting}.
+
+% ==============================================================================
+\section{Fault--Error--Failure Chain \& Replication Models}
+% ==============================================================================
+
+A \textbf{Fault} (hardware flaw, cosmic bit flip, buggy code, network cut) induces an erroneous internal state (\textbf{Error}), which violates external SLA specifications (\textbf{Failure}). Systems achieve \textbf{dependability} (Availability, Reliability, Safety, Maintainability) through redundancy:
+\begin{itemize}
+    \item \textbf{Passive (Primary--Backup) Replication:} One elected Primary processes every client request sequentially, logs state updates to Backups, and fails over via election if heartbeats expire. Handles non-deterministic operations naturally (e.g.\ \texttt{RAND()}, timestamps).
+    \item \textbf{Active (State-Machine) Replication:} Every replica independently executes deterministic client inputs delivered in identical total order via \textbf{Atomic Broadcast}, surviving $f$ crashes seamlessly with near-zero failover latency!
+\end{itemize}
+
+% ==============================================================================
+\section{Two-Phase Commit Protocol (2PC)}
+\label{sec:2pc}
+% ==============================================================================
+
+\textbf{2PC} ensures \textbf{Atomic Commitment} across $N$ participant cohorts executing distributed sub-transactions: either \textit{all} non-faulty sites commit permanently, or \textit{all} abort cleanly.
+
+\begin{algobox}{Standard Two-Phase Commit (Coordinator + Cohorts)}
+Every step writes synchronous \textbf{Force-Log} WAL records to stable disk storage \textit{before} transmitting network packets:
+\begin{itemize}
+    \item \textbf{Phase 1 (Prepare / Voting):}
+    \begin{enumerate}
+        \item Coordinator writes \texttt{BEGIN\_COMMIT} to disk and sends \textbf{\texttt{VOTE\_REQ}} (\texttt{PREPARE}) to all cohorts.
+        \item Each cohort validates integrity constraints, acquires durable locks, writes its local undo/redo data + \texttt{READY} (or \texttt{ABORT}) to WAL, and replies \textbf{\texttt{VOTE\_COMMIT}} (or \texttt{VOTE\_ABORT}).
+    \end{enumerate}
+    \item \textbf{Phase 2 (Decision / Completion):}
+    \begin{enumerate}
+        \item If \textbf{all} cohorts replied \texttt{VOTE\_COMMIT}, Coordinator force-logs \textbf{\texttt{GLOBAL\_COMMIT}} (commit point!) and sends \texttt{GLOBAL\_COMMIT} to all cohorts; if \textbf{any} replied \texttt{VOTE\_ABORT} or timed out, Coordinator force-logs \textbf{\texttt{GLOBAL\_ABORT}} and sends \texttt{GLOBAL\_ABORT}.
+        \item Cohorts force-log the decision, release all locks, apply or undo changes, and return \texttt{ACK} so Coordinator can write \texttt{END\_OF\_TX}.
+    \end{enumerate}
+\end{itemize}
+\end{algobox}
+
+\begin{faultbox}{The 2PC Blocking Window Proof (Crash Fault Limitation)}
+Between sending \textbf{\texttt{VOTE\_COMMIT}} in Phase 1 and receiving \textbf{\texttt{GLOBAL\_COMMIT}/\texttt{ABORT}} in Phase 2, a cohort enters the \textbf{UNCERTAIN (In-Doubt) State}. Suppose the Coordinator crashes right after receiving all \texttt{VOTE\_COMMIT} messages:
+\begin{itemize}
+    \item An uncertain cohort $P_i$ \textbf{cannot abort locally} because the Coordinator may have already force-logged \texttt{GLOBAL\_COMMIT} and informed $P_j$ before crashing!
+    \item $P_i$ \textbf{cannot commit locally} because the Coordinator may have logged \texttt{GLOBAL\_ABORT} due to another peer $P_k$ voting abort or crashing!
+\end{itemize}
+Even via peer-to-peer Cooperative Termination queries, if \textit{all} alive peers are Uncertain (or the Coordinator + 1 cohort holding the decision crashed simultaneously), cohorts \textbf{MUST BLOCK indefinitely holding exclusive write locks} until the Coordinator recovers!
+\end{faultbox}
+
+\textbf{Presumed Abort / Presumed Commit Optimizations:} In \textbf{Presumed Abort}, if a crashed Coordinator restarts and finds no \texttt{GLOBAL\_COMMIT} record in WAL for a \texttt{tx\_id}, it answers \texttt{GLOBAL\_ABORT}, sparing aborted transactions forced \texttt{ABORT} logs and \texttt{ACK}s (most popular production 2PC variant!).
+
+% ==============================================================================
+\section{Non-Blocking Three-Phase Commit (3PC)}
+\label{sec:3pc}
+% ==============================================================================
+
+Introduced by Skeen (1981) to eliminate 2PC's Uncertainty blocking under crash faults (assuming a synchronous/fail-stop network without arbitrary splits), \textbf{3PC} splits Phase 2 into \textbf{\texttt{PreCommit}} and \textbf{\texttt{DoCommit}}!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.75cm and 0.95cm]
+    \node[blkblue, text width=2.4cm] (q) {\textbf{WAIT / INIT}\\(\texttt{CanCommit?})};
+    \node[blkamber, right=0.9cm of q, text width=2.6cm] (u) {\textbf{UNCERTAIN}\\(Voted \texttt{YES}; awaits \texttt{PreCommit})};
+    \node[blkpurple, right=0.9cm of u, text width=2.6cm] (p) {\textbf{PRE-COMMIT}\\(Knows all voted \texttt{YES}; Safe-to-Commit!)};
+    \node[blkgreen, right=0.9cm of p, text width=2.2cm] (c) {\textbf{COMMIT}\\(\texttt{DoCommit} Done)};
+    \node[blkred, below=0.9cm of u, text width=2.6cm] (a) {\textbf{ABORT}\\(No peer committed!)};
+
+    \draw[arr] (q) -- node[above, font=\scriptsize]{\texttt{YES}} (u);
+    \draw[arr] (u) -- node[above, font=\scriptsize]{\texttt{PreCommit}} (p);
+    \draw[arr] (p) -- node[above, font=\scriptsize]{\texttt{DoCommit}} (c);
+    \draw[arr, dsAccent] (q.south) |- node[below left, font=\scriptsize]{\texttt{NO} / Timeout} (a.west);
+    \draw[arr, dsAccent] (u.south) -- node[right, font=\scriptsize]{Failover Abort} (a.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cohort State Machine in Skeen's Non-Blocking Three-Phase Commit (3PC): Notice \texttt{UNCERTAIN} Has No Transition to \texttt{COMMIT}, and \texttt{PRE-COMMIT} Has No Transition to \texttt{ABORT}.}
+\end{figure}
+
+\begin{theorem}[Skeen's Non-Blocking Commit Property]
+Under crash faults (no network partitions), a commit protocol is non-blocking iff \textbf{no reachable state allows direct transition to both Commit and Abort} (and Commit cannot follow an Uncertain state directly).
+\end{theorem}
+\textbf{How 3PC Terminates Non-Blockingly After Coordinator Crash:} Surviving cohorts elect a backup coordinator and inspect their states:
+\begin{enumerate}
+    \item If \textit{any} surviving cohort is in \textbf{\texttt{PRE-COMMIT}} (or \texttt{COMMIT}), \textbf{every} peer is guaranteed to have already voted \texttt{YES} (a crashed peer could be at \texttt{UNCERTAIN}, \texttt{PRE-COMMIT}, or \texttt{COMMIT}, never \texttt{ABORT}!). Thus backup finishes by committing everyone!
+    \item If \textbf{all} surviving cohorts are in \textbf{\texttt{UNCERTAIN}} (or \texttt{INIT}/\texttt{ABORT}), zero peers have reached \texttt{PRE-COMMIT} or \texttt{COMMIT} (because Coordinator could not advance to \texttt{COMMIT} without \texttt{ACK}s from \texttt{PRE-COMMIT}!). Backup safely broadcasts \textbf{\texttt{GLOBAL\_ABORT}} immediately!
+\end{enumerate}
+*Caveat:* In asynchronous partitioned networks (split-brain where partition A has \texttt{PRE-COMMIT} and partition B only sees \texttt{UNCERTAIN}), 3PC can \textbf{violate safety} by committing on one side and aborting on the other---explaining why modern distributed DBs use Paxos/Raft consensus instead!
+
+% ==============================================================================
+\section{Birman--Joseph Atomic Broadcast Protocol (ABCAST)}
+\label{sec:birman_joseph}
+% ==============================================================================
+
+Within the \textbf{Virtual Synchrony} (Isis) toolkit, \textbf{Birman--Joseph Atomic Broadcast (\texttt{ABCAST})} guarantees that all non-faulty members in a process group deliver multicast messages reliably and in the \textbf{exact same global total order}, even when senders crash mid-broadcast!
+
+\begin{algobox}{Birman--Joseph (Skeen) Two-Phase Timestamp Ordering Protocol}
+Each group member $P_i$ tracks a local monotonic \textbf{Largest Proposed/Agreed Timestamp} $S_i$ and maintains a \textbf{Holdback Queue} sorted by message timestamps (\texttt{DELIVERABLE} vs.\ \texttt{UNDELIVERABLE}):
+\begin{enumerate}
+    \item \textbf{Multicast \& Phase 1 (Tentative Timestamp Proposal):} Sender $P_s$ assigns unique message ID \texttt{mid} and sends \texttt{(m, mid)} to all group members. Each member $P_j$ increments $S_j \leftarrow S_j + 1$, tags \texttt{(m, mid)} as \textbf{\texttt{UNDELIVERABLE}} in its Holdback Queue with local tentative priority \texttt{(S\_j, j)}, and sends \textbf{\texttt{PROPOSE(mid, S\_j, j)}} back to $P_s$.
+    \item \textbf{Phase 2 (Final Agreed Priority Selection):} Once $P_s$ collects \texttt{PROPOSE} from all live group members, it computes the global maximum priority:
+    \[
+        P_{\text{final}} = \max_{j} (S_j, j),
+    \]
+    and multicasts \textbf{\texttt{FINAL(mid, P\_final)}} to the group.
+    \item \textbf{Holdback Queue Reordering \& Delivery:} Upon receiving \texttt{FINAL(mid, P\_final)}, each member updates $S_j \leftarrow \max(S_j, P_{\text{final}})$, updates the queued message's timestamp to $P_{\text{final}}$, marks it \textbf{\texttt{DELIVERABLE}}, and re-sorts the Holdback Queue by ascending timestamp. A message at the \textbf{head} of the queue is delivered to the application \textbf{ONLY IF} it is marked \textbf{\texttt{DELIVERABLE}}!
+\end{enumerate}
+\textbf{Fault Recovery (Sender Crash + View Flush):} If $P_s$ crashes between Phase 1 and Phase 2, surviving coordinator queries the remaining group members for \texttt{mid}: if at least one peer has \texttt{FINAL}, adopt it; otherwise discard \texttt{mid} cleanly during the Synchronized \textbf{Group View Change} barrier!
+\end{algobox}
+
+\begin{examplebox}{ABCAST Holdback Queue Delivery Trace}
+Suppose $P_1$ sends $m_A$ and $P_2$ simultaneously sends $m_B$ to group $\{P_1, P_2, P_3\}$:
+\begin{itemize}
+    \item $P_3$ receives $m_A$ first (proposes $t=1$), then $m_B$ (proposes $t=2$). So in $P_3$'s Holdback Queue: $m_A(1, \text{UNDELIV})$ sits ahead of $m_B(2, \text{UNDELIV})$.
+    \item Suppose other peers had higher clocks on $m_A$, making final timestamps $P_{\text{final}}(m_A) = \mathbf{5}$ and $P_{\text{final}}(m_B) = \mathbf{3}$.
+    \item When \texttt{FINAL(m\_B, 3)} arrives first, $m_B$ moves to timestamp $3$ \textbf{ahead} of $m_A$ (still at tentative $1$! Wait: $m_A$ is at tentative $1 < 3$, so $m_B$ \textbf{stays blocked} behind undelivered $m_A$!).
+    \item When \texttt{FINAL(m\_A, 5)} arrives, $m_A$ moves \textbf{behind} $m_B(3)$! Now $m_B(3, \text{DELIV})$ sits at the queue head and delivers first at \textbf{every} node, followed by $m_A(5, \text{DELIV})$!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Voting Techniques for Fault Tolerance (Static \& Dynamic Quorums)}
+\label{sec:voting}
+% ==============================================================================
+
+When network partitions split replicas, \textbf{Voting (Quorum Consensus)} prevents Split-Brain stale updates without blocking when minorities fail.
+
+\subsection{Gifford's Weighted Static Voting Protocol}
+Assign every replica $i \in \{1..N\}$ a non-negative integer weight $v_i$ ($V = \sum_{i=1}^N v_i$ total votes) and a monotonic \textbf{Version Number ($VN_i$)}. Define Read Quorum $V_R$ and Write Quorum $V_W$ satisfying \textbf{BOTH constraints}:
+\[
+    \mathbf{V_R + V_W > V} \quad \text{(Read $\cap$ Write overlap)}, \qquad \mathbf{V_W > \frac{V}{2}} \quad \text{(Write $\cap$ Write overlap)}.
+\]
+\begin{itemize}
+    \item \textbf{Read Protocol:} Collect version numbers from $\ge V_R$ votes; return the copy holding the \textbf{highest $VN$} (guaranteed to contain the latest committed write by pigeonhole overlap!).
+    \item \textbf{Write Protocol:} Collect version numbers from $\ge V_W$ votes; find $VN_{\max}$, increment to $VN_{\max}+1$, and synchronously write the new value + $VN_{\max}+1$ to all replicas in the write quorum!
+\end{itemize}
+
+\subsection{Dynamic Voting (Surviving Cascading Partitions)}
+Static majority ($V_W > V/2$) stalls if 3 out of 5 replicas fail sequentially (remaining 2 $<$ 3). \textbf{Dynamic Voting} (Jajodia \& Mutchler) recomputes the effective voting pool after every successful write! Each replica tracks \texttt{VN} (Version Number), \textbf{\texttt{SC}} (Cardinality of peers updated in the last write), and \textbf{\texttt{DS}} (Distinguished Site tie-breaker ID for even \texttt{SC}). A partition may write iff it contains strictly more than $\text{SC}/2$ of the \textit{most recent version holders} (or exactly $\text{SC}/2$ including \texttt{DS}), allowing availability to gracefully degrade down to $2 \to 1$ surviving node!
+
+\begin{examplebox}{Step-by-Step Dynamic Voting Cascade (\texttt{5 -> 3 -> 2 -> 1} Sites)}
+Five sites $\{A, B, C, D, E\}$ begin cleanly synchronized (\texttt{VN=1, SC=5, DS=A}):
+\begin{enumerate}
+    \item Network cuts off $\{D, E\}$, leaving partition $P_1 = \{A, B, C\}$. Since all 3 hold max \texttt{VN=1} and $3 > 5/2 = 2.5$, $P_1$ holds a dynamic majority! It writes successfully, updating $\{A, B, C\}$ to \textbf{\texttt{VN=2, SC=3, DS=A}}. (Meanwhile $\{D, E\}$ hold stale \texttt{VN=1} and reject writes.)
+    \item Next, Site $C$ crashes, leaving only $\{A, B\}$. How many sites hold max \texttt{VN=2}? Both $A$ and $B$! Since $2 > \text{SC}/2 = 3/2 = 1.5$, $\{A, B\}$ \textbf{STILL forms a legal dynamic majority!} Write advances $\{A, B\}$ to \textbf{\texttt{VN=3, SC=2, DS=A}}!
+    \item Next, Site $B$ crashes, leaving \textbf{alone Site $A$}! Of the \texttt{SC=2} latest version-3 holders, partition $\{A\}$ owns $1 = 2/2$ AND includes Distinguished Site \texttt{DS = A} $\implies$ \textbf{Site $A$ continues accepting writes solo}, while isolated $\{B\}$ cannot!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{3PC Backup Coordinator Decision Matrix vs.\ 2PC}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.6cm} p{3.6cm} X}
+\toprule
+Protocol & Surviving Cohorts' States & Decision Safe? & Action Taken by Elected Coordinator \\
+\midrule
+2PC & Any in \texttt{COMMIT} / \texttt{ABORT} & Yes & Broadcast same decision globally \\
+2PC & All survivors \texttt{UNCERTAIN} & \textbf{BLOCKED!} & Cannot decide safely until Coordinator recovers \\
+3PC (No Split) & All \texttt{UNCERTAIN} or \texttt{INIT} & Yes (Safe Abort) & Zero peers reached \texttt{PRE-COMMIT}; broadcast \texttt{GLOBAL\_ABORT} \\
+3PC (No Split) & $\ge 1$ in \texttt{PRE-COMMIT} / \texttt{COMMIT} & Yes (Safe Commit) & Every peer already voted \texttt{YES}; finish \texttt{DoCommit}! \\
+\bottomrule
+\end{tabularx}
+\caption{Exact Recovery Decision Table for 2PC Blocking vs.\ 3PC Non-Blocking Failover.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.2) -- (11.0, 2.2);
+    \draw[thick, dsSecondary] (0, 0.4) -- (11.0, 0.4);
+    \node[left, font=\small\bfseries] at (0, 2.2) {Coord};
+    \node[left, font=\small\bfseries] at (0, 0.4) {Cohort $i$};
+
+    \node[blkblue, text width=1.6cm] (p1s) at (1.2, 2.2) {\tiny Log \texttt{BEGIN}};
+    \node[blkamber, text width=2.2cm] (p1r) at (4.4, 0.4) {\tiny Validate + Force WAL\\\tiny State: \textbf{UNCERTAIN}};
+    \node[blkgreen, text width=2.1cm] (p2s) at (7.6, 2.2) {\tiny Force \texttt{COMMIT}\\\tiny (Commit Point!)};
+    \node[blkgreen, text width=2.0cm] (p2r) at (10.8, 0.4) {\tiny Commit + Unlock\\\tiny Return \texttt{ACK}};
+
+    \draw[arr] (p1s.south east) -- node[below left, font=\scriptsize]{\texttt{VOTE\_REQ}} (p1r.north west);
+    \draw[arr, dsAccent] (p1r.north east) -- node[below right, font=\scriptsize]{\texttt{VOTE\_COMMIT}} (p2s.south west);
+    \draw[arr, dsGreen] (p2s.south east) -- node[above right, font=\scriptsize]{\texttt{GLOBAL\_COMMIT}} (p2r.north west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Phase Commit Force-Log Timeline Highlighting the Cohort \texttt{UNCERTAIN} Window.}
+\end{figure}
+
+\begin{examplebox}{Exhaustive Static Weighted Quorum Combinations ($V = 6$)}
+With 6 equal-weight nodes ($v_i = 1, V = 6$), read/write quorums must obey $V_W > 6/2 \implies V_W \ge 4$ and $V_R + V_W > 6$:
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{c c X}
+\toprule
+Pair $(V_R, V_W)$ & Fault Tolerance ($R$ / $W$) & Best Workload Match \\
+\midrule
+$(1, 6)$ & Tolerates 5 read node crashes; 0 write crashes & Extreme read-only config tables (ROWAA: Read-One Write-All-Available) \\
+$(2, 5)$ & Tolerates 4 read failures; 1 write failure & Read-heavy product catalogs with rare catalog updates \\
+$(3, 4)$ & Tolerates 3 read failures; 2 write failures & Balanced OLTP transactional quorum stores \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\section{Birman--Joseph ABCAST Two-Phase Timeline \& Holdback State Table}
+\label{sec:abcast_trace_table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.6) -- (11.2, 2.6);
+    \draw[thick, dsSecondary] (0, 1.3) -- (11.2, 1.3);
+    \draw[thick, dsGreen] (0, 0.0) -- (11.2, 0.0);
+    \node[left, font=\small\bfseries] at (0, 2.6) {$P_1$ (Sender)};
+    \node[left, font=\small\bfseries] at (0, 1.3) {$P_2$};
+    \node[left, font=\small\bfseries] at (0, 0.0) {$P_3$};
+
+    \filldraw[dsPrimary] (1.2, 2.6) circle (2.2pt) node[above=3pt, font=\scriptsize]{\texttt{(m, id=9)}};
+    \filldraw[dsSecondary] (3.4, 1.3) circle (2.2pt) node[above=3pt, fill=white, inner sep=1pt, font=\scriptsize]{Proposes \texttt{4}};
+    \filldraw[dsGreen] (4.4, 0.0) circle (2.2pt) node[below=3pt, font=\scriptsize]{Proposes \texttt{7}};
+    \filldraw[dsAccent] (6.4, 2.6) circle (2.2pt) node[above=3pt, font=\scriptsize]{\texttt{FINAL=max(4,7)=7}};
+    \filldraw[dsGreen] (9.2, 1.3) circle (2.2pt) node[above=3pt, fill=white, inner sep=1pt, font=\scriptsize]{Marks \texttt{DELIV (7)}};
+    \filldraw[dsGreen] (9.8, 0.0) circle (2.2pt) node[below=3pt, font=\scriptsize]{Marks \texttt{DELIV (7)}};
+
+    \draw[arr] (1.2, 2.6) -- (3.4, 1.3);
+    \draw[arr] (1.2, 2.6) -- (4.4, 0.0);
+    \draw[darr] (3.4, 1.3) -- (6.0, 2.6);
+    \draw[darr] (4.4, 0.0) -- (6.4, 2.6);
+    \draw[arr, dsAccent] (6.4, 2.6) -- (9.2, 1.3);
+    \draw[arr, dsAccent] (6.4, 2.6) -- (9.8, 0.0);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Birman--Joseph ABCAST Two-Phase Priority Agreement (\texttt{PROPOSE} $\to$ \texttt{FINAL}) Ordering Identical Queue Heads.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Construct the exact failure scenario in 2PC where all surviving cohorts must block indefinitely even if they can still talk to each other. Why does adding \texttt{PreCommit} in 3PC resolve this under fail-stop faults?
+    \item A 5-node cluster stores a replicated object using Gifford's Weighted Voting with votes $v = [3, 2, 2, 1, 1]$ ($V = 9$). Design valid minimum pairs $(V_R, V_W)$ prioritizing (a) fastest reads vs.\ (b) highest write fault tolerance.
+    \item In Birman--Joseph ABCAST, explain why a message at the head of a node's Holdback Queue marked \texttt{DELIVERABLE} might still NOT match local arrival order, and explain why an \texttt{UNDELIVERABLE} head blocks deliverable messages behind it.
+    \item Compare Passive (Primary-Backup) Replication vs.\ Active (ABCAST-driven) Replication in terms of failover delay and support for non-deterministic execution.
+\end{enumerate}

@@ -1,0 +1,78 @@
+% ==============================================================================
+% CHAPTER 29: DYNAMIC BINARY TRANSLATION, JIT & HW-SW CO-DESIGNED CORES
+% ==============================================================================
+\chapter{Binary Translation (\texttt{Rosetta 2}), JIT Code Caches \& Co-Design}
+\label{ch:binary_translation}
+
+Architecture ecosystems occasionally cross hard ISA discontinuities---migrating from x86 CISC to ARM RISC (\texttt{Apple Silicon Rosetta 2}), or morphing legacy x86 instructions transparently onto hidden internal VLIW arrays (\texttt{Transmeta Crusoe / NVIDIA Denver}). This chapter explores hardware--software co-design techniques bridging ISA semantics without crushing single-thread speed.
+
+% ==============================================================================
+\section{Static AOT Translation vs.\ Dynamic JIT Trace Caching}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Static Ahead-of-Time (\texttt{AOT}) Translation:} Translates entire binaries once at install time into native machine code (\texttt{0 runtime JIT pause!}), yet struggles with dynamically generated \texttt{V8} JavaScript JIT pages and indirect jump targets unknown statically.
+    \item \textbf{Dynamic Binary Translation (\texttt{DBT} / \texttt{QEMU / DynamoRIO}):} Interprets cold basic blocks lazily, compiles hot loops into a resident native \textbf{Translation Code Cache}, and applies \textbf{Direct Branch Chaining}---patching exit jump slots inside Block~A directly to native target Block~B so execution runs at full hardware clock rate without returning to the emulator dispatcher!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkamber, text width=3.1cm] (dec) at (0,0) {\textbf{Source ISA Fetch}\\Read Guest x86 Block};
+    \node[blkblue, text width=3.2cm] (jit) at (4.4,0) {\textbf{JIT Translator}\\Eliminate Redundant Flags\\Emit Target ARM/VLIW};
+    \node[blkgreen, text width=3.5cm] (cc) at (9.0,0) {\textbf{Translation Code Cache}\\Native Execution + Direct\\Branch Chaining ($\sim 98\%$ time!)};
+    \draw[arr] (dec) -- node[above,font=\scriptsize]{Cache Miss} (jit);
+    \draw[arr] (jit) -- node[above,font=\scriptsize]{Install Block} (cc);
+    \draw[arr] (cc.south) -- ++(0,-0.45) -| node[below,pos=0.25,font=\scriptsize]{Unmapped Target / Self-Mod Trap} (dec.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dynamic Binary Translation Execution Loop Minimizing Dispatcher Round Trips via Direct Chaining.}
+\end{figure}
+
+% ==============================================================================
+\section{Four Architectural Friction Points Across ISA Emulation}
+% ==============================================================================
+
+Translating foreign binaries smoothly stumbles over subtle semantics baked deep into legacy ISAs:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.6cm} p{3.4cm} X}
+\toprule
+ISA Friction Point & Software-Only Slowdown & Native Hardware Co-Design Fix & Representative Architecture \\
+\midrule
+Condition Code Flags (\texttt{EFLAGS}) & Emulating \texttt{PF, AF, OF, ZF, SF, CF} on every x86 \texttt{ADD} costs $4\text{--}6\times$ ops & Silicon flag-generation mode bits (\texttt{x86 condition-flag ALU}) & Apple M-series (\texttt{AltMode}) + Live Flag Liveness Pruning \\
+Memory Consistency (\texttt{TSO vs.\ Weak}) & Inserting ARM \texttt{DMB} fences after every translated x86 load/store ($3\times$ stall!) & Configurable hardware per-thread \textbf{TSO Enable CSR Bit} & Apple Silicon M1/M2/M3 (\texttt{drops fence tax cleanly to zero!}) \\
+80-Bit x87 Legacy FP & Software IEEE soft-float traps ($100\times$ slower!) & Hardware 80-bit extended FP ALU fallback / compiler scaling & Transmeta / x86 HW bridges \\
+Self-Modifying Code & Writing into code pages silently leaves stale Code Cache copies! & Page-table write-protect trap (\texttt{W=0}) invalidating Code Cache & Modern JITs + Coherent \texttt{IC.IVAU} fences \\
+\bottomrule
+\end{tabularx}
+\caption{How Targeted Silicon Co-Design Hooks Accelerate Cross-ISA Binary Translation Toward Native Performance.}
+\end{table}
+
+% ==============================================================================
+\section{Hardware Code Morphing (\texttt{Transmeta / Shadow Commit})}
+% ==============================================================================
+
+Instead of building out-of-order hardware schedulers in silicon, \textbf{Transmeta Crusoe} ran a pure \textbf{VLIW Software Code Morphing Layer (\texttt{CMS})} beneath boot firmware: because translated VLIW bundles reordered loads and eliminated instructions aggressively across basic blocks, a sudden translated page fault could corrupt visible x86 register semantics! Hardware solved precise exceptions cleanly via a \textbf{Gated Store Buffer + Shadow Register File}: translated instructions operated purely against temporary working registers, firing an atomic hardware \texttt{COMMIT} at clean guest x86 boundaries---or \texttt{ROLLBACK} straight back to exact shadow state upon any runtime exception!
+
+\begin{examplebox}{Worked Problem: Memory Consistency Barrier Overhead Under DBT}
+An x86-64 database thread runs at $\text{IPC} = 2.0$ on a $3.0\text{ GHz}$ native ARM host ($40\%$ memory instructions). Suppose software translation onto Weak ARM memory must inject a $4\text{-cycle}$ \texttt{DMB} fence on every $3$rd memory instruction if hardware lacks a TSO mode bit. Compute translated effective throughput loss:
+\begin{itemize}
+    \item \textbf{Without Hardware TSO Mode:} Per 100 instructions: native time $= 50\text{ cycles}$. Memory ops $= 40 \implies 40/3 \approx 13.3\text{ fences} \times 4\text{ cyc} = 53.3\text{ fence stall cycles}$! Total $= 103.3\text{ cycles} \implies$ throughput collapses by $\mathbf{51.6\%}$!
+    \item \textbf{With Hardware Per-Thread TSO Mode:} Zero extra fences required ($50\text{ cycles}$, preserving full $\mathbf{2.0\times}$ speedup cleanly!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain how \textbf{Direct Branch Chaining} inside a JIT Translation Code Cache eliminates software dispatcher overhead across tight translated loops.
+    \item Why did Apple Silicon embed an undocumented hardware \textbf{x86 TSO Memory-Ordering Mode} bit specifically to accelerate \textbf{Rosetta 2}?
+    \item Contrast software \textbf{Flag Liveness Analysis} vs.\ hardware flag compatibility bits when translating x86-64 \texttt{ADD}/\texttt{CMP} sequences onto RISC architectures.
+    \item How do \textbf{Shadow Register Commit/Rollback} hardware units preserve exact guest Precise Exceptions inside dynamic VLIW code morphing CPUs?
+\end{enumerate}

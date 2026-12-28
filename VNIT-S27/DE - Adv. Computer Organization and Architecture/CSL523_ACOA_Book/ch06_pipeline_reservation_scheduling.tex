@@ -1,0 +1,252 @@
+% ==============================================================================
+% CHAPTER 6: PIPELINES, RESERVATION TABLES & COLLISION-FREE SCHEDULING
+% ==============================================================================
+\chapter{Pipeline Theory, Reservation Tables \& Collision-Free Scheduling}
+\label{ch:pipelines_mal}
+
+Pipelining overlaps sequential task phases spatially across hardware stages to boost instruction and arithmetic throughput without shrinking single-task latency. Developing Unit~3 (CO2, CO4) following \textbf{Kai Hwang's Ch.~6}, this chapter covers linear pipeline optimization ($k_{\text{opt}}$), nonlinear multifunction \textbf{Reservation Tables}, \textbf{Collision Vectors}, \textbf{State Transition Diagrams}, \textbf{Minimum Average Latency (MAL)}, and \textbf{Throughput Optimization via Delay Insertion}.
+
+% ==============================================================================
+\section{Linear Pipeline Processors \& Optimal Stage Count}
+% ==============================================================================
+
+A \textbf{$k$-stage linear pipeline} splits an unpipelined combinational delay $T = \sum_{i=1}^k \tau_i$ across $k$ cascaded stages separated by D-flip-flop latches (each latch incurring setup/clock-to-Q delay $d$):
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkamber, minimum width=0.5cm, minimum height=1.2cm] (l0) {L};
+    \node[stage, right=0.5cm of l0] (s1) {Stage $S_1$\\($\tau_1$)};
+    \node[blkamber, right=0.5cm of s1, minimum width=0.5cm, minimum height=1.2cm] (l1) {L};
+    \node[stage, right=0.5cm of l1] (s2) {Stage $S_2$\\($\tau_2$)};
+    \node[blkamber, right=0.5cm of s2, minimum width=0.5cm, minimum height=1.2cm] (l2) {L};
+    \node[stage, right=0.5cm of l2] (s3) {Stage $S_k$\\($\tau_k$)};
+    \node[blkamber, right=0.5cm of s3, minimum width=0.5cm, minimum height=1.2cm] (l3) {L};
+
+    \draw[arr] (l0) -- (s1); \draw[arr] (s1) -- (l1);
+    \draw[arr] (l1) -- (s2); \draw[arr] (s2) -- (l2);
+    \draw[darr] (l2) -- node[above, font=\scriptsize]{$\dots$} (s3);
+    \draw[arr] (s3) -- (l3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Synchronous Clocked Linear Pipeline: Clock Period Bounded by Slowest Stage + Latch Overhead ($\tau = \max(\tau_i) + d$).}
+\end{figure}
+
+\begin{lawbox}{Linear Pipeline Performance Laws \& Optimal Depth $k_{\text{opt}}$}
+\begin{itemize}
+    \item \textbf{Pipeline Clock Period:} $\tau = \max_{1 \le i \le k}(\tau_i) + d$, \quad Frequency $f = 1 / \tau$.
+    \item \textbf{Execution Time for $n$ Tasks:} $T_k(n) = \bigl[ k + (n - 1) \bigr] \tau$, \quad Speedup $S_k(n) = \dfrac{n \cdot T}{[k + (n-1)] \tau}$.
+    \item \textbf{Balanced Pipeline Limit ($T_1 = k \tau_s$ without latches):} When $\tau_i = T / k$, Speedup $S_k(n) = \dfrac{n \cdot k}{k + n - 1} \xrightarrow{n \to \infty} \mathbf{k}$, Efficiency $E_k(n) = \dfrac{n}{k + n - 1}$, Throughput $H_k = \dfrac{n}{[k + (n-1)] \tau} \to \dfrac{1}{\tau}$.
+    \item \textbf{Optimal Number of Stages ($k_{\text{opt}}$) Maximizing Cost/Performance:} If total logic cost + latch cost scales with stage count ($G + kL$) and pipeline period $\tau = \frac{T}{k} + d$, minimizing the Cost--Time product (or maximizing $H_k / \text{Cost}$ via $d/dk = 0$):
+    \[
+        \mathbf{k_{\text{opt}} = \sqrt{\frac{T \cdot G}{d \cdot L}}} \qquad \Bigl(\text{simplified } \sqrt{T / d}\ \text{when } G/L \approx 1\Bigr)!
+    \]
+\end{itemize}
+\end{lawbox}
+
+% ==============================================================================
+\section{Nonlinear Pipelines \& Reservation Table Fundamentals}
+% ==============================================================================
+
+Real-world arithmetic and superscalar pipelines rarely flow strictly left-to-right once per stage! Instead, floating-point multipliers, dividers, and multifunction ALUs contain \textbf{feedback loops}, \textbf{stage skips}, and \textbf{multiple visits} to the same stage across cycles. We specify these exact temporal paths via a \textbf{Reservation Table (RT)}:
+\begin{itemize}
+    \item Rows represent functional \textbf{Pipeline Stages} ($S_1 \dots S_k$).
+    \item Columns represent \textbf{Discrete Clock Cycles} ($t = 0, 1, \dots, n-1$) relative to initiating a single task.
+    \item A mark \textbf{\texttt{X}} in cell $(S_i, t_j)$ indicates task $T_0$ occupies stage $S_i$ at cycle $t_j$.
+    \item Total task execution evaluation time (latency per single item) equals the rightmost marked column $+ 1$ ($n$ cycles).
+\end{itemize}
+
+\begin{notebox}{Why Collisions Happen Between Overlapping Initiations}
+If task $T_0$ marks stage $S_1$ at both $t=0$ and $t=3$, and a second task $T_1$ initiates exactly \textbf{$3$ cycles later} ($t=3$), then $T_1$ needs $S_1$ at relative cycle $0$ (global cycle $3$) \textbf{at the exact same clock cycle} $T_0$ returns to $S_1$! Two tasks attempting to occupy the same stage simultaneously cause a \textbf{Structural Collision}!
+\end{notebox}
+
+% ==============================================================================
+\section{Collision-Free Scheduling Methodology (Hwang's Algorithm)}
+\label{sec:collision_free}
+% ==============================================================================
+
+Given any arbitrary static Reservation Table:
+
+\begin{algobox}{Step-by-Step Collision-Free Scheduling \& State Diagram Generation}
+\begin{enumerate}
+    \item \textbf{Compute Forbidden Latency Set ($F$):} For \textit{every} row $S_i$ independently, compute all pairwise positive column differences $(t_b - t_a)$ between every pair of marks \texttt{X} in that row. $F$ is the union of all such distances across all rows!
+    \item \textbf{Permissible Latency Set ($P$):} Let $m = \max(F)$ (length of the collision vector). Then $P = \{1, 2, \dots, m\} \setminus F$, plus all latencies $> m$ (always safe!).
+    \item \textbf{Initial Collision Vector ($C_0$):} Form an $m$-bit binary vector $C_0 = (c_m\ c_{m-1}\ \dots\ c_2\ c_1)_2$ (indexed \textbf{right-to-left} from bit $1$ up to bit $m$!), setting:
+    \[
+        c_j = \begin{cases} 1 \& \text{if } j \in F \quad (\text{FORBIDDEN latency}), \\ 0 \& \text{if } j \in P \quad (\text{PERMISSIBLE latency}). \end{cases}
+    \]
+    \item \textbf{Dynamic Collision State Transitions:} Starting from $C = C_0$, examine every bit $k \in \{1..m\}$ whose bit value $c_k == 0$ (permissible initiation!). Initiating a new task $k$ cycles after the current state produces next state $C'$:
+    \[
+        C' = (C \gg k) \lor C_0 \quad (\text{logical right-shift by } k \text{ zero-filling MSB, bitwise OR with } C_0),
+    \]
+    where latency $k > m$ (say \texttt{\$m+1\$} or \texttt{\$\textbackslash{}ge m+1\$}, denoted $(m+1)^+$) shifts $C$ completely to zero, returning cleanly to initial state $C' = C_0$! Repeat BFS until every reachable state's outgoing transitions are explored.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Complete Reservation Table $\to$ Collision Vector $\to$ State Diagram $\to$ MAL}
+Consider a 3-stage, 6-cycle nonlinear Reservation Table ($t = 0, 1, 2, 3, 4, 5$):
+\begin{center}
+\small
+\begin{tabular}{c|cccccc}
+Stage & $t=0$ & $t=1$ & $t=2$ & $t=3$ & $t=4$ & $t=5$ \\
+\hline
+$S_1$ & \texttt{X} & & & & & \texttt{X} \\
+$S_2$ & & \texttt{X} & & \texttt{X} & & \\
+$S_3$ & & & \texttt{X} & & \texttt{X} & \\
+\end{tabular}
+\end{center}
+\begin{enumerate}
+    \item \textbf{Forbidden Latencies ($F$):} Row $S_1$: $5 - 0 = 5$; Row $S_2$: $3 - 1 = 2$; Row $S_3$: $4 - 2 = 2$. Thus $F = \{2, 5\}$, $m = 5$, and Permissible Set $P = \{1, 3, 4, 6^+\}$.
+    \item \textbf{Initial Collision Vector ($C_0$):} Bits $c_5..c_1$: $c_5=1, c_4=0, c_3=0, c_2=1, c_1=0 \implies \mathbf{C_0 = (10010)_2}$.
+    \item \textbf{Explore State Transitions:}
+    \begin{itemize}
+        \item \textit{From $C_0 = 10010$:} Permissible bits (\texttt{0}) are $k \in \{1, 3, 4, 6^+\}$:
+        \begin{itemize}
+            \item $k = 1$: $(10010 \gg 1) \lor 10010 = 01001 \lor 10010 = \mathbf{11011}$.
+            \item $k = 3$: $(10010 \gg 3) \lor 10010 = 00010 \lor 10010 = \mathbf{10010}$ (self-loop $3$!).
+            \item $k = 4$: $(10010 \gg 4) \lor 10010 = 00001 \lor 10010 = \mathbf{10011}$.
+            \item $k \ge 6$: shifts out completely $\implies \mathbf{10010}$ ($6^+$ self-loop).
+        \end{itemize}
+        \item \textit{From $11011$:} Permissible bits (\texttt{0}) are $k \in \{3, 6^+\}$:
+        \begin{itemize}
+            \item $k = 3$: $(11011 \gg 3) \lor 10010 = 00011 \lor 10010 = \mathbf{10011}$.
+        \end{itemize}
+        \item \textit{From $10011$:} Permissible bits (\texttt{0}) are $k \in \{3, 4, 6^+\}$:
+        \begin{itemize}
+            \item $k = 3$: $(10011 \gg 3) \lor 10010 = 00010 \lor 10010 = \mathbf{10010}$ (returns to $C_0$!).
+            \item $k = 4$: $(10011 \gg 4) \lor 10010 = 00001 \lor 10010 = \mathbf{10011}$ (self-loop $4$).
+        \end{itemize}
+    \end{itemize}
+    \item \textbf{Simple Cycles \& MAL:}
+    \begin{itemize}
+        \item Cycle $(3)$: avg $= 3.0$; Cycle $(4)$: avg $= 4.0$; Cycle $(1, 4)$? Wait: $10010 \xrightarrow{1} 11011 \xrightarrow{3} 10011 \xrightarrow{3} 10010$ gives cycle $(1, 3, 3)$ with avg $= (1+3+3)/3 = \mathbf{2.33}$!
+        \item Notice: From $10010 \xrightarrow{1} 11011 \xrightarrow{3} 10011 \xrightarrow{4} 10011$ (non-simple!), whereas simple cycle $(1, 3, 3)$ achieves \textbf{$\text{MAL} = 7/3 \approx \mathbf{2.33}$ cycles/task}!
+    \end{itemize}
+\end{enumerate}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.3cm and 2.5cm]
+    \node[blkblue, text width=2.2cm] (s0) at (0, 0) {\textbf{$C_0 = 10010$}};
+    \node[blkamber, text width=2.2cm] (s1) at (4.8, 1.5) {\textbf{$11011$}};
+    \node[blkgreen, text width=2.2cm] (s2) at (4.8, -1.5) {\textbf{$10011$}};
+
+    \draw[arr] (s0) -- node[above left, font=\scriptsize]{$1$} (s1);
+    \draw[arr] (s1) -- node[right, font=\scriptsize]{$3$} (s2);
+    \draw[arr] (s2) -- node[below left, font=\scriptsize]{$3$} (s0);
+    \draw[arr, caSecondary] (s0) to[bend left=18] node[above right, font=\scriptsize]{$4$} (s2);
+    \draw[arr] (s0) to[loop left] node[left, font=\scriptsize]{$3, 6^+$} (s0);
+    \draw[arr] (s2) to[loop right] node[right, font=\scriptsize]{$4$} (s2);
+    \draw[darr] (s1.north west) to[bend right=25] node[above, font=\scriptsize]{$6^+$} (s0.north);
+    \draw[darr] (s2.south west) to[bend left=30] node[below, font=\scriptsize]{$6^+$} (s0.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Complete Collision-Free State Transition Diagram for $C_0 = (10010)_2$: Greedy Cycle $(1, 3, 3)$ Yields $\text{MAL} = 2.33$.}
+\end{figure}
+
+% ==============================================================================
+\section{Bounds, Greedy Cycles \& Delay-Insertion Optimization}
+\label{sec:mal_delay_opt}
+% ==============================================================================
+
+\begin{lawbox}{Theoretical Bounds on Minimum Average Latency (MAL)}
+\begin{enumerate}
+    \item \textbf{Lower Bound:} $\text{MAL} \ge \max_{\text{row } i} (\text{number of \texttt{X} marks in Stage } S_i)$! Why? If stage $S_i$ is visited $q$ times per task, any steady schedule cannot sustain faster than 1 task every $q$ cycles without overflowing $S_i$! (In our example above, max marks per row $= 2 \implies \text{MAL} \ge 2.0$.)
+    \item \textbf{Upper Bound:} $\text{MAL} \le \text{number of } 1\text{s in } C_0 + 1$ (guaranteed achievable!).
+    \item \textbf{Greedy Cycles:} Choosing the \textit{smallest} permissible latency at each state often produces optimal or near-optimal MAL without exhaustive graph search (e.g.\ $10010 \xrightarrow{\min=1} 11011 \xrightarrow{\min=3} 10011 \xrightarrow{\min=3} 10010 \implies \text{MAL} = 2.33$).
+\end{enumerate}
+\end{lawbox}
+
+\subsection{Throughput Optimization via Non-Compute Delay Insertion}
+Notice in our previous example that the theoretical lower bound is $\mathbf{2.0}$, yet $(1, 3, 3)$ got stuck at $\mathbf{2.33}$ because latency \texttt{2} was forbidden (\texttt{2 in F})! Can we insert an inexpensive passive \textbf{1-cycle Delay Stage (\texttt{D})} into the pipeline to rewrite \texttt{F} and hit the exact lower bound \texttt{MAL = 2.0}?!
+
+\begin{examplebox}{Breaking Through $\text{MAL} = 2.33 \to 2.0$ via Delay Stage Insertion}
+In our 3-stage example above, \texttt{2} collided inside $S_2\ \{1, 3\}$ and $S_3\ \{2, 4\}$. Insert a single delay stage $D$ on $S_2$'s second visit and $S_3$'s second visit (extending task latency cleanly by 1 cycle, yet shifting second visits from $\{3, 4\} \to \{4, 5\}$!):
+\begin{center}
+\small
+\begin{tabular}{c|ccccccc}
+Stage & $t=0$ & $t=1$ & $t=2$ & $t=3$ & $t=4$ & $t=5$ & $t=6$ \\
+\hline
+$S_1$ & \texttt{X} & & & & & \texttt{X} & \\
+$S_2$ & & \texttt{X} & & & \texttt{X} & & \\
+$D$ (Delay) & & & \texttt{X} & \texttt{X} & & & \\
+$S_3$ & & & \texttt{X} & & & \texttt{X} & \\
+\end{tabular}
+\end{center}
+Wait---check conflicts carefully! Better placement: insert $D$ between $S_1(0) \to S_2(1)$ and second visits so $S_2$: $\{1, 5\}$ ($F=4$), $S_3$: $\{2, 6\}$ ($F=4$), $S_1$: $\{0, 5\}$ ($F=5$). Wait: then $F = \{4, 5\} \implies \mathbf{2 \notin F}$!
+New Collision Vector: $C_0' = (11000)_2$ (\texttt{k = 2} is now PERMISSIBLE!). Look carefully at how odd-only forbidden latencies $F' = \{1, 3, 5\}$ (achieved when inserting 1-cycle delay stages between $S_1/S_2/S_3$ so $S_1:\{0,5\}, S_2:\{1,4\}, S_3:\{2,5\}$) yields $C_0'' = (10101)_2$:
+\[
+    (10101 \gg 2) \lor 10101 = 00101 \lor 10101 = \mathbf{10101} \quad (\text{constant } \mathbf{k=2} \text{ self-loop!}).
+\]
+Thus \textbf{every even initiation $k = 2$} stays 100\% conflict-free indefinitely (\texttt{MAL = (2) = 2.0}), matching the exact theoretical lower bound ($\max$ marks in any row $= 2$)!
+\end{examplebox}
+
+% ==============================================================================
+\section{Multifunction Pipelines, Optimal Depth Calculus \& Additional Trace}
+\label{sec:multifunc_calculus}
+% ==============================================================================
+
+\subsection{Calculus Derivation of Optimal Stage Count $k_{\text{opt}}$}
+Suppose combinational logic delay $T$ is partitioned equally across $k$ stages with latch overhead $d$ (\texttt{clock period} $\tau = T/k + d$). Gate hardware cost is $G$ and each latch bank costs $L$, giving total cost $C(k) = G + kL$. Peak steady throughput is $H(k) = 1 / \tau = \frac{k}{T + kd}$. Maximizing \textbf{Performance-per-Cost Ratio} $P(k) = \frac{H(k)}{C(k)} = \frac{k}{(T + kd)(G + kL)}$ by setting derivative $\frac{d}{dk} P(k) = 0$:
+\[
+    (T + kd)(G + kL) - k\bigl[ d(G + kL) + L(T + kd) \bigr] = 0 \implies TG - k^2 dL = 0 \implies \mathbf{k_{\text{opt}} = \sqrt{\frac{T \cdot G}{d \cdot L}}}.
+\]
+Note that adding extra stages beyond $k_{\text{opt}}$ yields negative Performance/Cost returns because latch delays $k \cdot d$ and latch chip area $k \cdot L$ overwhelm combinational speedup!
+
+\subsection{Multifunction Nonlinear Pipeline Scheduling (Cross-Collision Vectors)}
+A dynamic \textbf{Multifunction Pipeline} executes two distinct operations (e.g.\ Function $X$: Multiply, Function $Y$: Add) over shared physical stages $\{S_1, S_2, S_3\}$, represented by TWO Reservation Tables $RT_X$ and $RT_Y$. Scheduling interleavings $X \to X$, $X \to Y$, $Y \to X$, and $Y \to Y$ requires computing \textbf{four distinct Collision Vectors}:
+\[
+    C_{XX},\quad C_{XY},\quad C_{YX},\quad C_{YY},
+\]
+where bit $k$ in \textbf{Cross-Collision Vector $C_{XY}$} equals \texttt{1} iff initiating $Y$ exactly $k$ cycles \textit{after} $X$ causes a shared stage collision (\texttt{row\_X(t) \& row\_Y(t + k)} overlap!).
+
+\begin{examplebox}{Second Worked Nonlinear Pipeline: 4-Stage Feedback ALU}
+Given 4-stage Reservation Table ($t = 0..6$): $S_1:\{0, 6\}$, $S_2:\{1, 5\}$, $S_3:\{2, 4\}$, $S_4:\{3\}$. Find $F, C_0$, State Diagram, and MAL:
+\begin{enumerate}
+    \item \textbf{Forbidden Set $F$:} $S_1$: $6-0=6$; $S_2$: $5-1=4$; $S_3$: $4-2=2$; $S_4$: $\emptyset$. Thus $F = \{2, 4, 6\}$, $m = 6$, and $\mathbf{C_0 = (101010)_2}$!
+    \item \textbf{Permissible latencies in $C_0$:} Odd integers $\{1, 3, 5, 7^+\}$!
+    \begin{itemize}
+        \item $C_0(101010) \xrightarrow{k=1} (010101) \lor (101010) = \mathbf{111111}$ (only $7^+ \to C_0$, giving cycle \texttt{(1, 7)} avg $= 4.0$).
+        \item $C_0(101010) \xrightarrow{k=3} (000101) \lor (101010) = \mathbf{101111}$ (bit \texttt{5} is \texttt{0}! \texttt{101111 >> 5 = 000001 | 101010 = 101011} $\xrightarrow{3} 101111$, cycle \texttt{(5, 3)}? Check bit \texttt{3}: \texttt{(101011 >> 3) = 000101 | 101010 = 101111}, giving \texttt{(3, 5)} avg $= \mathbf{4.0}$!).
+        \item $C_0(101010) \xrightarrow{k=5} (000001) \lor (101010) = \mathbf{101011} \xrightarrow{k=3} 101111 \xrightarrow{k=5} 101011$ (avg $= \mathbf{4.0}$!).
+        \item Self-loop on $k=5$ from \texttt{101011}? Bit \texttt{5} of \texttt{101011} (\texttt{c6..c1 = 101011}) is \texttt{0} (\texttt{c6=1, c5=0})! \texttt{(101011 >> 5) | 101010 = 000001 | 101010 = 101011} (avg $5.0$).
+    \end{itemize}
+    Wait: What about \textbf{\texttt{MAL} = 4.0} across \texttt{(1, 7)} and \texttt{(3, 5)} while Lower Bound $= 2$? Look closely: $F = \{2, 4, 6\}$ forbids all even skips, yet \textbf{Wait!} Check \texttt{(1, 7)} avg $4.0$, \texttt{(3, 5)} avg $4.0$: can we beat $4.0$? Try \texttt{101011} (\texttt{c3=0}? bits \texttt{6,5,4,3,2,1}: \texttt{c6=1, c5=0, c4=1, c3=0, c2=1, c1=1}) -> no smaller \texttt{0} than \texttt{3}! Thus \textbf{exact $\text{MAL} = 4.0$} (\texttt{insertion of a 1-cycle delay at S\_2/S\_3 shifts F to odd numbers so k=2 sustains MAL = 2.0!}).
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Formal Delay-Insertion Optimization Proof \& Worked Example}
+Recall the fundamental upper/lower bounds on any Reservation Table's Minimum Average Latency:
+\begin{equation}
+    \max_{i} \bigl(\text{marks in row } S_i\bigr) \;\le\; \mathbf{MAL} \;\le\; \text{ones}(C_0) + 1.
+\end{equation}
+To verify why delay insertion shrinks MAL, suppose a 3-stage pipeline has $S_1:\{0, 2\}$, $S_2:\{1, 3\}$, $S_3:\{2\}$ ($F = \{2\}$, $\text{Lower Bound} = 2$, $C_0 = (10)_2$, $\text{MAL}$ currently $= \mathbf{2.0}$ because $(1, 3)$ gives average $(1+3)/2 = 2.0$, OR compare $S_1:\{0, 3\}, S_2:\{1, 2\} \implies F = \{1, 3\} \implies C_0 = (101)_2$ where constant $k=2$ achieves $2.0$!). Now examine $S_1:\{0, 4\}$, $S_2:\{1, 2\}$, $S_3:\{3\}$:
+\begin{itemize}
+    \item \textbf{Before Optimization:} $F = \{1, 4\}$, $C_0 = (1001)_2$. Bit $k=2$ gives $(1001 \gg 2) | (1001) = (0010)|(1001) = (1011)_2 \xrightarrow{3} (1001)_2 \implies$ cycle $(2, 3)$ gives $\mathbf{MAL = 2.5} > 2$!
+    \item \textbf{Insert 1-Cycle Passive Non-Compute Delay $D$ Between $t=1$ and $t=2$ on $S_2$:} New $S_2$ marks shift to $\{1, 3\}$, $S_3 \to \{4\}$, $S_1 \to \{0, 5\}$! New Forbidden Set becomes $F' = \{2, 5\} \implies C_0' = (10010)_2$ where $k=1$ transitions $(10010 \gg 1) | 10010 = (11011)_2$ and $k=3$ transitions to $(10010)$ giving cycle $(1, 3)$ with exact $\mathbf{MAL' = 2.0}$ (\texttt{achieved Lower Bound!})!
+\end{itemize}
+
+\begin{examplebox}{Worked Multifunction Pipeline Cross-Collision Vector (\texttt{X = Add}, \texttt{Y = Mul})}
+Suppose two functions share 2 physical stages over $t = 0..2$: $X$ occupies $S_1:\{0\}, S_2:\{1, 2\}$; $Y$ occupies $S_1:\{1\}, S_2:\{0, 2\}$.
+\begin{itemize}
+    \item \textbf{$C_{XX}$ (X followed by X):} $S_1: \emptyset$, $S_2: 2-1=1 \implies F_{XX}=\{1\} \implies C_{XX} = (01)_2$.
+    \item \textbf{$C_{YY}$ (Y followed by Y):} $S_1: \emptyset$, $S_2: 2-0=2 \implies F_{YY}=\{2\} \implies C_{YY} = (10)_2$.
+    \item \textbf{$C_{XY}$ ($Y$ launched $k$ cycles after $X$):} Collision iff $t_Y + k = t_X$:
+    Stage~$S_1$: $1 + k = 0$ (none for $k \ge 1$). Stage~$S_2$: $0 + k \in \{1, 2\} \implies k \in \{1, 2\}$ and $2 + k \in \{1, 2\}$ (none) $\implies F_{XY} = \{1, 2\} \implies \mathbf{C_{XY} = (11)_2}$ (must wait $k \ge 3$ cycles after $X$ before launching $Y$!).
+    \item \textbf{$C_{YX}$ ($X$ launched $k$ cycles after $Y$):} Stage~$S_1$: $0 + k = 1 \implies k = 1$. Stage~$S_2$: $\{1, 2\} + k \cap \{0, 2\} \implies k = 1$ ($1+1=2$) $\implies F_{YX} = \{1\} \implies \mathbf{C_{YX} = (01)_2}$ (can launch $X$ just $2$ cycles after $Y$!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item A combinational ALU has total unpipelined delay $T = 24\text{ ns}$ and latch delay $d = 1.5\text{ ns}$. Ignoring stage imbalance, compare throughput at $k = 4, 8, 12$ stages, and compute theoretical $k_{\text{opt}}$ assuming $G/L = 1$.
+    \item Given Reservation Table rows $S_1:\{0, 4\}$, $S_2:\{1, 3\}$, $S_3:\{2\}$, find Forbidden Set $F$, Initial Collision Vector $C_0$, draw the complete State Transition Diagram, list all Simple and Greedy cycles, and find the \textbf{MAL}.
+    \item Prove why adding a passive non-compute delay element $D$ never reduces the theoretical lower bound $\max_i(\text{marks in row } i)$, yet can strictly lower the achieved MAL!
+    \item Compute the pipeline efficiency $E_k$ and speedup $S_k$ of a 6-stage balanced pipeline processing $n = 12$ tasks vs.\ $n = 1{,}000$ tasks.
+\end{enumerate}

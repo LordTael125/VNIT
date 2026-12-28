@@ -1,0 +1,295 @@
+% ==============================================================================
+% CHAPTER 10: KEY MANAGEMENT: KERBEROS, DIFFIE-HELLMAN, DIGITAL CERTIFICATES
+% ==============================================================================
+\chapter{Key Management: Diffie--Hellman, Kerberos \& Digital Certificates}
+\label{ch:key_mgmt}
+
+\begin{corebox}{The Key Distribution \& Trust Bootstrap Problem}
+Even mathematically unbreakable ciphers fail if keys cannot be distributed securely and bound to real identities. In an $N$-user network using pairwise symmetric keys, $\binom{N}{2} = \frac{N(N-1)}{2}$ keys are needed (e.g., $499{,}500$ keys for $1000$ users!). This chapter covers the complete key management lifecycle: symmetric \textbf{KDC \& Needham--Schroeder}, \textbf{Diffie--Hellman Key Agreement} (and authenticated STS), centralized \textbf{Kerberos Ticket-Based SSO}, and asymmetric \textbf{X.509 Digital Certificates (PKI)}.
+\end{corebox}
+
+% ==============================================================================
+\section{Symmetric Key Distribution Hierarchy \& Needham--Schroeder}
+\label{sec:sym_dist}
+% ==============================================================================
+
+To avoid $O(N^2)$ manual key sharing, organizations deploy a \textbf{Key Distribution Center (KDC)} sharing a unique long-term \textbf{master key} ($K_A, K_B, \dots$) with each of the $N$ users (reducing pre-shared keys from $\frac{N(N-1)}{2}$ down to $N$). When Alice wants to talk to Bob, the KDC generates a fresh, short-lived \textbf{session key} $K_s$ used only for that conversation---limiting exposure if $K_s$ is ever compromised.
+
+\begin{securitybox}{Needham--Schroeder Protocol \& The Denning--Sacco Replay Attack}
+In the classic 1978 \textbf{Needham--Schroeder} symmetric protocol, the KDC returns $E_{K_A}(K_s \parallel \text{ID}_B \parallel N_1 \parallel E_{K_B}(K_s \parallel \text{ID}_A))$, and Alice forwards the ticket $E_{K_B}(K_s \parallel \text{ID}_A)$ to Bob.\\
+\textbf{Denning--Sacco Flaw (1981):} Because the ticket $E_{K_B}(K_s \parallel \text{ID}_A)$ carries \emph{no timestamp or expiration}, if an adversary ever compromises an old session key $K_s$ weeks later, they can replay the old ticket to Bob and impersonate Alice indefinitely! Adding authenticated \textbf{timestamps and lifetimes} solved this flaw and gave birth to \textbf{Kerberos}.
+\end{securitybox}
+
+% ==============================================================================
+\section{Diffie--Hellman Key Exchange (1976)}
+\label{sec:dh}
+% ==============================================================================
+
+Diffie--Hellman allows two parties (Alice and Bob) who have never met to establish a shared secret key over a completely public eavesdropped channel.
+
+\begin{algobox}{Diffie--Hellman Key Agreement Protocol}
+\begin{algorithmic}[1]
+\State Agree publicly on prime $p$ and primitive root $g \in \Zp$.
+\State \textbf{Alice:} Picks secret $a \in \{2,\dots,p-2\}$, sends $A = g^a \bmod p$ to Bob.
+\State \textbf{Bob:} Picks secret $b \in \{2,\dots,p-2\}$, sends $B = g^b \bmod p$ to Alice.
+\State \textbf{Shared Secret:} Alice computes $K = B^a \bmod p$; Bob computes $K = A^b \bmod p$.
+\State Both obtain $K = g^{ab} \bmod p$, which Eve cannot deduce from $(p, g, g^a, g^b)$ under the CDH assumption.
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Diffie--Hellman Numerical Exchange}
+Public parameters: $p = 23$, primitive root $g = 5$.
+\begin{itemize}
+    \item Alice chooses secret $a = 6 \implies A = 5^6 \bmod 23 = \mathbf{8}$.
+    \item Bob chooses secret $b = 15 \implies B = 5^{15} \bmod 23 = \mathbf{19}$.
+    \item Alice computes $K = B^a \bmod 23 = 19^6 \bmod 23 = \mathbf{2}$.
+    \item Bob computes $K = A^b \bmod 23 = 8^{15} \bmod 23 = \mathbf{2}$.
+\end{itemize}
+Both derive shared key $K = 2$ (used to seed AES/HMAC via a Key Derivation Function like HKDF).
+\end{examplebox}
+
+\begin{securitybox}{Man-in-the-Middle (MitM) Attack \& Ephemeral DH (Forward Secrecy)}
+Unauthenticated Diffie--Hellman does \textbf{not} verify who sent $A$ or $B$! An active adversary Darth intercepts $A$ and $B$:
+\begin{center}
+\small
+Alice $\xrightarrow{g^a}$ \textbf{Darth} ($d_1, d_2$) $\xrightarrow{g^{d_2}}$ Bob \qquad $\implies$ \qquad Alice shares $g^{ad_1}$ with Darth; Darth shares $g^{bd_2}$ with Bob!
+\end{center}
+\textbf{Fix:} Authenticate DH public shares using digital signatures (TLS 1.3 ECDHE + RSA/ECDSA certificates). Using fresh ephemeral $(a, b)$ per session gives \textbf{Perfect Forward Secrecy (PFS)}: even if long-term signing keys are later stolen, past recorded sessions cannot be decrypted.
+\end{securitybox}
+
+\begin{examplebox}{Numerical Trace of Diffie--Hellman Man-in-the-Middle Attack}
+Using $p = 23,\ g = 5$, Alice picks $a = 6$ ($A = 8$) and Bob picks $b = 15$ ($B = 19$). Active attacker Darth picks $d_1 = 4$ ($D_1 = 5^4 \bmod 23 = 4$) and $d_2 = 9$ ($D_2 = 5^9 \bmod 23 = 11$):
+\begin{enumerate}
+    \item Darth intercepts $A = 8$ from Alice and sends $D_2 = 11$ to Bob; Darth intercepts $B = 19$ from Bob and sends $D_1 = 4$ to Alice.
+    \item Alice computes $K_{AD} = D_1^a \bmod 23 = 4^6 \bmod 23 = \mathbf{2}$, matching Darth's $A^{d_1} \bmod 23 = 8^4 \bmod 23 = \mathbf{2}$.
+    \item Bob computes $K_{BD} = D_2^b \bmod 23 = 11^{15} \bmod 23 = \mathbf{10}$, matching Darth's $B^{d_2} \bmod 23 = 19^9 \bmod 23 = \mathbf{10}$.
+\end{enumerate}
+Darth now silently decrypts every message from Alice with $K_{AD} = 2$, reads/alters it, and re-encrypts it for Bob with $K_{BD} = 10$!
+\end{examplebox}
+
+\subsection{Authenticated Diffie--Hellman: Station-to-Station (STS) \& Safe Primes}
+To defeat MitM while retaining forward secrecy, the \textbf{Station-to-Station (STS)} protocol signs the exchanged DH exponentials and encrypts the signatures under the newly derived session key $K$:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.95\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.2cm]
+    \node[blkblue, minimum width=2.8cm, minimum height=1.55cm] (a) {\textbf{Alice} ($K_{\text{priv}, A}$)\\Picks ephemeral $a$};
+    \node[blkgreen, right=5.6cm of a, minimum width=2.8cm, minimum height=1.55cm] (b) {\textbf{Bob} ($K_{\text{priv}, B}$)\\Picks ephemeral $b$};
+
+    \draw[arr] ($(a.east)+(0,0.52)$) -- node[above=1pt, font=\scriptsize] {1. $A = g^a \bmod p$} ($(b.west)+(0,0.52)$);
+    \draw[arr, color=cisSecondary] ($(b.west)+(0,0.0)$) -- node[above=1pt, font=\scriptsize] {2. $B = g^b \bmod p,\ E_K\big(\mathrm{Sign}_B(B \parallel A)\big)$} ($(a.east)+(0,0.0)$);
+    \draw[arr] ($(a.east)+(0,-0.52)$) -- node[above=1pt, font=\scriptsize] {3. $E_K\big(\mathrm{Sign}_A(A \parallel B)\big)$} ($(b.west)+(0,-0.52)$);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Station-to-Station (STS) Authenticated Diffie--Hellman Key Exchange.}
+\end{figure}
+
+\textbf{Small-Subgroup \& Logjam Attacks:} Always choose a \textbf{safe prime} $p = 2q + 1$ ($q$ prime) and verify received public shares satisfy $2 \le A, B \le p - 2$ and $A^q \equiv 1 \pmod p$ (preventing an attacker from forcing $K$ into a tiny subgroup of order $2$ or $3$). Similarly, reuse of weak 512/1024-bit DH primes enabled the \textbf{Logjam} precomputation attack; modern TLS mandates $\ge 2048$-bit DH or ECDHE.
+
+% ==============================================================================
+\section{Kerberos Authentication Protocol (MIT, v4 \& v5)}
+\label{sec:kerberos}
+% ==============================================================================
+
+\textbf{Kerberos} solves centralized Single Sign-On (SSO) authentication across untrusted workstations and distributed servers using symmetric cryptography (AES/DES) and a trusted \textbf{Key Distribution Center (KDC)} split into two logical servers:
+\begin{enumerate}
+    \item \textbf{Authentication Server (AS):} Verifies user identity once per login session and issues a \textbf{Ticket Granting Ticket (TGT)}.
+    \item \textbf{Ticket Granting Server (TGS):} Exchanges a valid TGT for service-specific \textbf{Service Tickets} without asking the user for their password again.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    % 4 clean sequence-diagram lifelines
+    \node[blkblue, minimum width=2.5cm] (c) at (0,0) {\textbf{Client ($C$)}\\Knows $K_C$};
+    \node[blkamber, minimum width=2.5cm] (as) at (3.6,0) {\textbf{AS}\\Shares $K_C, K_{\text{TGS}}$};
+    \node[blkpurple, minimum width=2.5cm] (tgs) at (7.2,0) {\textbf{TGS}\\Shares $K_{\text{TGS}}, K_V$};
+    \node[blkgreen, minimum width=2.5cm] (v) at (10.8,0) {\textbf{Server ($V$)}\\Shares $K_V$};
+
+    \draw[dashed, color=gray!60, thick] (c.south) -- (0,-5.3);
+    \draw[dashed, color=gray!60, thick] (as.south) -- (3.6,-5.3);
+    \draw[dashed, color=gray!60, thick] (tgs.south) -- (7.2,-5.3);
+    \draw[dashed, color=gray!60, thick] (v.south) -- (10.8,-5.3);
+
+    \draw[arr] (0,-0.9) -- node[above, font=\scriptsize] {1. $\text{ID}_C \parallel \text{ID}_{\text{TGS}} \parallel TS_1$} (3.6,-0.9);
+    \draw[arr, color=cisSecondary] (3.6,-1.7) -- node[above, font=\scriptsize] {2. $E_{K_C}(K_{C,\text{TGS}} \parallel \text{Ticket}_{\text{TGS}})$} (0,-1.7);
+    \draw[arr] (0,-2.5) -- node[above, font=\scriptsize] {3. $\text{ID}_V \parallel \text{Ticket}_{\text{TGS}} \parallel \text{Auth}_C$} (7.2,-2.5);
+    \draw[arr, color=cisSecondary] (7.2,-3.3) -- node[above, font=\scriptsize] {4. $E_{K_{C,\text{TGS}}}(K_{C,V} \parallel \text{Ticket}_V)$} (0,-3.3);
+    \draw[arr] (0,-4.1) -- node[above, font=\scriptsize] {5. $\text{Ticket}_V \parallel \text{Auth}_C$} (10.8,-4.1);
+    \draw[darr] (10.8,-4.9) -- node[above, font=\scriptsize] {6. $E_{K_{C,V}}(TS_5 + 1)$ (Mutual Auth)} (0,-4.9);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Complete 6-Message Kerberos Authentication and Service Ticket Sequence.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X}
+\toprule
+Structure & Exact Contents \& Cryptographic Purpose \\
+\midrule
+$\text{Ticket}_{\text{TGS}}$ & $E_{K_{\text{TGS}}}\big(K_{C,\text{TGS}} \parallel \text{ID}_C \parallel \text{AD}_C \parallel \text{ID}_{\text{TGS}} \parallel TS_2 \parallel \text{Lifetime}_2\big)$ --- Client cannot read or alter it; only TGS decrypts it. \\
+$\text{Authenticator}_C$ & $E_{K_{C,\text{TGS}}}\big(\text{ID}_C \parallel \text{AD}_C \parallel TS_3\big)$ --- Freshly built per request with timestamp $TS_3$ to defeat replay attacks! \\
+$\text{Ticket}_V$ & $E_{K_V}\big(K_{C,V} \parallel \text{ID}_C \parallel \text{AD}_C \parallel \text{ID}_V \parallel TS_4 \parallel \text{Lifetime}_4\big)$ --- Reusable across multiple connections until lifetime expires. \\
+\bottomrule
+\end{tabularx}
+\caption{Kerberos Tickets and Authenticators.}
+\end{table}
+
+\textbf{Kerberos v4 vs. v5:} Kerberos v5 (RFC 4120) replaced DES with AES/3DES, eliminated 8-hour lifetime caps, added ASN.1 encoding, supported cross-realm hierarchical referrals, and introduced pre-authentication to block offline password-guessing against \texttt{AS\_REP}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Feature & Kerberos v4 & Kerberos v5 (RFC 4120) \\
+\midrule
+Encryption Cipher & DES only (56-bit, deprecated) & AES-128 / AES-256, 3DES (modular suites) \\
+Byte Ordering & Receiver-makes-right tag & Standardized network ASN.1 DER encoding \\
+Ticket Lifetime & Max 21.3 hours (8-bit $\times$ 5 min) & Arbitrary start/end/renew-till timestamps \\
+Pre-Authentication & None (vulnerable to offline password brute-force) & Encrypted timestamp in \texttt{AS-REQ} stops unauthenticated \texttt{AS-REP} \\
+Cross-Realm Auth & Pairwise only (no transitive path) & Hierarchical / transitive realm referrals \\
+\bottomrule
+\end{tabularx}
+\caption{Detailed Technical Comparison of Kerberos v4 and Kerberos v5.}
+\end{table}
+
+\subsection{Cross-Realm Kerberos Authentication}
+In multi-organization deployments (e.g., Realm A at \texttt{CS.VNIT.EDU} accessing a server in Realm B at \texttt{LIB.VNIT.EDU}), the local TGS shares an inter-realm key $K_{\text{TGS}_A, \text{TGS}_B}$ with the remote TGS:
+\begin{enumerate}
+    \item Client obtains local $\text{Ticket}_{\text{TGS}_A}$ from $\text{AS}_A$.
+    \item Client asks $\text{TGS}_A$ for a cross-realm TGT to $\text{TGS}_B$, receiving $\text{Ticket}_{\text{TGS}_B}$.
+    \item Client presents $\text{Ticket}_{\text{TGS}_B}$ to remote $\text{TGS}_B$, which issues service ticket $\text{Ticket}_{V_B}$ for the remote server $V_B$.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm]
+    \node[blkblue, minimum width=2.2cm] (c) {Client ($C$)};
+    \node[blkamber, above right=0.8cm and 1.3cm of c, minimum width=2.1cm] (asa) {$\text{AS}_A$};
+    \node[blkpurple, right=1.3cm of asa, minimum width=2.2cm] (tgsa) {$\text{TGS}_A$ (Realm A)};
+    \node[blkpurple, right=1.3cm of tgsa, minimum width=2.2cm] (tgsb) {$\text{TGS}_B$ (Realm B)};
+    \node[blkgreen, below=1.4cm of tgsb, minimum width=2.4cm] (vb) {Remote Server $V_B$};
+
+    \draw[arr] (c) -- node[above, sloped, font=\scriptsize] {1--2. Local TGT} (asa);
+    \draw[arr] (c) -- node[below, sloped, font=\scriptsize] {3--4. Cross-Realm TGT} (tgsa);
+    \draw[darr] (tgsa) -- node[above, font=\scriptsize] {Shared $K_{A,B}$} (tgsb);
+    \draw[arr] (c.east) -- node[below, font=\scriptsize] {5--6. Request $\text{Ticket}_{V_B}$} (tgsb.south west);
+    \draw[arr] (c.south east) -- node[below, font=\scriptsize] {7--8. Service Access} (vb.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cross-Realm Kerberos Inter-Domain Ticket Referral Architecture.}
+\end{figure}
+
+% ==============================================================================
+\section{Digital Certificates \& Public Key Infrastructure (X.509)}
+\label{sec:x509}
+% ==============================================================================
+
+How do we distribute public keys without MitM substitution? A \textbf{Digital Certificate} binds an entity's identity (\texttt{Subject}) to its public key via the digital signature of a trusted third party called a \textbf{Certificate Authority (CA)}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm]
+    \node[blkamber, minimum width=2.8cm] (root) {\textbf{Root CA}\\(Self-Signed in OS/Browser)};
+    \node[blkblue, below=0.8cm of root, minimum width=2.8cm] (ica) {\textbf{Intermediate CA}\\Signed by Root CA};
+    \node[blkgreen, below left=0.8cm and 0.6cm of ica, minimum width=2.6cm] (leaf) {\textbf{End-Entity Cert}\\(\texttt{vnit.ac.in} PubKey)};
+    \node[blkred, below right=0.8cm and 0.6cm of ica, minimum width=3.1cm] (rev) {\textbf{Revocation Check}\\CRL / OCSP / Stapling};
+
+    \draw[arr] (root) -- (ica) node[midway, right, font=\scriptsize] {Signs};
+    \draw[arr] (ica) -- (leaf) node[midway, left, font=\scriptsize] {Signs};
+    \draw[darr] (leaf) -- (rev);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{X.509 Hierarchical PKI Trust Chain and Revocation Verification.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} X}
+\toprule
+X.509 v3 Field & Description \\
+\midrule
+Version & Certificate format version (v1, v2, or v3 supporting extensions). \\
+Serial Number & Unique positive integer assigned by the issuing CA (used for revocation). \\
+Signature Algorithm ID & OID of algorithm + hash used by CA (e.g., \texttt{sha256WithRSAEncryption}). \\
+Issuer Name & X.500 Distinguished Name (DN) of the signing CA. \\
+Validity Period & \texttt{notBefore} and \texttt{notAfter} UTC timestamps. \\
+Subject Name & Entity (domain, user, or organization) whose public key is certified. \\
+Subject Public Key Info & Public key value + algorithm identifier (RSA, ECDSA, Ed25519). \\
+Extensions (v3) & \texttt{KeyUsage}, \texttt{BasicConstraints} (\texttt{CA:TRUE/FALSE}), \texttt{SubjectAlternativeName} (SAN). \\
+CA Digital Signature & Signature computed by the CA over the DER-encoded \texttt{tbsCertificate} above. \\
+\bottomrule
+\end{tabularx}
+\caption{Standard Structure of an X.509 v3 Digital Certificate.}
+\end{table}
+
+\textbf{Certificate Revocation Mechanisms:} If a private key is compromised before \texttt{notAfter}, the CA revokes the serial number via either (1) \textbf{CRL (Certificate Revocation List)} --- periodically downloaded signed list of revoked serials (high bandwidth/latency), or (2) \textbf{OCSP (Online Certificate Status Protocol)} --- real-time query returning \texttt{good}/\texttt{revoked}/\texttt{unknown} (privacy/latency improved by \textbf{OCSP Stapling} where the server caches and attaches the CA's signed timestamped OCSP response during TLS handshake).
+
+\subsection{PKI Trust Models, Public-Key Distribution Spectrum \& Validation}
+Stallings classifies public-key distribution into four progressive stages:
+\begin{enumerate}
+    \item \textbf{Public Announcement:} Users broadcast keys openly (zero authentication; trivial MitM).
+    \item \textbf{Publicly Available Directory:} A trusted directory maintains $(Name, K_{\text{pub}})$ entries, but the directory itself becomes a high-value bottleneck.
+    \item \textbf{Public-Key Authority:} Online authority signs each real-time key lookup with a timestamp/nonce (still requires online authority availability for every session).
+    \item \textbf{Public-Key Certificates (X.509 PKI):} Offline CA signs certificates once; clients verify chains offline using cached Root CA keys, checking: (a) cryptographic CA signature chain up to a trusted root, (b) current time within $[\texttt{notBefore}, \texttt{notAfter}]$, (c) \texttt{BasicConstraints} and \texttt{KeyUsage} extensions, (d) hostname match in \texttt{SAN}, and (e) non-revocation via CRL/OCSP.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} X X X}
+\toprule
+Criterion & CRL & Online OCSP & OCSP Stapling \\
+\midrule
+Freshness & Periodic (hours/days lag) & Real-time CA/VA status & Real-time (cached 1--24h on server) \\
+Bandwidth & High (full list grows large) & Low (single serial query) & Zero extra client round-trip \\
+Client Privacy & High (bulk download) & Poor (CA sees visited sites) & High (browser talks only to server) \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of X.509 Certificate Revocation Mechanisms.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.65cm]
+    \node[blk, minimum width=2.2cm] (rc) {Receive\\Cert Chain};
+    \node[blkblue, right=0.55cm of rc, minimum width=2.5cm] (sig) {1. Verify CA\\Signatures to Root};
+    \node[blkamber, right=0.55cm of sig, minimum width=2.4cm] (time) {2. Check Validity\\$[\text{notBefore},\text{notAfter}]$};
+    \node[blkpurple, right=0.55cm of time, minimum width=2.5cm] (ext) {3. Check \texttt{SAN},\\KeyUsage \& \texttt{CA:BOOL}};
+    \node[blkgreen, right=0.55cm of ext, minimum width=2.6cm] (rev) {4. Check CRL /\\OCSP Stapling};
+
+    \draw[arr] (rc)--(sig); \draw[arr] (sig)--(time); \draw[arr] (time)--(ext); \draw[arr] (ext)--(rev);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Five-Stage X.509 Certificate Path Validation Pipeline.}
+\end{figure}
+
+\section*{Chapter 10 Practice Exercises}
+\begin{enumerate}
+    \item Calculate how many secret keys are needed for 500 users under pairwise symmetric sharing versus a single KDC.
+    \item Explain the Denning--Sacco replay attack on Needham--Schroeder and how Kerberos timestamps and authenticators eliminate it.
+    \item Given Diffie--Hellman parameters $(p = 23, g = 5)$, secret exponents $a = 7$ and $b = 11$, compute $A$, $B$, and the shared key $K$.
+    \item Trace the exact 6 messages of a Kerberos v5 login and explain why the client cannot forge or alter $\text{Ticket}_{\text{TGS}}$.
+    \item List all 5 checks a TLS client must perform before trusting an X.509 v3 server certificate.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 10 Key Takeaways}
+\begin{itemize}
+    \item Diffie-Hellman establishes $K = g^{ab} \bmod p$ publicly, but requires signatures/certificates to stop MitM attacks.
+    \item Kerberos uses AS $\to$ TGS $\to$ Service Server with encrypted tickets + timestamped authenticators for symmetric SSO.
+    \item X.509 v3 certificates bind identities to public keys via CA chains validated with CRL/OCSP.
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,57 @@
+% ==============================================================================
+% CHAPTER 43: PHOTONIC NOCS, WDM ARBITERS & DISTRIBUTED QUANTUM FABRICS
+% ==============================================================================
+\chapter{Optical On-Chip Interconnects \& Distributed Quantum Fabrics}
+\label{ch:photonic_noc_quantum_fabrics}
+
+Extending Chapter~21's Co-Packaged Silicon Photonics and Surface-Code quantum microarchitecture, optical interconnects bypass copper wire RC bandwidth density limits directly inside multi-reticle chiplets, while optical entangled Bell-state links unlock modular scale-out \textbf{Distributed Quantum Computers} beyond single dilution-fridge cryostats!
+
+% ==============================================================================
+\section{Optical Nanophotonic NoCs (\texttt{Corona / ATAC}): Broadcast Without Hops}
+% ==============================================================================
+
+Because electrical copper repeaters above $100\text{ Gbps}$ consume excessive switch power per millimeter, \textbf{Nanophotonic Networks-on-Chip (\texttt{Corona / ATAC})} guide modulated laser pulses across ultra-low-loss passive silicon waveguides circling entire processor chips:
+\begin{itemize}
+    \item \textbf{Multi-Write Single-Read (\texttt{MWSR}) Bus:} Multiple cores inject data cleanly using orthogonal \textbf{WDM Wavelengths} ($\lambda_1..\lambda_{64}$), converging simultaneously toward destination drop rings with \textbf{speed-of-light zero-router-hop latency} ($\sim 1\text{ cycle across 20\,mm}$ die!).
+    \item \textbf{Optical Coherence Broadcasts:} Sending a single global cache invalidation across 64 cores takes 1 parallel photon flash down a serpentine waveguide (\texttt{erasing O(sqrt(N)) Mesh broadcast hops completely!}).
+\end{itemize}
+
+\subsection{The Microring Thermal Tuning Penalty}
+Unlike passive copper wires consuming zero idle heat, silicon microring optical modulators shift resonant wavelength sharply with temperature ($\sim 0.1\text{ nm}/^{\circ}\text{C}$)! Because CPU core hotspots swing $> 40^{\circ}\text{C}$, every silicon microring requires an integrated \textbf{Micro-Heater Control Loop} trimming local ring temperature accurately—consuming steady static optical laser + thermal tuning watts ($P_{\text{tune}} \approx 0.1\text{--}0.5\text{ mW/ring}$!) that forces architects to trade optical bus count carefully against dark-silicon laser budgets!
+
+% ==============================================================================
+\section{Distributed Modular Quantum Computing Over Entangled Optical Links}
+% ==============================================================================
+
+Dilution refrigerators ($15\text{ mK}$) struggle thermally and spatially to house coaxial RF cables exceeding a few thousand physical superconducting qubits inside one cryostat! Scaling toward $1{,}000{,}000+$ qubits demands \textbf{Modular Quantum Clusters}: linking modest 200--500 qubit QPU chips via quantum-coherent \textbf{Entanglement Swapping Optical Channels}:
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.7cm]
+    \node[blkgreen, text width=3.1cm] (q1) at (0,0) {\textbf{Cryostat Module A}\\512 Physical Qubits\\+ Photonic Transducer};
+    \node[blkpurple, text width=3.2cm] (bsm) at (4.5,0) {\textbf{Optical Bell Analyzer}\\Detects Coincident Photons\\Projects Remote Bell Pair!};
+    \node[blkgreen, text width=3.1cm] (q2) at (9.0,0) {\textbf{Cryostat Module B}\\512 Physical Qubits\\+ Photonic Transducer};
+    \draw[arr, red!70!black, line width=1.1pt] (q1) -- node[above,font=\scriptsize]{Entangled Photon} (bsm);
+    \draw[arr, red!70!black, line width=1.1pt] (q2) -- node[above,font=\scriptsize]{Entangled Photon} (bsm);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modular Scale-Out Quantum Architecture Generating Remote Inter-Cryostat Entanglement via Optical Bell-State Measurements.}
+\end{figure}
+
+Once two remote communication qubits share an optical Bell pair ($|\Phi^+\rangle = \frac{|00\rangle + |11\rangle}{\sqrt{2}}$), remote \textbf{Quantum Teleportation} executes cross-fridge \texttt{CNOT} gates purely via classical fiber measurement messages without ever passing fragile matter qubits outside dilution fridges!
+
+\begin{examplebox}{Worked Problem: Sizing Microring Heater Power Budget on a 64-Core Optical NoC}
+An optical 64-core crossbar uses $64$ receiver channels $\times 32$ WDM wavelengths $= 2{,}048$ microring resonators total. If each ring consumes $0.35\text{ mW}$ average thermal heater power + $0.2\text{ mW}$ amortized off-chip laser share, compute total fixed optical static power draw vs.\ electrical cross-chip energy savings at $5\text{ TB/s}$ traffic!\\
+\textbf{Solution:} Fixed static power $= 2{,}048 \times (0.35 + 0.20)\text{ mW} = \mathbf{1.13\text{ W}}$ (\texttt{negligible < 1\% of 200 W server TDP!}). Meanwhile shipping $5\text{ TB/s}$ ($40\text{ Tbps}$) electrically across $15\text{ mm}$ copper ($0.8\text{ pJ/bit}$) burns $\mathbf{32.0\text{ W}}$ vs.\ photonic ($0.1\text{ pJ/bit}$) $= \mathbf{4.0\text{ W}}$---saving nearly $\mathbf{27\text{ W}}$ net chip power cleanly!
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why an optical waveguide bus broadcasts cache coherence invalidations across 64 chiplet tiles in $O(1)$ time vs.\ $O(\sqrt{N})$ hops in electrical meshes.
+    \item Why do silicon microring WDM optical modulators require local thermal heater trimmers alongside adjacent logic cores?
+    \item Contrast scaling a monolithic 1M-qubit dilution cryostat vs.\ linking smaller $1{,}000$-qubit QPUs across \textbf{Optical Bell-State Entanglement Channels}.
+    \item Compute amortized static optical heater power for $4{,}096$ WDM microring modulators ($0.25\text{ mW/ring}$) inside an AI optical switch.
+\end{enumerate}

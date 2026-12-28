@@ -1,0 +1,88 @@
+% ==============================================================================
+% CHAPTER 19: WAREHOUSE-SCALE COMPUTING, POWER/TCO & THE TAIL AT SCALE
+% ==============================================================================
+\chapter{Warehouse-Scale Computing, Facility TCO \& Tail Latency}
+\label{ch:wsc_architecture}
+
+Modern cloud applications run on \textbf{Warehouse-Scale Computers (\texttt{WSCs})} housing $50{,}000\text{--}100{,}000+$ commodity servers inside custom hyperscale buildings. Synthesizing \textbf{Hennessy \& Patterson (6th Ed., Ch.~6)} and \textbf{Barroso--Hölzle}, this chapter examines WSC network oversubscription, \textbf{Facility Power \& Cooling TCO}, \textbf{Component Failure Cohorts}, and \textbf{Tail Latency Amplification (\texttt{Dean \& Barroso})}.
+
+% ==============================================================================
+\section{WSC Physical Architecture, Hierarchies \& Oversubscription}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkpurple, text width=8.2cm] (spine) at (5.0, 3.6) {\textbf{Cluster Core Spine / Clos Aggregation Switches}\\Links clusters via multi-terabit optical fiber (\texttt{Oversubscription 2:1 to 4:1})};
+    \node[blkblue, text width=3.5cm] (tor1) at (2.0, 1.4) {\textbf{Rack 1 ToR Switch}\\40 Servers $\times$ 25\,GbE\\1000\,Gb/s downward};
+    \node[blkblue, text width=3.5cm] (tor2) at (8.0, 1.4) {\textbf{Rack 2 ToR Switch}\\40 Servers $\times$ 25\,GbE\\1000\,Gb/s downward};
+    \node[blkgreen, text width=3.5cm] (srv1) at (2.0, -0.6) {\textbf{Server Trays + Local NVMe}\\Dual-Socket + 512\,GB RAM};
+    \node[blkgreen, text width=3.5cm] (srv2) at (8.0, -0.6) {\textbf{Server Trays + Accelerators}\\GPU / TPU Pods};
+
+    \draw[biarr] (spine.south west) -- node[above left, font=\scriptsize]{400\,GbE Uplink} (tor1.north);
+    \draw[biarr] (spine.south east) -- node[above right, font=\scriptsize]{400\,GbE Uplink} (tor2.north);
+    \draw[biarr] (tor1) -- (srv1); \draw[biarr] (tor2) -- (srv2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Tier Warehouse-Scale Network Fabric: Compute Trays $\to$ Top-of-Rack (\texttt{ToR}) $\to$ Spine Clos Fabric.}
+\end{figure}
+
+Inside a standard 42U rack (\texttt{40--48} servers connected to one Top-of-Rack \texttt{ToR} switch), intra-rack bandwidth runs at full wire line rate (\texttt{1:1}), whereas uplinks ascending from ToR to Spine switches are often \textbf{oversubscribed} (\texttt{e.g. 1000 Gbps down vs. 400 Gbps up = 2.5:1}), motivating locality-aware schedulers (\texttt{Hadoop/Spark rack-aware placement}!).
+
+% ==============================================================================
+\section{WSC Power Infrastructure, Cooling \& Total Cost of Ownership (\texttt{TCO})}
+% ==============================================================================
+
+A $10\text{ MW}$ datacenter costs $\sim \$100\text{M}\text{--}\$150\text{M}$ upfront CapEx to build (\texttt{chillers, UPS batteries, backup diesel generators, copper busbars}) plus millions annually in electricity OpEx:
+\begin{itemize}
+    \item \textbf{Amortizing Facility CapEx vs.\ Server CapEx:} Facility electrical/cooling plants amortize over \textbf{10--15 years}, whereas server silicon refreshes rapidly every \textbf{3--4 years} (\texttt{servers dominate monthly depreciated CapEx by ~60--70\%!}).
+    \item \textbf{Free-Air Cooling \& Chiller Elimination:} Dropping mechanical chillers in favor of ambient outside-air economizers and higher operating inlet temperatures ($27^\circ\text{C}$ vs.\ legacy $18^\circ\text{C}$) pushed Google/Meta PUE down from $1.8 \to \mathbf{1.09}$!
+\end{itemize}
+
+\begin{examplebox}{Annualized WSC TCO Cost Breakdown Calculation}
+A facility builds a $10\text{ MW}$ WSC for $\$90\text{M}$ (\texttt{12-yr depreciation}) and fills it with $\$120\text{M}$ of servers (\texttt{4-yr depreciation}). Power PUE $= 1.15$, average IT load factor $= 75\%$, electricity rate $= \$0.06/\text{kWh}$:
+\begin{itemize}
+    \item Facility CapEx/yr $= \$90\text{M} / 12 = \$7.50\text{M}$; Server CapEx/yr $= \$120\text{M} / 4 = \$30.00\text{M}$.
+    \item Facility Utility Electricity: Average facility draw $= 10{,}000\text{ kW} \times 0.75 \times 1.15 = 8{,}625\text{ kW}$. Over $8{,}760\text{ h/yr}$ at $\$0.06$: OpEx $= 8{,}625 \times 8{,}760 \times 0.06 = \mathbf{\$4.53\text{M/yr}}$! (\texttt{Servers account for > 70\% of annual TCO!}).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Component Failures \& "The Tail at Scale" (\texttt{Dean \& Barroso})}
+\label{sec:tail_scale}
+% ==============================================================================
+
+Even if individual servers have high $99\%$ single-node reliability, across $50{,}000$ servers \textbf{failures occur every single hour} (\texttt{~1,000 individual disk failures, 10–20 rack ToR glitches, and hundreds of machine reboots per year!}). Even trickier for interactive web search (\texttt{1 user query fans out across N=100 shard leaf servers simultaneously!}) is \textbf{Tail Latency Amplification}:
+
+\begin{lawbox}{Tail Latency Amplification Probability (\texttt{Dean \& Barroso 2013})}
+Suppose a single leaf server meets its $10\text{ ms}$ SLA $99\%$ of the time (\texttt{p99 <= 10 ms}, i.e.\ probability $0.01$ of taking $> 10\text{ ms}$ due to GC pause or background compaction). If a parent aggregator waits for \textbf{ALL $N$ leaf servers} before replying:
+\[
+    \mathbf{P(\text{Slow Response} > 10\text{ ms}) = 1 - (1 - 0.01)^N}.
+\]
+At fan-out $N = 100$ servers: $P(> 10\text{ ms}) = 1 - (0.99)^{100} = \mathbf{63.4\%}$! Nearly two-thirds of ALL user requests miss the SLA even though every individual server runs at $99\%$ health!
+\end{lawbox}
+
+\textbf{Mitigations at Scale:} Issue \textbf{Hedged Requests} (if replica 1 fails to answer within expected \texttt{p95}, dispatch backup copy to replica 2 immediately and take fastest!), use \textbf{Tied Requests} (cancel peer copy once execution begins), and bypass GC/background compaction shards dynamically!
+
+\subsection{Non-Blocking Fat-Tree Clos Topology ($k$-ary Port Scaling)}
+Connecting tens of thousands of GPU/CPU servers at \textbf{1:1 Non-Blocking Bisection Bandwidth} relies on Al-Fares et al.'s folded 3-level \textbf{$k$-ary Fat-Tree} built entirely from uniform, cheap $k$-port commodity Ethernet/InfiniBand switches:
+\begin{itemize}
+    \item \textbf{Edge Layer ($k$ Pods $\times k/2$ Edge switches):} Each edge switch connects $k/2$ hosts downward and $k/2$ links upward $\implies$ total cluster servers $N_{\text{hosts}} = k \cdot (k/2) \cdot (k/2) = \mathbf{\dfrac{k^3}{4}}$!
+    \item \textbf{Total Uniform Switches Required:} Each pod houses $k/2$ Edge + $k/2$ Aggregation switches; Core holds $(k/2)^2$ switches $\implies$ Total switches $= k(k) + \frac{k^2}{4} = \mathbf{\dfrac{5k^2}{4}}$.
+    \item \textbf{Worked Topology Size ($k = 48$ radix):} Using standard 48-port switches yields $N_{\text{hosts}} = 48^3 / 4 = \mathbf{27{,}648\text{ full-bisection servers}}$ using $5(48^2)/4 = 2{,}880$ uniform switches!
+\end{itemize}
+
+\subsection{Kernel-Bypass Networking (\texttt{RDMA RoCEv2}) vs.\ OS TCP/IP Stack}
+Traditional Linux kernel TCP/IP networking incurs context-switch traps, descriptor interrupts, and repeated kernel-to-user \texttt{memcpy} hops consuming $25\text{--}50\,\mu\text{s}$ per RPC! Hyperscale clusters deploy \textbf{Remote Direct Memory Access (\texttt{RDMA / InfiniBand / RoCEv2})}: the network NIC embeds hardware transport state machines writing directly across PCIe into pinned remote application buffers with \textbf{zero OS kernel CPU involvement} (sub-$2\,\mu\text{s}$ latency and $400\text{ Gbps}$ wire speed!).
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Define \textbf{PUE} and \textbf{Oversubscription Ratio} inside a WSC cluster. Why does high oversubscription favor rack-local data placement in MapReduce/Spark?
+    \item Using $1 - (1 - p)^N$, calculate the probability a distributed search query misses a $20\text{ ms}$ SLA when fanning out across $N = 200$ shards whose individual $p_{99}$ slow probability is $p = 0.005$.
+    \item Compare annual Server CapEx depreciation against Facility CapEx and Power OpEx for a $5\text{ MW}$ datacenter (\texttt{\$50M facility 10-yr}, \texttt{\$80M servers 4-yr}, \texttt{PUE=1.1}, \texttt{80\% load}, \texttt{\$0.08/kWh}).
+    \item Explain how \textbf{Hedged Requests} cut $p_{99}$ fanout tail latency sharply while adding $< 5\%$ extra cluster CPU load.
+\end{enumerate}

@@ -1,0 +1,434 @@
+% ==============================================================================
+% CHAPTER 4: AES, 2DES AND 3DES
+% ==============================================================================
+\chapter{Multiple Encryption (2DES, 3DES) \& Advanced Encryption Standard (AES)}
+\label{ch:aes_3des}
+
+\begin{corebox}{Extending Block Cipher Security}
+When DES's 56-bit key became vulnerable to brute force, two paths emerged: (1) cascade DES multiple times (\textbf{2DES}, \textbf{3DES}) to reuse validated DES hardware, or (2) design a modern, fast, 128-bit algebraic block cipher (\textbf{AES / Rijndael}). Understanding why 2DES fails completely while 3DES and AES succeed is essential.
+\end{corebox}
+
+% ==============================================================================
+\section{Multiple Encryption: 2DES \& The Meet-in-the-Middle Attack}
+\label{sec:2des}
+% ==============================================================================
+
+\textbf{Double DES (2DES)} attempts to double key length to $112$ bits using two keys $(K_1, K_2)$:
+\[
+    C = E_{K_2}\big(E_{K_1}(P)\big), \qquad P = D_{K_1}\big(D_{K_2}(C)\big).
+\]
+One might expect $2^{112}$ brute-force complexity---yet Diffie and Hellman (1977) showed a devastating \textbf{Meet-in-the-Middle (MITM)} known-plaintext attack that reduces the effective security of 2DES to merely $\sim 2^{57}$!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blk, minimum width=2.0cm] (p) {Known $P$};
+    \node[blkblue, right=0.8cm of p, minimum width=2.8cm] (f1) {Compute $X = E_{K_1}(P)$\\for all $2^{56}$ keys $K_1$};
+    \node[blkamber, right=0.9cm of f1, minimum width=2.7cm] (tab) {Sorted Lookup Table\\$(X,\ K_1)$};
+    \node[blkpurple, right=0.9cm of tab, minimum width=2.8cm] (f2) {Compute $Y = D_{K_2}(C)$\\for each $K_2$ \& match $Y \stackrel{?}{=} X$};
+    \node[blk, right=0.8cm of f2, minimum width=2.0cm] (c) {Known $C$};
+
+    \draw[arr] (p) -- (f1);
+    \draw[arr] (f1) -- (tab);
+    \draw[arr] (c) -- (f2);
+    \draw[arr] (f2) -- (tab);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Meet-in-the-Middle Known-Plaintext Attack Against Double DES (2DES).}
+\end{figure}
+
+\begin{mathbox}{Why 2DES Falls to $2^{57}$ Operations Instead of $2^{112}$}
+Notice that $C = E_{K_2}(E_{K_1}(P)) \iff X = E_{K_1}(P) = D_{K_2}(C)$.
+\begin{enumerate}
+    \item Given one $(P_1, C_1)$ pair, precompute and sort $X = E_{K_1}(P_1)$ for all $2^{56}$ candidates $K_1$ (requiring $2^{56}$ encryptions and $\approx 2^{56} \times 16\text{ B}$ storage).
+    \item For each $2^{56}$ candidates $K_2$, compute $Y = D_{K_2}(C_1)$ and binary-search the table.
+    \item False alarms occur with probability $2^{112}/2^{64} = 2^{48}$; testing candidate matches against a second pair $(P_2, C_2)$ lowers false-positive probability to $2^{48-64} = 2^{-16}$ (and a third pair uniquely identifies $(K_1, K_2)$).
+\end{enumerate}
+\textbf{Total Work:} $2 \times 2^{56} = \mathbf{2^{57}}$ DES evaluations --- barely twice as strong as single DES!
+\end{mathbox}
+
+\subsection{Why DES Is Not a Group (Campbell--Wiener Proof)}
+Could cascading DES multiple times ($E_{K_2}(E_{K_1}(P))$) accidentally collapse to a single DES key $E_{K_3}(P)$? If the set of DES encryption permutations formed a closed mathematical \textit{group} under functional composition, then 2DES and 3DES would offer zero security beyond single DES! In 1992, Campbell and Wiener proved that DES is \textbf{not a group} (generating the massive alternating group $A_{2^{64}}$ of size $> 10^{10^{20}}$), validating that 3DES genuinely increases brute-force resistance beyond 56 bits.
+
+% ==============================================================================
+\section{Triple DES (3DES): 2-Key and 3-Key EDE}
+\label{sec:3des}
+% ==============================================================================
+
+To defeat Meet-in-the-Middle attacks, \textbf{Triple DES (3DES)} uses three stages in \textbf{Encrypt--Decrypt--Encrypt (EDE)} mode:
+\[
+    C = E_{K_3}\Big(D_{K_2}\big(E_{K_1}(P)\big)\Big), \qquad P = D_{K_1}\Big(E_{K_2}\big(D_{K_3}(C)\big)\Big).
+\]
+Why use $D_{K_2}$ in the middle instead of $E_{K_2}$? For \textbf{backward compatibility} with legacy single-DES systems: setting $K_1 = K_2 = K_3 = K$ yields $E_K(D_K(E_K(P))) = E_K(P)$.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.75cm]
+    % Encryption
+    \node[blk, minimum width=1.4cm] (p) {$P$ (64b)};
+    \node[blkblue, right=0.55cm of p, minimum width=1.6cm] (e1) {$E_{K_1}$};
+    \node[blkpurple, right=0.55cm of e1, minimum width=1.6cm] (d2) {$D_{K_2}$};
+    \node[blkblue, right=0.55cm of d2, minimum width=1.6cm] (e3) {$E_{K_3}$};
+    \node[blkgreen, right=0.55cm of e3, minimum width=1.4cm] (c) {$C$ (64b)};
+    \draw[arr] (p)--(e1); \draw[arr] (e1)--(d2); \draw[arr] (d2)--(e3); \draw[arr] (e3)--(c);
+    \node[above=0.18cm of d2, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {3DES Encryption (EDE)};
+
+    % Decryption
+    \node[blkgreen, below=1.4cm of p, minimum width=1.4cm] (dc) {$C$ (64b)};
+    \node[blkamber, right=0.55cm of dc, minimum width=1.6cm] (dd3) {$D_{K_3}$};
+    \node[blkblue, right=0.55cm of dd3, minimum width=1.6cm] (de2) {$E_{K_2}$};
+    \node[blkamber, right=0.55cm of de2, minimum width=1.6cm] (dd1) {$D_{K_1}$};
+    \node[blk, right=0.55cm of dd1, minimum width=1.4cm] (dp) {$P$ (64b)};
+    \draw[arr] (dc)--(dd3); \draw[arr] (dd3)--(de2); \draw[arr] (de2)--(dd1); \draw[arr] (dd1)--(dp);
+    \node[above=0.18cm of de2, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {3DES Decryption (DED)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Triple DES (3DES) EDE Encryption and DED Decryption Pipelines.}
+\end{figure}
+
+\begin{securitybox}{2-Key 3DES Attack \& Sweet32 Birthday Collision}
+\begin{itemize}
+    \item \textbf{Merkle--Hellman Attack on 2-Key 3DES ($K_3 = K_1$):} By collecting $2^{56}$ chosen-plaintext pairs and exploiting the symmetry where the middle intermediate value equals $0$ or $A$, an attacker recovers $(K_1, K_2)$ in $\sim 2^{56}$ time/space, forcing NIST to retire 2-key 3DES.
+    \item \textbf{Sweet32 Attack (64-bit Block Limit):} Because 3DES still operates on 64-bit blocks, after encrypting $\approx 2^{32}$ blocks ($\approx 32\text{ GB}$) under one key in CBC mode, two ciphertext blocks collide ($C_i = C_j$), leaking $P_i \oplus P_j = C_{i-1} \oplus C_{j-1}$!
+\end{itemize}
+\end{securitybox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+Variant & Key Bits & MITM Complexity & Practical Status \\
+\midrule
+2-Key 3DES ($K_3=K_1$) & 112 bits & $\approx 2^{56}$ storage (chosen-PT) / $\sim 2^{80}$ & Deprecated (NIST disallowed after 2023). \\
+3-Key 3DES ($K_1,K_2,K_3$) & 168 bits & $2^{112}$ work (and $2^{56}$ space) & Effective 112-bit security; vulnerable to \textbf{Sweet32} birthday bound ($2^{32}$ blocks $\approx 32\text{ GB}$) due to 64-bit block size; $3\times$ slower than DES. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of 2-Key and 3-Key Triple DES.}
+\end{table}
+
+% ==============================================================================
+\section{Advanced Encryption Standard (AES / Rijndael)}
+\label{sec:aes}
+% ==============================================================================
+
+Selected by NIST in 2001 (FIPS 197), \textbf{AES} (designed by Daemen and Rijmen) is a non-Feistel \textbf{Substitution-Permutation Network (SPN)} operating on a \textbf{128-bit (16-byte) state} arranged as a $4 \times 4$ column-major byte matrix:
+\[
+    \mathbf{S} = \begin{pmatrix}
+        s_{0,0} & s_{0,1} & s_{0,2} & s_{0,3} \\
+        s_{1,0} & s_{1,1} & s_{1,2} & s_{1,3} \\
+        s_{2,0} & s_{2,1} & s_{2,2} & s_{2,3} \\
+        s_{3,0} & s_{3,1} & s_{3,2} & s_{3,3}
+    \end{pmatrix}.
+\]
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Parameter} & \textbf{AES-128} & \textbf{AES-192} & \textbf{AES-256} \\
+\midrule
+Block Size (bits / words) & 128 / 4 & 128 / 4 & 128 / 4 \\
+Key Length ($N_k$ words) & 128 bits (4 words) & 192 bits (6 words) & 256 bits (8 words) \\
+Number of Rounds ($N_r$) & 10 & 12 & 14 \\
+Expanded Key Size & 44 words (11 round keys) & 52 words (13 round keys) & 60 words (15 round keys) \\
+\bottomrule
+\end{tabular}
+\caption{AES Parameter Configurations (1 Word = 32 bits = 4 bytes).}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    % Encryption
+    \node[blk, minimum width=3.4cm] (in) {128-bit Plaintext State};
+    \node[blkamber, below=0.4cm of in, minimum width=3.4cm] (ark0) {Initial \texttt{AddRoundKey} ($K_0$)};
+    \node[blkpurple, below=0.5cm of ark0, minimum width=3.4cm] (sb) {1. \texttt{SubBytes} (S-Box)};
+    \node[blkblue, below=0.35cm of sb, minimum width=3.4cm] (sr) {2. \texttt{ShiftRows}};
+    \node[blkgreen, below=0.35cm of sr, minimum width=3.4cm] (mc) {3. \texttt{MixColumns}};
+    \node[blkamber, below=0.35cm of mc, minimum width=3.4cm] (ark) {4. \texttt{AddRoundKey} ($K_i$)};
+    \node[blkred, below=0.55cm of ark, minimum width=3.4cm] (last) {Final Round $N_r$\\(\texttt{SubBytes}, \texttt{ShiftRows}, \texttt{AddRoundKey})};
+    \node[blk, below=0.4cm of last, minimum width=3.4cm] (out) {128-bit Ciphertext};
+
+    \begin{scope}[on background layer]
+        \node[draw=cisSecondary, dashed, thick, rounded corners=4pt, fill=cisSecondary!4, fit=(sb)(sr)(mc)(ark), inner sep=7pt, label=left:{\footnotesize\sffamily\bfseries Rounds $1 \dots N_r-1$}] {};
+    \end{scope}
+
+    \draw[arr] (in)--(ark0); \draw[arr] (ark0)--(sb); \draw[arr] (sb)--(sr);
+    \draw[arr] (sr)--(mc); \draw[arr] (mc)--(ark); \draw[arr] (ark)--(last); \draw[arr] (last)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Complete AES Encryption Flow (Notice Final Round $N_r$ Omits \texttt{MixColumns}).}
+\end{figure}
+
+\subsection{The Four AES Round Transformations}
+
+\begin{enumerate}
+    \item \textbf{\texttt{SubBytes} (Non-Linear Byte Substitution):} Each byte $b \in \GF(2^8)$ is independently replaced via a $16 \times 16$ S-Box constructed mathematically by:
+    \begin{enumerate}
+        \item Taking multiplicative inverse $b^{-1}$ in $\GF(2^8)$ modulo $x^8+x^4+x^3+x+1$ (with $0^{-1} \triangleq 0$).
+        \item Applying an invertible affine transformation over $\GF(2)$: $b'_i = b_i \oplus b_{(i+4)\bmod 8} \oplus b_{(i+5)\bmod 8} \oplus b_{(i+6)\bmod 8} \oplus b_{(i+7)\bmod 8} \oplus c_i$, where $c = \texttt{0x63}$.
+    \end{enumerate}
+    This algebraic structure eliminates fixed points ($S(b) \neq b$) and provides optimal resistance against linear and differential cryptanalysis.
+
+    \item \textbf{\texttt{ShiftRows} (Inter-Column Permutation):} Cyclically shifts each row $r \in \{0,1,2,3\}$ of the state matrix left by $r$ bytes:
+    \begin{itemize}
+        \item Row 0: unchanged (shift 0) \qquad Row 1: left by 1 byte
+        \item Row 2: left by 2 bytes \qquad Row 3: left by 3 bytes
+    \end{itemize}
+
+    \item \textbf{\texttt{MixColumns} (Intra-Column $\GF(2^8)$ Mixing):} Each 4-byte column is treated as a polynomial over $\GF(2^8)$ and multiplied modulo $x^4+1$ by $a(x) = \{\texttt{03}\}x^3 + \{\texttt{01}\}x^2 + \{\texttt{01}\}x + \{\texttt{02}\}$:
+    \[
+        \begin{pmatrix} s'_{0,c} \\ s'_{1,c} \\ s'_{2,c} \\ s'_{3,c} \end{pmatrix} =
+        \begin{pmatrix}
+            \texttt{02} & \texttt{03} & \texttt{01} & \texttt{01} \\
+            \texttt{01} & \texttt{02} & \texttt{03} & \texttt{01} \\
+            \texttt{01} & \texttt{01} & \texttt{02} & \texttt{03} \\
+            \texttt{03} & \texttt{01} & \texttt{01} & \texttt{02}
+        \end{pmatrix}
+        \begin{pmatrix} s_{0,c} \\ s_{1,c} \\ s_{2,c} \\ s_{3,c} \end{pmatrix}
+        \quad \text{over } \GF(2^8).
+    \]
+    The inverse matrix in \texttt{InvMixColumns} uses constants $\{\texttt{0E}, \texttt{0B}, \texttt{0D}, \texttt{09}\}$. Notice that omitting \texttt{MixColumns} in the final round ensures encryption and decryption remain symmetric in structure without wasted diffusion.
+
+    \item \textbf{\texttt{AddRoundKey}:} Bitwise XOR of the 128-bit state matrix with the 128-bit round key: $s'_{r,c} = s_{r,c} \oplus k_{r,c}$. Its inverse is identical ($X \oplus K \oplus K = X$).
+\end{enumerate}
+
+\begin{examplebox}{FIPS-197 Verification of \texttt{MixColumns} Over $\GF(2^8)$}
+Given input column $[\texttt{DB}, \texttt{13}, \texttt{53}, \texttt{45}]^T$, compute the first output byte $s'_{0,0}$:
+\[
+    s'_{0,0} = (\texttt{02} \otimes \texttt{DB}) \oplus (\texttt{03} \otimes \texttt{13}) \oplus (\texttt{01} \otimes \texttt{53}) \oplus (\texttt{01} \otimes \texttt{45}).
+\]
+\begin{itemize}
+    \item $\texttt{02} \otimes \texttt{DB} = \textsc{xtime}(\texttt{11011011}_2) = \texttt{10110110}_2 \oplus \texttt{00011011}_2 = \texttt{10101101}_2 = \texttt{AD}$.
+    \item $\texttt{03} \otimes \texttt{13} = (\texttt{02} \otimes \texttt{13}) \oplus \texttt{13} = \texttt{26} \oplus \texttt{13} = \texttt{35}$.
+    \item Combine via XOR: $\texttt{AD} \oplus \texttt{35} \oplus \texttt{53} \oplus \texttt{45} = \texttt{98} \oplus \texttt{53} \oplus \texttt{45} = \texttt{CB} \oplus \texttt{45} = \mathbf{\texttt{8E}}$.
+\end{itemize}
+The remaining rows produce $\texttt{4D}, \texttt{A1}, \texttt{BC}$, giving output $[\texttt{8E}, \texttt{4D}, \texttt{A1}, \texttt{BC}]^T$.
+\end{examplebox}
+
+\subsection{Complete AES S-Box Lookup Table \& Worked \texttt{SubBytes} Proof}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{c|cccccccccccccccc}
+\toprule
+\textbf{x \textbackslash y} & \textbf{0} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} & \textbf{7} & \textbf{8} & \textbf{9} & \textbf{a} & \textbf{b} & \textbf{c} & \textbf{d} & \textbf{e} & \textbf{f} \\
+\midrule
+\textbf{0} & 63 & 7c & 77 & 7b & f2 & 6b & 6f & c5 & 30 & 01 & 67 & 2b & fe & d7 & ab & 76 \\
+\textbf{1} & ca & 82 & c9 & 7d & fa & 59 & 47 & f0 & ad & d4 & a2 & af & 9c & a4 & 72 & c0 \\
+\textbf{2} & b7 & fd & 93 & 26 & 36 & 3f & f7 & cc & 34 & a5 & e5 & f1 & 71 & d8 & 31 & 15 \\
+\textbf{3} & 04 & c7 & 23 & c3 & 18 & 96 & 05 & 9a & 07 & 12 & 80 & e2 & eb & 27 & b2 & 75 \\
+\textbf{4} & 09 & 83 & 2c & 1a & 1b & 6e & 5a & a0 & 52 & 3b & d6 & b3 & 29 & e3 & 2f & 84 \\
+\textbf{5} & 53 & d1 & 00 & \textbf{ed} & 20 & fc & b1 & 5b & 6a & cb & be & 39 & 4a & 4c & 58 & cf \\
+\textbf{6} & d0 & ef & aa & fb & 43 & 4d & 33 & 85 & 45 & f9 & 02 & 7f & 50 & 3c & 9f & a8 \\
+\textbf{7} & 51 & a3 & 40 & 8f & 92 & 9d & 38 & f5 & bc & b6 & da & 21 & 10 & ff & f3 & d2 \\
+\textbf{8} & cd & 0c & 13 & ec & 5f & 97 & 44 & 17 & c4 & a7 & 7e & 3d & 64 & 5d & 19 & 73 \\
+\textbf{9} & 60 & 81 & 4f & dc & 22 & 2a & 90 & 88 & 46 & ee & b8 & 14 & de & 5e & 0b & db \\
+\textbf{a} & e0 & 32 & 3a & 0a & 49 & 06 & 24 & 5c & c2 & d3 & ac & 62 & 91 & 95 & e4 & 79 \\
+\textbf{b} & e7 & c8 & 37 & 6d & 8d & d5 & 4e & a9 & 6c & 56 & f4 & ea & 65 & 7a & ae & 08 \\
+\textbf{c} & ba & 78 & 25 & 2e & 1c & a6 & b4 & c6 & e8 & dd & 74 & 1f & 4b & bd & 8b & 8a \\
+\textbf{d} & 70 & 3e & b5 & 66 & 48 & 03 & f6 & 0e & 61 & 35 & 57 & b9 & 86 & c1 & 1d & 9e \\
+\textbf{e} & e1 & f8 & 98 & 11 & 69 & d9 & 8e & 94 & 9b & 1e & 87 & e9 & ce & 55 & 28 & df \\
+\textbf{f} & 8c & a1 & 89 & 0d & bf & e6 & 42 & 68 & 41 & 99 & 2d & 0f & b0 & 54 & bb & 16 \\
+\bottomrule
+\end{tabular}
+\caption{Complete FIPS-197 AES Forward S-Box (Row = High Nibble, Col = Low Nibble).}
+\end{table}
+
+\begin{examplebox}{Deriving $S(\texttt{0x53}) = \texttt{0xED}$ Algebraically}
+\begin{enumerate}
+    \item \textbf{$\GF(2^8)$ Inversion:} The multiplicative inverse of $\texttt{0x53}$ modulo $\texttt{0x11B}$ is $b = \texttt{0xCA} = (\texttt{11001010})_2$ (check: $\texttt{0x53} \otimes \texttt{0xCA} = \texttt{0x01}$).
+    \item \textbf{Bitwise Affine Transform:} Compute $b \oplus (b \lll 1) \oplus (b \lll 2) \oplus (b \lll 3) \oplus (b \lll 4) \oplus \texttt{0x63}$:
+    \begin{align*}
+        \texttt{CA} &\oplus \texttt{95} \oplus \texttt{2B} \oplus \texttt{56} \oplus \texttt{AC} \oplus \texttt{63} \\
+        &= \texttt{5F} \oplus \texttt{2B} \oplus \texttt{56} \oplus \texttt{AC} \oplus \texttt{63} = \texttt{74} \oplus \texttt{56} \oplus \texttt{AC} \oplus \texttt{63} = \texttt{22} \oplus \texttt{AC} \oplus \texttt{63} = \texttt{8E} \oplus \texttt{63} = \mathbf{\texttt{ED}}.
+    \end{align*}
+    Look up Row \texttt{5}, Col \texttt{3} in Table 4.3: indeed $\mathbf{\texttt{ed}}$!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{AES Key Expansion Algorithm \& Worked Round-1 Trace}
+\begin{algobox}{AES-128 Key Schedule ($4 \to 44$ 32-bit Words)}
+\begin{algorithmic}[1]
+\State Copy the 16-byte key into initial words $w[0], w[1], w[2], w[3]$.
+\For{$i = 4$ to $43$}
+    \State $temp \leftarrow w[i - 1]$
+    \If{$i \bmod 4 = 0$}
+        \State $temp \leftarrow \textsc{SubWord}(\textsc{RotWord}(temp)) \oplus \textsc{Rcon}[i/4]$
+    \EndIf
+    \State $w[i] \leftarrow w[i - 4] \oplus temp$
+\EndFor
+\end{algorithmic}
+Where \textsc{RotWord}$([b_0,b_1,b_2,b_3]) = [b_1,b_2,b_3,b_0]$, \textsc{SubWord} applies the AES S-box to all 4 bytes, and $\textsc{Rcon}[j] = [\texttt{02}^{j-1} \text{ in } \GF(2^8),\ 0,\ 0,\ 0]$ eliminates symmetry between rounds.
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{ccccccccccc}
+\toprule
+Round $j$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 \\
+\midrule
+$\mathrm{RC}[j]$ (Hex) & \texttt{01} & \texttt{02} & \texttt{04} & \texttt{08} & \texttt{10} & \texttt{20} & \texttt{40} & \texttt{80} & \texttt{1B} & \texttt{36} \\
+\bottomrule
+\end{tabular}
+\caption{AES Round Constants ($\mathrm{Rcon}[j] = [\mathrm{RC}[j], \texttt{00}, \texttt{00}, \texttt{00}]$).}
+\end{table}
+
+\begin{examplebox}{FIPS-197 AES-128 Key Expansion Trace (Generating Round Key 1)}
+Given initial 128-bit key $\texttt{2b7e1516 28aed2a6 abf71588 09cf4f3c}$:
+$w[0]=\texttt{2b7e1516},\ w[1]=\texttt{28aed2a6},\ w[2]=\texttt{abf71588},\ w[3]=\texttt{09cf4f3c}$.
+\begin{enumerate}
+    \item \textsc{RotWord}($w[3]$) $= \texttt{cf4f3c09}$.
+    \item \textsc{SubWord}(\texttt{cf4f3c09}) $= \texttt{8a84eb01}$ (via Table 4.3).
+    \item XOR with $\mathrm{Rcon}[1] = \texttt{01000000}$: $temp = \texttt{8a84eb01} \oplus \texttt{01000000} = \texttt{8b84eb01}$.
+    \item $w[4] = w[0] \oplus temp = \texttt{2b7e1516} \oplus \texttt{8b84eb01} = \mathbf{\texttt{a0fafe17}}$.
+    \item $w[5] = w[1] \oplus w[4] = \texttt{28aed2a6} \oplus \texttt{a0fafe17} = \mathbf{\texttt{88542cb1}}$.
+    \item $w[6] = w[2] \oplus w[5] = \texttt{abf71588} \oplus \texttt{88542cb1} = \mathbf{\texttt{23a33939}}$.
+    \item $w[7] = w[3] \oplus w[6] = \texttt{09cf4f3c} \oplus \texttt{23a33939} = \mathbf{\texttt{2a6c7605}}$.
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{Complete FIPS-197 AES-128 Round-0 \& Round-1 State Trace}
+Given plaintext $\texttt{3243f6a8 885a308d 313198a2 e0370734}$ and initial key $K_0 = \texttt{2b7e1516 28aed2a6 abf71588 09cf4f3c}$ (arranged column-by-column in $4\times 4$ state matrices):
+\begin{enumerate}
+    \item \textbf{Initial \texttt{AddRoundKey} ($S \oplus K_0$):}
+    \[
+        \mathbf{S}_0 = \begin{pmatrix}
+        \texttt{19} & \texttt{a0} & \texttt{9a} & \texttt{e9} \\
+        \texttt{3d} & \texttt{f4} & \texttt{c6} & \texttt{f8} \\
+        \texttt{e3} & \texttt{e2} & \texttt{8d} & \texttt{48} \\
+        \texttt{be} & \texttt{2b} & \texttt{2a} & \texttt{08}
+        \end{pmatrix}.
+    \]
+    \item \textbf{Round 1 --- \texttt{SubBytes}:} Look up every byte in Table 4.3 (e.g., $\texttt{19} \to \texttt{d4}$, $\texttt{a0} \to \texttt{e0}$):
+    \[
+        \begin{pmatrix}
+        \texttt{d4} & \texttt{e0} & \texttt{b8} & \texttt{1e} \\
+        \texttt{27} & \texttt{bf} & \texttt{b4} & \texttt{41} \\
+        \texttt{11} & \texttt{98} & \texttt{5d} & \texttt{52} \\
+        \texttt{ae} & \texttt{f1} & \texttt{e5} & \texttt{30}
+        \end{pmatrix}.
+    \]
+    \item \textbf{Round 1 --- \texttt{ShiftRows}:} Rotate row $r$ left by $r$ positions:
+    \[
+        \begin{pmatrix}
+        \texttt{d4} & \texttt{e0} & \texttt{b8} & \texttt{1e} \\
+        \texttt{bf} & \texttt{b4} & \texttt{41} & \texttt{27} \\
+        \texttt{5d} & \texttt{52} & \texttt{11} & \texttt{98} \\
+        \texttt{30} & \texttt{ae} & \texttt{f1} & \texttt{e5}
+        \end{pmatrix}.
+    \]
+    \item \textbf{Round 1 --- \texttt{MixColumns}:} Multiply each column over $\GF(2^8)$:
+    \[
+        \begin{pmatrix}
+        \texttt{04} & \texttt{e0} & \texttt{48} & \texttt{28} \\
+        \texttt{66} & \texttt{cb} & \texttt{f8} & \texttt{06} \\
+        \texttt{81} & \texttt{19} & \texttt{d3} & \texttt{26} \\
+        \texttt{e5} & \texttt{9a} & \texttt{7a} & \texttt{4c}
+        \end{pmatrix}.
+    \]
+    \item \textbf{Round 1 --- \texttt{AddRoundKey} ($\oplus K_1 = \texttt{a0fafe17 88542cb1 23a33939 2a6c7605}$):}
+    \[
+        \mathbf{S}_1 = \begin{pmatrix}
+        \texttt{a4} & \texttt{68} & \texttt{6b} & \texttt{02} \\
+        \texttt{9c} & \texttt{9f} & \texttt{5b} & \texttt{6a} \\
+        \texttt{7f} & \texttt{35} & \texttt{ea} & \texttt{50} \\
+        \texttt{f2} & \texttt{2b} & \texttt{43} & \texttt{49}
+        \end{pmatrix}.
+    \]
+\end{enumerate}
+\end{examplebox}
+
+\subsection{AES Decryption \& Equivalent Inverse Cipher}
+Because AES is an SPN rather than a Feistel network, decryption requires inverting each transformation in reverse order: \texttt{AddRoundKey} ($K_{N_r}$) $\to$ \texttt{InvShiftRows} $\to$ \texttt{InvSubBytes} $\to$ \texttt{AddRoundKey} $\to$ \texttt{InvMixColumns} (for $N_r-1$ rounds). Notice two algebraic properties:
+\begin{itemize}
+    \item \texttt{InvShiftRows} and \texttt{InvSubBytes} \textbf{commute}, because \texttt{InvSubBytes} acts independently on each byte while \texttt{InvShiftRows} only permutes byte positions.
+    \item \texttt{InvMixColumns} is linear over $\GF(2^8)$: $\mathrm{InvMix}(S \oplus K) = \mathrm{InvMix}(S) \oplus \mathrm{InvMix}(K)$. Applying \texttt{InvMixColumns} to the round keys $K_1 \dots K_{N_r-1}$ gives the \textbf{Equivalent Inverse Cipher}, restoring the exact forward-cipher order (\texttt{InvSubBytes} $\to$ \texttt{InvShiftRows} $\to$ \texttt{InvMixColumns} $\to$ \texttt{AddRoundKey})!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 1.1cm]
+    \node[blk, minimum width=3.4cm] (in) {128-bit Ciphertext};
+    \node[blkamber, below=0.4cm of in, minimum width=3.4cm] (ark0) {Initial \texttt{AddRoundKey} ($K_{N_r}$)};
+    \node[blkpurple, below=0.5cm of ark0, minimum width=3.4cm] (isb) {1. \texttt{InvSubBytes}};
+    \node[blkblue, below=0.35cm of isb, minimum width=3.4cm] (isr) {2. \texttt{InvShiftRows}};
+    \node[blkgreen, below=0.35cm of isr, minimum width=3.4cm] (imc) {3. \texttt{InvMixColumns}};
+    \node[blkamber, below=0.35cm of imc, minimum width=3.4cm] (ark) {4. \texttt{AddRoundKey} ($\mathrm{InvMix}(K_i)$)};
+    \node[blkred, below=0.55cm of ark, minimum width=3.4cm] (last) {Final Round (\texttt{InvSubBytes}, \texttt{InvShiftRows}, \texttt{AddRoundKey} $K_0$)};
+    \node[blk, below=0.4cm of last, minimum width=3.4cm] (out) {Recovered 128-bit Plaintext};
+
+    \begin{scope}[on background layer]
+        \node[draw=cisPurple, dashed, thick, rounded corners=4pt, fill=cisPurple!4, fit=(isb)(isr)(imc)(ark), inner sep=7pt, label=left:{\footnotesize\sffamily\bfseries Rounds $N_r-1 \dots 1$}] {};
+    \end{scope}
+
+    \draw[arr] (in)--(ark0); \draw[arr] (ark0)--(isb); \draw[arr] (isb)--(isr);
+    \draw[arr] (isr)--(imc); \draw[arr] (imc)--(ark); \draw[arr] (ark)--(last); \draw[arr] (last)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{AES Equivalent Inverse Cipher Matching Forward SPN Operation Order.}
+\end{figure}
+
+\begin{examplebox}{Worked Verification of \texttt{InvMixColumns} Over $\GF(2^8)$}
+Verify that applying the inverse matrix row $[\texttt{0E}, \texttt{0B}, \texttt{0D}, \texttt{09}]$ to the FIPS-197 \texttt{MixColumns} output column $[\texttt{04}, \texttt{66}, \texttt{81}, \texttt{E5}]^T$ recovers the original first byte $\texttt{D4}$:
+\begin{itemize}
+    \item $\texttt{0E}\otimes \texttt{04} = (\texttt{08}\oplus\texttt{04}\oplus\texttt{02})\otimes\texttt{04} = \texttt{20}\oplus\texttt{10}\oplus\texttt{08} = \texttt{38}$.
+    \item $\texttt{0B}\otimes \texttt{66} = (\texttt{08}\oplus\texttt{02}\oplus\texttt{01})\otimes\texttt{66} = \texttt{70}\oplus\texttt{CC}\oplus\texttt{66} = \texttt{DA}$ (using repeated \texttt{xtime}).
+    \item $\texttt{0D}\otimes \texttt{81} = (\texttt{08}\oplus\texttt{04}\oplus\texttt{01})\otimes\texttt{81} = \texttt{6E}\oplus\texttt{3E}\oplus\texttt{81} = \texttt{D1}$.
+    \item $\texttt{09}\otimes \texttt{E5} = (\texttt{08}\oplus\texttt{01})\otimes\texttt{E5} = \texttt{42}\oplus\texttt{E5} = \texttt{A7}$.
+\end{itemize}
+Summing via XOR: $\texttt{38} \oplus \texttt{DA} \oplus \texttt{D1} \oplus \texttt{A7} = \texttt{E2} \oplus \texttt{D1} \oplus \texttt{A7} = \texttt{33} \oplus \texttt{A7} = \mathbf{\texttt{D4}}$!
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Feature & DES (1977) & AES (2001) \\
+\midrule
+Design Paradigm & Feistel Network (half-block round) & Substitution--Permutation Network (full-state) \\
+Block Size / Key Size & 64 bits / 56 bits effective & 128 bits / 128, 192, or 256 bits \\
+Rounds & 16 & 10, 12, or 14 \\
+Mathematical Basis & Bitwise permutations + 8 empirical S-boxes & $\GF(2^8)$ inversion, affine map \& MDS matrix \\
+Software Performance & Slow (heavy bit-level permutations) & Very fast (byte/word ops + AES-NI) \\
+\bottomrule
+\end{tabularx}
+\caption{Comprehensive Architectural Comparison: DES vs. AES.}
+\end{table}
+
+\subsection{AES-192, AES-256 Key Schedule \& Side-Channel Considerations}
+In \textbf{AES-256} ($N_k = 8$ words, $N_r = 14$, expanding to 60 words), whenever $i \bmod 8 = 4$, an extra non-linear \textsc{SubWord}$(temp)$ (without \textsc{RotWord} or \textsc{Rcon}) is applied before $w[i] = w[i-8] \oplus temp$, adding extra diffusion across the 256-bit key.
+
+\begin{securitybox}{AES Software Speedups (T-Tables) vs. Cache-Timing Attacks}
+On 32/64-bit CPUs, \texttt{SubBytes}, \texttt{ShiftRows}, and \texttt{MixColumns} can be precomputed into four 1-KB lookup tables ($T_0, T_1, T_2, T_3$), reducing an entire AES round to 16 table lookups and 16 XORs! However, secret-dependent table indexing leaks cache-line access patterns (\textbf{Bernstein's Cache-Timing Attack}). Modern CPUs fix this completely using constant-time hardware instructions (\textbf{Intel/AMD AES-NI}, \textbf{ARMv8 Crypto Extensions}) or bitsliced implementations.
+\end{securitybox}
+
+\section*{Chapter 4 Practice Exercises}
+\begin{enumerate}
+    \item Compute the exact memory (in petabytes) needed to store the $2^{56}$ encrypted blocks for a 2DES Meet-in-the-Middle table if each entry $(X, K_1)$ occupies 16 bytes.
+    \item Show why 3DES-EDE with $K_1 = K_2 = K_3$ collapses to single DES, and verify what happens when $K_1 = K_3 \neq K_2$.
+    \item Verify by hand using Table 4.3 and $\GF(2^8)$ arithmetic that \texttt{SubBytes}(\texttt{0x19}) = \texttt{0xD4} and compute $(\texttt{0x0E} \otimes \texttt{04}) \oplus (\texttt{0x0B} \otimes \texttt{66}) \oplus (\texttt{0x0D} \otimes \texttt{81}) \oplus (\texttt{0x09} \otimes \texttt{E5})$ to invert the first byte of \texttt{MixColumns} back to \texttt{0xD4}!
+    \item Compute word $w[8]$ of the AES-128 key schedule from $w[4..7]$ in Example 4.3.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 4 Key Takeaways}
+\begin{itemize}
+    \item 2DES fails because Meet-in-the-Middle reduces security from $2^{112}$ to $2^{57}$.
+    \item 3DES (EDE) achieves backward compatibility and 112-bit security (with 3 independent keys) at $3\times$ cost.
+    \item AES is a 128-bit SPN cipher (10/12/14 rounds) mixing \texttt{SubBytes} ($\GF(2^8)$ inversion + affine), \texttt{ShiftRows}, \texttt{MixColumns} ($\GF(2^8)$ matrix mult), and \texttt{AddRoundKey}.
+\end{itemize}
+\end{summarybox}

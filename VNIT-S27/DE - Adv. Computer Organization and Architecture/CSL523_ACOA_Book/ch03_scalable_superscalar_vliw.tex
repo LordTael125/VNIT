@@ -1,0 +1,259 @@
+% ==============================================================================
+% CHAPTER 3: SCALABLE PERFORMANCE, ROOFLINE, SUPERSCALAR/VLIW & VERIFIED MEMORY
+% ==============================================================================
+\chapter{Scalable Performance, Roofline Model, Superscalar/VLIW \& Memory Systems}
+\label{ch:scalable_vliw}
+
+Transitioning into Unit~2 (CO2), architects evaluate whether adding cores, issue slots, or wider memory buses scales real workload performance. This chapter develops \textbf{Principles of Scalable Performance} (Isoefficiency, Karp--Flatt metric, Roofline Model), \textbf{Advanced Processor Technology} (\textbf{Superscalar} vs.\ \textbf{VLIW / EPIC}), and \textbf{Physical Main Memory \& Verified Memory Systems} (\texttt{DDR} banking, ECC SECDED, and hardware memory verification).
+
+% ==============================================================================
+\section{Principles of Scalable Performance \& Efficiency Metrics}
+% ==============================================================================
+
+Adding $P$ processors does not double throughput endlessly due to communication latency, synchronization barriers, cache coherence invalidations, and load imbalance:
+\begin{itemize}
+    \item \textbf{Parallel Speedup \& Efficiency:}
+    \[
+        S(P) = \frac{T_1}{T_P}, \qquad E(P) = \frac{S(P)}{P} = \frac{T_1}{P \cdot T_P} \in (0, 1].
+    \]
+    \item \textbf{Total Parallel Overhead ($T_o$):} $T_o(W, P) = P \cdot T_P - T_1$, aggregating idle waiting, inter-core messaging, and extra parallel loop bookkeeping on workload size $W$.
+    \item \textbf{Isoefficiency Function (Kumar \& Rao):} A parallel system is \textbf{scalable} if constant efficiency $E$ can be maintained as $P$ increases by growing problem workload $W$ at rate $W = f_E(P) = K \cdot T_o(W, P)$, where $K = \frac{E}{1-E}$!
+    \begin{itemize}
+        \item \emph{Ideal:} $W = \Theta(P)$ (only linear problem growth keeps efficiency constant).
+        \item \emph{Good:} $W = \Theta(P \log P)$ (2D FFT, sorting).
+        \item \emph{Poor:} $W = \Theta(P^3)$ or exponential (requires astronomical datasets just to feed $P$ cores!).
+    \end{itemize}
+    \item \textbf{Karp--Flatt Experimentally Measured Serial Fraction ($e$):} Given empirically measured speedup $S(P)$ on $P > 1$ processors, the hidden serial + overhead fraction is:
+    \[
+        \mathbf{e = \frac{\dfrac{1}{S(P)} - \dfrac{1}{P}}{1 - \dfrac{1}{P}}}.
+    \]
+    If $e$ stays constant with $P$, bottleneck is pure Amdahl serial code; if $e$ grows rapidly with $P$, communication/synchronization overhead dominates!
+\end{itemize}
+
+\subsection{The Roofline Performance Model (Williams, Waterman \& Patterson)}
+Unifies peak compute (\texttt{GFLOP/s}) and peak memory bandwidth (\texttt{GB/s}) into one intuitive visual ceiling governed by a kernel's \textbf{Operational Intensity ($I$)} (FLOPs executed per Byte transferred from DRAM):
+\[
+    \mathbf{\text{Attainable GFLOP/s} = \min\bigl(\text{Peak Compute},\ \ \text{Peak Mem Bandwidth} \times I\bigr)}.
+\]
+Kernels left of the \textbf{Ridge Point},
+\[
+    I_{\text{ridge}} = \frac{\text{Peak Compute}}{\text{Peak Mem BW}},
+\]
+are \textbf{Memory-Bound} (caching/blocking raises $I$); kernels right of the ridge point are \textbf{Compute-Bound} (SIMD/FMA/ILP helps!).
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.86\textwidth, height=5.8cm,
+    xmode=log, ymode=log, log basis x={2}, log basis y={2},
+    xlabel={Operational Intensity $I$ (FLOPs / Byte)},
+    ylabel={Attainable Performance (GFLOP/s)},
+    xmin=0.125, xmax=32, ymin=8, ymax=1024,
+    grid=major,
+    legend pos=south east,
+    legend style={font=\scriptsize}
+]
+% Memory BW = 64 GB/s -> 64 * x; Peak Compute = 512 GFLOP/s -> ridge at x=8
+\addplot[domain=0.125:8, samples=20, ultra thick, caAccent] {64*x};
+\addlegendentry{Memory Ceiling ($64\text{ GB/s} \times I$)}
+\addplot[domain=8:32, samples=10, ultra thick, caSecondary] {512};
+\addlegendentry{Compute Ceiling ($512\text{ GFLOP/s}$ Peak)}
+\addplot[only marks, mark=*, caGreen, mark size=3pt] coordinates {(0.25, 16) (2, 128) (16, 512)};
+\node[above right, font=\scriptsize, caDarkText] at (axis cs:0.25,16) {SpMV ($I=0.25$)};
+\node[above left, font=\scriptsize, caDarkText] at (axis cs:2,128) {Stencil ($I=2$)};
+\node[below, font=\scriptsize, caDarkText] at (axis cs:16,420) {Dense GEMM ($I=16$)};
+\end{axis}
+\end{tikzpicture}
+\caption{Log--Log Roofline Plot Showing Memory-Bound Slope ($64\text{ GB/s}$) and Compute-Bound Ceiling ($512\text{ GFLOP/s}$, Ridge Point $I = 8$).}
+\end{figure}
+
+% ==============================================================================
+\section{Advanced Processor Technology: Superscalar vs.\ VLIW}
+\label{sec:superscalar_vliw}
+% ==============================================================================
+
+A baseline scalar pipeline issues at most $1$ instruction per cycle ($\text{IPC} \le 1$). Crossing the $\text{IPC} > 1$ barrier splits between \textbf{hardware-scheduled Superscalar} cores and \textbf{compiler-scheduled VLIW} engines:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    % Superscalar
+    \node[font=\bfseries\sffamily\small, caPrimary] at (2.8, 3.0) {(a) Dynamic Superscalar (Hardware Schedules)};
+    \node[blkblue, text width=2.4cm] (sf) at (0.8, 2.1) {Wide Fetch\\($4\text{--}8$ ops/cyc)};
+    \node[blkamber, text width=2.8cm] (sd) at (4.4, 2.1) {Hardware Issue Queue\\Checks WAR/WAW/RAW};
+    \node[blkgreen, text width=2.4cm] (se1) at (1.8, 0.5) {ALU 1 / ALU 2};
+    \node[blkgreen, text width=2.4cm] (se2) at (4.6, 0.5) {FPU / Load-Store};
+    \draw[arr] (sf) -- (sd);
+    \draw[arr] (sd.south) -- (se1.north);
+    \draw[arr] (sd.south) -- (se2.north);
+
+    % VLIW
+    \node[font=\bfseries\sffamily\small, caPurple] at (10.3, 3.0) {(b) VLIW / EPIC (Compiler Packs Long Word)};
+    \node[blkpurple, text width=5.6cm] (vw) at (10.3, 2.1) {\textbf{128-bit VLIW Bundle (Compiled Statically)}\\
+    \texttt{[ Int Op | Mem Load | FP Mul | NOP ]}};
+    \node[blkgreen, text width=1.4cm] (vu1) at (8.0, 0.5) {Int ALU};
+    \node[blkgreen, text width=1.4cm] (vu2) at (9.5, 0.5) {Load Unit};
+    \node[blkgreen, text width=1.4cm] (vu3) at (11.1, 0.5) {FP Unit};
+    \node[blk, text width=1.4cm] (vu4) at (12.6, 0.5) {Idle (\texttt{NOP})};
+    \draw[arr] (vw.south) -- (vu1.north);
+    \draw[arr] (vw.south) -- (vu2.north);
+    \draw[arr] (vw.south) -- (vu3.north);
+    \draw[arr] (vw.south) -- (vu4.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Microarchitectural Contrast: Dynamic Hardware Checking (Superscalar) vs.\ Static Multi-Slot VLIW Bundles.}
+\end{figure}
+
+\subsection{Superscalar Architecture Mechanics}
+Fetch, decode, register rename, and issue $m$ dynamic instructions per clock from sequential binary code:
+\begin{itemize}
+    \item \textbf{In-Order vs.\ Out-of-Order Superscalar:} Early in-order superscalars (Pentium, UltraSPARC) stalled all trailing slots when slot 1 hit a cache miss; modern Out-of-Order (OoO) cores dynamically issue ready younger instructions into parallel ALU, FPU, Branch, and Load/Store ports.
+    \item \textbf{Hardware Cost:} Register Rename logic, associative Wakeup/Select Content-Addressable Memory (CAM), and $O(m^2)$ forwarding bypass networks limit typical issue widths to $m = 4\text{--}8$ wide.
+\end{itemize}
+
+\subsection{VLIW (Very Long Instruction Word) \& EPIC (Itanium)}
+Transfers scheduling complexity from power-hungry runtime silicon entirely to the \textbf{optimizing compiler}:
+\begin{itemize}
+    \item \textbf{Static Bundle Scheduling:} Compiler packs $k$ guaranteed-independent operations into a wide fixed-slot packet (e.g.\ Intel Itanium EPIC 128-bit bundles packing three 41-bit ops + 5-bit template stops).
+    \item \textbf{Compiler Techniques:} \textit{Loop Unrolling}, \textit{Trace Scheduling} (optimizing hot basic-block traces assuming predicted branches, inserting compensation code on exits), and \textbf{Predicated Execution} (converting short \texttt{if-else} branches into conditional execution flags eliminating branch mispredictions).
+    \item \textbf{Why Pure VLIW Struggled in General-Purpose CPUs:}
+    \begin{enumerate}
+        \item \textit{Code Bloat:} Unfilled slots emit explicit \texttt{NOP} bits, blowing up L1 instruction-cache misses.
+        \item \textit{Binary Incompatibility:} A VLIW binary compiled for a 3-cycle load latency or 4 slots breaks performance/correctness on next-gen 6-slot chips without recompilation!
+        \item \textit{Dynamic Cache Stall Blindness:} Static compilers cannot predict arbitrary runtime DRAM cache misses---stalling the \textbf{entire wide VLIW word} synchronously (\texttt{stall-on-use})! VLIW thrives today exclusively inside deterministic DSPs (TI C6000) and SIMD GPU shader compilers where latencies are predictable.
+    \end{enumerate}
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{4.2cm} X}
+\toprule
+Dimension & Dynamic Superscalar & Static VLIW / EPIC \\
+\midrule
+Dependence Checking & Hardware runtime CAM & Static compiler before execution \\
+Binary Compatibility & Preserves x86/ARM legacy binaries across generations & Tightly coupled to machine width \& FU latencies \\
+Hardware Complexity & Very high (Rename, ROB, RS, CDB bypass) & Ultra-simple decode/issue datapaths (low power/op) \\
+Dynamic Cache Miss Handling & Out-of-order continues around cache miss & Whole wide bundle stalls if 1 slot misses L1/L2 \\
+Dominant Domain & General-purpose CPUs (Zen, Apple Silicon, Xeon) & Digital Signal Processors (DSPs), static tensor cores \\
+\bottomrule
+\end{tabularx}
+\caption{Superscalar vs.\ VLIW / EPIC Architectural Trade-Off Comparison.}
+\end{table}
+
+% ==============================================================================
+\section{Main Memory Organizations \& Verified Memory Systems}
+\label{sec:verified_memory}
+% ==============================================================================
+
+High-speed CPU caches eventually miss into main DRAM memory, whose bandwidth and correctness demand interleaved banking and formal verification / error correction:
+
+\subsection{DRAM Banking, Interleaving \& Timing Parameters}
+A single DRAM bank incurs destructive row reads requiring precharge (\texttt{tRP}), row activate (\texttt{tRCD}), and column strobe (\texttt{tCAS}/\texttt{CL}). To supply $64\text{ B}$ cache lines rapidly:
+\begin{itemize}
+    \item \textbf{Low-Order Interleaving:} Consecutive memory addresses distribute round-robin across $M$ independent banks ($Bank = \text{Addr} \bmod M$). Sequential streaming bursts (\texttt{cache line fill}) overlap all $M$ bank cycles simultaneously, multiplying peak bandwidth by $M\times$!
+    \item \textbf{High-Order Interleaving:} Contiguous address regions reside inside the same bank (enables easy module expansion/failover isolation without overlapping bursts).
+\end{itemize}
+
+\subsection{Verified Memory Systems (ECC SECDED, Chipkill \& Formal Memory Safety)}
+In large servers and supercomputers (where cosmic rays and row-hammer cause silent memory flips), \textbf{Verified Memory} guarantees architectural integrity through hardware redundancy and capability/bounds verification:
+\begin{enumerate}
+    \item \textbf{Hardware SECDED ECC (Single-Error Correct, Double-Error Detect):} Adds an 8-bit Hamming + overall parity check word to every 64-bit DRAM transfer (\texttt{72-bit ECC DIMM}), fixing any single-bit flip instantaneously inside the memory controller while raising an uncorrectable machine-check exception on 2-bit flips.
+    \item \textbf{Chipkill / SDDC:} Distributes ECC symbols across separate DRAM chips so an entire failing physical DRAM IC (\texttt{x4}/\texttt{x8} chip death) is survived transparently without crash!
+    \item \textbf{Hardware-Verified Memory Bounds (CHERI / Pointer Authentication / Memory Tagging MTE):} Attaches hardware capability tags/bounds directly alongside pointers so out-of-bounds spatial overflows or dangling temporal use-after-free accesses trap hardware faults cleanly before corrupting memory.
+\end{enumerate}
+
+\begin{examplebox}{Low-Order Interleaved Memory Bandwidth Calculation}
+Suppose an L2 cache miss fetches a $64\text{ B}$ cache line ($8 \times 8\text{ B}$ words). Memory bus clock delivers 1 word per $2\text{ ns}$, and DRAM bank cycle time is $40\text{ ns}$ (row access + precharge). Compare:
+\begin{itemize}
+    \item \textbf{Single Non-Interleaved Bank:} 8 sequential accesses $\times (40 + 2)\text{ ns} = \mathbf{336\text{ ns}}$.
+    \item \textbf{8-Way Low-Order Interleaved Banks:} All 8 banks trigger row-activate in parallel ($40\text{ ns}$ once!) and then pipeline 8 bus words back-to-back ($8 \times 2 = 16\text{ ns}$) $\implies 40 + 16 = \mathbf{56\text{ ns}}$ (\textbf{$6\times$ latency speedup!}).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Formal Isoefficiency Derivations, EPIC Predication \& ECC Matrix Math}
+\label{sec:isoefficiency_epic_ecc}
+% ==============================================================================
+
+\subsection{Isoefficiency Scalability Derivation (Global Vector Sum on $P$ Cores)}
+Suppose $P$ nodes sum $W$ scalars (\texttt{1 unit time per addition}) via a $\log_2 P$-step parallel binary reduction tree, where each cross-node synchronization/transfer step costs $t_c$:
+\begin{enumerate}
+    \item Serial time $T_1 = W$; Parallel overhead $T_o(W, P) = P \cdot T_P - T_1 = P \cdot t_c \log_2 P$.
+    \item Applying Kumar--Rao Isoefficiency condition $W = K \cdot T_o$ ($K = E/(1-E)$):
+    \[
+        W = K \cdot t_c \cdot P \log_2 P \implies \mathbf{W = \Theta(P \log P)}.
+    \]
+    Since problem size grows nearly linearly with $P$ (\texttt{P log P}), parallel reduction is \textbf{highly scalable}! Contrast with an $O(P^2)$ broadcast barrier whose overhead $T_o \propto P^2$ requires $W = \Theta(P^2)$ (\texttt{poorly scalable}).
+\end{enumerate}
+
+\subsection{IA-64 EPIC Predicated Execution \& Trace Scheduling}
+To eliminate branch mispredictions inside short conditional diamonds (\texttt{if (x > 0) y = a + b; else y = c - d;}), \textbf{VLIW/EPIC} replaces the conditional jump with two \textbf{Predicate Registers (\texttt{p1, p2})}:
+\begin{lstlisting}[language={[x86masm]Assembler}]
+cmp.gt  p1, p2 = r_x, 0     // p1 = (x > 0), p2 = !(x > 0)
+(p1) add r_y = r_a, r_b     // Execute in parallel bundle slot 1!
+(p2) sub r_y = r_c, r_d     // Execute in parallel bundle slot 2!
+\end{lstlisting}
+Both instructions issue concurrently inside a single VLIW word; only the true-predicate instruction commits into \texttt{r\_y}, erasing control hazards completely (\texttt{at the cost of burning unused FU slots on false predicates!}).
+
+\subsection{Hardware SECDED $(72, 64)$ Hamming Parity Engineering}
+Given a 64-bit memory word, Hamming places parity check bits $p_1, p_2, p_4, p_8, p_{16}, p_{32}, p_{64}$ at power-of-two bit positions ($7$ parity bits cover up to $2^7 - 1 = 127$ bit positions!). Adding 1 global overall parity bit $p_0$ (\texttt{XOR} of all 71 bits) raises minimum Hamming distance $d_{\min}$ from $3 \to \mathbf{4}$:
+\begin{itemize}
+    \item \textbf{Syndrome $= 0$ \& Overall Parity $= 0$:} Zero bit errors!
+    \item \textbf{Syndrome $S \ne 0$ \& Overall Parity $= 1$:} Single-bit error at exact bit position $S$ $\implies$ \textbf{flip bit $S$ automatically in hardware (\texttt{Corrected!})}.
+    \item \textbf{Syndrome $S \ne 0$ \& Overall Parity $= 0$:} \textbf{Double-bit uncorrectable error} $\implies$ raise Hardware Machine Check Exception (\texttt{zero silent corruption!}).
+\end{itemize}
+
+\subsection{DDR4/DDR5 SDRAM Access State Timing Diagram}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkamber, text width=2.8cm] (pre) {\textbf{1. PRECHARGE (\texttt{tRP})}\\Closes open DRAM row\\precharges bitlines};
+    \node[blkblue, right=0.8cm of pre, text width=3.1cm] (act) {\textbf{2. ACTIVATE (\texttt{tRCD})}\\Opens target Row into\\Sense-Amp Row Buffer};
+    \node[blkgreen, right=0.8cm of act, text width=3.2cm] (cas) {\textbf{3. CAS READ (\texttt{tCL})}\\Streams 64\,B burst across\\4--8 DDR clock edges};
+
+    \draw[arr] (pre) -- node[above, font=\scriptsize]{Row Miss} (act);
+    \draw[arr] (act) -- node[above, font=\scriptsize]{Row Hit skips 1+2!} (cas);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{DDR SDRAM Physical Row-Buffer Access Pipeline: Open-Page Row Hits Pay Only \texttt{tCL}, Whereas Row Conflicts Pay \texttt{tRP + tRCD + tCL}.}
+\end{figure}
+
+\begin{examplebox}{Complete VLIW Trace Scheduling Compensation \& Hamming Encoding Trace}
+\textbf{Part A --- Trace Scheduling (Fisher):} Suppose basic blocks $A \to B \to C$ execute along a $90\%$ hot branch path, while cold side-exit $B \to D$ handles rare edge cases. Compiler hoists \texttt{ADD R5, R1, R2} from $C$ upward past branch \texttt{B} into free VLIW slot inside $A$. To remain 100\% correct when rare side path $B \to D$ executes (or if \texttt{R5} was needed differently along $D$), compiler emits an extra \textbf{compensation block} along off-trace edge $B \to D$ restoring \texttt{R5}!\\
+\textbf{Part B --- Bit-Level $(7, 4)$ + Overall Parity SECDED Codeword:} Protect 4-bit data nibble \texttt{d = 1011} (\texttt{d3=1, d5=0, d6=1, d7=1} at positions 3, 5, 6, 7):
+\begin{itemize}
+    \item $p_1$ (covers positions $1, 3, 5, 7$): $1 \oplus 0 \oplus 1 = \mathbf{0}$.
+    \item $p_2$ (covers positions $2, 3, 6, 7$): $1 \oplus 1 \oplus 1 = \mathbf{1}$.
+    \item $p_4$ (covers positions $4, 5, 6, 7$): $0 \oplus 1 \oplus 1 = \mathbf{0}$.
+    \item Word \texttt{[p1, p2, d3, p4, d5, d6, d7]} $= \texttt{0110011}$; overall even parity $p_0 = \mathbf{0}$. If bit 5 (\texttt{d5}) flips (\texttt{0 -> 1}), syndrome $= (c_4 c_2 c_1)_2 = (1\ 0\ 1)_2 = \mathbf{5}$ AND $p_0$ flips to $1$ $\implies$ flips exact corrupted bit position 5!
+\end{itemize}
+\end{examplebox}
+
+\subsection{VLIW Modulo Scheduling: Software Pipelining Reservation Table}
+To keep all execution pipelines ($1\text{ Load/Store}$, $1\text{ FP Mul}$, $1\text{ Int ALU/Branch}$) busy inside tight loops without exploding code size, VLIW compilers determine the minimum \textbf{Initiation Interval (\texttt{II})}:
+\begin{equation}
+    \text{II}_{\min} = \max\bigl(\text{ResMII},\; \text{RecMII}\bigr), \quad \text{ResMII} = \max_{r}\left\lceil \frac{\text{Ops}_r}{\text{Units}_r} \right\rceil, \quad \text{RecMII} = \max_{\text{cycle } C} \left\lceil \frac{\text{Latency}(C)}{\text{Distance}(C)} \right\rceil.
+\end{equation}
+Suppose one loop iteration performs $2\text{ Loads}$ (resource Load/Store), $1\text{ FP Add}$, and $1\text{ Store}$ on a 2-unit machine (\texttt{1 Load/Store}, \texttt{1 FP Add}): $\text{ResMII} = \lceil 3 / 1 \rceil = \mathbf{3\text{ cycles}}$. Software pipelining overlaps three consecutive iterations (\texttt{i}, \texttt{i+1}, \texttt{i+2}) inside a 3-cycle repeating \textbf{Steady-State Kernel} framed by warm-up \textbf{Prologue} and drain \textbf{Epilogue} stages!
+
+\subsection{EPIC Speculative Control Loads (\texttt{ld.s}, \texttt{chk.s} \& \texttt{NaT} Bit)}
+In Intel Itanium IA-64 \textbf{EPIC}, compilers hoist loads above conditional branches using a non-faulting \textbf{Speculative Load (\texttt{ld.s})}. If the hoisted address happens to cross an unmapped page boundary (invalid null pointer on the non-taken branch), \texttt{ld.s} suppresses the OS page fault silently and instead sets a 1-bit poison flag---\textbf{Not-a-Thing (\texttt{NaT})}---attached to the destination general register! Downstream ALU ops propagate \texttt{NaT}; strictly inside the original taken branch block, \textbf{Speculation Check (\texttt{chk.s})} inspects \texttt{NaT}: if clean, execution wins full hoisted latency; if \texttt{NaT == 1}, hardware branches to compiler fix-up code raising the real fault precisely!
+
+\subsection{Hsiao Odd-Weight $(72, 64)$ SECDED Construction Advantage}
+Classic $(72, 64)$ Hamming extends $(71, 64)$ by adding an 8th overall parity bit spanning all 71 bits, creating deep 36-input XOR parity trees. \textbf{Hsiao's Optimal Minimum Odd-Weight SEC-DED Code} constructs all 64 columns of the $8 \times 72$ parity-check matrix $H$ exclusively from 8-bit vectors containing an \textbf{odd weight} ($1$, $3$, or $5$ ones: $\binom{8}{1} + \binom{8}{3} = 8 + 56 = \mathbf{64}$ data columns plus $8$ weight-1 parity columns!). Because every column already possesses odd weight, any single bit error yields an odd-weight syndrome ($S \ne 0$, 1-bit correctable), whereas any two bit errors produce a non-zero even-weight syndrome (2-bit detected uncorrectable)---using \textbf{minimal XOR gate fan-in} ($20\%\text{--}30\%$ faster memory controller cycle time!).
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item On $P = 16$ processors, a CFD kernel achieves speedup $S(16) = 10.2$. Calculate the Karp--Flatt serial fraction $e$, Parallel Efficiency $E$, and explain whether the loss stems primarily from sequential code or growing synchronization overhead if $e$ jumps to $0.14$ at $P = 64$.
+    \item A GPU delivers $10{,}000\text{ GFLOP/s}$ peak FP32 compute and $500\text{ GB/s}$ HBM bandwidth. Find its Roofline Ridge Point $I_{\text{ridge}}$ and maximum attainable performance for a matrix-vector kernel whose Operational Intensity is $I = 4\text{ FLOP/Byte}$.
+    \item Why do modern x86/ARM server processors deploy complex dynamic Out-of-Order Superscalar dispatch rather than pure static VLIW bundles despite higher silicon energy cost?
+    \item Show how 72-bit ECC memory protects a 64-bit word (how many parity check bits satisfy Hamming distance $d_{\min} = 4$ for SECDED?).
+\end{enumerate}

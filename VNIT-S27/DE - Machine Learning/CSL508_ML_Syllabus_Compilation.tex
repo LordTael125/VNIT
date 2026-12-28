@@ -1,0 +1,304 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, mathtools}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds}
+\usepackage[
+    colorlinks=true,
+    linkcolor=mlPrimary,
+    urlcolor=mlSecondary,
+    citecolor=mlPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette ---
+\definecolor{mlPrimary}{RGB}{20, 48, 86}
+\definecolor{mlSecondary}{RGB}{28, 114, 158}
+\definecolor{mlAccent}{RGB}{176, 44, 48}
+\definecolor{mlGreen}{RGB}{26, 124, 74}
+\definecolor{mlAmber}{RGB}{186, 110, 15}
+\definecolor{mlPurple}{RGB}{100, 50, 134}
+\definecolor{mlLightGray}{RGB}{245, 247, 251}
+\definecolor{mlDarkText}{RGB}{32, 38, 46}
+
+\color{mlDarkText}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{22pt}
+\addtolength{\topmargin}{-8pt}
+\fancyhead[L]{\footnotesize\sffamily\color{mlPrimary}\textbf{CSL508: Machine Learning}}
+\fancyhead[R]{\footnotesize\sffamily\color{mlDarkText}VNIT Nagpur --- S27 Syllabus Compilation}
+\fancyfoot[C]{\footnotesize\sffamily\color{mlDarkText}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+% --- Section Formatting ---
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{mlPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{mlSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+% --- tcolorbox Environments ---
+\newtcolorbox{mlbox}[1]{
+    enhanced, breakable,
+    colback=mlLightGray, colframe=mlPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CORE LEARNING PARADIGM: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{pyqbox}[1]{
+    enhanced, breakable,
+    colback=mlGreen!5!white, colframe=mlGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={TEXTBOOKS, REFERENCES \& ARCHIVED PYQS: #1},
+    boxrule=1pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=mlPrimary, fill=mlLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=mlSecondary, fill=mlSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=mlGreen, fill=mlGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=mlAmber, fill=mlAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=mlPurple, fill=mlPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=mlAccent, fill=mlAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=mlPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=mlSecondary}
+}
+
+\hypersetup{
+    pdftitle={CSL508: Machine Learning - Syllabus Compilation (S27)},
+    pdfauthor={VNIT Nagpur - M.Tech. CSE}
+}
+
+\begin{document}
+
+% --- Title Banner ---
+\begin{tcolorbox}[
+    enhanced, colback=mlPrimary, colframe=mlPrimary,
+    arc=4pt, left=12pt, right=12pt, top=14pt, bottom=14pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[4pt]
+{\large\sffamily\color{mlAmber!40!white} Department of Computer Science \& Engineering --- M.Tech. CSE (S27 Session)}\\[8pt]
+\rule{0.85\textwidth}{0.6pt}\\[8pt]
+{\LARGE\sffamily\bfseries\color{white} CSL508: Machine Learning}\\[4pt]
+{\normalsize\sffamily\color{white!90!black} Comprehensive Syllabus Content Compilation with Learning Taxonomies, Neural/Bayesian Diagrams \& Algorithm Matrices}
+\end{tcolorbox}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{6pt}
+\hrule
+
+% ==============================================================================
+\section{Course Metadata, Objectives \& Outcomes}
+\label{sec:metadata}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{4.2cm} X >{\bfseries}p{3.0cm} p{2.8cm}}
+\toprule
+Course Code \& Title & \textbf{CSL508: Machine Learning} & Credits & \textbf{4} (L--T--P: 3--0--2) \\
+\midrule
+Course Type & DE (Department Elective) & Programme & B.Tech. / M.Tech. in CSE \\
+Prerequisites & CSL 321: Design \& Analysis of Algorithms & Lab Component & Included (3--0--2) \\
+\bottomrule
+\end{tabularx}
+\caption{Official Course Metadata for CSL508 (Annexure-IV, S27 Session).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{1.0cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Apply Decision Trees, ANNs/RNN/CNN, Bayesian analysis, HMMs, KNNs, K-means, regression, and clustering algorithms. & 2 & -- & 1 & -- \\
+CO2 & Characterize ML algorithms as supervised, semi-supervised, and unsupervised, and select appropriately. & 2 & -- & 1 & -- \\
+CO3 & Effectively use machine learning toolboxes. & 2 & 1 & 2 & 1 \\
+CO4 & Understand and apply inductive, conceptual, analytical, and reinforcement learning techniques. & 1 & -- & 2 & 2 \\
+CO5 & Model a real-world problem and arrive at a feasible ML solution. & 1 & 1 & 2 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Course Outcomes and Departmental PO Mapping Matrix.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{c X p{2.0cm} c}
+\toprule
+\textbf{Module} & \textbf{Syllabus Topics} & \textbf{CO(s)} & \textbf{Weeks} \\
+\midrule
+1 & Introduction: History, programs vs. learning algorithms, ML definition, components, types of learning & CO1, CO2 & 1 \\
+2 & Concept Learning (Search, Inductive Bias, FIND-S, Candidate-Elimination); Decision Trees (ID3, inductive bias, overfitting) & CO2, CO3 & 2 \\
+3 & Linear Regression, ANNs (Perceptron, MLP, Backpropagation, Regularization), Deep Learning (RNN, LSTM, CNN) & CO3 & 3 \\
+4 & Evaluating Hypotheses (Sampling theory, algorithm comparison); Bayesian Learning (Bayes nets, Gibbs, EM, Naive Bayes, BBN, HMM) & CO3, CO4 & 3 \\
+5 & Instance-based (KNN, LWR), Logistic Regression, SVM, Multiclass/Ordinal, Kernels; Clustering (Generative, Mixture, Hierarchical, K-Means, Adaptive, GMM) & CO4, CO5 & 3 \\
+6 & Genetic Algorithms \& Genetic Programming; Analytical Learning (Inductive + Analytical), Reinforcement Learning; Ensembles (Boosting, Bagging, Stacking) & CO4, CO5 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{6-Module Syllabus Plan (Total: 14 Weeks).}
+\end{table}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Foundations, Concept Learning \& Decision Trees (Modules 1--2)}
+\label{sec:concept_trees}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.7cm]
+    \node[blk, minimum width=4.8cm] (root) {\textbf{Machine Learning Paradigms} (Tom Mitchell: Task $T$, Experience $E$, Performance $P$)};
+
+    \node[blkblue, below left=0.8cm and 1.3cm of root, minimum width=3.4cm] (sup) {\textbf{Supervised Learning}\\Labeled $(x,y)$ pairs\\Trees, ANN, SVM, NB};
+    \node[blkgreen, below=0.8cm of root, minimum width=3.4cm] (unsup) {\textbf{Unsupervised / Semi}\\Unlabeled $x$ structure\\K-Means, GMM, EM};
+    \node[blkamber, below right=0.8cm and 1.3cm of root, minimum width=3.8cm] (rl) {\textbf{RL, Analytical \& Bio}\\Rewards / Domain Theory\\Q-Learning, EBL, GA/GP};
+
+    \draw[arr] (root) -- (sup);
+    \draw[arr] (root) -- (unsup);
+    \draw[arr] (root) -- (rl);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Taxonomy of Machine Learning Paradigms Covered in CSL508.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Concept Learning as Search:} Searches general-to-specific hypothesis lattice. \textbf{FIND-S} maintains only the maximally specific hypothesis $S$; \textbf{Candidate-Elimination} tracks the full Version Space bounded by $(S, G)$ boundaries. Without \textit{inductive bias}, a learner cannot generalize beyond seen examples.
+    \item \textbf{Decision Trees:} Recursive top-down partitioning maximizing Information Gain / Gini reduction; prefers shorter trees (Occam's razor inductive bias); overfitting countered via reduced-error pruning and rule post-pruning.
+\end{itemize}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Regression, Neural Networks \& Deep Architectures (Module 3)}
+\label{sec:ann_dl}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 0.9cm]
+    \node[blk, minimum width=2.4cm] (lin) {\textbf{Linear Regression}\\$y = \mathbf{w}^T\mathbf{x} + \epsilon$};
+    \node[blkblue, right=0.8cm of lin, minimum width=2.6cm] (perc) {\textbf{Perceptron}\\Linear Threshold Unit};
+    \node[blkamber, right=0.8cm of perc, minimum width=3.1cm] (mlp) {\textbf{MLP + Backprop}\\Hidden Layers + $\nabla_\theta \mathcal{L}$\\+ L1/L2/Dropout Reg.};
+    \node[blkgreen, above right=0.25cm and 0.9cm of mlp, minimum width=2.9cm] (cnn) {\textbf{CNN (Spatial)}\\Conv $\to$ ReLU $\to$ Pool $\to$ FC};
+    \node[blkpurple, below right=0.25cm and 0.9cm of mlp, minimum width=2.9cm] (rnn) {\textbf{RNN / LSTM (Seq.)}\\Recurrent State + Gates};
+
+    \draw[arr] (lin) -- (perc);
+    \draw[arr] (perc) -- (mlp);
+    \draw[arr] (mlp.east) -- (cnn.west);
+    \draw[arr] (mlp.east) -- (rnn.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Evolution from Linear Models and Perceptrons to CNNs and LSTMs.}
+\end{figure}
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Hypothesis Evaluation, Bayesian Models \& HMMs (Module 4)}
+\label{sec:bayesian}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    % EM Cycle
+    \node[blkblue, minimum width=3.4cm] (estep) {\textbf{E-Step (Expectation)}\\Compute posterior $Q(Z) = P(Z \mid X, \theta^{(t)})$};
+    \node[blkgreen, below=0.8cm of estep, minimum width=3.4cm] (mstep) {\textbf{M-Step (Maximization)}\\Update $\theta^{(t+1)} = \arg\max_\theta \mathbb{E}[\log P(X,Z\mid\theta)]$};
+    \draw[arr] (estep.east) to[bend left=35] (mstep.east);
+    \draw[arr] (mstep.west) to[bend left=35] (estep.west);
+
+    % Bayesian models summary
+    \node[blkpurple, right=2.4cm of estep, minimum width=5.6cm] (nb) {\textbf{Naive Bayes \& Bayesian Belief Networks}\\Conditional independence DAGs; MAP/ML estimation; Gibbs sampling};
+    \node[blkamber, below=0.8cm of nb, minimum width=5.6cm] (hmm) {\textbf{Hidden Markov Models (HMM)}\\Latent states $S_t \to$ Observations $O_t$ (Forward-Backward, Viterbi, Baum-Welch)};
+    \draw[darr] (estep.east) -- (hmm.west) node[midway, above=2pt, sloped, font=\scriptsize] {Trains GMM/HMM};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Expectation-Maximization (EM) Loop and Probabilistic Graphical Models (BBN / HMM).}
+\end{figure}
+
+\textbf{Hypothesis Evaluation:} Sample vs. true error, binomial confidence intervals, paired $t$-tests, cross-validation, and McNemar's test for comparing learning algorithms.
+
+\FloatBarrier
+
+% ==============================================================================
+\section{Instance-Based, Kernel Methods, Clustering \& Ensembles (Modules 5--6)}
+\label{sec:svm_ensembles}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.8cm} X}
+\toprule
+Algorithm Family & Learning Type & Core Mechanism \& Syllabus Highlights \\
+\midrule
+KNN \& LWR & Instance-Based (Lazy) & Defers generalization until query time; distance-weighted KNN and Locally Weighted Regression (LWR). \\
+Logistic Regression & Discriminative Linear & Models log-odds $P(y=1\mid\mathbf{x}) = \sigma(\mathbf{w}^T\mathbf{x})$ via cross-entropy minimization. \\
+SVM & Max-Margin + Kernels & Maximizes separating margin $\frac{2}{\|\mathbf{w}\|}$; Kernel Trick ($K(\mathbf{x}_i,\mathbf{x}_j)$: RBF, Polynomial); extends to Multiclass (OvA/OvO) \& Ordinal classification. \\
+Clustering & Unsupervised & \textbf{K-Means} ($O(kndt)$ iterative centroids), \textbf{Hierarchical} (agglomerative/divisive + adaptive), \textbf{GMM} (soft EM clusters). \\
+GA \& GP & Evolutionary & Population of hypotheses evolved via fitness-proportionate selection, crossover, and mutation; GP evolves syntax trees. \\
+Analytical + RL & Hybrid \& Sequential & Combines inductive data-driven learning with analytical domain-theory explanation (EBL/KBANN); RL learns policies maximizing discounted return $\sum \gamma^t r_t$. \\
+Ensembles & Meta-Learning & \textbf{Bagging} (bootstrap variance reduction, e.g., Random Forests), \textbf{Boosting} (sequential reweighting reducing bias, e.g., AdaBoost), \textbf{Stacking} (meta-learner over heterogeneous base models). \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of Supervised, Unsupervised, Evolutionary, Reinforcement, and Ensemble Methods.}
+\end{table}
+
+\begin{pyqbox}{Textbooks, NPTEL References \& Local PYQ Archive}
+\textbf{Textbooks:}
+\begin{enumerate}
+    \item Tom M. Mitchell, \textit{Machine Learning}, McGraw-Hill (1997--99).
+    \item Ethem Alpaydin, \textit{Introduction to Machine Learning}, PHI.
+    \item Christopher M. Bishop, \textit{Pattern Recognition and Machine Learning}, Springer-Verlag (2006).
+\end{enumerate}
+\textbf{References:} Swayam/NPTEL \textit{Introduction to Machine Learning} (Prof. Sudeshna Sarkar, IIT Kharagpur); Hastie, Tibshirani, \& Friedman (\textit{The Elements of Statistical Learning}); Duda, Hart, \& Stork (\textit{Pattern Classification}, 2001).\\
+\textbf{Archived PYQs in \texttt{ML PYQs/}:} 2018 (Sess-I, Sess-II, Endsem), 2019 (Sess-I), 2022 (Sess-II, Endsem), 2023 (Midsem, Endsem), 2024 (Midsem).
+\end{pyqbox}
+
+\end{document}
