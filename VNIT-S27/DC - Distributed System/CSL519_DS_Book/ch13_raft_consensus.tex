@@ -1,0 +1,212 @@
+% ==============================================================================
+% CHAPTER 13: RAFT CONSENSUS INTERNALS
+% ==============================================================================
+\chapter{Raft Consensus Internals: Leader Election, Safety \& Linearizable Reads}
+\label{ch:raft}
+
+While Lamport's Paxos is famously concise in specification yet notoriously subtle to map onto replicated logs (holes, out-of-order commits, view changes), Diego Ongaro and John Ousterhout (2014) designed \textbf{Raft} explicitly for \textbf{understandability} and \textbf{decomposition}, powering production systems such as \texttt{etcd}, \texttt{CockroachDB}, \texttt{TiKV}, and \texttt{Consul}.
+
+% ==============================================================================
+\section{State Decomposition, Terms \& Leader Election}
+\label{sec:raft_election}
+% ==============================================================================
+
+Raft decomposes consensus into three relatively independent sub-problems: \textbf{Leader Election}, \textbf{Log Replication}, and \textbf{Safety} (forcing log consistency strictly left-to-right from a single Strong Leader). Logical time is divided into contiguous monotonically numbered \textbf{Terms} ($t = 1, 2, \dots$), each having at most one Leader.
+
+\begin{corebox}{Persistent \& Volatile State on Every Raft Server}
+\begin{itemize}
+    \item \textbf{Persistent (disk WAL before responding to any RPC):} \texttt{currentTerm}, \texttt{votedFor} (candidateId in current term, or \texttt{null}), \texttt{log[]} (entries storing \texttt{(term, command)}).
+    \item \textbf{Volatile (all servers):} \texttt{commitIndex} (highest known committed log index), \texttt{lastApplied} (highest index executed on local state machine).
+    \item \textbf{Volatile (Leader only):} \texttt{nextIndex[]} (next log index to send each follower, initialized to \texttt{lastLogIndex + 1}), \texttt{matchIndex[]} (highest replicated index confirmed on each follower, initialized to $0$).
+\end{itemize}
+\end{corebox}
+
+\begin{algobox}{Raft Randomized Leader Election (\texttt{RequestVote} RPC)}
+Each follower starts a randomized \textbf{election timeout} (typically $150\text{--}300\text{ ms}$, strictly $\gg$ broadcast heartbeat RTT):
+\begin{enumerate}
+    \item If a follower receives no valid \texttt{AppendEntries} heartbeat before timeout, it increments \texttt{currentTerm++}, transitions to \textbf{Candidate}, votes for itself (\texttt{votedFor = self}), resets timer, and broadcasts \texttt{RequestVote(term, candidateId, lastLogIndex, lastLogTerm)}.
+    \item Receiver grants vote iff \textbf{(a)} \texttt{term >= currentTerm}, \textbf{(b)} \texttt{votedFor == null} or \texttt{candidateId}, \textbf{AND (c) Candidate's log is at least as up-to-date as receiver's}:
+    \[
+        (\text{candLastTerm} > \text{myLastTerm}) \;\lor\; (\text{candLastTerm} = \text{myLastTerm} \land \text{candLastIdx} \ge \text{myLastIdx}).
+    \]
+    \item Candidate wins iff it gathers votes from a strict majority ($\ge \lfloor N/2 \rfloor + 1$); it immediately sends empty \texttt{AppendEntries} heartbeats to assert authority. Any server observing a higher term immediately reverts to \textbf{Follower}.
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Log Matching Property \& The Figure-8 Commit Hazard}
+\label{sec:raft_safety}
+% ==============================================================================
+
+Raft restricts log flow strictly from Leader to Followers via \texttt{AppendEntries} carrying \texttt{(term, leaderId, prevLogIndex, prevLogTerm, entries[], leaderCommit)}:
+\begin{itemize}
+    \item \textbf{Consistency Check:} Follower accepts \texttt{entries[]} iff its log contains an entry at \texttt{prevLogIndex} matching \texttt{prevLogTerm}. Otherwise it returns \texttt{success = false}, causing the Leader to decrement \texttt{nextIndex[follower]} (or jump back via conflict-term optimization) until a matching prefix is found, then overwrite any diverging suffix.
+    \item \textbf{Log Matching Property:} If two logs contain an entry with the same index and term, then \textbf{(1)} they store the same command, and \textbf{(2)} the logs are identical in all preceding entries ($1..\text{index}$). Proof follows immediately by induction on index since a Leader creates at most one entry per \texttt{(term, index)} and \texttt{AppendEntries} enforces matching \texttt{(prevLogIndex, prevLogTerm)}.
+\end{itemize}
+
+\begin{faultbox}{Why Raft Forbids Committing Previous-Term Entries by Majority Counting Alone}
+A classic subtlety (Ongaro--Ousterhout Figure 8) demonstrates why a new Leader \textbf{MUST NOT} advance \texttt{commitIndex} merely because an entry from an \textit{older} term now resides on a majority of servers:
+\begin{enumerate}
+    \item Suppose in Term 2, Leader $S_1$ replicates entry $X$ (Term 2) at index 2 only to $S_1, S_2$, then crashes.
+    \item In Term 3, $S_5$ wins election (getting votes from $S_3, S_4, S_5$), writes entry $Y$ (Term 3) at index 2 locally, and crashes before replicating it.
+    \item In Term 4, $S_1$ recovers, wins election from $\{S_1, S_2, S_3\}$, and replicates $X$ (Term 2) to $S_3$ so $X$ now resides on a \textbf{majority} $\{S_1, S_2, S_3\}$ --- yet $S_1$ crashes before writing a Term-4 entry!
+    \item Now in Term 5, $S_5$ can STILL win election from $\{S_2, S_3, S_4, S_5\}$ (Wait: $S_5$'s last log term is $3 > 2$ at $\{S_2, S_3\}$!) and \textbf{overwrite $X$ with $Y$}!
+\end{enumerate}
+\textbf{Raft Fix:} A Leader only marks entries from \textbf{its own current term} as committed by majority counting; older-term entries are then committed \textit{indirectly} once a current-term entry after them commits!
+\end{faultbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[font=\small\bfseries] at (-1.2, 2.4) {(a) $S_1$ Term 4};
+    \node[blkblue, minimum width=0.9cm] at (0.3, 2.4) {1};
+    \node[blkred, minimum width=0.9cm] at (1.3, 2.4) {2 ($X$)};
+    \node[font=\small\bfseries] at (-1.2, 1.4) {(b) $S_2, S_3$};
+    \node[blkblue, minimum width=0.9cm] at (0.3, 1.4) {1};
+    \node[blkred, minimum width=0.9cm] at (1.3, 1.4) {2 ($X$)};
+    \node[font=\small\bfseries] at (-1.2, 0.4) {(c) $S_5$ Term 3};
+    \node[blkblue, minimum width=0.9cm] at (0.3, 0.4) {1};
+    \node[blkamber, minimum width=0.9cm] at (1.3, 0.4) {3 ($Y$)};
+
+    \node[blkpurple, text width=5.8cm, align=left] at (6.2, 1.4) {\textbf{Safety Trap if Term-2 $X$ Committed at (a):}\\If $S_1$ crashes before committing a Term-4 entry, $S_5$ has higher \texttt{lastLogTerm} ($3 > 2$) and wins Term-5 election from $\{S_2, S_3, S_4, S_5\}$, overwriting $X$ with $Y$!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Raft Figure-8 Hazard: Counting Replicas of an Old-Term Entry Without a Current-Term Commit Risks Overwrite.}
+\end{figure}
+
+% ==============================================================================
+\section{Cluster Membership Changes: Joint Consensus vs.\ Single-Server}
+\label{sec:raft_membership}
+% ==============================================================================
+
+Naive dynamic reconfiguration (switching each server's config file from $C_{\text{old}}$ to $C_{\text{new}}$ asynchronously) creates split-brain: during transition, a majority of $C_{\text{old}}$ and a majority of $C_{\text{new}}$ can exist simultaneously with \textbf{zero intersection}!
+
+\begin{algobox}{Two Safe Reconfiguration Designs in Raft}
+\begin{enumerate}
+    \item \textbf{Joint Consensus ($C_{\text{old,new}}$):} Leader appends a configuration entry $C_{\text{old,new}}$ to its log (effective immediately upon append, not commit!). Every election and commit during transition requires \textbf{BOTH} a majority of $C_{\text{old}}$ AND a majority of $C_{\text{new}}$. Once $C_{\text{old,new}}$ commits, Leader appends and commits final $C_{\text{new}}$.
+    \item \textbf{Single-Server Stepwise Changes (Preferred in \texttt{etcd}):} Add or remove \textbf{at most one server} per committed configuration entry. Because adding or removing 1 node from $N$ preserves majority intersection ($\lfloor N/2 \rfloor + 1 + \lfloor (N \pm 1)/2 \rfloor + 1 > \max(N, N \pm 1)$), two disjoint majorities can never coexist! New nodes join first as non-voting \textbf{Learners} to catch up before voting.
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Linearizable Reads: ReadIndex \& Leader Leases}
+\label{sec:raft_reads}
+% ==============================================================================
+
+If a partitioned stale Leader serves read requests directly from its local state machine without consulting peers, a new Leader in the majority partition may have already committed newer writes --- returning stale data and violating Linearizability!
+\begin{itemize}
+    \item \textbf{ReadIndex (Zero Disk I/O, Heartbeat Round):} Leader records \texttt{readIndex = commitIndex}, sends a lightweight heartbeat round to confirm it is still Leader (getting $\lfloor N/2 \rfloor$ ACKs), waits until \texttt{lastApplied >= readIndex}, and reads locally. Note: a newly elected Leader must first commit a \texttt{no-op} entry in its term so \texttt{commitIndex} is up to date!
+    \item \textbf{LeaseRead (Hardware Clock Bound):} Leader holds a time-bounded lease strictly shorter than follower election timeouts (accounting for bounded clock drift $\rho_{\max}$), serving reads locally with zero network RTT --- risking stale reads only if VM pauses or severe clock jumps violate the timing bound.
+\end{itemize}
+
+\begin{examplebox}{Raft Log Catch-Up Trace With Diverging Follower}
+Suppose Leader (Term 6) has log terms $[1, 1, 1, 4, 4, 5, 5, 6, 6]$ (indices $1..9$), while recovered Follower $F$ has stale diverging log $[1, 1, 1, 2, 2, 2, 3, 3]$ (indices $1..8$):
+\begin{enumerate}
+    \item Leader initializes \texttt{nextIndex[F] = 10}, sends \texttt{AppendEntries(prevIdx=9, prevTerm=6)} $\to F$ rejects (missing index 9).
+    \item Using conflict optimization, $F$ reports \texttt{conflictTerm = 3, firstIdx = 7}. Leader skips directly past Term 3 to \texttt{nextIndex[F] = 7}, finds mismatch (Term 5 vs.\ Term 2 at index 6), jumps to \texttt{firstIdx(Term 2) = 4}, and discovers match at \texttt{prevIdx = 3, prevTerm = 1}!
+    \item Leader ships indices $4..9$, overwriting $F$'s stale suffix $[2,2,2,3,3]$ cleanly in just $3$ RTTs instead of scanning one slot at a time!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Production Raft Hardening: Pre-Vote, CheckQuorum \& Snapshots}
+\label{sec:raft_production}
+% ==============================================================================
+
+Deploying textbook Raft unmodified across unstable WANs or overloaded JVMs reveals two acute operational hazards fixed by Ongaro's PhD dissertation and \texttt{etcd}/\texttt{TiKV} engineering:
+
+\begin{faultbox}{The Partitioned Follower Term-Inflation Hazard (Fixed by Pre-Vote)}
+Suppose Follower $S_3$ loses outbound packets to Leader $S_1$ (an asymmetric partition where $S_1 \leftrightarrow S_2$ are healthy):
+\begin{enumerate}
+    \item $S_3$'s election timer fires every $200\text{ ms}$, incrementing $S_3$'s \texttt{currentTerm} from $5 \to 6 \to 7 \to \dots \to 500$!
+    \item When the partition heals, $S_3$ broadcasts \texttt{RequestVote(term=500)} (or \texttt{AppendEntries}). Even though $S_3$'s log is stale and it \textit{cannot} win, seeing \texttt{term=500} forces healthy Leader $S_1$ to immediately step down to Follower, causing an unnecessary cluster outage!
+\end{enumerate}
+\textbf{Fix (\texttt{Pre-Vote} Phase):} Before incrementing \texttt{currentTerm}, a candidate broadcasts \texttt{PreVote(nextTerm=5+1, lastLogIdx, lastLogTerm)}. Peers grant a Pre-Vote \textit{only} if their own leader heartbeat timer has expired AND the candidate's log is up-to-date. Since $S_1, S_2$ are receiving heartbeats, they reject $S_3$'s Pre-Vote, keeping \texttt{currentTerm} cleanly at $5$!
+\end{faultbox}
+
+\subsection{CheckQuorum \& Log Compaction (\texttt{InstallSnapshot} RPC)}
+\begin{itemize}
+    \item \textbf{CheckQuorum:} Every election timeout period, the Leader checks whether it received valid \texttt{AppendEntries} responses from a strict majority of followers during the last interval. If not (meaning the Leader itself is partitioned from the majority!), it voluntarily steps down to Follower without waiting for a new term announcement --- preventing stale LeaseReads!
+    \item \textbf{Log Snapshotting (\texttt{InstallSnapshot}):} When Raft's WAL grows beyond threshold (e.g.\ $100\text{ MB}$), each node independently snapshots its committed state machine up to \texttt{lastIncludedIndex, lastIncludedTerm} and discards earlier log entries. If a far-lagging follower needs an index already discarded by the Leader, the Leader streams chunks via \texttt{InstallSnapshot(term, leaderId, lastIncludedIndex, lastIncludedTerm, offset, data[], done)} to fast-forward the follower cleanly!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{3.1cm} p{3.1cm} X}
+\toprule
+Dimension & Multi-Paxos & Raft & Operational Consequence \\
+\midrule
+Leader Election & Any node with complete state can lead & Only nodes with \textbf{up-to-date log} win & Raft avoids shipping missing committed entries during election! \\
+Log Ordering & Permits out-of-order slot commits & Strictly sequential left-to-right & Multi-Paxos tolerates packet reordering better; Raft simpler to audit \\
+Membership Changes & Arbitrary config slots via $\alpha$-window & Joint Consensus ($C_{\text{old,new}}$) or 1-at-a-time & Raft's single-server step eliminates overlapping config complexity \\
+Read Optimization & Leader Lease / ReadIndex & \texttt{ReadIndex} + \texttt{CheckQuorum} / Lease & Identical steady-state read scaling ($0$ disk writes) \\
+\bottomrule
+\end{tabularx}
+\caption{Rigorous Architectural Comparison Between Multi-Paxos and Raft.}
+\end{table}
+
+% ==============================================================================
+\section{Formal Proof Sketch of Raft Leader Completeness \& Joint Consensus Trace}
+\label{sec:raft_completeness_trace}
+% ==============================================================================
+
+Raft's crown-jewel safety invariant is the \textbf{Leader Completeness Property}: if a log entry is committed in a given term, that entry will be present in the logs of the leaders for all higher-numbered terms.
+
+\begin{theorem}[Raft Leader Completeness]
+Suppose entry $e$ at index $i$ is committed in term $T$ by Leader $L_T$. Then every Leader $L_{U}$ elected in any future term $U > T$ contains $e$ at index $i$.
+\end{theorem}
+\begin{proof}
+Suppose for contradiction $U > T$ is the \textit{smallest} higher term whose Leader $L_U$ lacks entry $e$ at index $i$.
+\begin{enumerate}
+    \item $L_T$ replicated $e$ onto a majority quorum $Q_1$ before committing $e$.
+    \item $L_U$ had to win votes from a majority quorum $Q_2$. Since $|Q_1| + |Q_2| > N$, there exists at least one voter $V \in Q_1 \cap Q_2$ that held $e$ at the time it voted for $L_U$ (wait: could $V$ have overwritten $e$ between $T$ and $U$? No, because by minimality of $U$, every intermediate leader in $(T, U)$ held $e$ and by Log Matching never overwrites a matching entry!).
+    \item Because $V$ granted its vote to $L_U$, Raft's \texttt{RequestVote} up-to-date log check forced $L_U$'s log to be at least as up-to-date as $V$'s log:
+    \begin{itemize}
+        \item If $L_U$'s \texttt{lastLogTerm} equaled $V$'s \texttt{lastLogTerm}, then $L_U$'s log had to be at least as long ($\ge i$), and by Log Matching in that shared term, $L_U$ must hold $e$ at index $i$ --- contradiction!
+        \item If $L_U$'s \texttt{lastLogTerm} $> V$'s \texttt{lastLogTerm} $\ge T$, then whichever prior leader $L_W$ ($T < W < U$) originally created $L_U$'s last entry already held $e$ (by minimality of $U$), so Log Matching again forces $L_U$ to hold $e$ at index $i$ --- contradiction!
+    \end{itemize}
+\end{enumerate}
+\end{proof}
+
+\begin{examplebox}{Step-by-Step Joint Consensus Transition ($C_{\text{old}} = \{S_1, S_2, S_3\} \to C_{\text{new}} = \{S_1, S_4, S_5\}$)}
+\begin{enumerate}
+    \item Leader $S_1$ appends $C_{\text{old,new}} = (\{S_1,S_2,S_3\} \land \{S_1,S_4,S_5\})$. Immediately upon append (before commit!), any decision needs $\ge 2$ of $\{S_1,S_2,S_3\}$ \textbf{AND} $\ge 2$ of $\{S_1,S_4,S_5\}$.
+    \item Even if $S_1$ crashes mid-way, a candidate in $\{S_4, S_5\}$ cannot win alone without $\{S_1, S_2, S_3\}$!
+    \item Once $C_{\text{old,new}}$ commits on both quorums, $S_1$ appends $C_{\text{new}} = \{S_1, S_4, S_5\}$. Once $C_{\text{new}}$ commits, $\{S_2, S_3\}$ safely decommission!
+\end{enumerate}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.2) -- (11.2, 2.2);
+    \draw[thick, dsSecondary] (0, 1.0) -- (11.2, 1.0);
+    \draw[thick, dsGreen] (0, -0.2) -- (11.2, -0.2);
+    \node[left, font=\footnotesize\bfseries] at (0, 2.2) {Leader $S_1$};
+    \node[left, font=\footnotesize\bfseries] at (0, 1.0) {Follower $S_2$};
+    \node[left, font=\footnotesize\bfseries] at (0, -0.2) {Follower $S_3$};
+
+    \node[blkamber, font=\scriptsize] at (1.8, 2.2) {\texttt{ReadIndex = commitIdx}};
+    \draw[arr] (3.4, 2.2) -- (4.8, 1.0) node[midway, above right, font=\scriptsize]{Heartbeat};
+    \draw[arr] (3.4, 2.2) -- (5.0, -0.2);
+    \draw[darr, dsGreen] (5.4, 1.0) -- (6.8, 2.2) node[midway, left, font=\scriptsize]{\texttt{ACK} (Majority confirmed!)};
+    \node[blkgreen, text width=3.2cm, font=\scriptsize] at (9.2, 2.2) {Wait \texttt{lastApplied >= ReadIndex}\\Serve local read (0 disk I/O!)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Raft \texttt{ReadIndex} Linearizable Read Flow: Confirming Leadership via Lightweight Heartbeat Quorum.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Suppose a 5-node Raft cluster has logs at $t$: $S_1: [1,1,4]$, $S_2: [1,1,4]$, $S_3: [1,2,2]$, $S_4: [1,2,2]$, $S_5: [1,2,3]$. Which nodes can legitimately win an election if $S_1$ and $S_5$ both start campaigns? Explain using the up-to-date log rule.
+    \item Construct the exact sequence of events showing how a stale Leader serving reads without \texttt{ReadIndex} violates Linearizability during a symmetric network partition.
+    \item Prove mathematically why single-server membership transitions ($N \to N+1$ and $N \to N-1$) guarantee any old majority $Q_{\text{old}}$ and any new majority $Q_{\text{new}}$ always share at least one node.
+    \item Why must a newly elected Raft Leader immediately append a blank \texttt{no-op} entry in its new term before accepting \texttt{ReadIndex} queries?
+\end{enumerate}

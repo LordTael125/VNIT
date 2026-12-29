@@ -234,6 +234,27 @@ If network connectivity drops between a Primary and Replica without an odd-numbe
 \caption{Hybrid Sync/Async Replication Topology with Quorum Witness Fencing.}
 \end{figure}
 
+\subsection{PostgreSQL Row-Level Security (\texttt{RLS}) \& Multi-Tenant Isolation}
+While Oracle uses \textbf{Virtual Private Database (VPD)} policy functions, PostgreSQL implements native declarative \textbf{Row-Level Security (RLS)} directly inside the query planner. When \texttt{ALTER TABLE Orders ENABLE ROW LEVEL SECURITY} is active, every \texttt{SELECT}, \texttt{INSERT}, \texttt{UPDATE}, and \texttt{DELETE} automatically injects boolean predicates (\texttt{USING} for visibility, \texttt{WITH CHECK} for writes) bound to session variables set by the connection pooler:
+\begin{lstlisting}[language=SQL]
+ALTER TABLE TenantOrders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON TenantOrders
+    USING (tenant_id = current_setting('app.current_tenant_id')::INT)
+    WITH CHECK (tenant_id = current_setting('app.current_tenant_id')::INT);
+\end{lstlisting}
+Notice the security guarantee: even if an application bug omits \texttt{WHERE tenant\_id = ?}, the planner rewrites the query tree prior to optimization so cross-tenant rows can neither be read nor inserted (table owners bypass RLS unless \texttt{FORCE ROW LEVEL SECURITY} is set).
+
+\subsection{Statistical Privacy: $k$-Anonymity vs. $\varepsilon$-Differential Privacy}
+Even when direct identifiers (\texttt{name}, \texttt{ssn}) are stripped, attackers can still re-identify individuals by joining quasi-identifiers (\texttt{zip}, \texttt{dob}, \texttt{gender}) or issuing differencing aggregate queries (\texttt{COUNT(*)} with and without one user).
+\begin{itemize}
+    \item \textbf{$k$-Anonymity:} Generalizes or suppresses quasi-identifiers so every equivalence class contains at least $k$ indistinguishable records (vulnerable to homogeneity attacks unless strengthened by $\ell$-diversity).
+    \item \textbf{$\varepsilon$-Differential Privacy (DP):} Provides a mathematical worst-case bound on what an adversary learns from an aggregate query $f(D)$ whether any single individual is present in database $D$ or absent in neighboring $D'$ ($|D \triangle D'| = 1$):
+    \[
+        \Pr[\mathcal{M}(D) \in S] \le e^{\varepsilon} \cdot \Pr[\mathcal{M}(D') \in S], \qquad \mathcal{M}(D) = f(D) + \mathrm{Lap}\!\left(\frac{\Delta f}{\varepsilon}\right),
+    \]
+    where $\Delta f = \max_{D, D'} \|f(D) - f(D')\|_1$ is the global $L_1$-sensitivity (e.g., $\Delta f = 1$ for \texttt{COUNT(*)}) and $\varepsilon$ is the privacy budget. Smaller $\varepsilon$ adds wider Laplace noise, hiding single-row contributions against arbitrary auxiliary side-channel datasets!
+\end{itemize}
+
 \section*{Chapter 7 Practice Exercises}
 \begin{enumerate}
     \item Trace the authorization graph in Figure 7.1 if Alice executes \texttt{REVOKE SELECT ON T FROM Bob CASCADE}. Who retains access and why?

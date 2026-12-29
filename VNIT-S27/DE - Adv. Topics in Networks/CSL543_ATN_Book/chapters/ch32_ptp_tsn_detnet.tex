@@ -1,0 +1,152 @@
+% ==============================================================================
+% ch32_ptp_tsn_detnet.tex
+% ==============================================================================
+\chapter[Precision Time Sync (PTP) \& TSN / DetNet]{High-Precision Time Sync (PTP / White Rabbit) \& Deterministic Networking (TSN / DetNet)}
+\label{ch:ch32}
+
+\begin{objbox}{CO1, CO4 --- Nanosecond Synchronization, Time-Aware Shapers \& Bounded Jitter}
+\begin{itemize}
+    \item Contrast NTP (millisecond accuracy) against \textbf{IEEE 1588 Precision Time Protocol (PTP)} and \textbf{White Rabbit} (sub-nanosecond).
+    \item Derive PTP clock offset and path asymmetry error equations using hardware NIC timestamps.
+    \item Architect \textbf{IEEE 802.1Qbv Time-Aware Shapers (TAS)} and \textbf{IEEE 802.1Qbu Frame Preemption} in Time-Sensitive Networking (\textbf{TSN}).
+    \item Extend Layer-2 TSN across routed Layer-3 backbones via \textbf{IETF Deterministic Networking (DetNet)} for industrial automation, 5G fronthaul, and high-frequency trading.
+\end{itemize}
+\end{objbox}
+
+\section{From Millisecond NTP to Sub-Nanosecond PTP \& White Rabbit}
+\label{sec:ch32_ptp}
+
+Standard Network Time Protocol (\textbf{NTP}) stamps packets in software, absorbing OS kernel scheduling jitter and achieving $\sim 1\text{--}10\text{ ms}$ accuracy---far too coarse for 5G TDD base-station synchronization ($\pm 1.5\,\mu\text{s}$), distributed database causal ordering (Google Spanner TrueTime), or financial exchange timestamp auditing (MiFID II $100\,\mu\text{s}$ / nanosecond).
+
+\textbf{IEEE 1588 Precision Time Protocol (PTP)} achieves \textbf{$10\text{--}100\text{ ns}$} precision via two mechanisms:
+\begin{enumerate}
+    \item \textbf{Hardware PHY/MAC Timestamping:} NICs capture timestamps ($t_1, t_2, t_3, t_4$) at the exact instant the Start-of-Frame Delimiter hits the physical wire, removing OS interrupt jitter.
+    \item \textbf{Boundary Clocks (BC) \& Transparent Clocks (TC):} Every intermediate switch either acts as a local PTP Master/Slave hop (BC) or stamps its exact switch queueing \textbf{residence time} into the PTP \texttt{correctionField} (TC), eliminating variable switch queuing delay!
+\end{enumerate}
+
+\textbf{White Rabbit (CERN)} pushes PTP even further to \textbf{sub-nanosecond ($< 100\text{ ps}$)} accuracy over $10\text{ km}$ fiber links by combining PTP with \textbf{Synchronous Ethernet (SyncE)} physical-layer clock frequency recovery and phase-tracking on optical round-trip asymmetries!
+
+\subsection{PTP Offset Derivation \& Asymmetry Error}
+A Grandmaster (GM) sends \texttt{Sync} at $t_1$, received by Slave at $t_2$. Slave sends \texttt{Delay\_Req} at $t_3$, received by GM at $t_4$. Assuming symmetric propagation delays ($d_{ms} = d_{sm} = d$) and clock offset $\theta = \text{Slave} - \text{Master}$:
+\[
+t_2 - t_1 = d + \theta, \qquad t_4 - t_3 = d - \theta \implies \hat{\theta} = \frac{(t_2 - t_1) - (t_4 - t_3)}{2}, \qquad \hat{d} = \frac{(t_2 - t_1) + (t_4 - t_3)}{2}.
+\]
+Note that if forward and reverse physical delays differ by $\Delta = d_{ms} - d_{sm}$ (path asymmetry), PTP suffers an unobservable bias error of $\Delta / 2$!
+
+\section{Time-Sensitive Networking (TSN): TAS \& Frame Preemption}
+\label{sec:ch32_tsn}
+
+Even with strict priority queuing, a $1500\text{-byte}$ best-effort frame already transmitting on a $1\text{ Gbps}$ wire takes $12\,\mu\text{s}$ to finish, injecting non-deterministic head-of-line interference into urgent control packets. \textbf{IEEE 802.1 TSN} transforms standard Ethernet into a hard-real-time deterministic bus:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkamber, minimum width=2.4cm] (q7) {\textbf{Queue 7 (Control)}\\Gate: \texttt{OPEN} in $[0, 100\mu\text{s}]$};
+    \node[blkblue, below=0.4cm of q7, minimum width=2.4cm] (q0) {\textbf{Queue 0 (Best Effort)}\\Gate: \texttt{OPEN} in $[120, 1000\mu\text{s}]$};
+    \node[blkpurple, right=1.8cm of q7, yshift=-0.5cm, minimum width=3.4cm, minimum height=1.6cm] (tas) {\textbf{IEEE 802.1Qbv Gate}\\(Synchronized to PTP)\\+ Guard Band ($12\,\mu\text{s}$)\\+ \textbf{802.1Qbu Preemption}};
+    \node[blkgreen, right=1.4cm of tas, minimum width=2.6cm] (wire) {Deterministic\\Egress Wire\\(Zero Contention!)};
+
+    \draw[arr] (q7.east) -- (tas.north west);
+    \draw[arr] (q0.east) -- (tas.south west);
+    \draw[arr] (tas) -- (wire);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{IEEE 802.1Qbv Time-Aware Shaper (TAS) Synchronized Gate Schedule with Guard Band and Preemption.}
+\label{fig:ch32_tas}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Time-Aware Shaper (TAS, IEEE 802.1Qbv):} Synchronizes all switches via PTP to execute a periodic Gate Control List (GCL) schedule (TDMA-like time windows). Before critical Queue 7's gate opens, a \textbf{Guard Band} closes Best-Effort Queue 0 early so no jumbo frame spills across the window boundary!
+    \item \textbf{Frame Preemption (IEEE 802.1Qbu):} Shrinks the wasteful $12\,\mu\text{s}$ guard band down to just $128\text{ bytes}$ ($1\,\mu\text{s}$) by allowing an urgent Express frame to \textbf{pause mid-transmission} of an ongoing Preemptable Best-Effort frame and resume the fragment seamlessly afterward!
+    \item \textbf{Zero-Congestion Packet Replication (FRER, 802.1CB):} Duplicates safety-critical packets over two disjoint paths and deduplicates sequence numbers at the receiver for \textbf{zero-ms failover}.
+\end{itemize}
+
+\section{IETF DetNet: Extending Determinism to Layer 3}
+\label{sec:ch32_detnet}
+
+While TSN operates within Layer-2 LANs, \textbf{IETF Deterministic Networking (DetNet, RFC 8655)} extends bounded ultra-low latency, zero congestion loss, and explicit path pinning across routed Layer-3 IP/MPLS/SRv6 wide-area domains by combining explicit resource allocation, Cycle-Specified Queuing and Forwarding (CSQF), and Packet Replication/Elimination (PREOF) coordinated by a centralized SDN/PCE controller.
+
+\begin{tracebox}{Worked PTP Offset \& TSN Guard Band Calculation}
+\begin{enumerate}
+    \item \textbf{PTP Offset:} A Grandmaster sends \texttt{Sync} at $t_1 = 1000.000\text{ ns}$, Slave receives at $t_2 = 1520.000\text{ ns}$. Slave sends \texttt{Delay\_Req} at $t_3 = 2000.000\text{ ns}$, GM receives at $t_4 = 2480.000\text{ ns}$.
+    \[
+    \hat{\theta} = \frac{(1520 - 1000) - (2480 - 2000)}{2} = \frac{520 - 480}{2} = \mathbf{+20.0\text{ ns}} \quad (\text{Slave is } 20\text{ ns ahead!}),
+    \]
+    \[
+    \hat{d} = \frac{520 + 480}{2} = \mathbf{500.0\text{ ns}}.
+    \]
+    \item \textbf{TSN Guard Band:} On a $1\text{ Gbps}$ link with max Best-Effort frame $1522\text{ B}$ ($12{,}176\text{ bits}$), without Frame Preemption the TAS guard band must be $12{,}176 / 10^9 = \mathbf{12.18\,\mu\text{s}}$. Enabling 802.1Qbu preemption cuts the guard band to $\approx 1.1\,\mu\text{s}$ ($140\text{ B}$ minimum fragment), reclaiming over $90\%$ of wasted guard-band bandwidth!
+\end{enumerate}
+\end{tracebox}
+
+\section{White Rabbit Sub-Nanosecond Sync \& DetNet CSQF}
+\label{sec:ch32_wr_csqf}
+
+To break past PTP's $10\text{ ns}$ floor down to \textbf{$< 100\text{ ps}$}, CERN's \textbf{White Rabbit} combines three layers:
+\begin{enumerate}
+    \item \textbf{SyncE Physical Clock Recovery:} Every switch recovers the Grandmaster's exact $125\text{ MHz}$ frequency directly from the Ethernet Gigabit PHY line encoding, eliminating quartz crystal drift.
+    \item \textbf{Digital Dual-Mixer Time Difference (DDMTD):} Measures sub-clock-cycle phase shifts ($\sim 10\text{ ps}$ resolution) between recovered RX/TX clocks.
+    \item \textbf{Calibrated Fiber Asymmetry Compensation:} Explicitly stores known upstream/downstream chromatic dispersion asymmetry factors ($\alpha_{\mathrm{fiber}}$) per SFP wavelength so PTP offset calculation corrects asymmetric glass delays.
+\end{enumerate}
+
+At Layer 3, \textbf{DetNet Cycle-Specified Queuing and Forwarding (CSQF)} divides time into synchronized microsecond cycles ($C_0, C_1, C_2, \dots$) across wide-area routers: packets entering in cycle $k$ at hop $i$ are tagged (via MPLS/SRv6 SIDs) to depart strictly in cycle $k+1$ at hop $i+1$, bounding end-to-end WAN jitter within $\pm 1$ cycle regardless of cross-traffic!
+
+\section{Comparative Synchronization \& Determinism Standards}
+\label{sec:ch32_matrix}
+
+Table~\ref{tab:ch32_sync_matrix} summarizes timing synchronization and deterministic bounded-latency standards powering modern industrial robotics, 5G OpenRAN fronthaul, and high-frequency financial exchanges:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.7cm} p{2.8cm} X}
+\toprule
+Protocol / Standard & Layer / Scope & Sync / Latency Precision & Core Enabler \\
+\midrule
+NTP v4 & L7 Software UDP & $1\text{--}10\text{ ms}$ & Stratum hierarchy; vulnerable to OS/queue jitter. \\
+IEEE 1588 PTP & L2/L3 Hardware & $10\text{--}100\text{ ns}$ & NIC PHY timestamps + Transparent/Boundary Clocks. \\
+White Rabbit & L1/L2 Optical & $< 100\text{ ps}$ ($0.1\text{ ns}$) & SyncE frequency lock + DDMTD phase + fiber calibration. \\
+IEEE 802.1Qbv/Qbu & L2 TSN Ethernet & Microsecond bounded & PTP-synchronized Time-Aware Shaper + Frame Preemption. \\
+IETF DetNet / CSQF & L3 Routed WAN & $\pm 1$ cycle bounded & Synchronized cycle slots + SRv6/MPLS PREOF replication. \\
+\bottomrule
+\end{tabularx}
+\caption{Time Synchronization and Deterministic Networking Standards Summary.}
+\label{tab:ch32_sync_matrix}
+\end{table}
+
+\section{PTP Best Master Clock Algorithm (BMCA) \& TSN Gate Scheduling}
+\label{sec:ch32_bmca_gcl}
+
+IEEE 1588 \textbf{BMCA} elects the network's single \textbf{Grandmaster (GM)} automatically without static SPOFs by comparing Announce messages lexicographically across \texttt{Priority1}, \texttt{ClockClass} (GPS/Atomic = 6), \texttt{ClockAccuracy}, \texttt{Variance}, \texttt{Priority2}, and lowest MAC address. If the primary GPS Grandmaster loses satellite lock (\texttt{ClockClass} degrades), switches automatically elect the standby atomic/rubidium Grandmaster within seconds.
+
+Generating optimal IEEE 802.1Qbv Gate Control Lists (GCLs) across multi-hop TSN fabrics is formulated as an \textbf{SMT / ILP No-Wait Scheduling} problem: for every periodic critical stream $(s, d, \text{period } P_i, \text{offset } \phi_i)$, solver constraints ensure zero overlapping gate transmissions on any shared egress link so critical frames experience \textbf{zero queuing delay} ($D_{\mathrm{queue}} = 0$) at every switch!
+
+\section{PTP Security (NTS4PTP / MACsec) \& Rogue Grandmaster Defense}
+\label{sec:ch32_ptp_sec}
+
+Because TSN factories, 5G OpenRAN towers, and power-grid synchrophasors depend on nanosecond PTP synchronization, a compromised host injecting spoofed high-priority \texttt{Announce} frames (\texttt{Priority1 = 0}) can hijack the BMCA Grandmaster role and shift physical clocks by milliseconds (\textbf{Time-Spoofing Attack})! IEEE 1588-2019 Annex P (\textbf{Prong A--D}) secures PTP via \textbf{HMAC-SHA256 TLV authentication} (\texttt{AUTHENTICATION} TLV), \textbf{TESLA / NTS4PTP} key distribution, and switch-port \texttt{ptp role master-only} edge enforcement blocking unauthorized BMCA elections.
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch32_exercises}
+
+IEEE 1588 PTP and White Rabbit deliver nanosecond-to-picosecond global clock synchronization via hardware timestamping and Transparent Clocks, unlocking IEEE 802.1 TSN Time-Aware Shapers, Frame Preemption, and Layer-3 DetNet for deterministic zero-jitter industrial, 5G, and financial networks.
+
+\begin{enumerate}
+    \item Why can an uncompensated switch queue burst of $40\,\mu\text{s}$ ruin standard PTP accuracy, and how does an IEEE 1588 \textbf{Transparent Clock (TC)} eliminate this error?
+    \item Suppose a $100\text{ km}$ forward optical fiber path takes $490\,\mu\text{s}$ while the reverse fiber takes $510\,\mu\text{s}$ ($\Delta = 20\,\mu\text{s}$ asymmetry). Calculate the exact PTP clock offset error induced if asymmetry is uncalibrated.
+    \item Explain the function of the \textbf{Guard Band} in IEEE 802.1Qbv TAS, and quantify the bandwidth efficiency gain when pairing TAS with 802.1Qbu Frame Preemption on a $100\text{ Mbps}$ automotive Ethernet link with $500\,\mu\text{s}$ cycle time.
+    \item Compare TSN \textbf{FRER (802.1CB)} with Segment Routing \textbf{TI-LFA} (Chapter~\ref{ch:ch07}) in terms of failover detection latency and bandwidth overhead.
+    \item How does Google Spanner's \textbf{TrueTime} API exploit bounded clock-uncertainty intervals ($[t - \epsilon, t + \epsilon]$) from GPS + atomic clocks to guarantee global external consistency without cross-continent locking?
+    \item Trace the IEEE 1588 \textbf{Best Master Clock Algorithm (BMCA)} tie-breaking hierarchy when a primary GPS Grandmaster loses antenna lock.
+    \item Explain how \textbf{No-Wait TSN Gate Scheduling} achieves literally zero queuing delay ($D_{\mathrm{queue}} = 0$) for periodic safety-critical control streams across a 5-hop industrial Ethernet switch chain.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: PTP Offset Calculation \& TSN Preemption}
+Derive $\hat{\theta} = \frac{(t_2 - t_1) - (t_4 - t_3)}{2}$ cleanly, note that forward/reverse fiber asymmetry $\Delta$ induces a $\Delta / 2$ offset error, and show how 802.1Qbu Frame Preemption shrinks 802.1Qbv guard bands from $1522\text{ B}$ down to $\sim 128\text{ B}$.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 32)}
+\textbf{Standards \& Papers:} IEEE Std 1588-2019 (Precision Time Protocol); Lipinski et al.\ (ISPCS 2011), \textit{White Rabbit: A PTP Application for Sub-Nanosecond Synchronization}; IEEE 802.1Qbv (TAS) \& 802.1Qbu (Frame Preemption); Finn et al.\ (RFC 8655, DetNet Architecture); Corbett et al.\ (OSDI 2012), \textit{Spanner: Google's Globally-Distributed Database} (TrueTime).
+\end{netbox}
+\clearpage

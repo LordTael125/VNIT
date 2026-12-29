@@ -1,0 +1,141 @@
+% ==============================================================================
+% CHAPTER 30: FORMAL PROTOCOL VERIFICATION (DOLEV-YAO, BAN LOGIC, PROVERIF)
+% ==============================================================================
+\chapter{Formal Protocol Verification: Dolev--Yao, BAN Logic \& ProVerif/Tamarin}
+\label{ch:formal_verification}
+
+\begin{corebox}{Why Protocol Flaws Survive Perfect Cryptography}
+Even when AES-256, RSA-OAEP, and SHA-512 are treated as unbreakable black boxes, security protocols still fail subtly due to message reflection, type confusion, and concurrency interleaving! The famous 1978 Needham--Schroeder Public-Key protocol went unbroken for 17 years until Gavin Lowe used an automated model checker in 1995 to uncover a fatal Man-in-the-Middle attack. Formal verification turns protocol design into machine-checked mathematics.
+\end{corebox}
+
+% ==============================================================================
+\section{The Dolev--Yao Symbolic Adversary \& Needham--Schroeder Lowe Bug}
+\label{sec:dolev_yao}
+% ==============================================================================
+
+In the \textbf{Dolev--Yao Model (1983)}, cryptographic primitives are idealized symbolic term algebras (an attacker \textit{cannot} break encryption or forge signatures without the key), while the \textbf{network IS the adversary}:
+\begin{itemize}
+    \item Adversary $\mathcal{M}$ intercepts, drops, delays, replays, and injects arbitrary messages across concurrent sessions.
+    \item $\mathcal{M}$ can encrypt/sign using public keys or keys it legitimately owns, and decrypt any ciphertext whose matching key is in its knowledge set.
+\end{itemize}
+
+\begin{examplebox}{Lowe's 1995 Man-in-the-Middle Attack on Needham--Schroeder Public-Key}
+Consider the classic 3-message Needham--Schroeder Public-Key mutual authentication protocol:
+\[
+    1.\ A \to B : \{N_A,\ A\}_{K_B} \qquad 2.\ B \to A : \{N_A,\ N_B\}_{K_A} \qquad 3.\ A \to B : \{N_B\}_{K_B}.
+\]
+Suppose Alice ($A$) innocently initiates a session with a malicious insider Mallory ($M$), who simultaneously impersonates Alice to Bob ($B$):
+\begin{enumerate}
+    \item $A \to M : \{N_A,\ A\}_{K_M}$. Mallory decrypts with $K_M^{-1}$ and learns $N_A$!
+    \item $M(A) \to B : \{N_A,\ A\}_{K_B}$. Bob believes Alice wants to talk, picks nonce $N_B$, and replies:
+    \item $B \to M(A) : \{N_A,\ N_B\}_{K_A}$. Mallory cannot decrypt $K_A$, so she simply \textbf{forwards} it verbatim to Alice as Message 2 of Alice's session with Mallory!
+    \item $A \to M : \{N_B\}_{K_M}$. Alice sees her $N_A$, assumes $N_B$ came from Mallory, and encrypts $N_B$ under $K_M$!
+    \item $M(A) \to B : \{N_B\}_{K_B}$. Mallory decrypts $N_B$ and finishes the handshake with Bob—convincing Bob he authenticated with Alice!
+\end{enumerate}
+\textbf{Lowe's 1-Field Fix:} Include the responder's identity inside Message 2: $\{N_A,\ N_B,\ \mathbf{B}\}_{K_A}$. Alice immediately sees $B \neq M$ and aborts!
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    \node[blkblue, minimum width=2.4cm, minimum height=3.8cm] (alice) {\textbf{Alice ($A$)}\\Starts session\\with $M$!};
+    \node[blkred, right=2.5cm of alice, minimum width=2.8cm, minimum height=3.8cm] (mallory) {\textbf{Mallory ($M$)}\\Decrypts $N_A, N_B$ with $K_M^{-1}$\\Relays $\{N_A, N_B\}_{K_A}$!};
+    \node[blkgreen, right=2.5cm of mallory, minimum width=2.4cm, minimum height=3.8cm] (bob) {\textbf{Bob ($B$)}\\Believes he is\\talking to $A$!};
+
+    \draw[arr] ([yshift=1.25cm]alice.east) -- node[above, font=\scriptsize\sffamily] {$\{N_A, A\}_{K_M}$} ([yshift=1.25cm]mallory.west);
+    \draw[arr] ([yshift=0.75cm]mallory.east) -- node[above, font=\scriptsize\sffamily] {$\{N_A, A\}_{K_B}$} ([yshift=0.75cm]bob.west);
+    \draw[darr] ([yshift=0.05cm]bob.west) -- node[above, font=\scriptsize\sffamily] {$\{N_A, N_B\}_{K_A}$} ([yshift=0.05cm]mallory.east);
+    \draw[darr] ([yshift=-0.45cm]mallory.west) -- node[above, font=\scriptsize\sffamily] {$\{N_A, N_B\}_{K_A}$} ([yshift=-0.45cm]alice.east);
+    \draw[arr] ([yshift=-1.1cm]alice.east) -- node[above, font=\scriptsize\sffamily] {$\{N_B\}_{K_M}$} ([yshift=-1.1cm]mallory.west);
+    \draw[arr] ([yshift=-1.55cm]mallory.east) -- node[above, font=\scriptsize\sffamily] {$\{N_B\}_{K_B}$} ([yshift=-1.55cm]bob.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Lowe's Concurrent-Session Interleaving Attack on the Needham--Schroeder Public-Key Protocol.}
+\end{figure}
+
+% ==============================================================================
+\section{BAN Logic: Reasoning About Protocol Beliefs}
+\label{sec:ban_logic}
+% ==============================================================================
+
+Burrows, Abadi, and Needham (\textbf{1989}) introduced \textbf{BAN Logic}, an epistemic modal logic tracking how principals' \textit{beliefs} evolve from idealized protocol messages:
+\begin{itemize}
+    \item $P \mid\equiv X$: Principal $P$ believes statement $X$.
+    \item $P \triangleleft X$: Principal $P$ sees message $X$.
+    \item $P \mid\sim X$: Principal $P$ once said $X$ (sent $X$ in some run).
+    \item $\#(X)$: $X$ is fresh (never sent prior to the current protocol run).
+    \item $P \xleftrightarrow{K} Q$: Key $K$ is a good shared secret between $P$ and $Q$.
+\end{itemize}
+
+\begin{mathbox}{Core BAN Logic Inference Rules \& Worked Deduction}
+\begin{enumerate}
+    \item \textbf{Message-Meaning Rule:} $\dfrac{P \mid\equiv P \xleftrightarrow{K} Q,\quad P \triangleleft \{X\}_K}{P \mid\equiv Q \mid\sim X}$ (Seeing a message under shared $K$ implies $Q$ sent $X$).
+    \item \textbf{Nonce-Verification Rule:} $\dfrac{P \mid\equiv \#(X),\quad P \mid\equiv Q \mid\sim X}{P \mid\equiv Q \mid\equiv X}$ (Freshness upgrades ``once said'' to ``currently believes'').
+    \item \textbf{Jurisdiction Rule:} $\dfrac{P \mid\equiv Q \Rightarrow X,\quad P \mid\equiv Q \mid\equiv X}{P \mid\equiv X}$ (Trusting $Q$ as authority over $X$, e.g., Kerberos KDC issuing $K_{AB}$).
+\end{enumerate}
+\textbf{Example:} If Bob holds $B \mid\equiv B \xleftrightarrow{K_{\text{BS}}} S$ (key with Kerberos AS/TGS $S$), receives $\{N_B,\ A \xleftrightarrow{K_{AB}} B\}_{K_{\text{BS}}}$ where $B \mid\equiv \#(N_B)$, Message-Meaning gives $B \mid\equiv S \mid\sim (N_B, A \xleftrightarrow{K_{AB}} B)$, Nonce-Verification upgrades it to $B \mid\equiv S \mid\equiv A \xleftrightarrow{K_{AB}} B$, and Jurisdiction ($B \mid\equiv S \Rightarrow A \xleftrightarrow{K_{AB}} B$) proves \textbf{$B \mid\equiv A \xleftrightarrow{K_{AB}} B$}!
+\end{mathbox}
+
+% ==============================================================================
+\section{Automated Tools: ProVerif, Tamarin \& CryptoVerif}
+\label{sec:proverif_tamarin}
+% ==============================================================================
+
+Because BAN Logic lacks explicit adversary interleaving models (it famously missed flaws like Nessett's protocol), modern standards like \textbf{TLS 1.3 (RFC 8446)} and \textbf{WireGuard} were formally verified before ratification using automated theorem provers:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} c c X p{3.0cm}}
+\toprule
+Verifier & Model Type & Unbounded? & Strengths & Targets \\
+\midrule
+ProVerif & Symbolic (Applied $\pi$) & Yes (Horn) & Fast automatic secrecy \& authentication proofs; may raise false attacks. & TLS 1.3, Signal, Noise/WireGuard \\
+Tamarin Prover & Symbolic (Multiset) & Yes & Models stateful loops, DH equational theories, and exact counterexample traces! & TLS 1.3, 5G AKA, EMV payments \\
+CryptoVerif & Computational & Yes & Proves concrete bit-level advantage bounds in the computational model (beyond Dolev--Yao!). & TLS 1.3, WireGuard, SSH \\
+\bottomrule
+\end{tabularx}
+\caption{Modern Automated Formal Verification Tools for Cryptographic Protocols.}
+\end{table}
+
+\subsection{Complete BAN Logic Proof \& Applied $\pi$-Calculus Modeling}
+\begin{examplebox}{Step-by-Step BAN Logic Verification of Kerberos Key Distribution}
+Suppose Client $A$ and Server $B$ trust KDC $S$ with long-term keys $K_{\text{AS}}, K_{\text{BS}}$:
+\begin{itemize}
+    \item \textbf{Initial Assumptions:} $A \mid\equiv A \xleftrightarrow{K_{\text{AS}}} S$, \quad $A \mid\equiv \#(T_S)$, \quad $A \mid\equiv (S \Rightarrow A \xleftrightarrow{K_{AB}} B)$, \quad $A \mid\equiv (S \Rightarrow \#(A \xleftrightarrow{K_{AB}} B))$.
+    \item \textbf{Idealized Message 2 (AS-REP):} $A \triangleleft \{T_S,\ A \xleftrightarrow{K_{AB}} B,\ \{T_S,\ A \xleftrightarrow{K_{AB}} B\}_{K_{\text{BS}}}\}_{K_{\text{AS}}}$.
+    \item \textbf{Step 1 (Message-Meaning):} Using $A \mid\equiv A \xleftrightarrow{K_{\text{AS}}} S$, derive $A \mid\equiv S \mid\sim (T_S, A \xleftrightarrow{K_{AB}} B)$.
+    \item \textbf{Step 2 (Nonce-Verification):} Since $A \mid\equiv \#(T_S)$, freshness propagates to the tuple: $A \mid\equiv S \mid\equiv A \xleftrightarrow{K_{AB}} B$.
+    \item \textbf{Step 3 (Jurisdiction):} Applying $A \mid\equiv S \Rightarrow A \xleftrightarrow{K_{AB}} B$ yields first-order key belief: $\mathbf{A \mid\equiv A \xleftrightarrow{K_{AB}} B}$.
+    \item \textbf{Step 4 (Key Confirmation via Authenticator):} After sending $\{A, T_A\}_{K_{AB}}$ and receiving $\{T_A + 1\}_{K_{AB}}$ (and symmetrically $B$ verifying $\text{Ticket}_B$), both attain second-order belief $A \mid\equiv B \mid\equiv A \xleftrightarrow{K_{AB}} B$!
+\end{itemize}
+\end{examplebox}
+
+In \textbf{ProVerif}, the same exchange is specified in the applied $\pi$-calculus (\texttt{free c: channel. fun senc(bitstring, key): bitstring. query attacker(secret\_payload).}), and ProVerif translates rules into Horn clauses to either prove unbounded-session secrecy or print a concrete Dolev--Yao attack derivation trace!
+
+\begin{examplebox}{Tamarin Multiset Rewriting Rules vs. ProVerif Horn Clauses}
+To model stateful protocols (like TLS 1.3 0-RTT anti-replay or hardware TPM PCR increments) that exceed pure monotonic Horn clauses:
+\begin{itemize}
+    \item \textbf{Tamarin State Facts:} Uses linear facts (consumed once!) such as \texttt{Fr(\~{}ltk)} (fresh key) and \texttt{!Pk(A, pk(ltk))} (persistent public key), firing multiset rewrite rules \texttt{[ In(m), Ltk(B, sk) ] --[ Decrypt(m) ]-> [ Out(sdec(m, sk)) ]}.
+    \item \textbf{Security Lemmas:} First-order temporal logic formulas quantify over trace timestamps \texttt{\#i, \#j}, e.g., \texttt{All x \#i. Secret(x)@i ==> not(Ex \#j. K(x)@j)} (``if $x$ is claimed secret at time $i$, adversary knowledge $K(x)$ never occurs at any time $j$'').
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 30 Practice Exercises}
+\begin{enumerate}
+    \item Contrast the Dolev--Yao symbolic adversary model against computational game-based models (Chapter 12).
+    \item Explain step-by-step why inserting responder identity $B$ into Message 2 ($\{N_A, N_B, B\}_{K_A}$) prevents Lowe's attack on Needham--Schroeder.
+    \item Using BAN Logic rules (Message-Meaning, Nonce-Verification, Jurisdiction), prove how Alice establishes $A \mid\equiv A \xleftrightarrow{K_{AB}} B$ upon receiving Kerberos Message 2.
+    \item Why did TLS 1.3 undergo formal verification in both ProVerif/Tamarin (symbolic) AND CryptoVerif (computational)?
+    \item Describe a Type-Confusion attack in a symbolic protocol where a nonce $N_A$ is reinterpreted as a session key $K$, and explain how tagged encryption prevents it.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 30 Key Takeaways}
+\begin{itemize}
+    \item Dolev--Yao treats cryptography as idealized black boxes while giving the adversary total control over network delivery and concurrent sessions.
+    \item Needham--Schroeder Public-Key fell to Lowe's 1995 MitM attack due to missing explicit responder identity inside encrypted replies.
+    \item ProVerif, Tamarin, and CryptoVerif provide machine-checked proofs for modern standards including TLS 1.3, 5G AKA, and WireGuard.
+\end{itemize}
+\end{summarybox}

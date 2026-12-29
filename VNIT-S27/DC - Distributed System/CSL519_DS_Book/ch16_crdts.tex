@@ -1,0 +1,188 @@
+% ==============================================================================
+% CHAPTER 16: CONFLICT-FREE REPLICATED DATA TYPES (CRDTS)
+% ==============================================================================
+\chapter{Conflict-Free Replicated Data Types (CRDTs) \& Strong Eventual Consistency}
+\label{ch:crdts}
+
+Under network partitions, AP systems permit concurrent writes on disconnected replicas without consensus coordination. \textbf{Conflict-Free Replicated Data Types (CRDTs)} (Shapiro et al., 2011) guarantee \textbf{Strong Eventual Consistency (SEC)}: any two replicas that have received the same unordered set of updates immediately reach the \textit{exact same} deterministic state without locks, arbitration, or rollbacks.
+
+% ==============================================================================
+\section{Mathematical Foundation: Join-Semilattices}
+\label{sec:semilattice}
+% ==============================================================================
+
+CRDT convergence relies on ordering all reachable replica states into a bounded \textbf{Join-Semilattice} $(S, \le, \sqcup)$:
+
+\begin{definition}[Join-Semilattice \& Least Upper Bound]
+A partial order $(S, \le)$ is a \textbf{join-semilattice} if every pair of states $x, y \in S$ has a unique Least Upper Bound (\textbf{join}) $x \sqcup y \in S$ satisfying three algebraic laws:
+\begin{enumerate}
+    \item \textbf{Associativity:} $(x \sqcup y) \sqcup z = x \sqcup (y \sqcup z)$ (grouping of merges is irrelevant);
+    \item \textbf{Commutativity:} $x \sqcup y = y \sqcup x$ (delivery order of concurrent states is irrelevant);
+    \item \textbf{Idempotence:} $x \sqcup x = x$ (duplicate or replayed gossip messages have zero effect!).
+\end{enumerate}
+\end{definition}
+
+\subsection{State-Based (CvRDT) vs.\ Operation-Based (CmRDT) vs.\ Delta-State ($\delta$-CRDT)}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{3.1cm} X}
+\toprule
+CRDT Class & Network Payload & Channel Requirement & Bandwidth \& Correctness Profile \\
+\midrule
+State-Based (CvRDT) & Entire local state $s_i$ & Unreliable / duplicate / out-of-order OK & Monotonic inflation $s_i \le s_i \sqcup s_j$; large state size \\
+Op-Based (CmRDT) & Update operation $\text{op}$ & Reliable causal delivery (no duplicates!) & Compact messages; requires causal broadcast (BSS/SES) \\
+Delta-State ($\delta$-CRDT) & Minimal state diff $\delta_i$ & Unreliable / out-of-order OK & Best of both: tiny diffs + idempotent semilattice merge! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of State-Based CvRDTs, Operation-Based CmRDTs, and Delta-State CRDTs.}
+\end{table}
+
+% ==============================================================================
+\section{Canonical Counters \& Sets: G-Counter, PN-Counter, LWW \& OR-Set}
+\label{sec:crdt_catalog}
+% ==============================================================================
+
+\begin{algobox}{CvRDT State Definitions and Exact Join Operators ($\sqcup$)}
+Let there be $N$ replicas indexed $0 \dots N-1$:
+\begin{enumerate}
+    \item \textbf{G-Counter (Grow-Only):} State is vector $P[0..N-1]$ of non-negative integers. Replica $i$ increments only $P[i] \leftarrow P[i] + 1$. Query value $= \sum_k P[k]$. Merge: $(P \sqcup Q)[k] = \max(P[k], Q[k])$.
+    \item \textbf{PN-Counter (Increment \& Decrement):} Two G-Counters $(P, M)$. Replica $i$ increments $P[i]$ or decrements via $M[i] \leftarrow M[i] + 1$. Query value $= \sum_k P[k] - \sum_k M[k]$. Merge: $(P_1 \sqcup P_2,\; M_1 \sqcup M_2)$. (Never directly subtract in a single vector, which breaks monotonicity!)
+    \item \textbf{LWW-Register (Last-Writer-Wins):} Stores $(v, t)$ with unique tie-broken timestamp $t = (\text{hlc}, \text{node\_id})$. Merge keeps the tuple with strictly larger $t$.
+    \item \textbf{Observed-Remove Set (OR-Set / Add-Wins Set):} Stores element-tag pairs $A \subseteq E \times \text{Tag}$ (added tags) and tombstones $R \subseteq E \times \text{Tag}$ (or simply live tagged set $S$ in optimized versions):
+    \begin{itemize}
+        \item \texttt{add(e)} at replica $i$: generates globally unique tag $\tau = (i, \text{seq}++)$ and inserts $(e, \tau)$ into $A$.
+        \item \texttt{remove(e)}: moves \textit{only} the tags currently observed locally for $e$ into tombstone $R$.
+        \item Query \texttt{contains(e)}: true iff $\exists \tau: (e, \tau) \in A \setminus R$. Merge: $(A_1 \cup A_2,\; R_1 \cup R_2)$.
+    \end{itemize}
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.2) -- (11.2, 2.2);
+    \draw[thick, dsSecondary] (0, 0.2) -- (11.2, 0.2);
+    \node[left, font=\small\bfseries] at (0, 2.2) {Replica $A$};
+    \node[left, font=\small\bfseries] at (0, 0.2) {Replica $B$};
+
+    \node[blkblue, font=\scriptsize] at (1.6, 2.2) {\texttt{add(x, $\tau_1$)} $\implies \{x:\tau_1\}$};
+    \draw[arr, dsSecondary] (2.8, 2.2) -- (4.2, 0.2) node[midway, left, font=\scriptsize]{sync};
+    \node[blkamber, font=\scriptsize] at (5.4, 0.2) {\texttt{rem(x)} $\implies R=\{\tau_1\}$};
+    \node[blkgreen, font=\scriptsize] at (6.0, 2.2) {Concurrent \texttt{add(x, $\tau_2$)}};
+    \draw[darr, dsGreen] (7.5, 2.2) -- (9.0, 0.2) node[midway, right, font=\scriptsize]{merge};
+    \node[blkpurple, text width=2.8cm, font=\scriptsize] at (10.1, 1.2) {\textbf{Converged State:}\\$A=\{\tau_1,\tau_2\}, R=\{\tau_1\}$\\$\implies \mathbf{x \in \text{Set}}$ (Add-Wins!)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{OR-Set Concurrent Add vs.\ Remove Resolution: Removing Observed Tag $\tau_1$ Preserves Concurrent Tag $\tau_2$.}
+\end{figure}
+
+% ==============================================================================
+\section{Collaborative Text CRDTs: RGA \& Sequence Ordering}
+\label{sec:rga_text}
+% ==============================================================================
+
+Real-time collaborative editors (Figma, Apple Notes, Automerge, Yjs) cannot use simple array indices for text characters, because concurrently inserting \texttt{'A'} at index 2 and deleting index 1 shifts offsets differently across replicas.
+\begin{itemize}
+    \item \textbf{Replicated Growable Array (RGA):} Represents text as a causally linked list of character nodes, each tagged with a unique Lamport ID $(t, \text{site\_id})$. Every \texttt{insert(char, after\_id)} inserts the new character immediately to the right of \texttt{after\_id}; concurrent inserts after the \textit{same} anchor are ordered deterministically descending by $(t, \text{site\_id})$ (so higher IDs sit leftmost, preventing character interleaving inside words!).
+    \item \textbf{Tombstones for Deletes:} Deleted characters are marked \texttt{tombstone = true} rather than unlinked, so delayed concurrent insertions referencing that anchor still locate the exact position! Periodic garbage collection compacts tombstones only once every peer acknowledges causal stability.
+\end{itemize}
+
+\begin{examplebox}{Worked PN-Counter \& OR-Set Convergence Trace (3 Replicas)}
+Replicas $R_0, R_1, R_2$ maintain PN-Counter $(P, M)$ starting at $([0,0,0],[0,0,0])$:
+\begin{enumerate}
+    \item Partition isolates $R_2$. $R_0$ performs $+3$ ($P=[3,0,0]$) and $-1$ ($M=[1,0,0]$). Simultaneously $R_1$ performs $+2$ ($P=[0,2,0]$), and $R_2$ performs $-4$ ($M=[0,0,4]$).
+    \item $R_0$ syncs with $R_1$: $P \leftarrow [\max(3,0),\max(0,2),0] = [3,2,0]$, $M \leftarrow [1,0,0]$. Local query $= (3+2) - 1 = 4$.
+    \item Partition heals; $R_2$ exchanges states in arbitrary order with $R_0$ and $R_1$ (even with duplicate re-transmissions!). All three compute $P = [3,2,0], M = [1,0,4]$, converging instantaneously to $\sum P - \sum M = 5 - 5 = \mathbf{0}$!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Delta-State CRDTs ($\delta$-CRDTs) \& Causal Stability Compaction}
+\label{sec:delta_crdts}
+% ==============================================================================
+
+A major practical objection to pure state-based CvRDTs is serialization size: merging an OR-Set containing $100{,}000$ elements by shipping the entire $100{,}000$-element state on every gossip tick wastes gigabytes of bandwidth. Paulo Almeida et al.\ (2018) resolved this via \textbf{Delta-State CRDTs ($\delta$-CRDTs)}:
+\begin{algobox}{Delta-Mutator Composition \& Anti-Entropy Buffer}
+Every update mutator $m^\delta(X)$ returns a minimal \textbf{delta-state} $\delta$ containing \textit{only} the newly added or removed entries (not the entire set $X$!):
+\begin{enumerate}
+    \item Local state updates via $X \leftarrow X \sqcup \delta$.
+    \item The delta $\delta$ is appended to an outgoing delta-buffer $D$, coalescing consecutive deltas via the exact same semilattice join: $D \leftarrow D \sqcup \delta$.
+    \item Over unreliable UDP or gossip channels, peers ship compact $D$ batches rather than full $X$, guaranteeing convergence even if batches reorder, duplicate, or drop (retransmitted until acknowledged via version vector)!
+\end{enumerate}
+\end{algobox}
+
+\subsection{OR-Set Optimization: Causal Contexts (Dotted Version Vectors)}
+Storing an explicit tombstone set $R$ in an OR-Set causes $R$ to grow monotonically forever even after elements are deleted! Modern production CRDTs (Riak, Redis Enterprise, Automerge) replace $(A, R)$ with a \textbf{Dot Kernel} $(S, C)$:
+\begin{itemize}
+    \item $S$ stores \textit{only live} pairs $(e, (i, c))$ (where $(i, c)$ is a unique \textbf{Dot} produced by replica $i$).
+    \item $C$ is a compact Version Vector $[c_0, c_1, \dots, c_{N-1}]$ summarizing all dots ever seen up to each replica's contiguous prefix!
+    \item During merge $(S_1, C_1) \sqcup (S_2, C_2)$: keep any dot $(e, d) \in S_1$ iff $d \in S_2$ OR $d \notin C_2$ (meaning $R_2$ never saw it yet, so it was not deleted by $R_2$!). If $d \in C_2 \setminus S_2$, then $R_2$ saw and deleted it --- so it is dropped without keeping any per-element tombstone!
+\end{itemize}
+
+\begin{examplebox}{Worked Dot-Kernel OR-Set Merge Trace (Zero Tombstones!)}
+Replica $A$ and Replica $B$ start synced with $\{(\texttt{"milk"}, (A, 1))\}$ and causal context $C = [A:1, B:0]$:
+\begin{enumerate}
+    \item $A$ deletes \texttt{"milk"}: removes $(\texttt{"milk"}, (A,1))$ from $S_A$, keeping $C_A = [A:1, B:0]$.
+    \item Concurrently $B$ re-adds \texttt{"milk"}: generates fresh dot $(B, 1)$, so $S_B = \{(\texttt{"milk"}, (A,1)),\; (\texttt{"milk"}, (B,1))\}$ and $C_B = [A:1, B:1]$.
+    \item When $A$ and $B$ merge: dot $(A, 1)$ is in $C_A$ but NOT in $S_A \implies$ deleted! Dot $(B, 1)$ is in $S_B$ and NOT in $C_A = [A:1, B:0] \implies$ preserved! Merged state: $S = \{(\texttt{"milk"}, (B, 1))\}$, $C = [A:1, B:1]$ --- \textbf{zero tombstones stored!}
+\end{enumerate}
+\end{examplebox}
+
+\begin{faultbox}{Why LWW-Register Silently Loses Concurrent Updates}
+Under \textbf{Last-Writer-Wins (LWW)}, if two offline mobile devices concurrently edit two different fields of the same JSON document stored as one coarse LWW blob, the higher wall-clock timestamp completely obliterates the other user's edit! Always push CRDT granularity down to individual map keys (\textbf{LWW-Map} or \textbf{OR-Map}) rather than serializing whole objects into one LWW blob.
+\end{faultbox}
+
+% ==============================================================================
+\section{Composing Map CRDTs, RGA Worked Trace \& Garbage Collection}
+\label{sec:crdt_rga_map}
+% ==============================================================================
+
+Real-world collaborative apps (Figma, Redis CRDB, Riak) compose primitive CRDTs inside recursive \textbf{Observed-Remove Maps (OR-Map)}:
+\begin{itemize}
+    \item Each map key $k$ maps to an embedded child CRDT (e.g.\ an \texttt{OR-Set}, \texttt{PN-Counter}, or nested \texttt{OR-Map}), and every update attaches a causal dot $(i, c)$ propagated to the root!
+    \item \textbf{Remove-Wins vs.\ Update-Wins:} If Replica $A$ deletes map key \texttt{"profile"} while offline Replica $B$ increments \texttt{"profile.views"}, an \textbf{Update-Wins OR-Map} preserves \texttt{"profile"} containing \textit{only} the newly added dots from $B$, discarding older observed dots from $A$.
+\end{itemize}
+
+\begin{examplebox}{Worked Collaborative RGA Text Editing Trace (2 Peers)}
+Initially both peers hold \texttt{"HI"}: $[\text{HEAD}, (H, 1.1), (I, 2.1)]$.
+\begin{enumerate}
+    \item Peer 1 inserts \texttt{'!'} after $(I, 2.1)$ with ID $(3, 1)$; simultaneously Peer 2 inserts \texttt{'?'} after $(I, 2.1)$ with ID $(3, 2)$ and deletes $(H, 1.1)$ (marking \texttt{tombstone=true}).
+    \item Because RGA orders concurrent siblings sharing anchor $(I, 2.1)$ \textbf{descending} by $(t, \text{site\_id})$, $(3, 2) > (3, 1)$ places \texttt{'?'} immediately after \texttt{'I'} and \texttt{'!'} after \texttt{'?'}.
+    \item Both peers merge deterministically into $[\text{HEAD}, (H^\dagger, 1.1), (I, 2.1), (?, 3.2), (!, 3.1)] \implies$ visible string \textbf{\texttt{"I?!"}}!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{2.7cm} X}
+\toprule
+CRDT Type & Merge Rule & Conflict Policy & Primary Production Use \\
+\midrule
+G-Counter / PN-Counter & Elementwise $\max$ & Exact sum (no loss) & Distributed view counts, rate-limit quotas \\
+LWW-Element-Set & Compare timestamps & Last wall-clock wins & Simple metadata tags with NTP sync \\
+OR-Set (Dot Kernel) & Union live dots $\setminus$ seen & Add-wins & Shopping carts, collaborative tag sets \\
+RGA / YATA Sequence & Anchor + descending ID & Zero-interleave order & Collaborative rich text (Figma, Yjs, Automerge) \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of Production CRDT Data Structures, Conflict Policies, and Use Cases.}
+\end{table}
+
+\begin{notebox}{Exam Check: Operation-Based (CmRDT) Commutativity Proof Obligation}
+In an Operation-Based CmRDT, updates do \textit{not} ship full state; instead replicas broadcast lightweight deltas like \texttt{increment(1)} or \texttt{add(e, tag)}. For CmRDTs to converge identically without total order, \textbf{concurrent operations must commute} ($f(g(s)) = g(f(s))$ whenever $f \parallel g$), and the messaging layer must guarantee \textbf{Reliable Causal Delivery (BSS/SES)} with exact-once deduplication so \texttt{increment(1)} is never applied twice!
+\end{notebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Prove that the G-Counter merge operator $(P \sqcup Q)[k] = \max(P[k], Q[k])$ satisfies associativity, commutativity, and idempotence. Why would summing vectors ($P[k] + Q[k]$) fail as a CvRDT merge?
+    \item Suppose a naive set maintains only $A$ (added elements) and $R$ (removed elements) without unique per-add tags (a 2P-Set). Show a sequence of \texttt{add(x)} $\to$ \texttt{remove(x)} $\to$ \texttt{add(x)} demonstrating why a 2P-Set permanently forbids re-adding \texttt{x}, and how OR-Set solves this.
+    \item In RGA text editing, initial document is \texttt{"AB"} ($A@(1,1), B@(2,1)$). User 1 inserts \texttt{'X'} after $A$ with ID $(3,1)$, while concurrently User 2 inserts \texttt{'Y'} after $A$ with ID $(3,2)$. Which string do both replicas converge to, and why?
+    \item Explain how $\delta$-CRDTs preserve state-based resilience to packet drops while avoiding $O(|S|)$ full-state transmission on every anti-entropy tick.
+\end{enumerate}

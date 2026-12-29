@@ -1,0 +1,178 @@
+% ==============================================================================
+% Chapter 21: Genetic Algorithms & Genetic Programming
+% ==============================================================================
+\chapter{Evolutionary Learning: Genetic Algorithms and Genetic Programming}
+\label{ch:genetic_algorithms}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 6 | CO1, CO4, CO5)}
+\textbf{Topics Covered:} Biological inspiration and evolutionary hypothesis search; Chromosome representations (bit-string encoding of conjunctive rules / GABIL); Fitness evaluation and scaling; Selection operators (\textbf{Roulette Wheel, Tournament, Rank}); Crossover (Single-Point, Two-Point, Uniform) and Mutation; \textbf{Holland's Schema Theorem Proof} \& Building Block Hypothesis; \textbf{Genetic Programming (\texttt{GP})} syntax-tree evolution; Baldwin Effect.\\
+\textbf{Learning Outcomes:} Design bit-string encodings for \texttt{EnjoySport} (VNIT 2018 \& 2022 PYQs), hand-trace Roulette selection and Crossover, state and derive Holland's Schema Theorem, and evolve GP expression trees.
+\end{notebox}
+
+\section{Evolutionary Search Over Hypothesis Spaces}
+
+Unlike gradient descent (which requires differentiability) or ID3 (which performs greedy local hill-climbing), \textbf{Genetic Algorithms (GAs)} (Holland, 1975) perform a parallel, stochastic beam search inspired by Darwinian natural selection. A population $P$ of $p$ candidate hypotheses (individuals/chromosomes) evolves across generations via selection, recombination (crossover), and mutation.
+
+\begin{algobox}{Prototypical Genetic Algorithm}
+\textbf{Inputs:} $\mathrm{Fitness}(h)$, $\mathrm{Fitness\_threshold}$, population size $p$, crossover fraction $r$, mutation rate $m$.
+\begin{enumerate}
+    \item Initialize population $P \leftarrow$ $p$ randomly generated hypotheses.
+    \item Evaluate $\mathrm{Fitness}(h)$ for all $h \in P$.
+    \item \textbf{While} $\max_{h \in P} \mathrm{Fitness}(h) < \mathrm{Fitness\_threshold}$:
+    \begin{enumerate}
+        \item \textbf{Selection:} Probabilistically select $(1-r)p$ individuals from $P$ to copy directly into $P_s$.
+        \item \textbf{Crossover:} Probabilistically select $\frac{r \cdot p}{2}$ parent pairs from $P$; apply crossover to produce $r \cdot p$ offspring added to $P_s$.
+        \item \textbf{Mutation:} Flip random bits in $P_s$ with small probability $m$ per bit.
+        \item $P \leftarrow P_s$; evaluate $\mathrm{Fitness}(h)$ for all $h \in P$.
+    \end{enumerate}
+    \item Return $h^* = \argmax_{h \in P} \mathrm{Fitness}(h)$.
+\end{enumerate}
+\end{algobox}
+
+\section{Chromosome Encoding, Selection, and Genetic Operators}
+
+\subsection{Bit-String Encoding of Hypotheses (GABIL Style)}
+To represent symbolic conjunctive or disjunctive rules as fixed-length bit strings, allocate one bit per possible attribute value:
+\begin{itemize}
+    \item \textbf{Example (\texttt{Outlook} $\in \{\text{Sunny}, \text{Overcast}, \text{Rain}\}$):} \texttt{100} means \texttt{Outlook=Sunny}; \texttt{101} means \texttt{Sunny $\lor$ Rain}; \texttt{111} means \texttt{?} (don't care); \texttt{000} means $\varnothing$.
+    \item \textbf{Conjunction of Attributes:} Concatenate each attribute's bitmask with the target class bit! Multiple rules (disjunctions) concatenate fixed-length rule blocks.
+\end{itemize}
+
+\subsection{Selection Operators}
+\begin{itemize}
+    \item \textbf{Fitness-Proportionate (Roulette Wheel) Selection:} $\Pr(h_i) = \frac{\mathrm{Fitness}(h_i)}{\sum_{j=1}^p \mathrm{Fitness}(h_j)}$. Risk: early ``super-individuals'' cause premature convergence; late populations with nearly equal fitness lose selection pressure (mitigated via linear fitness scaling or Boltzmann selection).
+    \item \textbf{Tournament Selection:} Sample $k$ individuals (typically $k=2$) uniformly at random and keep the fittest with probability $p_{\text{win}}$. Preserves diversity and requires no global sum normalization.
+    \item \textbf{Rank Selection:} Sort population by fitness and assign selection probability by rank rather than raw fitness magnitude.
+\end{itemize}
+
+\subsection{Crossover and Mutation}
+\begin{itemize}
+    \item \textbf{Single-Point Crossover:} Choose split index $c$; swap tails of Parent 1 and Parent 2 after index $c$.
+    \item \textbf{Two-Point Crossover:} Swap segment between two random indices $c_1 < c_2$.
+    \item \textbf{Uniform Crossover:} Each bit independently inherited from Parent 1 or Parent 2 via a random bitmask.
+    \item \textbf{Point Mutation:} Flip a single bit ($0 \leftrightarrow 1$) with small rate $m \approx 0.001\text{--}0.01$ to restore lost alleles.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, minimum width=4.2cm] (p1) {Parent 1: \texttt{1 0 1 | 1 1 0 0 1}};
+    \node[blkgreen, below=0.45cm of p1, minimum width=4.2cm] (p2) {Parent 2: \texttt{0 1 0 | 0 1 1 1 0}};
+    \node[blkamber, right=1.8cm of p1, minimum width=4.2cm] (c1) {Child 1: \texttt{1 0 1 | 0 1 1 1 0}};
+    \node[blkpurple, right=1.8cm of p2, minimum width=4.2cm] (c2) {Child 2: \texttt{0 1 0 | 1 1 0 0 1}};
+    \draw[arr] (p1.east) -- (c1.west);
+    \draw[arr] (p2.east) -- (c2.west);
+    \draw[arr, dashed] (p1.east) -- (c2.west);
+    \draw[arr, dashed] (p2.east) -- (c1.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Single-Point Crossover Recombining Two 8-Bit Chromosomes at Cut Position 3.}
+\label{fig:ga_crossover}
+\end{figure}
+
+\section{Holland's Schema Theorem and Building Block Hypothesis}
+
+A \textbf{schema} $s \in \{0, 1, *\}^L$ is a bit-pattern template over chromosomes of length $L$, where $*$ matches either $0$ or $1$ (e.g., $s = \texttt{1*0*1}$). Two structural properties characterize $s$:
+\begin{itemize}
+    \item \textbf{Order $o(s)$:} Number of non-wildcard defined bits ($0$ or $1$) in $s$ (above, $o(s)=3$).
+    \item \textbf{Defining Length $d(s)$:} Distance between the outermost fixed bits in $s$ (above, positions 1 and 5 $\implies d(s) = 5 - 1 = 4$).
+\end{itemize}
+
+\begin{thmbox}{Holland's Schema Theorem (1975)}
+Let $m(s, t)$ be the number of individuals in population $P(t)$ matching schema $s$, $\hat{u}(s, t)$ the average fitness of instances matching $s$, and $\bar{f}(t)$ the population average fitness. Under fitness-proportionate selection, single-point crossover (probability $p_c$), and bitwise mutation (probability $p_m$):
+\[
+\E\bigl[m(s, t+1)\bigr] \ge \frac{\hat{u}(s, t)}{\bar{f}(t)} \, m(s, t) \, \left[1 - p_c \frac{d(s)}{L - 1}\right] (1 - p_m)^{o(s)}.
+\]
+\textbf{Building Block Hypothesis:} Short ($d(s)$ small), low-order ($o(s)$ small), above-average-fitness schemas (``building blocks'') multiply exponentially across generations and recombine via crossover into globally superior solutions!
+\end{thmbox}
+
+\section{Genetic Programming (GP) and the Baldwin Effect}
+
+\textbf{Genetic Programming} (Koza, 1992) evolves variable-sized executable \textbf{syntax trees} (programs / mathematical expressions) rather than fixed-length bit strings:
+\begin{itemize}
+    \item \textbf{Primitives:} Internal nodes are functions/operators ($\{+, -, \times, /, \sin, \text{IF}\}$; terminals are variables/constants $\{x, y, 2, 0.5\}$).
+    \item \textbf{Subtree Crossover:} Pick a random node in Parent 1 and a random node in Parent 2, then swap their entire subtrees (always syntactically valid!).
+    \item \textbf{Bloat Control:} Penalize tree size in fitness (parsimony pressure) to prevent unbounded tree growth.
+\end{itemize}
+\textbf{The Baldwin Effect:} When individuals can also adapt locally during their lifetime (e.g., neural weight tuning via SGD inside a GA-evolved topology), lifetime learning smooths the fitness landscape and accelerates genetic evolution of better initial architectures---without Lamarckian inheritance of learned weights.
+
+\begin{pyqbox}{VNIT PYQ Corner (2022 Endsem Q5b, 2018 Endsem Q6b, 2022 Endsem Q1-v)}
+\textbf{PYQ 1 (2022 Endsem Q5b / 2018 Endsem Q6b):} \textit{Design a Genetic Algorithm to learn conjunctive classification rules for the \texttt{EnjoySport} problem with attributes \texttt{Outlook} (Sunny/Rainy/Cloudy), \texttt{Temperature} (Hot/Cold), \texttt{Humidity} (Low/Medium/High), and \texttt{Wind} (Strong/Medium/Weak). Specify bit-string encoding and crossover operators.}\\
+\textbf{Solution:}
+\begin{enumerate}
+    \item \textbf{Bit-String Encoding (11+1 = 12 bits per rule):}
+    \texttt{Outlook}: 3 bits (\texttt{Sunny, Rainy, Cloudy});
+    \texttt{Temperature}: 2 bits (\texttt{Hot, Cold});
+    \texttt{Humidity}: 3 bits (\texttt{Low, Medium, High});
+    \texttt{Wind}: 3 bits (\texttt{Strong, Medium, Weak}); plus 1 bit for \texttt{EnjoySport} (\texttt{1=Yes, 0=No}).
+    Example: $\langle \text{Sunny}, \text{Hot}, ?, \text{Strong} \lor \text{Weak} \rangle \to \text{Yes}$ encodes as \texttt{100 | 10 | 111 | 101 | 1}.
+    \item \textbf{Fitness Function:} Classification accuracy on training set $D$, optionally minus a small rule-length penalty to prevent overfitting.
+    \item \textbf{Crossover Operators:} Single-point crossover, Two-point crossover, and Uniform crossover (if multi-rule disjunctive chromosomes of variable rule count are used, GABIL aligns crossover boundaries at bit offsets mod 12 so valid rules combine cleanly).
+\end{enumerate}
+\textbf{PYQ 2 (2022 Endsem Q1-v):} \textit{``Genetic algorithms is an efficient hypothesis search algorithm.'' True or False?}\\
+\textbf{Solution:} \textbf{True (for rugged/non-differentiable global search) / Nuanced.} GAs efficiently escape local optima in non-differentiable, multimodal combinatorial spaces via parallel schema exploration, though they are typically slower than gradient-based optimization on smooth convex or neural parameter spaces.
+\end{pyqbox}
+
+\section{Worked Trace: GABIL Two-Point Crossover \& GP Tree Evaluation}
+
+\begin{exbox}{Hand Trace: GABIL Crossover \& Schema Survival Calculation}
+\textbf{Part A (GABIL Rule Crossover):} Using the 12-bit \texttt{EnjoySport} encoding from VNIT 2022 Q5b (\texttt{Outlook(3) | Temp(2) | Hum(3) | Wind(3) | Class(1)}), consider two parent rules:
+$P_1 = \texttt{100|10|111|100|1}$ and $P_2 = \texttt{010|11|110|001|1}$.
+Applying Two-Point Crossover with cut indices $c_1 = 3$ and $c_2 = 8$ swaps bits $4\text{--}8$ (\texttt{Temp} and \texttt{Humidity}):
+\[
+C_1 = \texttt{100|11|110|100|1}, \qquad C_2 = \texttt{010|10|111|001|1}.
+\]
+Both offspring remain 100\% syntactically valid conjunctive rules!
+
+\textbf{Part B (Schema Survival):} For $L=12$ and schema $s = \texttt{10\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}1}$, fixed positions are $1, 2, 12 \implies o(s) = 3$ and defining length $d(s) = 12 - 1 = 11$. With $p_c = 0.8$, single-point crossover disrupts $s$ with probability up to $0.8 \times \frac{11}{11} = 80\%$! Conversely, a compact building block $s' = \texttt{101\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}}$ ($d(s')=2$) loses at most $0.8 \times \frac{2}{11} = 14.5\%$ to crossover!
+\end{exbox}
+
+\section{Python Implementation: GABIL Rule Evolution Simulation}
+
+\begin{lstlisting}[caption={Chapter 21: Tournament Selection and Two-Point Crossover in Python}]
+import numpy as np
+
+def tournament_select(pop, fitness, k=2, rng=None):
+    idx = rng.choice(len(pop), size=k, replace=False)
+    return pop[idx[np.argmax(fitness[idx])]].copy()
+
+def two_point_crossover(p1, p2, rng):
+    c1, c2 = sorted(rng.choice(range(1, len(p1)), size=2, replace=False))
+    o1, o2 = p1.copy(), p2.copy()
+    o1[c1:c2], o2[c1:c2] = p2[c1:c2], p1[c1:c2]
+    return o1, o2
+
+rng = np.random.default_rng(1)
+p1 = np.array([1,0,0, 1,0, 1,1,1, 1,0,0, 1])
+p2 = np.array([0,1,0, 1,1, 1,1,0, 0,0,1, 1])
+print("Offspring:", two_point_crossover(p1, p2, rng))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 21 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item GAs search non-differentiable combinatorial spaces via \textbf{Selection} (Roulette, Tournament, Rank), \textbf{Crossover}, and \textbf{Mutation}.
+    \item For GABIL rule encoding, allocate 1 bit per categorical attribute value (\texttt{111} = \texttt{?}, \texttt{000} = $\varnothing$) plus target class bits.
+    \item \textbf{Holland's Schema Theorem:} Short ($d(s)$ small), low-order ($o(s)$ small), above-average schemas grow exponentially across generations.
+    \item \textbf{Genetic Programming} evolves executable syntax trees via subtree crossover; \textbf{Baldwin Effect} improves fitness landscapes via lifetime learning without Lamarckian weight copying.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Premature Convergence, Elitism, and Neuroevolution}
+
+\begin{enumerate}
+    \item \textbf{Elitism \& Premature Convergence:} Standard Roulette Wheel + Crossover can accidentally destroy the single best individual found so far! \textbf{Elitism} deterministically copies the top $k$ fittest chromosomes unaltered into the next generation, guaranteeing non-decreasing best fitness. Conversely, excessive selection pressure causes \textbf{premature convergence} (population collapses onto one local optimum); countered via fitness sharing/crowding or adaptive mutation rates.
+    \item \textbf{Genetic Drift in Finite Populations:} Even when all individuals have equal fitness, random sampling variance causes alleles to fixate irreversibly in small populations ($p \le 20$); keeping population diversity via island-model subpopulations (periodic migration) preserves exploration.
+    \item \textbf{Modern Neuroevolution (NEAT \& NAS):} Stanley \& Miikkulainen's \textbf{NEAT} evolves neural topologies and weights simultaneously using historical innovation numbers to align heterogeneous graphs during crossover, while evolutionary \textbf{Neural Architecture Search (NAS)} discovers efficient vision/edge backbones.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{21.\arabic*}]
+    \item Compute selection probabilities under Roulette Wheel for four individuals with fitness $[10, 20, 30, 40]$, and compare with Rank Selection probabilities.
+    \item For chromosome length $L = 12$ and schema $s = \texttt{\textasteriskcentered{}\textasteriskcentered{}10\textasteriskcentered{}\textasteriskcentered{}1\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}0}$, compute $o(s)$, $d(s)$, and the minimum survival probability under $p_c = 0.7, p_m = 0.01$ if $\hat{u}(s) = 1.2 \bar{f}$.
+    \item Draw two GP expression trees representing $x^2 + 3y$ and $\sin(x) - 2$, and illustrate a valid subtree crossover between them.
+    \item Explain the difference between \textbf{Lamarckian evolution} and the \textbf{Baldwin effect} in hybrid GA + Neural Network systems.
+    \item Why can fitness-proportionate selection stall in late GA generations, and how does Tournament Selection overcome this?
+    \item Explain \textbf{code bloat} in Genetic Programming and describe two parsimony mechanisms to control it.
+    \item Contrast \textbf{Evolution Strategies (CMA-ES)} against binary Genetic Algorithms for continuous hyperparameter optimization.
+\end{enumerate}

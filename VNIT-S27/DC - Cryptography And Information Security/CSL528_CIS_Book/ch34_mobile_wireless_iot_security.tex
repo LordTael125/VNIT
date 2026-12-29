@@ -1,0 +1,135 @@
+% ==============================================================================
+% CHAPTER 34: MOBILE, WIRELESS & IOT SECURITY (5G-AKA, WPA3-SAE, BLE, SEP)
+% ==============================================================================
+\chapter{Mobile, Wireless \& IoT Security: 5G-AKA, WPA3-SAE, BLE \& Hardware Roots}
+\label{ch:mobile_wireless_iot}
+
+\begin{corebox}{Securing Broadcast Radio Links and Pocket Hardware Against Active Adversaries}
+Unlike wired fiber inside data centers, cellular (5G), Wi-Fi (802.11), and Bluetooth Low Energy (BLE) transmit frames over open radio spectrum where any nearby antenna can sniff, jam, or impersonate base stations (IMSI catchers, Evil Twin APs). Legacy protocols failed catastrophically: 2G/3G leaked subscriber IMSI identities in plaintext, WPA2-PSK allowed offline dictionary cracking from a captured 4-way handshake, and BLE Legacy Pairing was broken in seconds. Modern wireless security pairs password-authenticated key exchange (\textbf{WPA3-SAE Dragonfly}), ECIES subscriber privacy (\textbf{5G-AKA SUCI}), ECDH numeric comparison (\textbf{BLE LESC}), and mobile silicon vaults (\textbf{Apple SEP / Android StrongBox}).
+\end{corebox}
+
+% ==============================================================================
+\section{5G-AKA Mutual Authentication \& Subscriber Privacy (SUPI / SUCI)}
+\label{sec:5g_aka}
+% ==============================================================================
+
+In 2G/3G/4G LTE, attaching to a tower required transmitting the permanent \textbf{IMSI} in cleartext, allowing cheap IMSI catchers (\textit{Stingrays}) to track citizens' physical movements. \textbf{5G (3GPP TS 33.501)} eliminates cleartext permanent identifiers (\textbf{SUPI}):
+\begin{itemize}
+    \item \textbf{SUCI (Subscription Concealed Identifier):} The USIM card encrypts the subscriber's MSIN using the Home Network's Curve25519 (Profile A) or P-256 (Profile B) public key via \textbf{ECIES} before transmitting over radio! Only the Home Network's \textbf{SIDF/UDM} holds the private key to recover SUPI.
+    \item \textbf{5G-AKA Mutual Authentication:} Involves the User Equipment (\textbf{UE/USIM}), Serving Network (\textbf{SEAF/AMF}), and Home Network (\textbf{AUSF/UDM}). Using shared root key $K$ and sequence counter $\mathrm{SQN}$, UDM generates a 5G Authentication Vector $(\mathrm{RAND}, \mathrm{AUTN}, \mathrm{HXRES}^*, K_{\text{SEAF}})$:
+    \[
+        \mathrm{AUTN} = (\mathrm{SQN} \oplus \mathrm{AK}) \parallel \mathrm{AMF} \parallel \mathrm{MAC}, \qquad \mathrm{MAC} = f_1(K, \mathrm{SQN} \parallel \mathrm{RAND} \parallel \mathrm{AMF}).
+    \]
+    The UE computes Anonymity Key $\mathrm{AK} = f_5(K, \mathrm{RAND})$ to unmask $\mathrm{SQN}$, verifies $\mathrm{MAC}$ and freshness of $\mathrm{SQN}$ (stopping replay!), computes $\mathrm{RES}^*$, and hashes $\mathrm{HRES}^* = \mathrm{SHA256}(\mathrm{RAND} \parallel \mathrm{RES}^*)$ for immediate Serving Network verification, while AUSF performs final confirmation on $\mathrm{RES}^*$.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    \node[blkblue, minimum width=2.5cm, minimum height=4.4cm] (ue) {\textbf{UE / USIM}\\Holds root $K$, $\mathrm{SQN}$\\Home PubKey $pk_{\text{HN}}$\\[10pt]Verifies $\mathrm{AUTN}$\\Checks $\mathrm{SQN}$ window\\Derives $K_{\text{SEAF}}$};
+    \node[blkamber, right=3.2cm of ue, minimum width=2.6cm, minimum height=4.4cm] (seaf) {\textbf{Serving (SEAF)}\\Untrusted local tower\\Forwards \texttt{SUCI}\\[10pt]Checks $\mathrm{HRES}^* \stackrel{?}{=} \mathrm{HXRES}^*$\\Receives $K_{\text{SEAF}}$\\only after AUSF OK};
+    \node[blkgreen, right=3.5cm of seaf, minimum width=2.8cm, minimum height=4.4cm] (hn) {\textbf{Home (AUSF/UDM)}\\Decrypts \texttt{SUCI} $\to$ \texttt{SUPI}\\Generates $\mathrm{RAND}, \mathrm{AUTN}$\\Computes $\mathrm{XRES}^*, \mathrm{HXRES}^*$\\[8pt]Confirms $\mathrm{RES}^* = \mathrm{XRES}^*$};
+
+    \draw[arr] ([yshift=1.45cm]ue.east) -- node[above, font=\scriptsize\sffamily] {1. ECIES \texttt{SUCI}} ([yshift=1.45cm]seaf.west);
+    \draw[arr] ([yshift=1.45cm]seaf.east) -- node[above, font=\scriptsize\sffamily] {2. \texttt{SUCI} + \texttt{SN\_name}} ([yshift=1.45cm]hn.west);
+    \draw[arr] ([yshift=0.4cm]hn.west) -- node[above, font=\scriptsize\sffamily] {3. $\mathrm{RAND}, \mathrm{AUTN}, \mathrm{HXRES}^*$} ([yshift=0.4cm]seaf.east);
+    \draw[arr] ([yshift=0.4cm]seaf.west) -- node[above, font=\scriptsize\sffamily] {4. $\mathrm{RAND}, \mathrm{AUTN}$} ([yshift=0.4cm]ue.east);
+    \draw[darr] ([yshift=-0.95cm]ue.east) -- node[above, font=\scriptsize\sffamily] {5. $\mathrm{RES}^*$} ([yshift=-0.95cm]seaf.west);
+    \draw[darr] ([yshift=-0.95cm]seaf.east) -- node[above, font=\scriptsize\sffamily] {6. $\mathrm{RES}^* \implies K_{\text{SEAF}}$} ([yshift=-0.95cm]hn.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{5G-AKA Mutual Authentication and ECIES SUCI Concealment Flow (3GPP TS 33.501).}
+\end{figure}
+
+% ==============================================================================
+\section{Wi-Fi Security: WPA3-SAE Dragonfly Handshake vs. WPA2-PSK}
+\label{sec:wpa3_sae}
+% ==============================================================================
+
+In \textbf{WPA2-PSK}, the Pairwise Master Key (PMK) was derived statically via $\mathrm{PBKDF2}$ using $(\text{passphrase}, \text{SSID})$ over $4096$ iterations. An attacker sniffing one 4-way EAPOL handshake could run GPU brute-force offline at millions of guesses per second, with zero forward secrecy if the password later leaked! \textbf{WPA3-Personal} replaces static PSK with \textbf{SAE (Simultaneous Authentication of Equals / Dragonfly, RFC 7664)}, a balanced PAKE (Password-Authenticated Key Exchange):
+
+\begin{mathbox}{Dragonfly (WPA3-SAE) Commit \& Confirm Algebra Over Group $G$}
+Client $A$ and Access Point $B$ derive a shared Password Element $PE = H_{\text{curve}}(\text{MAC}_A, \text{MAC}_B, \text{password}) \in E(\mathbb{F}_p)$ (via RFC 9380 Hash-to-Curve SSWU in modern WPA3-H2E, replacing legacy hunting-and-pecking):
+\begin{enumerate}
+    \item \textbf{SAE Commit Exchange:} Each party $X \in \{A, B\}$ picks secret random scalars $r_X, m_X \xleftarrow{\$} \Z_q^*$, computes scalar $s_X = (r_X + m_X) \bmod q$ and masked point $E_X = (-m_X) \cdot PE$, and transmits $(s_X, E_X)$.
+    \item \textbf{Shared Secret Derivation:} Party $A$ computes $K = r_A \cdot (s_B \cdot PE + E_B) = r_A \cdot ((r_B+m_B)PE - m_B PE) = \mathbf{r_A r_B \cdot PE}$! Symmetrically $B$ obtains $r_B r_A \cdot PE$—an authenticated ephemeral ECDH secret!
+    \item \textbf{Key Confirmation:} Derive $KCK \parallel PMK = \mathrm{KDF}(x(K), \text{``SAE KCK and PMK''}, (s_A + s_B) \bmod q)$; exchange MAC confirms $\mathrm{HMAC}_{KCK}(s_A, s_B, E_A, E_B)$ before running the AES-CCMP 4-Way Handshake.
+\end{enumerate}
+\textbf{Security Gains:} Every single password guess requires an \textit{online} interactive exchange with the AP (no offline dictionary attack!), and leaking the Wi-Fi password later cannot decrypt past captured sessions (\textbf{Forward Secrecy})!
+\end{mathbox}
+
+\begin{examplebox}{Worked Toy Dragonfly SAE Exchange Over $\Z_{23}^*$ ($q = 11$, $PE = 4$)}
+Working in the order-11 multiplicative subgroup of $\Z_{23}^*$ ($4^{11} \equiv 1 \pmod{23}$) with multiplicative notation for clarity:
+\begin{itemize}
+    \item Client $A$ picks $(r_A, m_A) = (3, 5)$: $s_A = (3+5) \bmod 11 = \mathbf{8}$, $E_A = 4^{-5} \bmod 23 = 4^6 \bmod 23 = \mathbf{2}$.
+    \item AP $B$ picks $(r_B, m_B) = (7, 2)$: $s_B = (7+2) \bmod 11 = \mathbf{9}$, $E_B = 4^{-2} \bmod 23 = 4^9 \bmod 23 = \mathbf{13}$.
+    \item Client $A$ computes $K_A = (4^{s_B} \cdot E_B)^{r_A} \bmod 23 = (4^9 \cdot 13)^3 \bmod 23 = (13 \cdot 13)^3 = 8^3 \bmod 23 = \mathbf{6}$.
+    \item AP $B$ computes $K_B = (4^{s_A} \cdot E_A)^{r_B} \bmod 23 = (4^8 \cdot 2)^7 \bmod 23 = (18 \cdot 2)^7 = 13^7 \bmod 23 = \mathbf{6} = K_A$! Notice $4^{3\cdot 7} = 4^{21} \equiv 4^{10} \bmod 23 = \mathbf{6}$!
+\end{itemize}
+\end{examplebox}
+
+\subsection{WPA3 4-Way Handshake (PTK/GTK) \& IoT Matter Commissioning}
+After Dragonfly establishes a fresh ephemeral $\mathrm{PMK}$, client and AP run the IEEE 802.11 \textbf{4-Way Handshake} to bind session keys and install per-packet \textbf{AES-CCMP} (CTR + CBC-MAC) or \textbf{GCMP} keys:
+\begin{enumerate}
+    \item AP sends $\mathrm{ANonce}$; Client picks $\mathrm{SNonce}$ and derives $\mathrm{PTK} = \mathrm{PRF}(\mathrm{PMK},\allowbreak\ \mathrm{ANonce},\allowbreak\ \mathrm{SNonce},\allowbreak\ \mathrm{MAC}_A,\allowbreak\ \mathrm{MAC}_B)$, then splits $\mathrm{PTK}$ into $(\mathrm{KCK} \parallel \mathrm{KEK} \parallel \mathrm{TK})$.
+    \item Client returns $\mathrm{SNonce} + \mathrm{MIC}_{\mathrm{KCK}}$; AP verifies MIC, sends encrypted Group Temporal Key ($\mathrm{GTK}$) + $\mathrm{MIC}_{\mathrm{KCK}}$ in Message 3; Client acknowledges in Message 4 before installing $\mathrm{TK}$ (and WPA3 enforces Protected Management Frames, 802.11w, stopping deauth spoofing!).
+\end{enumerate}
+Similarly, smart-home IoT ecosystems (\textbf{Matter over Thread/Wi-Fi}) onboard headless bulbs and sensors using \textbf{SPAKE2+} (PAKE from a QR setup passcode) to provision an operational X.509 certificate rooted in the home Fabric CA, communicating over IEEE 802.15.4 mesh links secured with AES-128-CCM.
+
+% ==============================================================================
+\section{Bluetooth LE Pairing \& Mobile Hardware Security Roots}
+\label{sec:ble_sep}
+% ==============================================================================
+
+\subsection{BLE Legacy Pairing vs. LE Secure Connections (LESC)}
+BLE 4.0 Legacy Pairing used a 6-digit Temporary Key ($TK \in [0, 999{,}999]$) encrypted directly via AES—easily brute-forced offline in $< 0.1$ seconds! BLE 4.2+ \textbf{LE Secure Connections (LESC)} uses \textbf{P-256 ECDH} with four association models:
+\begin{itemize}
+    \item \textbf{Numeric Comparison:} Both devices exchange P-256 public keys $(PK_a, PK_b)$ and random nonces $(N_a, N_b)$; commit to $PK_b$ via $C_b = f_4(PK_b, PK_a, N_b, 0)$ (preventing pre-selection), then display the 6-digit code $V = g_2(PK_a, PK_b, N_a, N_b) \bmod 10^6$. User confirmation blocks MitM!
+    \item \textbf{Passkey Entry / Out-of-Band (OOB):} Commits 1 bit of a 6-digit passkey per round (20 rounds) or swaps 128-bit randomizers over NFC so eavesdroppers learn zero passkey bits.
+    \item \textbf{Just Works:} Zero user verification—uses $r = 0$, leaving it completely vulnerable to active MitM!
+\end{itemize}
+
+\subsection{Mobile Hardware Roots: Apple Secure Enclave (SEP) \& Android StrongBox}
+Modern smartphones isolate biometric templates, passkeys, and disk keys from a compromised OS kernel inside dedicated security co-processors:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c X}
+\toprule
+Subsystem & Isolation Architecture & Key Cryptographic Capabilities \\
+\midrule
+Apple Secure Enclave (SEP) & Dedicated RISC-V/ARM core + encrypted DRAM & Hardware AES engine, UID/GID fused keys, biometric match gating, rollback-protected NVRAM \\
+Android StrongBox Keymaster & Discrete tamper-resistant Secure Element (eSE/Titan M2) & FIPS-like physical tamper defenses, monotonic rate-limited PIN/lockout counters, key attestation \\
+ARM TrustZone TEE & CPU Secure World partition (shared SoC) & Faster general-purpose crypto \& DRM, yet shares caches/DRAM controller with Normal World \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Mobile Hardware Roots of Trust and Key Custody Isolation.}
+\end{table}
+
+\begin{securitybox}{Wireless \& Mobile Attack Vectors: Dragonblood, KRACK \& BLE MitM}
+\begin{enumerate}
+    \item \textbf{Dragonblood Timing/Cache Leaks (Vanhoef--Ronen, 2019):} Legacy WPA3-SAE ``hunting-and-pecking'' iterated a variable number of hash attempts depending on password + MAC address, leaking password bits via microsecond response timing! WPA3 Hash-to-Element (H2E) fixes this via constant-time SSWU mapping.
+    \item \textbf{KRACK (Key Reinstallation Attack, 2017):} Replaying Message 3 of the WPA2 4-Way Handshake forced clients to reinstall the PTK and reset the AES-CCMP packet nonce to zero—exposing keystream XOR $P_1 \oplus P_2$!
+    \item \textbf{5G Bidding-Down \& Linkability:} Forcing a phone down to 4G/2G (\textit{downgrade attack}) strips SUCI privacy unless the baseband disables 2G/unauthenticated paging; similarly, fixed BLE MAC addresses enable physical tracking unless Resolvable Private Addresses (RPAs) rotate via IRK every 15 minutes.
+\end{enumerate}
+\end{securitybox}
+
+\section*{Chapter 34 Practice Exercises}
+\begin{enumerate}
+    \item How does 5G SUCI stop passive IMSI catchers, and why can an attacker still attempt a 2G/4G downgrade attack?
+    \item Explain why WPA3-SAE defeats offline GPU dictionary cracking even if an attacker captures every radio frame of the handshake.
+    \item Why did legacy WPA3-SAE hunting-and-pecking leak information via timing, and how does constant-time H2E eliminate the side channel?
+    \item Contrast BLE LESC Numeric Comparison against Just Works regarding MitM protection and P-256 commitment $C_b = f_4(PK_b, PK_a, N_b, 0)$.
+    \item Why does Android StrongBox (discrete Titan M2 / eSE) provide stronger physical side-channel resistance than software-partitioned ARM TrustZone?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 34 Key Takeaways}
+\begin{itemize}
+    \item 5G-AKA pairs ECIES-encrypted SUCI identifiers with sequence-protected mutual authentication between UE, Serving Network, and Home UDM.
+    \item WPA3-SAE (Dragonfly) builds an authenticated ECDH handshake from the Wi-Fi passphrase, stopping offline dictionary attacks and providing forward secrecy.
+    \item BLE LESC replaces crackable 6-digit static keys with P-256 ECDH commitments, while mobile SEP/StrongBox chips isolate biometric and device keys from rogue kernels.
+\end{itemize}
+\end{summarybox}

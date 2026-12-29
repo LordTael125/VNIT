@@ -417,6 +417,60 @@ In \textbf{AES-256} ($N_k = 8$ words, $N_r = 14$, expanding to 60 words), whenev
 On 32/64-bit CPUs, \texttt{SubBytes}, \texttt{ShiftRows}, and \texttt{MixColumns} can be precomputed into four 1-KB lookup tables ($T_0, T_1, T_2, T_3$), reducing an entire AES round to 16 table lookups and 16 XORs! However, secret-dependent table indexing leaks cache-line access patterns (\textbf{Bernstein's Cache-Timing Attack}). Modern CPUs fix this completely using constant-time hardware instructions (\textbf{Intel/AMD AES-NI}, \textbf{ARMv8 Crypto Extensions}) or bitsliced implementations.
 \end{securitybox}
 
+\subsection{Complete $\GF(2^8)$ Derivations: \texttt{MixColumns}, \texttt{Rcon}, and Full Round 1 State}
+To master AES at the byte level without relying purely on lookup tables, we derive \texttt{MixColumns} on a full state column and compute the key-schedule round constants $\mathrm{Rcon}[1..10]$ from first principles in $\GF(2^8)$.
+
+\begin{examplebox}{Full $\GF(2^8)$ Derivation of AES \texttt{MixColumns} on Column $[DB, 13, 53, 45]^\top$}
+Recall the AES \texttt{MixColumns} matrix multiplication:
+\[
+    \begin{pmatrix} s'_0 \\ s'_1 \\ s'_2 \\ s'_3 \end{pmatrix} =
+    \begin{pmatrix}
+        02 & 03 & 01 & 01 \\
+        01 & 02 & 03 & 01 \\
+        01 & 01 & 02 & 03 \\
+        03 & 01 & 01 & 02
+    \end{pmatrix}
+    \begin{pmatrix} \texttt{0xDB} \\ \texttt{0x13} \\ \texttt{0x53} \\ \texttt{0x45} \end{pmatrix}.
+\]
+Using $\mathrm{xtime}(b) = (b \ll 1) \oplus (\texttt{0x1B} \text{ if } b_7 = 1)$ and $\texttt{0x03} \otimes b = \mathrm{xtime}(b) \oplus b$:
+\begin{itemize}
+    \item $\texttt{0x02} \otimes \texttt{0xDB}$: $\texttt{0xDB} = \texttt{11011011}_2$ has MSB $= 1$, so $(\texttt{10110110}_2) \oplus \texttt{00011011}_2 = \texttt{10101101}_2 = \texttt{0xAD}$.
+    \item $\texttt{0x03} \otimes \texttt{0x13}$: $\mathrm{xtime}(\texttt{0x13}) = \texttt{0x26}$, so $\texttt{0x26} \oplus \texttt{0x13} = \texttt{0x35}$.
+    \item $\mathbf{s'_0} = \texttt{0xAD} \oplus \texttt{0x35} \oplus \texttt{0x53} \oplus \texttt{0x45} = \mathbf{\texttt{0x8E}}$.
+    \item $\mathbf{s'_1} = \texttt{0xDB} \oplus (\texttt{0x02}\otimes\texttt{0x13}) \oplus (\texttt{0x03}\otimes\texttt{0x53}) \oplus \texttt{0x45} = \texttt{0xDB} \oplus \texttt{0x26} \oplus (\texttt{0xA6}\oplus\texttt{0x53}) \oplus \texttt{0x45} = \mathbf{\texttt{0x4D}}$.
+    \item $\mathbf{s'_2} = \texttt{0xDB} \oplus \texttt{0x13} \oplus (\texttt{0x02}\otimes\texttt{0x53}) \oplus (\texttt{0x03}\otimes\texttt{0x45}) = \texttt{0xDB} \oplus \texttt{0x13} \oplus \texttt{0xA6} \oplus (\texttt{0x8A}\oplus\texttt{0x45}) = \mathbf{\texttt{0xA1}}$.
+    \item $\mathbf{s'_3} = (\texttt{0x03}\otimes\texttt{0xDB}) \oplus \texttt{0x13} \oplus \texttt{0x53} \oplus (\texttt{0x02}\otimes\texttt{0x45}) = (\texttt{0xAD}\oplus\texttt{0xDB}) \oplus \texttt{0x13} \oplus \texttt{0x53} \oplus \texttt{0x8A} = \mathbf{\texttt{0xBC}}$.
+\end{itemize}
+Notice the \textbf{MDS (Maximum Distance Separable)} property: changing a single input byte in a column changes all 4 output bytes (branch number $= 5$), guaranteeing rapid multi-column diffusion after just 2 rounds!
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ccccccccccc}
+\toprule
+Round $j$ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 \\
+\midrule
+Polynomial $x^{j-1}$ & $1$ & $x$ & $x^2$ & $x^3$ & $x^4$ & $x^5$ & $x^6$ & $x^7$ & $x^8 \bmod m$ & $x^9 \bmod m$ \\
+$\mathrm{rc}[j]$ (Hex) & \texttt{01} & \texttt{02} & \texttt{04} & \texttt{08} & \texttt{10} & \texttt{20} & \texttt{40} & \texttt{80} & \texttt{1B} & \texttt{36} \\
+\bottomrule
+\end{tabular}
+\caption{Exact $\GF(2^8)$ Derivation of AES-128 Key Schedule Round Constants $\mathrm{Rcon}[j] = (\mathrm{rc}[j], \texttt{00}, \texttt{00}, \texttt{00})$.}
+\end{table}
+
+\begin{examplebox}{Complete FIPS-197 Round 0 $\to$ Round 1 State Matrix Trace}
+Using the official FIPS-197 Appendix B test vector, after initial \texttt{AddRoundKey} (Round 0), the $4\times 4$ state matrix is:
+\[
+    \mathbf{S}^{(0)} = \begin{pmatrix} \texttt{19} & \texttt{a0} & \texttt{9a} & \texttt{e9} \\ \texttt{3d} & \texttt{f4} & \texttt{c6} & \texttt{f8} \\ \texttt{e3} & \texttt{e2} & \texttt{8d} & \texttt{48} \\ \texttt{be} & \texttt{2b} & \texttt{2a} & \texttt{08} \end{pmatrix}
+    \xrightarrow{\texttt{SubBytes}}
+    \begin{pmatrix} \texttt{d4} & \texttt{e0} & \texttt{b8} & \texttt{1e} \\ \texttt{27} & \texttt{bf} & \texttt{b4} & \texttt{41} \\ \texttt{11} & \texttt{98} & \texttt{5d} & \texttt{52} \\ \texttt{ae} & \texttt{f1} & \texttt{e5} & \texttt{30} \end{pmatrix}
+    \xrightarrow{\texttt{ShiftRows}}
+    \begin{pmatrix} \texttt{d4} & \texttt{e0} & \texttt{b8} & \texttt{1e} \\ \texttt{bf} & \texttt{b4} & \texttt{41} & \texttt{27} \\ \texttt{5d} & \texttt{52} & \texttt{11} & \texttt{98} \\ \texttt{30} & \texttt{ae} & \texttt{f1} & \texttt{e5} \end{pmatrix}.
+\]
+Applying \texttt{MixColumns} to each column yields $\begin{pmatrix} \texttt{04} & \texttt{e0} & \texttt{48} & \texttt{28} \\ \texttt{66} & \texttt{cb} & \texttt{f8} & \texttt{06} \\ \texttt{81} & \texttt{19} & \texttt{d3} & \texttt{26} \\ \texttt{e5} & \texttt{9a} & \texttt{7a} & \texttt{4c} \end{pmatrix}$, and XORing Round-1 subkey $K_1$ completes Round 1!
+\end{examplebox}
+
 \section*{Chapter 4 Practice Exercises}
 \begin{enumerate}
     \item Compute the exact memory (in petabytes) needed to store the $2^{56}$ encrypted blocks for a 2DES Meet-in-the-Middle table if each entry $(X, K_1)$ occupies 16 bytes.

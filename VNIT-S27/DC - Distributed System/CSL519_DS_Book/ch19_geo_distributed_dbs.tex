@@ -1,0 +1,144 @@
+% ==============================================================================
+% CHAPTER 19: GEO-DISTRIBUTED DATABASES (GOOGLE SPANNER & COCKROACHDB)
+% ==============================================================================
+\chapter{Geo-Distributed Databases: Google Spanner TrueTime \& CockroachDB HLC}
+\label{ch:geo_dbs}
+
+While Dynamo and Cassandra sacrifice ACID transactions and linearizability across datacenters, modern globally distributed SQL systems --- led by \textbf{Google Spanner} (Corbett et al., 2012) and \textbf{CockroachDB} --- provide \textbf{Serializable Multi-Shard ACID Transactions} and \textbf{External Consistency (Strict Serializability)} across continents.
+
+% ==============================================================================
+\section{Google Spanner Architecture: Paxos Groups + 2PC + TrueTime}
+\label{sec:spanner}
+% ==============================================================================
+
+Spanner shards data into lexicographic key-range \textbf{Splits} managed by independent \textbf{Paxos Groups} (one Paxos group per shard across multiple datacenters). Notice why Paxos fixes classic 2PC's blocking flaw: instead of a single fragile coordinator machine, the 2PC Transaction Coordinator \textit{and} every Cohort are entire \textbf{fault-tolerant Paxos groups}!
+
+\begin{corebox}{The TrueTime API: Bounded Real-Time Uncertainty $[t_{\text{earliest}}, t_{\text{latest}}]$}
+Rather than pretending physical clocks are exact, Spanner equips datacenters with redundant \textbf{GPS receivers and Rubidium Atomic Clocks}, exposing an API \texttt{TT.now()} returning a guaranteed interval:
+\[
+    \texttt{TT.now()} = [t_{\text{earliest}},\; t_{\text{latest}}], \qquad \text{with half-width uncertainty } \epsilon = \frac{t_{\text{latest}} - t_{\text{earliest}}}{2} \in [1\text{ ms},\; 7\text{ ms}].
+\]
+TrueTime guarantees the absolute UTC wall-clock time $t_{\text{abs}}$ strictly lies inside $[t_{\text{earliest}}, t_{\text{latest}}]$!
+\end{corebox}
+
+\subsection{External Consistency via Start Rule \& Commit-Wait ($2\epsilon$)}
+To guarantee \textbf{External Consistency} (if transaction $T_1$ commits in wall-clock time before $T_2$ begins, then $T_1$'s commit timestamp $s_1 < s_2$ AND snapshot reads at $s_2$ see $T_1$), Spanner's Paxos Leader enforces two rules:
+\begin{algobox}{Spanner TrueTime Timestamp Assignment \& Commit-Wait}
+\begin{enumerate}
+    \item \textbf{Start Rule:} When Coordinator assigns commit timestamp $s_i$ for write transaction $T_i$, it picks $s_i \ge \texttt{TT.now().latest}$ (after acquiring all Two-Phase Locks!).
+    \item \textbf{Commit-Wait Rule:} The Coordinator \textbf{DOES NOT} release locks or notify the client of commit until $\texttt{TT.after}(s_i)$ is true --- i.e.\ until $\texttt{TT.now().earliest} > s_i$! This forces the Coordinator to wait out an expected duration of \textbf{$2\epsilon$} ($\approx 2\text{--}14\text{ ms}$) in parallel with or right after Paxos consensus!
+\end{enumerate}
+\textbf{Proof of $s_1 < s_2$:} Because $T_1$ waited until $t_{\text{abs}}(\text{commit } T_1) > s_1$ before replying to the client, and $T_2$ started strictly after $T_1$ returned, $T_2$'s call to \texttt{TT.now().latest} satisfies $s_2 \ge t_{\text{abs}}(\text{start } T_2) > t_{\text{abs}}(\text{commit } T_1) > s_1 \implies \mathbf{s_1 < s_2}$!
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.0) -- (11.2, 2.0);
+    \node[right, font=\scriptsize\bfseries] at (11.2, 2.0) {True UTC Time $t$};
+
+    \draw[arr, dsSecondary, very thick] (1.0, 2.0) -- (3.0, 2.0);
+    \node[above, font=\scriptsize] at (1.0, 2.1) {Locks acquired};
+    \node[blkamber, font=\scriptsize] at (2.2, 1.0) {Assign $s_1 = t_{\text{latest}}$};
+    \draw[arr, dsAccent, very thick] (3.0, 2.0) -- (5.2, 2.0) node[midway, below=4pt, font=\scriptsize\bfseries, dsAccent]{Commit-Wait ($2\epsilon$)};
+    \node[blkgreen, font=\scriptsize] at (5.6, 1.0) {$t_{\text{earliest}} > s_1$: Reply!};
+
+    \draw[arr, dsPurple, very thick] (6.8, 2.0) -- (9.6, 2.0);
+    \node[above, font=\scriptsize] at (7.0, 2.1) {$T_2$ Starts ($s_2 \ge t_{\text{latest}} > s_1$)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Spanner Commit-Wait ($2\epsilon$) Timeline Guaranteeing $s_1 < t_{\text{abs}}(\text{commit } T_1) < t_{\text{abs}}(\text{start } T_2) \le s_2$.}
+\end{figure}
+
+\subsection{Lock-Free Snapshot Reads}
+Because every write commits at a monotonic timestamp $s_i$ respecting real time, a read-only transaction at timestamp $t_{\text{read}} = \texttt{TT.now().latest}$ requires \textbf{zero locks}! Any replica whose Paxos safe time $t_{\text{safe}} \ge t_{\text{read}}$ serves the consistent snapshot locally with zero cross-shard coordination.
+
+% ==============================================================================
+\section{Commodity Hardware Alternative: CockroachDB \& Hybrid Logical Clocks}
+\label{sec:cockroach_hlc}
+% ==============================================================================
+
+Most deployments lack GPS receivers and atomic clocks in every rack, running standard NTP ($\epsilon \approx 100\text{--}500\text{ ms}$) where a $2\epsilon$ Commit-Wait would stall writes for up to a full second! \textbf{CockroachDB} replaces TrueTime with \textbf{Hybrid Logical Clocks (HLC)} (Kulkarni et al., 2014):
+\begin{itemize}
+    \item \textbf{HLC Structure $(l, c)$:} Combines physical NTP time $pt$ with a logical Lamport counter $c$: $l_j = \max(l_j, pt_j, l_m)$, advancing $c_j$ whenever causal events share the same physical millisecond $l_j$.
+    \item \textbf{Preserving Serializability Without GPS (Read Restarts):} Because NTP skew $\epsilon$ can allow a causally unrelated transaction $T_2$ on a lagging node to pick timestamp $s_2 < s_1$, CockroachDB defines an \textbf{Uncertainty Window} $[t_{\text{read}}, t_{\text{read}} + \text{max\_offset}]$. If a read encounters a committed value with timestamp inside that uncertainty window, it bumps $t_{\text{read}}$ and triggers a \textbf{Read Restart} --- trading occasional read retries for \textbf{Serializable} consistency on commodity NTP hardware!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.8cm} p{3.0cm} X}
+\toprule
+System & Time Hardware & Consistency Guarantee & Write/Read Trade-Off \\
+\midrule
+Google Spanner & GPS + Atomic ($\epsilon \le 7\text{ ms}$) & External Consistency (Strict Serializability) & $2\epsilon$ commit-wait on writes; lock-free local snapshot reads \\
+CockroachDB & Commodity NTP + HLC & Serializability (Causal External via restarts) & Zero commit-wait; occasional uncertainty read-restarts \\
+Calvin / FaunaDB & Deterministic Sequencer & Strict Serializability & Pre-orders all txn inputs in Paxos log before execution; avoids 2PC! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Geo-Distributed Transactional Database Architectures.}
+\end{table}
+
+% ==============================================================================
+\section{Spanner 2PC Over Paxos Groups \& CockroachDB Parallel Commits}
+\label{sec:spanner_2pc_crdb}
+% ==============================================================================
+
+How does Google Spanner execute a distributed ACID transaction touching keys in two different continents (e.g.\ transferring funds from \texttt{Shard A} in US-East to \texttt{Shard B} in EU-West) while keeping Commit-Wait minimal?
+
+\begin{algobox}{Spanner Read--Write Multi-Shard Transaction Protocol (2PL + 2PC + Paxos)}
+\begin{enumerate}
+    \item \textbf{Pessimistic Wound-Wait Reads:} Client buffers writes locally and acquires read locks at each participating Paxos Leader (using Wound-Wait deadlock prevention ordered by transaction start time: older transactions abort/``wound'' younger conflicting lock holders!).
+    \item \textbf{2PC Prepare Over Paxos:} Client designates one shard as \textbf{Coordinator Leader} ($G_C$) and others as \textbf{Participant Leaders} ($G_P$). Each $G_P$ logs a \texttt{PREPARE} record via its local Paxos quorum, chooses a prepare timestamp $s_{\text{prep}, P} \ge \texttt{TT.now().latest}$, and replies to $G_C$.
+    \item \textbf{Coordinator Commit \& Overlap Commit-Wait:} $G_C$ picks final commit timestamp $s \ge \max(\max_P s_{\text{prep}, P},\; \texttt{TT.now().latest},\; s_{\text{start}})$, logs \texttt{COMMIT} via $G_C$'s Paxos quorum, and executes \textbf{Commit-Wait ($\texttt{TT.after}(s)$)} \textit{overlapping} with Paxos latency! Once $t_{\text{earliest}} > s$, $G_C$ releases locks, replies to the client, and asynchronously notifies $G_P$ to commit and unlock.
+\end{enumerate}
+\end{algobox}
+
+\subsection{CockroachDB Parallel Commits \& Transaction Pipelining}
+Notice classic 2PC + Raft incurs $2$ sequential consensus RTTs for every multi-shard write (write intents $\to$ write \texttt{COMMITTED} txn record). \textbf{CockroachDB} slashes multi-shard commit latency to \textbf{1 consensus RTT} via \textbf{Transaction Pipelining} and \textbf{Parallel Commits}:
+\begin{itemize}
+    \item Uncommitted write \textbf{Intents} (provisional MVCC records pointing to the transaction's status key) are replicated in parallel alongside a \texttt{STAGING} transaction record recording every written key!
+    \item As soon as \textit{both} the \texttt{STAGING} record and all write intents succeed on their Raft quorums in parallel, the transaction is \textit{implicitly committed} and returns immediately to the client, flipping \texttt{STAGING} $\to$ \texttt{COMMITTED} asynchronously in the background!
+\end{itemize}
+
+\begin{examplebox}{Worked CockroachDB HLC Update \& Uncertainty Read Restart}
+Suppose CockroachDB runs with $\texttt{max\_offset} = 500\text{ ms}$, and Transaction $T_1$ begins at node $N_1$ with $t_{\text{read}} = (1000\text{ ms}, 0)$, setting its uncertainty window $[1000\text{ ms}, 1500\text{ ms}]$:
+\begin{enumerate}
+    \item $T_2$ on another node $N_2$ (whose NTP clock runs $200\text{ ms}$ fast!) commits a write to key $k$ at timestamp $(1200\text{ ms}, 0)$ strictly \textit{before} $T_1$ reads $k$ (or concurrently).
+    \item When $T_1$ reads $k$ at $N_2$, it discovers version $(1200\text{ ms}, 0) \in (1000\text{ ms}, 1500\text{ ms}]$! Because $N_1$ cannot tell if $T_2$ happened before or after $T_1$ in real time due to NTP skew, $T_1$ triggers a \textbf{Read Restart}: bumps $t_{\text{read}} \leftarrow (1200\text{ ms}, 1)$, narrows its remaining uncertainty ceiling to $1500\text{ ms}$, and retries cleanly!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Calvin Deterministic Ordering vs.\ Spanner 2PC+Paxos}
+\label{sec:calvin_vs_spanner}
+% ==============================================================================
+
+Why do Spanner and CockroachDB pay cross-shard 2PC latency on distributed writes? Because transaction read/write sets are discovered dynamically via interactive SQL! \textbf{Calvin} (Thomson et al., SIGMOD 2012) flips the architecture:
+\begin{algobox}{Calvin Three-Layer Deterministic Transaction Execution}
+\begin{enumerate}
+    \item \textbf{Sequencer Layer (Paxos/Raft):} Batches incoming deterministic transaction requests into $10\text{ ms}$ epochs and agrees globally on \textbf{one single serial order} of transaction inputs \textit{before} any locks or reads occur!
+    \item \textbf{Scheduler Layer (Deterministic Locking):} Every partition deterministically acquires local locks in the exact global sequence order (zero distributed deadlocks, zero 2PC aborts!).
+    \item \textbf{Storage Execution:} If a transaction spans Shard $A$ and Shard $B$, Shard $A$ simply forwards its read results directly to Shard $B$ one-way; both commit deterministically with \textbf{zero 2PC prepare/commit round-trips}!
+\end{enumerate}
+\end{algobox}
+
+\begin{faultbox}{Calvin's Limitation: Interactive Multi-Round SQL \& OLLP}
+Calvin requires knowing the complete read/write key set up front (or executing a lightweight speculative \textbf{Reconnaissance Query} first, retrying if keys moved!). By contrast, Spanner supports arbitrary conversational SQL (\texttt{BEGIN; SELECT ...; IF ... UPDATE; COMMIT;}) natively via 2PL + 2PC!
+\end{faultbox}
+
+\subsection{Spanner Read-Only Snapshot Tuning: Bounded Staleness Reads}
+For analytics dashboards or catalog lookups that do not require seeing writes from the last millisecond, Spanner allows \textbf{Bounded Staleness Reads} (\texttt{exact\_staleness = 15s}): the client reads directly from the \textit{nearest geographic follower replica} at timestamp $t_{\text{now}} - 15\text{ s}$ with zero Paxos Leader contact and zero Commit-Wait --- achieving $1\text{ ms}$ local datacenter latency alongside multi-table global snapshot consistency!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why does running 2PC \textit{over} Paxos groups solve classic 2PC's coordinator-crash blocking vulnerability, even across multiple shards?
+    \item Suppose TrueTime's GPS antenna fails on one datacenter and clock uncertainty $\epsilon$ grows from $4\text{ ms}$ to $250\text{ ms}$. What happens to Spanner's write throughput, and why does Safety still hold?
+    \item Given HLC at node $A$ is $(pt=100, l=100, c=2)$ and node $B$ has $pt=96$ upon receiving a message from $A$ with $(l_m=100, c_m=2)$, compute node $B$'s updated HLC $(l_B, c_B)$.
+    \item Explain why CockroachDB cannot guarantee full External Consistency for two disconnected clients communicating out-of-band (e.g.\ via phone call), whereas Spanner can.
+\end{enumerate}

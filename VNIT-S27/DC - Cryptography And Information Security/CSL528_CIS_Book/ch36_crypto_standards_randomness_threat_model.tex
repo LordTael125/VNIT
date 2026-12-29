@@ -1,0 +1,177 @@
+% ==============================================================================
+% CHAPTER 36: CRYPTOGRAPHIC STANDARDS, RANDOMNESS TESTING & THREAT MODELING
+% ==============================================================================
+\chapter{Cryptographic Standards, Randomness Testing \& Threat Modeling}
+\label{ch:standards_randomness_threat}
+
+\begin{corebox}{Validating Entropy, Certifying Modules, and Engineering Structured Threat Models}
+Even mathematically sound ciphers fail when deployed with defective entropy sources, uncertified hardware/software boundaries, or blind spots in system architecture. Bridging mathematical cryptography to production security engineering requires three disciplined frameworks: (1) \textbf{Entropy \& Statistical Randomness Validation} (\textbf{NIST SP 800-90B} min-entropy and \textbf{NIST SP 800-22} test suites), (2) \textbf{Hardware/Software Module Certification} (\textbf{FIPS 140-3} Levels 1--4), and (3) \textbf{Systematic Threat Modeling} (\textbf{STRIDE}, \textbf{DREAD}, and \textbf{Attack Trees}) to prioritize mitigations before a single line of code ships.
+\end{corebox}
+
+% ==============================================================================
+\section{Entropy Estimation (NIST SP 800-90B) \& Statistical Tests (SP 800-22)}
+\label{sec:nist_randomness}
+% ==============================================================================
+
+Before any TRNG seeds a DRBG (Chapter 29), \textbf{NIST SP 800-90B} measures its \textbf{Min-Entropy} rather than average Shannon entropy, because an adversary guesses the \textit{most likely} output first!
+
+\begin{mathbox}{Shannon Entropy $H_1(X)$ vs. Min-Entropy $H_\infty(X)$}
+For a discrete random source $X$ over alphabet $\mathcal{A}$ with probabilities $p_i = \Pr[X = x_i]$:
+\[
+    H_1(X) = -\sum_{x_i \in \mathcal{A}} p_i \log_2 p_i, \qquad H_\infty(X) = -\log_2\!\left(\max_{x_i \in \mathcal{A}} p_i\right).
+\]
+Always $H_\infty(X) \le H_1(X)$! Why does cryptography insist on $H_\infty(X)$? Consider a faulty 8-bit RNG that outputs \texttt{0x00} with probability $1/2$ and distributes the remaining $1/2$ uniformly across the other $255$ bytes:
+\begin{itemize}
+    \item Shannon entropy is still deceivingly high: $H_1(X) = 0.5(1) + 0.5 \log_2(510) \approx \mathbf{4.50\text{ bits/byte}}$.
+    \item Yet an attacker guessing \texttt{0x00} succeeds half the time, so true \textbf{Min-Entropy} is only $H_\infty(X) = -\log_2(1/2) = \mathbf{1.0\text{ bit/byte}}$!
+\end{itemize}
+\end{mathbox}
+
+\subsection{NIST SP 800-22 Statistical Test Suite (15 Hypothesis Tests)}
+\textbf{NIST SP 800-22} tests binary sequences of length $n$ (typically $n \ge 10^6$ bits) against the null hypothesis $H_0$ that the sequence is indistinguishable from fair independent coin flips, computing a \textbf{$P$-value} (rejecting $H_0$ if $P < \alpha = 0.01$):
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} c X}
+\toprule
+SP 800-22 Test & Statistic & What Non-Random Anomaly It Detects \\
+\midrule
+Frequency (Monobit) & $s_{\text{obs}} = \frac{|n_1 - n_0|}{\sqrt{n}}$ & Global bias between counts of ones ($n_1$) and zeros ($n_0$) \\
+Block Frequency & $\chi^2$ across $M$-bit blocks & Localized bias inside sub-blocks (even if global $n_1 = n_0$) \\
+Runs Test & Total transitions $V_n(\text{obs})$ & Oscillation too slow (sticky bits: \texttt{00001111}) or too fast (\texttt{01010101}) \\
+Spectral (DFT) & Peak height in FFT & Hidden periodicities / repeating clock cycles in bit stream \\
+Linear Complexity & Berlekamp--Massey $L$ & Short LFSR structure ($L \ll n/2$) predictable algebraically \\
+Maurer's Universal & Inter-pattern distance & Compressibility (low entropy density across $L$-bit blocks) \\
+\bottomrule
+\end{tabularx}
+\caption{Key Statistical Tests in the NIST SP 800-22 Randomness Validation Suite.}
+\end{table}
+
+\begin{algobox}{NIST SP 800-22 Monobit \& Runs Test Computation}
+Given an $n$-bit string $\varepsilon = (\varepsilon_1, \dots, \varepsilon_n) \in \{0, 1\}^n$ with ones proportion $\pi = \frac{1}{n}\sum \varepsilon_i$:
+\begin{algorithmic}[1]
+\State \textbf{Frequency (Monobit):} Map $X_i = 2\varepsilon_i - 1 \in \{-1, +1\}$, sum $S_n = \sum_{i=1}^n X_i$, compute $s_{\text{obs}} = |S_n| / \sqrt{n}$, and return $P\text{-value} = \mathrm{erfc}(s_{\text{obs}} / \sqrt{2})$. Pass if $P \ge 0.01$.
+\State \textbf{Runs Test (Pre-req $|\pi - 0.5| < 2/\sqrt{n}$):} Count total maximal runs $V_n = 1 + \sum_{k=1}^{n-1} \mathbb{I}[\varepsilon_k \neq \varepsilon_{k+1}]$. Compute:
+\[
+    P\text{-value} = \mathrm{erfc}\!\left(\frac{|V_n - 2n\pi(1-\pi)|}{2\sqrt{2n}\,\pi(1-\pi)}\right).
+\]
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Worked Monobit \& Runs Hypothesis Check on a 20-Bit Sample}
+Test $\varepsilon = \texttt{11001001000011111101}$ ($n = 20$):
+\begin{itemize}
+    \item \textbf{Monobit:} Count $n_1 = 11$ ones and $n_0 = 9$ zeros ($\pi = 11/20 = 0.55$). Sum $S_{20} = 11 - 9 = 2$, so $s_{\text{obs}} = 2 / \sqrt{20} \approx 0.4472$, giving $P = \mathrm{erfc}(0.4472 / \sqrt{2}) = \mathrm{erfc}(0.3162) \approx \mathbf{0.655} \ge 0.01$ (\textbf{Pass}).
+    \item \textbf{Runs:} Note $|\pi - 0.5| = 0.05 < 2/\sqrt{20} \approx 0.447$. Counting transitions in \texttt{11|00|1|00|1|0000|111111|0|1} gives $V_{20} = \mathbf{9}$ runs. Expected runs $= 2(20)(0.55)(0.45) = \mathbf{9.90}$; denominator $2\sqrt{40}(0.2475) \approx 3.1307$, giving $P = \mathrm{erfc}(0.90 / 3.1307) = \mathrm{erfc}(0.2875) \approx \mathbf{0.684} \ge 0.01$ (\textbf{Pass})!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Threat Modeling: STRIDE, DREAD \& Quantitative Attack Trees}
+\label{sec:threat_modeling}
+% ==============================================================================
+
+Before writing protocol or cloud code, security architects systematically enumerate failure paths:
+\begin{itemize}
+    \item \textbf{STRIDE (Microsoft):} Categorizes threats across Data Flow Diagrams (DFDs): \textbf{S}poofing (violates Auth $\to$ mTLS/WebAuthn), \textbf{T}ampering (Integrity $\to$ AEAD/HMAC/Signatures), \textbf{R}epudiation (Non-repudiation $\to$ signed audit logs), \textbf{I}nformation Disclosure (Confidentiality $\to$ AES-GCM/TLS), \textbf{D}enial of Service (Availability $\to$ SYN cookies/rate limits), \textbf{E}levation of Privilege (Authorization $\to$ RBAC/MAC/least privilege).
+    \item \textbf{DREAD (Risk Scoring):} Scores discovered threats $1$--$10$ on \textbf{D}amage, \textbf{R}eproducibility, \textbf{E}xploitability, \textbf{A}ffected users, and \textbf{D}iscoverability (often replaced today by CVSS / qualitative Impact $\times$ Likelihood due to subjectivity in ``Discoverability'').
+    \item \textbf{Attack Trees (Bruce Schneier, 1999):} Root node represents attacker's goal; children branch via \textbf{AND} (all sub-goals required) or \textbf{OR} (any path suffices) with leaf attributes (Cost \$, Special Equipment, Possible/Impossible).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.45cm]
+    \node[blkred, minimum width=4.4cm] (goal) {\textbf{Goal: Steal CA Root Private Key}\\(Min-Cost Path = \$15k / Insider)};
+    \node[blkblue, below left=0.85cm and 1.1cm of goal, minimum width=3.1cm] (sw) {\textbf{OR: Exploit Signing API}\\(\$120k Zero-Day RCE)};
+    \node[blkamber, below=0.85cm of goal, minimum width=3.1cm] (side) {\textbf{OR: Physical / SCA}\\(\$15k EM Probe + Scope)};
+    \node[blkpurple, below right=0.85cm and 1.1cm of goal, minimum width=3.3cm] (ins) {\textbf{AND: Bribe 2-of-3 Admins}\\Quorum Smartcards + PIN};
+
+    \node[blkgreen, below=0.65cm of ins, minimum width=3.3cm] (leaf) {Defeated by FIPS 140-3\\Level 3 M-of-N Split + Zeroize};
+
+    \draw[arr] (goal)--(sw);
+    \draw[arr] (goal)--(side);
+    \draw[arr] (goal)--(ins);
+    \draw[darr] (ins)--(leaf);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Attack Tree for Compromising a Root CA Key Showing AND/OR Branching and Hardware Control Mitigations.}
+\end{figure}
+
+\subsection{Complete STRIDE Data-Flow Threat Model Case Study}
+Consider an online university fee-payment portal with three trust boundaries: (1) Browser Client $\to$ API Gateway (TLS 1.3), (2) API Gateway $\to$ Payment Microservice (SPIFFE mTLS), and (3) Payment Microservice $\to$ Cloud KMS/Ledger DB. Applying \textbf{STRIDE} systematically catches gaps early:
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\linewidth}{c l l X}
+\toprule
+\textbf{STRIDE} & \textbf{DFD Element} & \textbf{Concrete Threat Scenario} & \textbf{Cryptographic / Architectural Mitigation} \\
+\midrule
+\textbf{S} & Client $\to$ API & Credential stuffing / AiTM phishing & WebAuthn FIDO2 passkeys + OAuth 2.0 PKCE \\
+\textbf{T} & API $\to$ Ledger & Modifying payment amount in transit & mTLS + Ed25519 signed ledger entry + DB HMAC \\
+\textbf{R} & Payment API & Student denies authorizing fee debit & Non-repudiable signed receipt + append-only log \\
+\textbf{I} & DB Backup & Stolen S3 snapshot exposes PII/cards & KMS Envelope AES-256-GCM + TLS 1.3 \\
+\textbf{D} & Gateway & SYN flood / expensive RSA handshakes & SYN cookies + rate-limiting + ECDHE P-256/X25519 \\
+\textbf{E} & Microservice & Forged JWT \texttt{alg:none} grants admin & Server-pinned \texttt{ES256} + SPIFFE least-privilege IAM \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{examplebox}{NIST SP 800-90B IID vs. Non-IID Min-Entropy Estimation}
+Physical noise sources often exhibit temporal autocorrelation (e.g., consecutive oscillator jitter samples depend on thermal drift), causing naive frequency counts to overestimate entropy:
+\begin{itemize}
+    \item \textbf{IID Track:} Passes permutation/chi-square independence tests; Min-Entropy is simply $H_\infty = -\log_2(\max_i \hat{p}_i)$ (with $99\%$ confidence upper bound on $p_{\max}$).
+    \item \textbf{Non-IID Track:} SP 800-90B runs $10$ independent estimators—including \textbf{MCV (Most Common Value)}, \textbf{Collision Estimate}, \textbf{Markov Estimate}, \textbf{Compression Estimate}, and \textbf{LZ78Y Predictor}—and conservatively adopts the \textbf{minimum} of all 10 estimates! If MCV reports $5.2\text{ bits/byte}$ while Markov reports $2.1\text{ bits/byte}$ due to sticky transitions, the conditioner must budget only $\mathbf{2.1\text{ bits/byte}}$!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Cryptographic Module Certification: FIPS 140-3 Levels 1--4}
+\label{sec:fips_140_3}
+% ==============================================================================
+
+Aligned with ISO/IEC 19790, \textbf{NIST FIPS 140-3} (superseding FIPS 140-2) validates cryptographic modules across four escalating assurance levels:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c c X}
+\toprule
+\textbf{FIPS Level} & \textbf{Physical Security} & \textbf{Key Requirements \& Typical Target} \\
+\midrule
+\textbf{Level 1} & None required & Approved algorithms (AES, SHA-2/3, ML-KEM) + power-up self-tests (KATs); software libraries (OpenSSL FIPS) \\
+\textbf{Level 2} & Tamper-evident seals & Opacity shields/seals showing physical breach + \textbf{role-based} operator auth + OS EAL2 isolation \\
+\textbf{Level 3} & Tamper-detection & Hard potting/enclosures that \textbf{zeroize} plaintext CSPs (keys) on cover open + \textbf{identity-based} auth + SPA/DPA resistance \\
+\textbf{Level 4} & Complete envelope & Active tamper-sensing mesh around entire module + environmental failure protection (voltage/temp glitches zeroize keys!) \\
+\bottomrule
+\end{tabularx}
+\caption{NIST FIPS 140-3 Cryptographic Module Security Levels 1 Through 4.}
+\end{table}
+
+\begin{securitybox}{Dangerous Misconceptions in Randomness Testing \& Standards Compliance}
+\begin{enumerate}
+    \item \textbf{``Passing NIST SP 800-22 Proves Cryptographic Security'':} \textbf{False!} Deterministic AES-CTR with the \textit{all-zero public key} $K = 0^{128}$ passes all 15 SP 800-22 statistical tests cleanly, yet is 100\% predictable by any attacker! Statistical tests catch broken hardware noise; only cryptanalysis and SP 800-90A/B provenance guarantee unpredictability!
+    \item \textbf{``FIPS 140-3 Compliance Implies Protocol Safety'':} A library running FIPS-validated AES-CBC can still fall to Padding Oracles (Chapter 14) or weak TLS configurations if higher-level protocol composition is flawed.
+    \item \textbf{DREAD Inflation Bias:} Assigning arbitrary 1--10 ``Discoverability'' scores often under-rates hard-to-find yet catastrophic authentication bypasses (\textit{Security through Obscurity} fallacy).
+\end{enumerate}
+\end{securitybox}
+
+\section*{Chapter 36 Practice Exercises}
+\begin{enumerate}
+    \item Compute both Shannon entropy $H_1(X)$ and Min-Entropy $H_\infty(X)$ for a 4-symbol source emitting $(A, B, C, D)$ with probabilities $(0.70, 0.10, 0.10, 0.10)$.
+    \item Explain why an AES-128 CTR keystream generated with a known public key $K = 0^{128}$ passes NIST SP 800-22 yet provides zero cryptographic security.
+    \item Run the NIST SP 800-22 Frequency (Monobit) test on the 16-bit string \texttt{1111111111110000} ($n = 16$) by computing $S_{16}$ and $s_{\text{obs}}$ (note $\mathrm{erfc}(2/\sqrt{2}) \approx 0.0455$, while $\mathrm{erfc}(1.414) \approx 0.0455$).
+    \item Map all six STRIDE threat categories onto cryptographic countermeasures studied in this textbook (one concrete mechanism per category).
+    \item Contrast FIPS 140-3 Level 2, Level 3, and Level 4 regarding physical tamper response, operator authentication, and fault/voltage glitch zeroization.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 36 Key Takeaways}
+\begin{itemize}
+    \item NIST SP 800-90B measures worst-case Min-Entropy $H_\infty(X) = -\log_2(\max p_i)$, while SP 800-22 flags statistical biases—never proving unpredictability alone.
+    \item STRIDE and AND/OR Attack Trees provide structured threat discovery and cost-ranked mitigation planning across system architectures.
+    \item FIPS 140-3 scales from software module self-tests (Level 1) to tamper-zeroizing HSMs (Level 3) and active environmental glitch envelopes (Level 4).
+\end{itemize}
+\end{summarybox}

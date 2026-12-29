@@ -1,0 +1,158 @@
+% ==============================================================================
+% Chapter 27: Semi-Supervised, Self-Supervised & Active Learning
+% ==============================================================================
+\chapter{Semi-Supervised, Self-Supervised, and Active Learning}
+\label{ch:semi_self_supervised}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 1/Modern | CO2, CO3, CO5)}
+\textbf{Topics Covered:} Semi-supervised assumptions (Smoothness, Cluster, Manifold); Self-Training and Pseudo-Labeling; \textbf{Label Propagation} on similarity graphs; \textbf{Co-Training} (Blum--Mitchell conditional independence); Active Learning (Uncertainty Sampling, Margin, Entropy, Query-by-Committee); \textbf{Self-Supervised Contrastive Learning} (\texttt{SimCLR / InfoNCE}) and Masked Modeling (\texttt{BERT / MAE}).\\
+\textbf{Learning Outcomes:} Formulate semi-supervised graph harmonic objectives, verify Co-Training view assumptions, select maximally informative queries in active learning, and write the InfoNCE contrastive loss.
+\end{notebox}
+
+\section{The Semi-Supervised Regime and Distributional Assumptions}
+
+In medicine, NLP, and remote sensing, unlabeled examples $\calD_U = \{\vx_j\}_{j=l+1}^{l+u}$ ($u \gg l$) are abundant, while expert annotations $\calD_L = \{(\vx_i, y_i)\}_{i=1}^l$ are scarce and costly. Semi-supervised learning improves classification using $\calD_L \cup \calD_U$, provided $p(\vx)$ informs $p(y\mid\vx)$ via one of three core structural assumptions:
+\begin{enumerate}
+    \item \textbf{Smoothness Assumption:} Points close in a high-density region share the same label.
+    \item \textbf{Cluster Assumption:} Decision boundaries should pass through low-density valleys separating dense clusters (used by Transductive SVMs / S3VMs).
+    \item \textbf{Manifold Assumption:} High-dimensional data lies near a low-dimensional manifold where geodesic distance governs similarity.
+\end{enumerate}
+
+\section{Self-Training, Label Propagation, and Co-Training}
+
+\begin{itemize}
+    \item \textbf{Self-Training (Pseudo-Labeling):} Train model $f$ on $\calD_L$, predict on $\calD_U$, add high-confidence predictions ($\max_c \hat{p}_c > \tau$) as pseudo-labels to $\calD_L$, and retrain. Pitfall: confirmation bias if early mistakes are reinforced.
+    \item \textbf{Graph Label Propagation (Zhu \& Ghahramani, 2002):} Construct a weighted $k$-NN or RBF graph $\mathbf{W}$ over $\calD_L \cup \calD_U$ with transition matrix $\mathbf{T} = \mathbf{D}^{-1}\mathbf{W}$. Iterate $\mathbf{Y}^{(t+1)} = \alpha \mathbf{T}\mathbf{Y}^{(t)} + (1-\alpha)\mathbf{Y}^{(0)}$ (clamping labeled nodes $\calD_L$ at each step), diffusing labels smoothly across dense manifolds!
+    \item \textbf{Co-Training (Blum \& Mitchell, 1998):} Assumes features split into two \textit{conditionally independent, individually sufficient views} $\vx = (\vx^{(1)}, \vx^{(2)})$ (e.g., webpage text vs.\ incoming anchor-link text). Classifier $f_1$ trains on $\vx^{(1)}$, labels confident examples from $\calD_U$ to teach $f_2$ on $\vx^{(2)}$, and vice versa.
+\end{itemize}
+
+\section{Active Learning}
+
+Instead of passively learning from random samples, an \textbf{Active Learner} queries a human oracle selectively on the most informative unlabeled instances from $\calD_U$ to minimize labeling budget:
+\begin{itemize}
+    \item \textbf{Least Confidence:} $\vx^* = \argmax_{\vx \in \calD_U} \bigl(1 - P_\theta(\hat{y}_1 \mid \vx)\bigr)$.
+    \item \textbf{Margin Sampling:} $\vx^* = \argmin_{\vx \in \calD_U} \bigl(P_\theta(\hat{y}_1 \mid \vx) - P_\theta(\hat{y}_2 \mid \vx)\bigr)$ (focuses on top-2 tie ambiguity).
+    \item \textbf{Entropy Sampling:} $\vx^* = \argmax_{\vx \in \calD_U} \left(-\sum_c P_\theta(c \mid \vx)\ln P_\theta(c \mid \vx)\right)$.
+    \item \textbf{Query-by-Committee (QBC):} Maintains an ensemble committee $\{f_1, \dots, f_C\}$ (approximate Version Space) and queries the instance maximizing vote entropy / disagreement.
+\end{itemize}
+
+\section{Self-Supervised Learning: Contrastive (InfoNCE) and Masked Pretraining}
+
+\textbf{Self-Supervised Learning (SSL)} learns rich representations from unlabeled data alone by generating supervisory labels from the input structure itself:
+\begin{enumerate}
+    \item \textbf{Contrastive Learning (SimCLR --- Chen et al., 2020):} Create two stochastically augmented views $(\tilde{\vx}_i, \tilde{\vx}_j)$ of the same image (random crop, color jitter) as a *positive pair*, and treat all $2(N-1)$ other augmented images in the batch as *negatives*. Optimize the \textbf{InfoNCE (NT-Xent)} loss over normalized embeddings $\vz = g(f(\tilde{\vx}))$:
+    \[
+    \calL_{i,j} = -\ln \frac{\exp\bigl(\mathrm{sim}(\vz_i, \vz_j)/\tau\bigr)}{\sum_{k=1}^{2N} \mathbb{I}[k \neq i] \exp\bigl(\mathrm{sim}(\vz_i, \vz_k)/\tau\bigr)},
+    \]
+    where $\mathrm{sim}(\mathbf{u}, \mathbf{v}) = \frac{\mathbf{u}^T\mathbf{v}}{\|\mathbf{u}\|\|\mathbf{v}\|}$ and $\tau$ is temperature.
+    \item \textbf{Masked Prediction (BERT / MAE):} Mask out $15\%$ of text tokens (BERT) or $75\%$ of image patches (Masked Autoencoder) and train the network to reconstruct the missing content from visible context.
+\end{enumerate}
+
+\section{Worked Trace: Graph Label Propagation}
+
+\begin{exbox}{Hand Calculation: 1-Step Label Propagation on a 3-Node Graph}
+Suppose Node 1 is labeled $y_1 = 1$, Node 3 is labeled $y_3 = 0$, and Node 2 is unlabeled ($y_2^{(0)} = 0.5$) in a weighted graph with edges $w_{12} = 3, w_{23} = 1$ (and $0$ elsewhere).
+For Node 2, transition weights are $T_{21} = \frac{3}{4} = 0.75$ and $T_{23} = \frac{1}{4} = 0.25$.
+One harmonic propagation update (clamping labeled Nodes 1 and 3 to $1$ and $0$):
+\[
+y_2^{(1)} = T_{21} y_1 + T_{23} y_3 = 0.75(1) + 0.25(0) = \mathbf{0.75} \implies \text{Node 2 classified as Class } 1!
+\]
+\end{exbox}
+
+\section{Co-Training \& SimCLR Contrastive Pipeline Diagrams}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    \node[blk, minimum width=2.2cm] (x) {Unlabeled $\vx$};
+    \node[blkblue, above right=0.35cm and 0.9cm of x, minimum width=2.3cm] (t1) {Augment $\tilde{\vx}_i$};
+    \node[blkblue, below right=0.35cm and 0.9cm of x, minimum width=2.3cm] (t2) {Augment $\tilde{\vx}_j$};
+    \node[blkgreen, right=0.9cm of t1, minimum width=2.4cm] (e1) {Encoder $f$ + $g(\cdot)$\\$\vz_i$};
+    \node[blkgreen, right=0.9cm of t2, minimum width=2.4cm] (e2) {Encoder $f$ + $g(\cdot)$\\$\vz_j$};
+    \node[blkpurple, right=1.0cm of $(e1)!0.5!(e2)$, minimum width=2.8cm] (nce) {InfoNCE Loss\\Maximize $\mathrm{sim}(\vz_i, \vz_j)$};
+    \draw[arr] (x.east) -- (t1.west);
+    \draw[arr] (x.east) -- (t2.west);
+    \draw[arr] (t1) -- (e1);
+    \draw[arr] (t2) -- (e2);
+    \draw[arr] (e1.east) -- (nce.west);
+    \draw[arr] (e2.east) -- (nce.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SimCLR Contrastive Self-Supervised Learning Architecture.}
+\label{fig:simclr}
+\end{figure}
+
+\section{Python Implementation: Label Propagation \& InfoNCE Loss}
+
+\begin{lstlisting}[caption={Chapter 27: PyTorch InfoNCE Contrastive Loss and Sklearn LabelSpreading}]
+import torch
+import torch.nn.functional as F
+
+def info_nce_loss(z1, z2, tau=0.2):
+    z = F.normalize(torch.cat([z1, z2], dim=0), dim=1)  # (2N, D)
+    N = z1.size(0)
+    sim = (z @ z.T) / tau
+    sim.fill_diagonal_(-1e9)
+    targets = torch.cat([torch.arange(N, 2*N), torch.arange(0, N)]).to(z.device)
+    return F.cross_entropy(sim, targets)
+
+z1, z2 = torch.randn(16, 64), torch.randn(16, 64)
+print("Random InfoNCE Loss (~ln 31 = 3.43):", round(float(info_nce_loss(z1, z2)), 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 27 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Semi-supervised methods exploit unlabeled geometry via the \textbf{Smoothness}, \textbf{Cluster}, or \textbf{Manifold} assumptions.
+    \item \textbf{Co-Training} requires two conditionally independent, individually sufficient views; \textbf{Label Propagation} solves harmonic diffusion over similarity graphs.
+    \item \textbf{Active Learning} minimizes labeling budget via Least Confidence, Margin, Entropy, or Query-by-Committee disagreement.
+    \item \textbf{SimCLR (InfoNCE)} pulls augmented positive pairs together while repelling batch negatives; \textbf{MAE} masks $75\%$ of spatially redundant image patches.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Multimodal Contrastive Pretraining (CLIP) \& Active Sampling Pitfalls}
+
+\begin{enumerate}
+    \item \textbf{Multimodal Contrastive Learning (CLIP --- Radford et al., 2021):} Applies symmetric InfoNCE across $N$ paired \texttt{(image, text)} embeddings $(\mathbf{v}_i, \mathbf{t}_i)$ rather than augmented single-modality views, enabling zero-shot image classification on unseen categories simply by embedding prompt templates like ``a photo of a \{class\}''.
+    \item \textbf{Outlier Trap in Naive Uncertainty Sampling:} Pure Entropy/Least-Confidence active learning frequently queries isolated noisy outliers far from the main data manifold rather than representative boundary regions! \textbf{Density-Weighted Active Learning} (or Core-Set / BADGE gradient clustering) balances uncertainty with representativeness and batch diversity.
+    \item \textbf{FixMatch (Consistency + Pseudo-Labeling):} Combines weak augmentation for confident pseudo-label generation ($\max \hat{p} \ge 0.95$) with strong augmentation (RandAugment) for cross-entropy consistency training, achieving near-supervised accuracy with $<1\%$ labels.
+\end{enumerate}
+
+\section{Worked Trace: InfoNCE Temperature Scaling \& Paradigm Matrix}
+\begin{exbox}{Hand Calculation: Effect of Temperature $\tau$ in Contrastive InfoNCE}
+Suppose an anchor embedding has normalized cosine similarity $s_+ = 0.80$ with its positive augmentation and $s_- = 0.40$ with a single negative example:
+\begin{itemize}
+    \item \textbf{Sharp temperature ($\tau = 0.2$):} Logits are $[4.0, 2.0]$. Positive probability $p_+ = \frac{e^4}{e^4 + e^2} = \frac{1}{1+e^{-2}} = \mathbf{0.8808}$, loss $= -\ln(0.8808) = \mathbf{0.127}$.
+    \item \textbf{Soft temperature ($\tau = 1.0$):} Logits are $[0.8, 0.4]$. Positive probability $p_+ = \frac{1}{1+e^{-0.4}} = \mathbf{0.5987}$, loss $= -\ln(0.5987) = \mathbf{0.513}$.
+\end{itemize}
+Smaller $\tau$ amplifies penalty on hard negatives ($s_-$ close to $s_+$) while saturating easily separated pairs!
+\end{exbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.7cm} p{3.3cm} p{3.3cm} X}
+\toprule
+Paradigm & Supervision Source & Core Assumption & Primary Failure / Collapse Mode \\
+\midrule
+Self-Training & High-confidence pseudo-labels & Smooth decision boundary & Confirmation bias if early errors repeat. \\
+Co-Training & Two independent feature views & Conditional independence given $y$ & Correlated views yield zero mutual gain. \\
+Label Propagation & Graph adjacency affinity & Local manifold smoothness & High degree hubs dominate; $O(n^2)$ graph cost. \\
+SimCLR (Contrastive) & Augmented pair vs.\ negatives & Augmentation invariance & Representation collapse without strong negatives. \\
+MAE (Generative) & Masked patch pixels ($75\%$) & Spatial/semantic redundancy & Pixel loss over-focuses on textures vs.\ semantics. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Semi-Supervised and Self-Supervised Learning Paradigms.}
+\end{table}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{27.\arabic*}]
+    \item Compute Least Confidence, Margin, and Entropy scores for three unlabeled instances with class posteriors $(0.90, 0.05, 0.05)$, $(0.48, 0.47, 0.05)$, and $(0.35, 0.33, 0.32)$. Which instance does each metric select?
+    \item Explain why the two views in Co-Training must be \textit{conditionally independent given the class} rather than identical copies.
+    \item Explain the role of temperature $\tau$ in the SimCLR InfoNCE loss.
+    \item Contrast Self-Training (Pseudo-Labeling) vs.\ Graph Label Propagation on computational cost and transductive nature.
+    \item Explain why MAE masks $75\%$ of image patches whereas BERT masks only $15\%$ of text tokens.
+    \item Explain \textbf{dimensional collapse} in Siamese self-supervised learning and how InfoNCE negatives (SimCLR) or stop-gradient + predictor (BYOL/SimSiam) prevent it.
+    \item Contrast \textbf{pool-based active learning} against \textbf{stream-based selective sampling} in high-throughput annotation pipelines.
+\end{enumerate}

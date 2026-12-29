@@ -294,6 +294,55 @@ Set $m = \lceil \sqrt{18} \rceil = 5$:
     \item \textbf{Pohlig--Hellman Algorithm:} If the group order $p - 1$ factors completely into small primes $\prod q_i^{e_i}$, an attacker solves the DLP modulo each $q_i^{e_i}$ separately and combines the results via CRT! Therefore, cryptographic primes must have $p - 1$ divisible by a large prime $q$ (e.g., safe prime $p = 2q + 1$).
 \end{itemize}
 
+\subsection{Integer Factorization: Pollard's $\rho$ Algorithm \& Quadratic Sieve}
+While primality testing (Miller--Rabin) runs in polynomial time, factoring large composites $n = pq$ remains computationally hard. Two foundational factoring algorithms bridge classroom number theory and modern cryptanalytic bounds:
+
+\begin{algobox}{Pollard's $\rho$ (Rho) Factoring Algorithm with Floyd Cycle Detection}
+Given composite $n$, choose pseudo-random polynomial $f(x) = (x^2 + c) \bmod n$ (typically $c = 1$) and initial seed $x_0 = y_0 = 2$:
+\begin{algorithmic}[1]
+\State $x \leftarrow 2,\ y \leftarrow 2,\ d \leftarrow 1$
+\While{$d = 1$}
+    \State $x \leftarrow (x^2 + 1) \bmod n$ \Comment{Tortoise: 1 step}
+    \State $y \leftarrow ((y^2 + 1)^2 + 1) \bmod n$ \Comment{Hare: 2 steps}
+    \State $d \leftarrow \gcd(|x - y|, n)$
+\EndWhile
+\If{$d < n$} \Return non-trivial factor $d$ \Else\ \Return failure (retry with new $c$ or $x_0$) \EndIf
+\end{algorithmic}
+By the Birthday Paradox modulo an unknown prime factor $p \mid n$, $x_i \equiv x_{2i} \pmod p$ occurs in $O(\sqrt{p}) = O(n^{1/4})$ steps!
+\end{algobox}
+
+\begin{examplebox}{Pollard's $\rho$ Trace on $n = 8051$ and Quadratic Sieve on $n = 1649$}
+\textbf{Part A: Pollard's $\rho$ on $n = 8051$ with $f(x) = x^2 + 1 \bmod 8051$, $x_0 = y_0 = 2$:}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{ccccc}
+\toprule
+Step & Tortoise $x$ & Hare $y$ & $|x - y|$ & $\gcd(|x-y|, 8051)$ \\
+\midrule
+1 & $2^2+1 = 5$ & $5^2+1 = 26$ & $21$ & $1$ \\
+2 & $5^2+1 = 26$ & $(677)^2+1 \bmod 8051 = 7474$ & $7448$ & $1$ \\
+3 & $26^2+1 = 677$ & $(7474^2+1)\dots \bmod 8051 = 871$ & $194$ & $\mathbf{97}$ (Factor found!) \\
+\bottomrule
+\end{tabular}
+\end{center}
+Thus $8051 = 97 \times 83$ in just 3 iterations!
+
+\textbf{Part B: Quadratic Sieve (Congruence of Squares) on $n = 1649$:}
+Let $s = \lceil \sqrt{1649} \rceil = 41$ and factor base $\mathcal{B} = \{2, 5, 7\}$. Testing $Q(x) = x^2 - 1649$ yields $\mathcal{B}$-smooth values:
+\begin{align*}
+    x = 41 &: 41^2 - 1649 = 32 = 2^5 \quad &\longrightarrow\quad &\mathbf{v}_{41} = (1, 0, 0) \pmod 2 \\
+    x = 43 &: 43^2 - 1649 = 200 = 2^3 \cdot 5^2 \quad &\longrightarrow\quad &\mathbf{v}_{43} = (1, 0, 0) \pmod 2 \\
+    x = 47 &: 47^2 - 1649 = 560 = 2^4 \cdot 5^1 \cdot 7^1 \quad &\longrightarrow\quad &\mathbf{v}_{47} = (0, 1, 1) \pmod 2 \\
+    x = 58 &: 58^2 - 1649 = 1715 = 5^1 \cdot 7^3 \quad &\longrightarrow\quad &\mathbf{v}_{58} = (0, 1, 1) \pmod 2.
+\end{align*}
+Linear algebra over $\GF(2)$ finds $\mathbf{v}_{47} \oplus \mathbf{v}_{58} = (0, 0, 0)$. Multiplying those relations gives:
+\[
+    X = 47 \cdot 58 \equiv 1077 \pmod{1649}, \qquad Y = \sqrt{2^4 \cdot 5^2 \cdot 7^4} = 2^2 \cdot 5 \cdot 7^2 = 980.
+\]
+Since $X^2 \equiv Y^2 \pmod{1649}$ and $X \not\equiv \pm Y$, $\gcd(1077 - 980, 1649) = \gcd(97, 1649) = \mathbf{97}$, yielding $1649 = 17 \times 97$!
+\end{examplebox}
+
 \section*{Chapter 6 Practice Exercises}
 \begin{enumerate}
     \item Compute $\phi(1080)$ and evaluate $3^{2025} \bmod 35$ using Euler's Theorem.

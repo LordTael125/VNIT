@@ -1,0 +1,134 @@
+% ==============================================================================
+% ch31_zero_trust_sase.tex
+% ==============================================================================
+\chapter{Zero-Trust Enterprise Networks, mTLS Mesh \& SASE}
+\label{ch:ch31}
+
+\begin{objbox}{CO1, CO3 --- Perimeter Collapse, SPIFFE/mTLS Mesh, WireGuard \& DDoS Scrubbing}
+\begin{itemize}
+    \item Diagnose why castle-and-moat perimeter firewalls fail in hybrid cloud and remote-work architectures.
+    \item Architect \textbf{Zero-Trust Architecture (NIST SP 800-207)}: continuous identity verification, micro-segmentation, and least-privilege Policy Enforcement Points.
+    \item Detail \textbf{Service Mesh (Istio / Envoy)} mutual TLS (\textbf{mTLS}), \textbf{SPIFFE/SPIRE} workload identities, and \textbf{WireGuard} Noise-protocol kernel tunnels.
+    \item Design \textbf{SASE} and \textbf{BGP Anycast + FlowSpec} distributed DDoS scrubbing fabrics.
+\end{itemize}
+\end{objbox}
+
+\section{Collapse of the Castle-and-Moat Perimeter}
+\label{sec:ch31_zero_trust}
+
+Traditional enterprise security assumed an ``M\&M'' model: hard crunchy perimeter firewall outside, soft trusted intranet inside. Once an attacker phished a single laptop or compromised one container, lateral movement inside the corporate LAN went unchecked. Cloud migrations (AWS/GCP), SaaS (Microsoft 365), and remote employees dissolved the physical perimeter completely.
+
+\textbf{Zero-Trust Architecture (NIST SP 800-207)} enforces \textit{``Never Trust, Always Verify''}: network location (being on the corporate Wi-Fi or VPN IP subnet) confers \textbf{zero implicit privilege}. Every request is authenticated and authorized per-session based on cryptographic user/workload identity, device posture, and continuous context.
+
+\section{mTLS Service Mesh (Envoy/Istio) \& WireGuard Tunnels}
+\label{sec:ch31_mtls_wireguard}
+
+\begin{itemize}
+    \item \textbf{Microservices \& mTLS Service Mesh (Istio / Envoy / Cilium):} Inside Kubernetes clusters, pods scale dynamically and rotate ephemeral IPs every minute---rendering IP-based firewalls obsolete. \textbf{SPIFFE/SPIRE} issues short-lived X.509 cryptographic workload certificates encoding semantic identity (\texttt{spiffe://cluster.local/ns/prod/sa/payments}). Envoy sidecar proxies (or kernel eBPF in ambient/Cilium mode) transparently enforce \textbf{mutual TLS (mTLS)} between every microservice pair, rotating keys hourly and applying fine-grained L7 RBAC (\texttt{Allow GET /balance only from checkout-svc}).
+    \item \textbf{WireGuard Kernel VPN:} Replaces bloated $100{,}000$-line IPsec/OpenVPN stacks with a $\sim 4{,}000$-line Linux kernel module using fixed modern cryptography (ChaCha20-Poly1305, Curve25519, BLAKE2s) and \textbf{Cryptokey Routing} (statelessly binding each peer's public key to allowed internal IP prefixes), achieving multi-Gbps throughput with silent stealth against port scanners.
+\end{itemize}
+
+\section{SASE \& Distributed DDoS Scrubbing (Anycast + FlowSpec)}
+\label{sec:ch31_sase_ddos}
+
+\textbf{Secure Access Service Edge (SASE)} converges SD-WAN connectivity with cloud-delivered security (Zero-Trust Network Access ZTNA, Cloud Access Security Broker CASB, Firewall-as-a-Service) across globally distributed edge PoPs, avoiding backhauling remote user cloud traffic through corporate HQ data centers.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkred, minimum width=2.8cm] (atk) {\textbf{Botnet Flood}\\($2\text{ Tbps}$ UDP Amp)};
+    \node[blkamber, right=1.2cm of atk, minimum width=3.2cm] (any) {\textbf{Global Anycast PoPs}\\Absorb Attack Locally\\+ eBPF \texttt{XDP\_DROP}};
+    \node[blkgreen, right=1.2cm of any, minimum width=3.0cm] (tun) {\textbf{Clean Tunnel}\\(GRE / WireGuard)\\to Origin Enterprise};
+    \node[blkpurple, below=0.9cm of any, minimum width=5.6cm] (fs) {\textbf{BGP FlowSpec (RFC 8955)}\\Broadcasts 5-tuple / packet-length drop filters across upstream peers};
+
+    \draw[arr, color=netAccent] (atk) -- (any);
+    \draw[arr, color=netGreen] (any) -- (tun);
+    \draw[darr] (fs.north) -- (any.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cloudflare-Style Magic Transit DDoS Scrubbing Combining BGP Anycast, eBPF XDP, and BGP FlowSpec.}
+\label{fig:ch31_ddos}
+\end{figure}
+
+Against multi-Tbps volumetric DDoS floods, an enterprise's $10\text{ Gbps}$ uplink saturates instantly before its on-premise firewall sees a packet. \textbf{Distributed Scrubbing Centers} defend via:
+\begin{enumerate}
+    \item \textbf{BGP Anycast Diversion:} During attack (or always-on in Magic Transit), the scrubbing provider announces the victim's \texttt{/24} prefix from 200+ global PoPs, diluting the flood locally near attack sources and discarding junk via XDP/P4 filters before forwarding clean traffic over GRE/WireGuard tunnels.
+    \item \textbf{BGP FlowSpec (RFC 8955):} Disseminates fine-grained L3/L4 firewall rules (\texttt{dst=Victim, proto=UDP, srcPort=123, len>500 -> rate-limit 0}) inside BGP \texttt{UPDATE}s so upstream transit providers drop amplification packets directly at network borders!
+\end{enumerate}
+
+\begin{tracebox}{Worked Zero-Trust \& BGP FlowSpec Defense Scenario}
+An enterprise origin (\texttt{198.51.100.0/24}) suffers a $400\text{ Gbps}$ NTP monlist amplification attack (\texttt{UDP srcPort=123, pkt\_len=468 B}) saturating its $2\times 10\text{ Gbps}$ ISP links.
+\begin{itemize}
+    \item \textbf{Step 1 (Remote Triggered Blackhole RTBH failure):} Dropping all traffic to \texttt{198.51.100.10/32} kills legitimate HTTPS users too (\textbf{collateral outage}).
+    \item \textbf{Step 2 (BGP FlowSpec + Anycast Scrubbing):} Sending a FlowSpec NLRI matching \texttt{(DstPrefix=198.51.100.10/32, Proto=17, SrcPort=123, Length>=400 -> traffic-rate 0)} instructs upstream routers to drop \textit{only} the NTP flood while legitimate TCP/443 traffic continues uninterrupted!
+\end{itemize}
+\end{tracebox}
+
+\section{SPIFFE Identity Plane \& WireGuard Cryptokey Handshake}
+\label{sec:ch31_spiffe_wg}
+
+In an Envoy/Istio Zero-Trust Service Mesh, \textbf{SPIRE} attests container kernel attributes (namespace, service account, UID) before minting short-lived X.509 \textbf{SVIDs} (SPIFFE Verifiable Identity Documents) encoding a URI Subject Alternative Name (\texttt{spiffe://prod.vnit/ns/pay/sa/api}). Envoy sidecars terminate external requests, verify mutual TLS certificates against SPIRE's trust bundle, and enforce L7 HTTP method/path RBAC before forwarding.
+
+Similarly, \textbf{WireGuard} implements the Noise\_IKpsk2 handshake in a single RTT: each peer maps \texttt{(PublicKey -> AllowedIPs)}. Upon receiving an encrypted UDP packet, the kernel decrypts via ChaCha20-Poly1305, verifies the inner source IP resides inside that peer's \texttt{AllowedIPs} list (preventing IP spoofing), and forwards---combining firewall anti-spoofing and routing into one minimal table.
+
+\section{BGP FlowSpec Encoding \& Zero-Trust Policy Matrix}
+\label{sec:ch31_flowspec_table}
+
+BGP FlowSpec (RFC 8955) encodes stateless match-action firewall rules inside dedicated MP-BGP AFI/SAFI (\texttt{1/133} IPv4, \texttt{2/133} IPv6) NLRIs validated against RPKI/BGP origin reachability (preventing malicious peers from injecting FlowSpec drops for prefixes they do not own!).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{3.2cm} X}
+\toprule
+Security Mechanism & Enforcement Layer & Primary Threat Mitigated \\
+\midrule
+SPIFFE + Envoy mTLS & L7 Service Mesh & Lateral microservice spoofing \& east--west plaintext eavesdropping. \\
+WireGuard Kernel VPN & L3 Kernel Tunnel & Untrusted Wi-Fi/WAN snooping \& port-scan exposure via Cryptokey Routing. \\
+SASE / ZTNA & Cloud Edge PoPs & Legacy VPN backhaul bottlenecks \& over-privileged remote subnet access. \\
+Anycast + XDP Scrub & Global Edge NICs & Multi-Tbps volumetric UDP/SYN floods ahead of kernel \texttt{sk\_buff}. \\
+BGP FlowSpec & Upstream Transit Routers & Surgical L3/L4 amplification filtering without victim RTBH collateral outage. \\
+\bottomrule
+\end{tabularx}
+\caption{Defense-in-Depth Zero-Trust and Distributed Edge Mitigation Architecture.}
+\label{tab:ch31_zt_matrix}
+\end{table}
+
+\section{Zero-Trust Continuous Posture Evaluation \& Policy Engine}
+\label{sec:ch31_pdp_pep}
+
+NIST SP 800-207 decomposes Zero-Trust into a \textbf{Policy Decision Point (PDP)} (Policy Engine + Policy Administrator evaluating device OS patch level, user MFA risk score, and SPIFFE SVID validity dynamically) and distributed \textbf{Policy Enforcement Points (PEPs)} (Envoy proxies, Cilium eBPF gates, SASE cloud gateways). Crucially, session authorization is \textit{not} static at login: if an endpoint's EDR telemetry flags malware execution mid-session, the PDP revokes the short-lived token and tears down active mTLS/WireGuard tunnels in seconds!
+
+\section{Post-Quantum Cryptography (PQC) Readiness in TLS 1.3 \& WireGuard}
+\label{sec:ch31_pqc}
+
+Adversaries today practice \textbf{``Harvest Now, Decrypt Later''}: recording encrypted corporate WAN and mTLS traffic until fault-tolerant quantum computers break RSA-2048 and ECDH Curve25519 via Shor's Algorithm. Zero-Trust meshes and SASE providers are migrating to NIST-standardized \textbf{ML-KEM (Kyber)} hybrid key exchange (\texttt{X25519MLKEM768}) inside TLS 1.3 and QUIC, adding $\sim 1.2\text{ KB}$ to initial handshake flights while preserving wire-speed symmetric AES-256-GCM / ChaCha20 encryption.
+
+\begin{netbox}{Operational Pitfall: mTLS Sidecar Latency vs.\ Ambient / eBPF Mesh}
+Injecting an Envoy user-space sidecar container into every Kubernetes pod adds two extra localhost TCP/TLS traversals per hop ($\sim 1\text{--}3\text{ ms}$ tail latency overhead and gigabytes of RAM across $1{,}000$-pod nodes). Next-generation \textbf{Ambient Mesh (Istio)} and \textbf{Cilium eBPF} offload L4 mTLS into shared node-level ztunnel/kernel WireGuard primitives, cutting service-mesh RAM overhead by $> 70\%$ while keeping Zero-Trust SPIFFE identity guarantees intact!
+\end{netbox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch31_exercises}
+
+Zero-Trust replaces implicit subnet trust with per-request identity enforcement via SPIFFE/mTLS service meshes and WireGuard cryptokey tunnels, while SASE and BGP Anycast + FlowSpec shift firewalling and Tbps DDoS scrubbing out to distributed cloud edges.
+
+\begin{enumerate}
+    \item Why does IP-based ACL firewalling fail inside dynamic Kubernetes clusters, and how do SPIFFE/SPIRE + mTLS solve workload authentication?
+    \item Explain WireGuard's \textbf{Cryptokey Routing} table and why WireGuard ignores unauthenticated packets silently without sending ICMP errors.
+    \item Contrast \textbf{RTBH (Remote Triggered Blackhole)} with \textbf{BGP FlowSpec (RFC 8955)} during a targeted TCP SYN or UDP amplification flood.
+    \item Why must an Anycast DDoS scrubbing architecture return clean packets to the origin via an encapsulated GRE/WireGuard tunnel rather than direct public BGP routing?
+    \item Compare sidecar-based service meshes (Envoy per pod) vs.\ sidecarless eBPF meshes (Cilium) in terms of tail latency and memory overhead.
+    \item Distinguish the \textbf{Policy Decision Point (PDP)} from the \textbf{Policy Enforcement Point (PEP)} in NIST SP 800-207 Zero-Trust Architecture.
+    \item Why does Zero-Trust prefer short-lived ($1\text{-hour}$) SPIFFE certificates over static 1-year TLS certificates and IP ACLs?
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Zero-Trust, WireGuard \& BGP FlowSpec}
+Contrast perimeter firewalling against NIST SP 800-207 continuous PDP/PEP verification using SPIFFE SVIDs and WireGuard Cryptokey Routing, and compare surgical BGP FlowSpec (RFC 8955) amplification drops against collateral-damage RTBH blackholing.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 31)}
+\textbf{Standards \& Papers:} Rose et al.\ (NIST SP 800-207, \textit{Zero Trust Architecture}); Donenfeld (NDSS 2017), \textit{WireGuard: Next Generation Kernel Network Tunnel}; Lo et al.\ (RFC 8955, BGP FlowSpec); SPIFFE/SPIRE \& Cloudflare Magic Transit Whitepapers.
+\end{netbox}
+\clearpage

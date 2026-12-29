@@ -1,0 +1,226 @@
+% ==============================================================================
+% Chapter 23: Reinforcement Learning Foundations (MDPs, Bellman, Q-Learning)
+% ==============================================================================
+\chapter{Reinforcement Learning Foundations: MDPs, Dynamic Programming, and \texorpdfstring{$Q$}{Q}-Learning}
+\label{ch:reinforcement_learning}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 6 | CO1, CO2, CO4, CO5)}
+\textbf{Topics Covered:} Agent--environment loop; Markov Decision Processes (\texttt{MDPs}: $\mathcal{S}, \mathcal{A}, P, R, \gamma$); Discounted return and exploration--exploitation trade-off; Bellman Expectation \& Optimality Equations; Policy Iteration vs.\ Value Iteration (\textbf{$2 \times 2$ Gridworld Numerical Trace}); Model-free Monte Carlo vs.\ Temporal Difference (\texttt{TD(0)}); On-policy \textbf{\texttt{SARSA}} vs.\ Off-policy \textbf{$Q$-Learning} updates.\\
+\textbf{Learning Outcomes:} Formulate sequential decision tasks as MDPs, solve Bellman equations via Value Iteration by hand, prove Bellman contraction, and contrast on-policy SARSA against off-policy Q-Learning.
+\end{notebox}
+
+\section{The Reinforcement Learning Paradigm and MDPs}
+
+Unlike supervised learning (which learns from static labeled pairs $(\vx_i, y_i^*)$), a \textbf{Reinforcement Learning (RL)} agent learns by interacting sequentially with an uncertain environment, receiving delayed scalar rewards $r_t$ without ever being told the optimal action directly.
+
+\begin{defbox}{Markov Decision Process (MDP) Tuple}
+A finite MDP is defined by $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$:
+\begin{itemize}
+    \item $\mathcal{S}$: Finite state space; $\mathcal{A}$: finite action space.
+    \item $P(s' \mid s, a) = \Pr(S_{t+1} = s' \mid S_t = s, A_t = a)$: Markov state transition dynamics.
+    \item $R(s, a, s') = \E[R_{t+1} \mid S_t=s, A_t=a, S_{t+1}=s']$: Immediate expected reward.
+    \item $\gamma \in [0, 1)$: Discount factor weighting immediate vs.\ future rewards.
+\end{itemize}
+The agent follows a stochastic or deterministic policy $\pi(a \mid s) = \Pr(A_t = a \mid S_t = s)$ to maximize expected \textbf{discounted return}:
+\[
+G_t = \sum_{k=0}^{\infty} \gamma^k R_{t+k+1} = R_{t+1} + \gamma G_{t+1}.
+\]
+\end{defbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.2cm and 2.5cm]
+    \node[blkblue, minimum width=3.0cm] (ag) {\textbf{Agent}\\Policy $\pi(a\mid s)$, Value $Q(s,a)$};
+    \node[blkgreen, below=1.4cm of ag, minimum width=3.4cm] (env) {\textbf{Environment}\\Dynamics $P(s'\mid s,a)$, Reward $R$};
+    \draw[arr] (ag.east) -- ++(1.4,0) |- node[pos=0.25, right, font=\scriptsize] {Action $A_t$} (env.east);
+    \draw[arr] (env.west) -- ++(-1.4,0) |- node[pos=0.25, left, font=\scriptsize] {State $S_{t+1}$, Reward $R_{t+1}$} (ag.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The Agent--Environment Interaction Loop in a Markov Decision Process.}
+\label{fig:rl_loop}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=1.05]
+    % 2x2 Gridworld left
+    \begin{scope}[shift={(0,0)}]
+        \draw[thick, mlPrimary] (0,0) rectangle (3.2,3.2);
+        \draw[thick, mlPrimary] (1.6,0) -- (1.6,3.2);
+        \draw[thick, mlPrimary] (0,1.6) -- (3.2,1.6);
+        \fill[mlGreen!18] (1.6,0) rectangle (3.2,1.6);
+        \node[font=\footnotesize\bfseries] at (0.8,2.6) {$s_1$};
+        \node[font=\scriptsize, mlSecondary] at (0.8,2.1) {$V^*=8.0$};
+        \node[font=\footnotesize\bfseries] at (2.4,2.6) {$s_2$};
+        \node[font=\scriptsize, mlSecondary] at (2.4,2.1) {$V^*=10.0$};
+        \node[font=\footnotesize\bfseries] at (0.8,1.0) {$s_3$};
+        \node[font=\scriptsize, mlSecondary] at (0.8,0.5) {$V^*=10.0$};
+        \node[font=\footnotesize\bfseries, mlGreen] at (2.4,0.8) {Goal $G$};
+        \draw[arr, mlAccent] (1.1,2.4) -- (1.9,2.4);
+        \draw[arr, mlAccent] (2.4,1.9) -- (2.4,1.2);
+        \draw[arr, mlAccent] (1.1,0.8) -- (1.9,0.8);
+        \node[below, font=\footnotesize\bfseries] at (1.6,-0.2) {$2\times 2$ Gridworld Optimal $V^*$ \& $\pi^*$};
+    \end{scope}
+    % Cliff Walking right
+    \begin{scope}[shift={(5.0,0)}]
+        \draw[thick, mlPrimary] (0,0) rectangle (4.8,2.4);
+        \fill[mlAccent!20] (0.8,0) rectangle (4.0,0.6);
+        \draw[step=0.6cm, gray!40] (0,0) grid (4.8,2.4);
+        \node[font=\scriptsize\bfseries, mlAccent] at (2.4,0.3) {THE CLIFF ($r=-100$)};
+        \node[font=\scriptsize\bfseries] at (0.3,0.3) {S};
+        \node[font=\scriptsize\bfseries, mlGreen] at (4.5,0.3) {G};
+        \draw[ultra thick, mlSecondary, ->] (0.3,0.5) -- (0.3,0.9) -- (4.5,0.9) -- (4.5,0.5);
+        \draw[ultra thick, dashed, mlPurple, ->] (0.3,0.5) -- (0.3,2.1) -- (4.5,2.1) -- (4.5,0.5);
+        \node[font=\scriptsize, mlSecondary] at (2.4,1.15) {$Q$-Learning (edge)};
+        \node[font=\scriptsize, mlPurple] at (2.4,1.85) {SARSA (safe upper)};
+        \node[below, font=\footnotesize\bfseries] at (2.4,-0.2) {Off-Policy $Q$-Learning vs.\ On-Policy SARSA};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Converged $2 \times 2$ Gridworld Values (left) and Cliff-Walking Policy Contrast (right).}
+\label{fig:gridworld_cliff}
+\end{figure}
+
+\section{Value Functions and the Bellman Equations}
+
+The \textbf{state-value function} $V^\pi(s)$ and \textbf{action-value function} $Q^\pi(s, a)$ measure expected return starting from $s$ (or $(s, a)$) under policy $\pi$:
+\[
+V^\pi(s) = \E_\pi[G_t \mid S_t = s], \qquad Q^\pi(s, a) = \E_\pi[G_t \mid S_t = s, A_t = a].
+\]
+Decomposing $G_t = R_{t+1} + \gamma G_{t+1}$ gives the linear \textbf{Bellman Expectation Equations}:
+\[
+V^\pi(s) = \sum_{a \in \mathcal{A}} \pi(a \mid s) \sum_{s' \in \mathcal{S}} P(s' \mid s, a) \Bigl[ R(s, a, s') + \gamma V^\pi(s') \Bigr].
+\]
+The optimal value functions $V^*(s) = \max_\pi V^\pi(s)$ and $Q^*(s, a) = \max_\pi Q^\pi(s, a)$ satisfy the nonlinear \textbf{Bellman Optimality Equations}:
+\begin{align*}
+V^*(s) &= \max_{a \in \mathcal{A}} \sum_{s'} P(s' \mid s, a)\bigl[R(s, a, s') + \gamma V^*(s')\bigr], \\
+Q^*(s, a) &= \sum_{s'} P(s' \mid s, a)\bigl[R(s, a, s') + \gamma \max_{a'} Q^*(s', a')\bigr].
+\end{align*}
+Once $Q^*$ is known, the optimal deterministic policy is extracted greedily without needing the transition model $P$: $\pi^*(s) = \argmax_a Q^*(s, a)$.
+
+\section{Dynamic Programming: Policy Iteration vs.\ Value Iteration}
+
+When the MDP model $(P, R)$ is fully known:
+\begin{itemize}
+    \item \textbf{Policy Iteration:} Alternates (1) \textit{Policy Evaluation} (solving $V^{\pi_k}$ iteratively until convergence) and (2) \textit{Policy Improvement} ($\pi_{k+1}(s) = \argmax_a Q^{\pi_k}(s, a)$). Guaranteed to converge to $\pi^*$ in finitely many policy steps.
+    \item \textbf{Value Iteration:} Combines evaluation and greedy improvement into a single Bellman optimality backup per state:
+    \[
+    V_{k+1}(s) \leftarrow \max_{a \in \mathcal{A}} \sum_{s'} P(s'\mid s, a)\bigl[R(s, a, s') + \gamma V_k(s')\bigr].
+    \]
+    Because the Bellman optimality operator $\mathcal{T}^*$ is a $\gamma$-contraction in $\|\cdot\|_\infty$ ($\|\mathcal{T}^* U - \mathcal{T}^* V\|_\infty \le \gamma \|U - V\|_\infty$), Banach's fixed-point theorem guarantees unique convergence to $V^*$ from any initialization!
+\end{itemize}
+
+\begin{exbox}{Worked Numerical Trace: Value Iteration on a $2 \times 2$ Gridworld}
+Consider states $\{s_1, s_2, s_3, G\}$ arranged in a $2 \times 2$ grid: $s_1$ (top-left), $s_2$ (top-right), $s_3$ (bottom-left), and absorbing goal $G$ (bottom-right, $V(G)=0$). Actions are deterministic (\texttt{Right}, \texttt{Down}, etc.) with step reward $r = -1$ everywhere except entering $G$ which yields $r = +10$. Discount factor $\gamma = 0.9$, initialized $V_0(s) = 0$.
+\begin{itemize}
+    \item \textbf{Iteration $k=1$:}
+    \begin{itemize}
+        \item $s_2 \xrightarrow{\text{Down}} G$: $V_1(s_2) = 10 + 0.9(0) = \mathbf{10.0}$.
+        \item $s_3 \xrightarrow{\text{Right}} G$: $V_1(s_3) = 10 + 0.9(0) = \mathbf{10.0}$.
+        \item $s_1 \xrightarrow{\text{Right/Down}} s_2 \text{ or } s_3$: $V_1(s_1) = -1 + 0.9(0) = \mathbf{-1.0}$.
+    \end{itemize}
+    \item \textbf{Iteration $k=2$:}
+    \begin{itemize}
+        \item $V_2(s_2) = \mathbf{10.0}$, $V_2(s_3) = \mathbf{10.0}$ (going directly to $G$ beats stepping back to $s_1$).
+        \item $V_2(s_1) = \max\bigl\{-1 + 0.9(10),\; -1 + 0.9(10)\bigr\} = \mathbf{8.0}$.
+    \end{itemize}
+    \item \textbf{Iteration $k=3$:} Values remain $(8.0, 10.0, 10.0, 0)$---exact convergence in 2 sweeps!
+\end{itemize}
+\end{exbox}
+
+\section{Model-Free Learning: SARSA vs.\ \texorpdfstring{$Q$}{Q}-Learning}
+
+When $P(s'\mid s,a)$ and $R$ are unknown, the agent samples transitions $(s_t, a_t, r_{t+1}, s_{t+1})$ via $\varepsilon$-greedy exploration (with probability $1-\varepsilon$ pick $\argmax_a Q(s, a)$; with probability $\varepsilon$ pick a random action).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.7cm} p{5.5cm} X}
+\toprule
+Algorithm & TD Update Rule ($Q(s_t, a_t) \leftarrow Q(s_t, a_t) + \alpha[\cdot]$) & Behavior \& Exploration Safety \\
+\midrule
+SARSA (On-Policy) & $r_{t+1} + \gamma Q(s_{t+1}, a_{t+1}) - Q(s_t, a_t)$ (uses actual $\varepsilon$-greedy $a_{t+1}$) & Learns value of the exploratory $\varepsilon$-greedy policy itself; chooses safer paths away from cliffs! \\
+$Q$-Learning (Off-Policy) & $r_{t+1} + \gamma \max_{a'} Q(s_{t+1}, a') - Q(s_t, a_t)$ (bootstraps greedy max) & Directly converges to optimal $Q^*$ regardless of exploratory behavior policy (provided all $(s,a)$ visited infinitely often). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of On-Policy SARSA vs.\ Off-Policy $Q$-Learning (Watkins, 1989).}
+\label{tab:sarsa_vs_qlearning}
+\end{table}
+
+\begin{exbox}{Hand Trace: One Step of $Q$-Learning}
+Suppose $Q(s_1, \text{Right}) = 2.0$, $\alpha = 0.5$, $\gamma = 0.9$. From $s_1$ the agent takes \texttt{Right}, receives $r = +4$, and lands in $s_2$ where $Q(s_2, \text{Up}) = 5.0$ and $Q(s_2, \text{Down}) = 3.0$:
+\[
+\delta_{\text{TD}} = 4 + 0.9 \max(5.0, 3.0) - 2.0 = 4 + 4.5 - 2.0 = 6.5,
+\]
+\[
+Q^{\text{new}}(s_1, \text{Right}) = 2.0 + 0.5(6.5) = \mathbf{5.25}.
+\]
+\end{exbox}
+
+\section{Monte Carlo vs.\ TD(\texorpdfstring{$\lambda$}{x}) Eligibility Traces}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.9cm} p{3.8cm} p{3.2cm} X}
+\toprule
+Method & Update Target & Bias / Variance & Online Non-Episodic? \\
+\midrule
+Monte Carlo (MC) & Full return $G_t = \sum_{k=0}^{T-t-1} \gamma^k R_{t+k+1}$ & Zero bias, high variance & No (must wait until episode end) \\
+TD(0) ($Q$-Learning) & $R_{t+1} + \gamma V(S_{t+1})$ & Biased toward initial $V$, low variance & Yes (updates every single step) \\
+TD($\lambda$) & $\lambda$-weighted multi-step return $G_t^\lambda$ & Tunable ($\lambda=0 \to \text{TD}(0)$, $\lambda=1 \to \text{MC}$) & Yes (via eligibility traces $e_t(s)$) \\
+\bottomrule
+\end{tabularx}
+\caption{Spectrum Between Dynamic Programming / TD(0) Bootstrapping and Monte Carlo Rollouts.}
+\label{tab:mc_vs_td}
+\end{table}
+
+\section{Python Implementation: Value Iteration vs.\ SARSA / \texorpdfstring{$Q$}{Q}-Learning}
+
+\begin{lstlisting}[caption={Chapter 23: Verifying Example 23.1 Value Iteration on 2x2 Gridworld}]
+import numpy as np
+
+# States: 0=s1, 1=s2, 2=s3, 3=Goal(absorbing)
+V = np.zeros(4)
+gamma = 0.9
+# Transitions: s1 -> {s2(-1), s3(-1)}, s2 -> {s1(-1), G(+10)}, s3 -> {s1(-1), G(+10)}
+for sweep in range(1, 4):
+    V_new = np.zeros(4)
+    V_new[0] = max(-1 + gamma * V[1], -1 + gamma * V[2])
+    V_new[1] = max(-1 + gamma * V[0], 10 + gamma * V[3])
+    V_new[2] = max(-1 + gamma * V[0], 10 + gamma * V[3])
+    V = V_new
+    print(f"Sweep {sweep}: V = {np.round(V, 2)}")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 23 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item MDPs are defined by $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$; optimal policy satisfies $\pi^*(s) = \argmax_a Q^*(s, a)$.
+    \item \textbf{Value Iteration} applies the Bellman optimality $\gamma$-contraction directly until convergence; \textbf{Policy Iteration} alternates evaluation and greedy improvement.
+    \item \textbf{SARSA} (on-policy) updates toward $Q(s_{t+1}, a_{t+1})$ (safer near cliffs under $\varepsilon$-greedy); \textbf{$Q$-Learning} (off-policy) updates toward $\max_{a'} Q(s_{t+1}, a')$.
+    \item TD(0) bootstraps with low variance online, whereas Monte Carlo waits for episodic full returns $G_t$ (unbiased, high variance).
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Convergence Conditions, Reward Shaping, and Model-Based RL}
+
+\begin{enumerate}
+    \item \textbf{Robbins--Monro Conditions for $Q$-Learning Convergence:} Tabular $Q$-Learning converges to $Q^*$ with probability $1$ provided every $(s, a)$ pair is visited infinitely often and step sizes $\alpha_t(s, a)$ satisfy $\sum_{t=0}^\infty \alpha_t = \infty$ and $\sum_{t=0}^\infty \alpha_t^2 < \infty$ (e.g., $\alpha_t = 1/N_t(s,a)$).
+    \item \textbf{Potential-Based Reward Shaping (Ng et al., 1999):} Adding heuristic intermediate rewards $F(s, a, s')$ often tricks RL agents into farming cyclic bonuses! Ng et al.\ proved that shaping $R'(s,a,s') = R(s,a,s') + \gamma \Phi(s') - \Phi(s)$ (difference of a state potential function $\Phi$) is necessary and sufficient to guarantee the \textbf{exact same optimal policy $\pi^*$} remains invariant!
+    \item \textbf{Dyna-Q (Model-Based + Model-Free Synergy):} Learns an approximate world model $(\hat{P}, \hat{R})$ from real transitions and interleaves real $Q$-updates with $k$ simulated planning updates sampled from $\hat{P}$, slashing sample complexity by an order of magnitude.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{23.\arabic*}]
+    \item Prove that the Bellman optimality operator $\mathcal{T}^*$ is a $\gamma$-contraction under the supremum norm $\|U - V\|_\infty = \max_s |U(s) - V(s)|$.
+    \item Explain the Cliff-Walking difference between SARSA and $Q$-Learning under $\varepsilon = 0.1$ exploration.
+    \item Perform two iterations of Value Iteration on a 3-state chain $s_1 \leftrightarrow s_2 \to G$ with $\gamma = 0.8$.
+    \item Contrast Monte Carlo RL (episodic full-return $G_t$) against TD(0) ($r_{t+1} + \gamma V(s_{t+1})$) on bias, variance, and non-episodic tasks.
+    \item Explain \textit{maximization bias} in $Q$-Learning and how \textbf{Double $Q$-Learning} eliminates it.
+    \item Compute one SARSA update with $\alpha = 0.2, \gamma = 0.9$ if $Q(s_1, a_1)=4.0$, reward $r=1$, next state $s_2$ takes exploratory action $a_2$ with $Q(s_2, a_2)=2.0$ while $\max_a Q(s_2, a) = 10.0$.
+    \item Explain how the discount factor $\gamma \in [0, 1)$ guarantees finite returns in continuing (infinite-horizon) MDPs and shifts agent behavior from myopic ($\gamma \to 0$) to far-sighted ($\gamma \to 1$).
+\end{enumerate}

@@ -1,0 +1,175 @@
+% ==============================================================================
+% CHAPTER 33: LEARNED INDEXES (RMI, ALEX) & ADAPTIVE QUERY EXECUTION (AQE)
+% ==============================================================================
+\chapter{Learned Indexes (RMI, ALEX) \& Adaptive Query Execution (AQE)}
+\label{ch:learned_indexes_aqe}
+
+Two classical assumptions in DBMS architecture—that tree indexes must treat keys as opaque byte strings, and that query optimizers can freeze an execution plan entirely before seeing runtime data—have both been overturned by modern workload-aware engines. \textbf{Learned Indexes} (\textbf{RMI}, \textbf{ALEX}) replace pointer-heavy B+ Tree internal nodes with compact CDF regression models, while \textbf{Adaptive Query Execution (AQE)} rewrites join strategies and partition counts mid-flight using live shuffle statistics.
+
+\section{Learned Indexes: Modeling the Cumulative Distribution Function}
+
+Kraska et al. (SIGMOD 2018) observed that a sorted dense array of $N$ keys implicitly encodes an empirical \textbf{Cumulative Distribution Function (CDF)}: predicting the position of key $k$ is equivalent to computing $\hat{y} = F(k) \cdot N$, where $F(k) = P(X \le k)$! Instead of chasing 4--5 cache-missing B+ Tree pointer levels across DRAM, a \textbf{Recursive Model Index (RMI)} evaluates tiny arithmetic models in nanoseconds:
+
+\begin{theorybox}{RMI Prediction Guarantee \& Local Error-Bounded Search}
+Let a leaf regression model $f_j(k) = \lfloor a_j k + b_j \rfloor$ predict array index $\hat{y}$ with recorded worst-case training error bounds $[\varepsilon_{\min}, \varepsilon_{\max}]$ on that leaf bucket. A point lookup requires only:
+\begin{enumerate}
+    \item \textbf{Model Inference ($O(1)$):} Evaluate top-stage linear/spline model to pick leaf model $j$, then evaluate $\hat{y} = \lfloor a_j k + b_j \rfloor$.
+    \item \textbf{Guaranteed Local Search:} Search solely inside the narrow window $[\max(0, \hat{y} - \varepsilon_{\min}),\, \min(N-1, \hat{y} + \varepsilon_{\max})]$ via \textbf{Binary Search} or \textbf{Exponential Search} in $\bigO(\log(\varepsilon_{\min} + \varepsilon_{\max}))$ steps—typically fitting inside a single 64\,B CPU cache line!
+\end{enumerate}
+\end{theorybox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkpurple, minimum width=3.2cm] (root) {\textbf{Stage 1 Root Model}\\$j = \lfloor w_0 k + b_0 \rfloor$\\Routes Key $k$ to Expert $j$};
+    \node[blkblue, below left=0.85cm and 0.4cm of root, minimum width=2.8cm] (m0) {\textbf{Leaf Model $M_0$}\\$a_0 k + b_0$, err $\pm 4$};
+    \node[blkblue, below=0.85cm of root, minimum width=2.8cm] (m1) {\textbf{Leaf Model $M_1$}\\$a_1 k + b_1$, err $\pm 3$};
+    \node[blkblue, below right=0.85cm and 0.4cm of root, minimum width=2.8cm] (m2) {\textbf{Leaf Model $M_2$}\\$a_2 k + b_2$, err $\pm 6$};
+    \node[blkgreen, below=0.75cm of m1, minimum width=9.6cm] (gap) {\textbf{ALEX Gapped Array Leaf:} \texttt{[102, \_ , 108, 115, \_ , 124, 130, \_ ]} $\leftarrow$ Gaps Absorb Inserts!};
+    \draw[arr] (root)--(m0); \draw[arr] (root)--(m1); \draw[arr] (root)--(m2);
+    \draw[arr] (m1.south) -- (gap.north) node[midway, right, font=\scriptsize] {Predict $\hat{y}$ + Exponential Search};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Stage Recursive Model Index (RMI) Combined with ALEX Gapped Leaf Arrays for Updatable Learned Indexing.}
+\label{fig:ch33_alex}
+\end{figure}
+
+\section{Updatable Learned Indexes: ALEX Gapped Arrays \& Model Splits}
+
+Static RMI breaks completely under \texttt{INSERT}/\texttt{DELETE} workloads because shifting a dense sorted array costs $\bigO(N)$ and invalidates every learned slope! \textbf{ALEX (Ding et al., SIGMOD 2020)} solves dynamic OLTP updates through three innovations:
+\begin{itemize}
+    \item \textbf{Gapped Arrays in Data Nodes:} Rather than packing keys $100\%$ densely, ALEX reserves empty gaps (e.g., $70\%$ initial fill factor) placed strategically according to the CDF model itself—so new keys drawn from the same distribution land near empty gaps in $\bigO(1)$ shifted slots!
+    \item \textbf{Exponential Search Around $\hat{y}$:} Because gaps invalidate strict static error bounds during inserts, ALEX probes outward from $\hat{y}$ at offsets $1, 2, 4, 8, \dots$ until bracketing the target key, keeping lookups $\bigO(\log \varepsilon_{\text{actual}})$ even as the node fills.
+    \item \textbf{Model-Based Expand vs. Split:} When a Data Node reaches density threshold (e.g., $85\%$), ALEX evaluates a cost model: if the local key distribution remains linear, it \textbf{expands} the array in-place ($2\times$ gaps, keeping the same slope); if non-linear skew emerges, it \textbf{splits} the node sideways into two tighter linear child models!
+\end{itemize}
+
+\begin{pitfallbox}{Adversarial Insert Skew \& Non-Uniform Key Collisions}
+If an adversary inserts $100{,}000$ clustered keys exclusively into a single narrow sub-range (violating the historical CDF), that ALEX Gapped Array fills its local gaps rapidly, causing repeated local shifts and cascading splits! Furthermore, on random cryptographic UUIDs, the global CDF is a pure straight line whose local fluctuations offer no learnable structure beyond standard interpolation search—making ART or B+ Trees more predictable under worst-case adversarial keys.
+\end{pitfallbox}
+
+\section{Runtime Adaptive Query Execution (AQE): Spark, DuckDB \& SQL Server}
+
+Static Cost-Based Optimizers (Chapter~6 \& 17) rely on stale histograms and independence assumptions ($\mathrm{sel}(A \land B) = \mathrm{sel}(A)\cdot\mathrm{sel}(B)$). A $100\times$ underestimation of a filtered join output causes the engine to pick a \textbf{Broadcast Join} that OOM-crashes executors, or conversely pick a massive $200$-partition \textbf{Sort-Merge Join} when the filtered build side actually shrank to $4\text{ MB}$! \textbf{Adaptive Query Execution (AQE)} solves this by inserting \textbf{Materialization / Shuffle Barriers} where the engine inspects true runtime row/byte counts and dynamically re-optimizes remaining stages:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, minimum width=2.9cm] (st1) {\textbf{Stage 1: Scan/Filter}\\Writes Map Shuffle Files\\Emits Exact Byte Stats};
+    \node[blkamber, right=0.85cm of st1, minimum width=3.1cm] (reopt) {\textbf{AQE Driver Loop}\\Inspects True Partition\\Sizes ($<10\text{ MB}$? Skewed?)};
+    \node[blkgreen, right=0.85cm of reopt, yshift=0.65cm, minimum width=3.2cm] (bcast) {\textbf{Switch to Broadcast}\\Replaces Sort-Merge Join\\Eliminates Stage 2 Shuffle!};
+    \node[blkpurple, right=0.85cm of reopt, yshift=-0.65cm, minimum width=3.2cm] (skew) {\textbf{Skew Split + Coalesce}\\Splits $50\text{ GB}$ Straggler\\Merges $1\text{ KB}$ Partitions};
+    \draw[arr] (st1)--(reopt);
+    \draw[arr] (reopt.east) |- (bcast.west);
+    \draw[arr] (reopt.east) |- (skew.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Spark 3.x / Lakehouse Adaptive Query Execution (AQE) Mid-Flight Plan Re-Optimization Loop.}
+\label{fig:ch33_aqe}
+\end{figure}
+
+\begin{algobox}{Three Core Runtime Optimizations in Spark AQE}
+\begin{enumerate}
+    \item \textbf{Dynamic Coalescing of Post-Shuffle Partitions:} Setting \texttt{shuffle.partitions = 2000} for big tables leaves $1{,}990$ nearly empty $50\text{ KB}$ partitions after selective filters—wasting task-scheduling latency. AQE reads shuffle map statuses and coalesces adjacent tiny partitions into balanced $64\text{--}128\text{ MB}$ target tasks!
+    \item \textbf{Dynamic Join Strategy Switching:} If post-filter runtime statistics show either join input dropped below \texttt{autoBroadcastJoinThreshold} (e.g., $10\text{--}50\text{ MB}$), AQE cancels the planned Sort-Merge Join and converts it on the fly into a zero-shuffle \textbf{Broadcast Hash Join}.
+    \item \textbf{Dynamic Skew Join Splitting:} If Partition $p_7$ holds $15\text{ GB}$ while median partitions hold $100\text{ MB}$ (e.g., \texttt{user\_id = NULL}), AQE splits $p_7$ into $k$ sub-splits across multiple workers and replicates only the matching $p_7$ slice from the opposite table!
+\end{enumerate}
+\end{algobox}
+
+\subsection{DuckDB \& SQL Server Adaptivity Without Shuffle Barriers}
+Unlike Spark's stage-by-stage shuffle materialization, single-node analytical engines adapt \emph{inside} active pipelines:
+\begin{itemize}
+    \item \textbf{DuckDB Adaptive Join \& Hash-Table Sizing:} During a morsel-driven hash join build, if the build side stays small in L2 cache, DuckDB keeps a compact linear-probing pointer table; if skew triggers long chains, it dynamically switches probing strategies and pushes runtime \textbf{Dynamic Min/Max \& Bloom Filters} back down into the probe-side Parquet/table scan!
+    \item \textbf{SQL Server Intelligent Query Processing (IQP):} Uses \textbf{Adaptive Joins} (a physical operator holding a runtime threshold switch between Hash Join and Nested Loops once build-side row count is known) and \textbf{Memory Grant Feedback} (adjusting allocated sort/hash RAM across repeated plan executions when runtime spills occur).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} X X X}
+\toprule
+Index Structure & Lookup Complexity & Update Support & Key Space/Latency Trade-off \\
+\midrule
+B+ Tree & $\bigO(\log_B N)$ cache misses & Native in-place splits & Robust worst-case; large internal pointer footprint. \\
+Static RMI & $\bigO(1)$ model + $\bigO(\log \varepsilon)$ & Read-only (full rebuild) & $10\times\text{--}50\times$ smaller RAM than B+ Tree. \\
+ALEX & $\bigO(1)$ model + ExpSearch & Dynamic via Gapped Arrays & Fast OLTP on smooth keys; sensitive to adversarial skew. \\
+ART (Radix) & $\bigO(k)$ key length & Lock-free / OLC & Independent of key distribution; no ML inference needed. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Classical Trees, Static Learned Indexes (RMI), and Dynamic Learned Indexes (ALEX).}
+\label{tab:ch33_indexes}
+\end{table}
+
+\begin{examplebox}{Worked Learned Index Error Bound \& AQE Shuffle Savings}
+\textbf{Part A (RMI vs. B+ Tree):} Suppose $N = 100{,}000{,}000$ sorted 8-byte keys sit in a B+ Tree of fan-out $128$ ($h = 4$ levels, $\sim 780{,}000$ internal nodes $\approx 3.1\text{ GB}$ RAM) vs. a 2-stage RMI ($100{,}000$ linear models $\times 16\text{ B} = \mathbf{1.6\text{ MB}}$ RAM) with max prediction error $\varepsilon = \pm 64$:
+\begin{itemize}
+    \item \textbf{RMI Lookup:} $2$ floating-point multiply-adds ($<3\text{ ns}$) + binary search over $2\varepsilon + 1 = 129$ elements ($\lceil \log_2 129 \rceil = 8$ comparisons inside 2 adjacent cache lines) — cutting index RAM by $>1900\times$ and eliminating $3$ cold DRAM pointer-chasing stalls!
+\end{itemize}
+\textbf{Part B (AQE Dynamic Broadcast Switch):} Table $R$ ($100\text{ GB}$ raw) filters down to $8\text{ MB}$ after a selective predicate on an unindexed JSON field; Table $S$ is $50\text{ GB}$. Static CBO predicted $2\text{ GB}$ for $R$ and chose Sort-Merge Join ($100\text{ GB}$? No, $50\text{ GB} + 8\text{ MB}$ shuffle + full sort!). AQE observes $8\text{ MB}$ after Stage 1, switches to Broadcast Hash Join, and saves $50\text{ GB}$ of network shuffle + external sort on $S$!
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} X X}
+\toprule
+Optimization Trigger & Compile-Time CBO Guess & Runtime AQE Action \\
+\midrule
+Correlated Filter Underestimation & Picks Broadcast on $10\text{ MB}$ guess; spills $8\text{ GB}$ $\to$ OOM! & Aborts broadcast or switches to Hash/SMJ before OOM. \\
+Selective Filter Overestimation & Schedules $50\text{ GB}$ Sort-Merge Shuffle for $6\text{ MB}$ table. & Rewrites plan mid-flight to Broadcast Hash Join. \\
+Join Key Skew (\texttt{NULL}/Bot ID) & 199 tasks finish in 5\,s; 1 straggler runs 45 minutes. & Splits skewed shuffle block across $K$ parallel tasks. \\
+\bottomrule
+\end{tabularx}
+\caption{How Runtime Adaptive Query Execution (AQE) Recovers from Static Optimizer Misestimates.}
+\label{tab:ch33_aqe}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.4cm,
+    ybar, bar width=14pt,
+    symbolic x coords={B+ Tree, ART Radix, Static RMI, ALEX Gapped},
+    xtick=data,
+    ylabel={Point Lookup Latency (ns)},
+    ymin=0, ymax=380,
+    grid=major,
+    title={\sffamily\bfseries 100M-Key In-Memory Point Lookup Latency Comparison}
+]
+\addplot[fill=dbSecondary!75, draw=dbPrimary] coordinates {(B+ Tree, 320) (ART Radix, 145) (Static RMI, 68) (ALEX Gapped, 85)};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{In-Memory Point Lookup Latency Across Classical Trees, ART, Static RMI, and Updatable ALEX (100M 8B Keys).}
+\label{fig:ch33_latency}
+\end{figure}
+
+\subsection{Spark AQE Configuration \& Runtime Plan Evolution Trace}
+Enabling AQE in Apache Spark 3.x requires only three catalog settings:
+\begin{lstlisting}[language=SQL]
+SET spark.sql.adaptive.enabled = true;
+SET spark.sql.adaptive.coalescePartitions.enabled = true;
+SET spark.sql.adaptive.skewJoin.enabled = true;
+\end{lstlisting}
+During execution, Spark inserts \texttt{AdaptiveSparkPlan} wrappers around shuffle stages. After Stage~1 writes map outputs, the coordinator inspects exact \texttt{MapOutputStatistics} sizes, re-invokes physical planning rules over the unexecuted DAG, and replaces \texttt{SortMergeJoin} with \texttt{BroadcastHashJoin} whenever one branch shrinks below \texttt{autoBroadcastJoinThreshold}.
+
+\section*{Chapter 33 Practice Exercises}
+\begin{enumerate}
+    \item Why can a learned RMI never replace the data array itself—and why must it always verify the predicted position with a bounded local search?
+    \item Contrast how \textbf{ALEX} handles an insert into a full leaf slot versus a classical B+ Tree node split.
+    \item Why does Spark AQE require stage boundaries (shuffle writes) before re-optimizing the downstream query plan, and how does Microsoft SQL Server's Memory Grant Feedback achieve adaptivity across repeated executions?
+    \item Under what workload characteristics will an ART (Adaptive Radix Tree) consistently outperform ALEX?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 33 Key Takeaways}
+\begin{itemize}
+    \item Learned Indexes (RMI) treat sorted index lookup as CDF estimation, shrinking index memory by orders of magnitude while bounding lookups to cache-local searches.
+    \item ALEX makes learned indexes updatable via model-placed Gapped Arrays, Exponential Search, and cost-driven Expand-vs-Split maintenance.
+    \item Runtime AQE repairs static optimizer cardinality errors mid-query by coalescing partitions, switching to Broadcast Joins, and splitting skewed stragglers.
+\end{itemize}
+\end{summarybox}

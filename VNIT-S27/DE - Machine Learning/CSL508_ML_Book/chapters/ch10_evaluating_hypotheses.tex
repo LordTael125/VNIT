@@ -1,0 +1,202 @@
+% ==============================================================================
+% Chapter 10: Evaluating Hypotheses & Comparing Learning Algorithms
+% ==============================================================================
+\chapter{Evaluating Hypotheses, Sampling Theory, and Model Comparison}
+\label{ch:evaluating_hypotheses}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 4 | CO3, CO4, CO5)}
+\textbf{Topics Covered:} Sample error vs.\ true error; Binomial distribution and normal approximation confidence intervals; Central Limit Theorem; Difference of two hypotheses and paired $t$-tests; McNemar's test; $k$-Fold and Stratified Cross-Validation; Confusion matrix metrics (Precision, Recall, $F_1$, Specificity); \texttt{ROC / AUC} and Precision--Recall curves.\\
+\textbf{Learning Outcomes:} Compute exact confidence intervals for true error, perform paired $t$-tests and McNemar's $\chi^2$ comparisons between two classifiers, and evaluate imbalanced models via Confusion Matrix, $F_1$, and ROC-AUC.
+\end{notebox}
+
+\section{Sample Error vs.\ True Error}
+
+When evaluating a learned hypothesis $h$ on a finite test sample $S$ of $n$ instances drawn independently from distribution $\calD$, we must distinguish:
+\begin{itemize}
+    \item \textbf{Sample Error ($\text{error}_S(h)$):} Fraction of instances in $S$ misclassified by $h$, $\text{error}_S(h) = \frac{r}{n} = \frac{1}{n}\sum_{\vx \in S}\mathbb{I}[h(\vx) \neq f(\vx)]$.
+    \item \textbf{True Error ($\text{error}_{\calD}(h)$):} True generalization error probability over the full distribution $\calD$, $\text{error}_{\calD}(h) = \Pr_{\vx \sim \calD}[h(\vx) \neq f(\vx)]$.
+\end{itemize}
+
+\section{Binomial Confidence Intervals and the Central Limit Theorem}
+
+Because each test instance is an independent Bernoulli trial with failure probability $p = \text{error}_{\calD}(h)$, the number of errors $r$ follows a $\mathrm{Binomial}(n, p)$ distribution:
+\[
+P(r) = \binom{n}{r} p^r (1-p)^{n-r}, \qquad \E[\text{error}_S(h)] = p, \qquad \sigma_{\text{error}_S} = \sqrt{\frac{p(1-p)}{n}}.
+\]
+Note that $\text{error}_S(h)$ is an \textbf{unbiased estimator} of $\text{error}_{\calD}(h)$ provided $S$ is completely disjoint from the training set.
+
+By the \textbf{Central Limit Theorem}, for $n \ge 30$ (and $n\hat{p}, n(1-\hat{p}) \ge 5$), $\text{error}_S(h)$ is well-approximated by $\mathcal{N}\bigl(p, \frac{p(1-p)}{n}\bigr)$. Substituting $\hat{p} = \text{error}_S(h)$ gives the two-sided $N\%$ \textbf{Confidence Interval}:
+\[
+\text{error}_{\calD}(h) \in \text{error}_S(h) \pm z_N \sqrt{\frac{\text{error}_S(h)\bigl(1 - \text{error}_S(h)\bigr)}{n}},
+\]
+where $z_{90\%}=1.64$, $z_{95\%}=1.96$, $z_{98\%}=2.33$, and $z_{99\%}=2.58$.
+
+\begin{exbox}{Worked Example: Confidence Interval for Test Error}
+A classifier is tested on $n = 100$ independent samples and misclassifies $r = 15$ instances ($\text{error}_S(h) = 0.15$). Compute the $95\%$ confidence interval for $\text{error}_{\calD}(h)$:
+\[
+\hat{\sigma} = \sqrt{\frac{0.15 \times 0.85}{100}} = \sqrt{0.001275} = 0.0357.
+\]
+\[
+\text{CI}_{95\%} = 0.15 \pm 1.96(0.0357) = 0.15 \pm 0.070 = [0.080, 0.220].
+\]
+If we quadruple the test size to $n = 400$ (with the same $15\%$ error rate), the interval width halves to $0.15 \pm 0.035$.
+\end{exbox}
+
+\section{Comparing Two Hypotheses and Two Learning Algorithms}
+
+\subsection{Comparing Two Hypotheses on Independent vs.\ Paired Samples}
+Suppose we wish to estimate $d = \text{error}_{\calD}(h_1) - \text{error}_{\calD}(h_2)$.
+\begin{itemize}
+    \item \textbf{Independent Test Sets $S_1$ ($n_1$) and $S_2$ ($n_2$):} $\hat{d} = \text{error}_{S_1}(h_1) - \text{error}_{S_2}(h_2)$, with approximate standard error $\hat{\sigma}_{\hat{d}} = \sqrt{\frac{\hat{p}_1(1-\hat{p}_1)}{n_1} + \frac{\hat{p}_2(1-\hat{p}_2)}{n_2}}$.
+    \item \textbf{McNemar's Test (Single Shared Test Set $S$):} When $h_1$ and $h_2$ are tested on the \textit{same} test set $S$, form the $2 \times 2$ contingency counts: $n_{01}$ (samples $h_1$ gets wrong and $h_2$ gets right) and $n_{10}$ (samples $h_1$ gets right and $h_2$ gets wrong). Under the null hypothesis $H_0: n_{01} = n_{10}$, the continuity-corrected McNemar statistic follows $\chi_1^2$:
+    \[
+    \chi^2 = \frac{(|n_{01} - n_{10}| - 1)^2}{n_{01} + n_{10}} \sim \chi^2_{1}.
+    \]
+    If $\chi^2 > 3.841$ ($p < 0.05$), reject $H_0$ and conclude one classifier significantly outperforms the other.
+\end{itemize}
+
+\subsection{Comparing Learning Algorithms via \texorpdfstring{$k$}{k}-Fold Paired \texorpdfstring{$t$}{t}-Test}
+To compare two algorithms $L_A$ and $L_B$ (rather than fixed models), partition dataset $D_0$ into $k$ disjoint folds $T_1, \dots, T_k$. For each fold $i = 1, \dots, k$, train both $L_A$ and $L_B$ on $D_0 \setminus T_i$ and measure $\delta_i = \text{error}_{T_i}(L_A) - \text{error}_{T_i}(L_B)$. Compute sample mean $\bar{\delta} = \frac{1}{k}\sum_{i=1}^k \delta_i$ and standard error $s_{\bar{\delta}} = \sqrt{\frac{1}{k(k-1)}\sum_{i=1}^k (\delta_i - \bar{\delta})^2}$. The $t$-statistic is:
+\[
+t = \frac{\bar{\delta}}{s_{\bar{\delta}}} \sim t_{k-1}.
+\]
+\textbf{Dietterich (1998) Caveat:} Standard $k$-fold paired $t$-tests slightly underestimate variance because training folds overlap ($k-2$ shared folds); hence \textbf{$5\times 2$ CV} or Nadeau--Bengio variance correction is recommended in rigorous research.
+
+\section{Cross-Validation Variants}
+\begin{itemize}
+    \item \textbf{Holdout Split:} $70\%/15\%/15\%$ (Train / Validation / Test); fast, high variance on small datasets.
+    \item \textbf{$k$-Fold CV ($k=5, 10$):} Every instance serves once for validation and $k-1$ times for training.
+    \item \textbf{Stratified $k$-Fold CV:} Preserves exact class proportions inside every fold (mandatory for imbalanced classification).
+    \item \textbf{Leave-One-Out CV (LOOCV, $k=n$):} Nearly unbiased error estimate, high computational cost ($n$ trainings) and potentially high variance.
+    \item \textbf{Nested CV:} Outer loop estimates unbiased generalization error; inner loop tunes hyperparameters without test leakage.
+\end{itemize}
+
+\section{Classification Metrics, ROC--AUC, and Precision--Recall}
+
+From a binary Confusion Matrix with True Positives ($TP$), False Positives ($FP$), False Negatives ($FN$), and True Negatives ($TN$):
+\[
+\text{Accuracy} = \frac{TP + TN}{TP + TN + FP + FN}, \qquad
+\text{Precision} = \frac{TP}{TP + FP}, \qquad
+\text{Recall (TPR)} = \frac{TP}{TP + FN},
+\]
+\[
+\text{Specificity (TNR)} = \frac{TN}{TN + FP}, \qquad
+\text{FPR} = 1 - \text{Specificity} = \frac{FP}{FP + TN}, \qquad
+F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}.
+\]
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=9.2cm, height=5.8cm,
+    xlabel={False Positive Rate ($\text{FPR} = 1 - \text{Specificity}$)},
+    ylabel={True Positive Rate ($\text{TPR} = \text{Recall}$)},
+    xmin=0, xmax=1, ymin=0, ymax=1.02,
+    legend pos=south east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlGreen, ultra thick] coordinates {(0,0) (0.05,0.60) (0.12,0.82) (0.25,0.92) (0.50,0.97) (1,1)};
+    \addlegendentry{Strong Classifier ($\text{AUC} \approx 0.91$)}
+    \addplot[color=mlSecondary, thick] coordinates {(0,0) (0.18,0.45) (0.40,0.70) (0.70,0.88) (1,1)};
+    \addlegendentry{Moderate Classifier ($\text{AUC} \approx 0.72$)}
+    \addplot[color=mlAccent, dashed, thick] coordinates {(0,0) (1,1)};
+    \addlegendentry{Random Guessing ($\text{AUC} = 0.50$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Receiver Operating Characteristic (ROC) Curves Tracing Threshold Trade-offs.}
+\label{fig:roc_curves}
+\end{figure}
+
+\begin{pyqbox}{VNIT PYQ Corner (2023 Midsem Q5)}
+\textbf{PYQ (2023 Midsem Q5):} \textit{Given Actual ($Y_a$) and Predicted ($Y_p$) binary pass/fail labels for 10 students:}\\
+$Y_a = [1, 1, 0, 1, 1, 0, 0, 0, 1, 1]$, \quad $Y_p = [1, 0, 0, 0, 1, 1, 0, 1, 0, 1]$.\\
+\textit{Find Precision, Recall, and Accuracy.}\\
+\textbf{Solution:} Comparing each student $i=1,\dots,10$:
+\begin{itemize}
+    \item $TP$ ($Y_a=1, Y_p=1$): Roll 1, 5, 10 $\implies TP = 3$.
+    \item $FN$ ($Y_a=1, Y_p=0$): Roll 2, 4, 9 $\implies FN = 3$.
+    \item $FP$ ($Y_a=0, Y_p=1$): Roll 6, 8 $\implies FP = 2$.
+    \item $TN$ ($Y_a=0, Y_p=0$): Roll 3, 7 $\implies TN = 2$.
+\end{itemize}
+\begin{align*}
+\text{Accuracy} &= \frac{3+2}{10} = \mathbf{50\%}, &
+\text{Precision} &= \frac{3}{3+2} = \mathbf{0.60}, \\
+\text{Recall} &= \frac{3}{3+3} = \mathbf{0.50}, &
+F_1 &= \frac{2(0.60)(0.50)}{0.60+0.50} = \mathbf{0.545}.
+\end{align*}
+\end{pyqbox}
+
+\section{Worked Trace: 5-Fold Paired \texorpdfstring{$t$}{t}-Test \& Threshold ROC Sweep}
+
+\begin{exbox}{Hand Calculation: 5-Fold Paired $t$-Test Comparing Two Algorithms}
+Algorithms $L_A$ (SVM) and $L_B$ (Decision Tree) yield 5-fold validation error rates:
+\begin{center}
+\small
+\begin{tabular}{cccccc}
+\toprule
+Fold $i$ & $1$ & $2$ & $3$ & $4$ & $5$ \\
+\midrule
+$\text{error}(L_A)$ & $0.10$ & $0.12$ & $0.08$ & $0.11$ & $0.09$ \\
+$\text{error}(L_B)$ & $0.15$ & $0.14$ & $0.13$ & $0.16$ & $0.12$ \\
+$\delta_i = \text{err}_A - \text{err}_B$ & $-0.05$ & $-0.02$ & $-0.05$ & $-0.05$ & $-0.03$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Mean difference: $\bar{\delta} = \frac{-0.20}{5} = \mathbf{-0.040}$. Deviations $(\delta_i - \bar{\delta})^2$: $0.0001 + 0.0004 + 0.0001 + 0.0001 + 0.0001 = 0.0008$.
+Standard error:
+\[
+s_{\bar{\delta}} = \sqrt{\frac{0.0008}{5 \times 4}} = \sqrt{0.00004} = 0.00632.
+\]
+Observed $t$-statistic: $t = \frac{-0.040}{0.00632} = \mathbf{-6.32}$ ($df = 4$). Since $|t| = 6.32 > t_{0.025, 4} = 2.776$, $L_A$ is statistically significantly more accurate than $L_B$ at $95\%$ confidence!
+\end{exbox}
+
+\section{Python Implementation: Confidence Bounds, McNemar, and ROC}
+
+\begin{lstlisting}[caption={Chapter 10: Binomial Confidence Intervals, McNemar Test, and Stratified CV}]
+import numpy as np
+from sklearn.metrics import precision_recall_fscore_support, roc_auc_score
+
+# 95% Binomial Confidence Interval
+n, errors = 100, 15
+p_hat = errors / n
+se = np.sqrt(p_hat * (1 - p_hat) / n)
+print(f"Error: {p_hat:.2f}, 95% CI: [{p_hat - 1.96*se:.3f}, {p_hat + 1.96*se:.3f}]")
+
+# VNIT 2023 Midsem Q5 Verification
+Ya = np.array([1, 1, 0, 1, 1, 0, 0, 0, 1, 1])
+Yp = np.array([1, 0, 0, 0, 1, 1, 0, 1, 0, 1])
+prec, rec, f1, _ = precision_recall_fscore_support(Ya, Yp, average="binary")
+print(f"Acc={(Ya==Yp).mean():.2f}, Prec={prec:.2f}, Rec={rec:.2f}, F1={f1:.3f}")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 10 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Memorize $z_{90\%}=1.64$, $z_{95\%}=1.96$, $z_{99\%}=2.58$ for binomial confidence intervals $\hat{p} \pm z_N \sqrt{\hat{p}(1-\hat{p})/n}$.
+    \item Use \textbf{McNemar's test} $\chi^2 = \frac{(|n_{01}-n_{10}|-1)^2}{n_{01}+n_{10}}$ ($> 3.841$ at $p<0.05$) for two models on one test set; use \textbf{paired $t$-test} across $k$-fold CV runs.
+    \item Under heavy class skew, prefer \textbf{PR-AUC} and \textbf{$F_1$} over Accuracy or ROC-AUC because massive $TN$ masks false positives in FPR.
+    \item Never fit scalers, imputers, or feature selectors before splitting cross-validation folds (always wrap inside a \texttt{Pipeline}).
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Multiple Testing, Cohen's \texorpdfstring{$\kappa$}{x}, and Sample Size}
+
+\begin{enumerate}
+    \item \textbf{Multiple Hypothesis Testing (Bonferroni Correction):} When comparing $m$ models or tuning 20 hyperparameter configurations on the same test set at $\alpha = 0.05$, the probability of at least one false discovery rises to $1 - (0.95)^{20} \approx 64\%$. The conservative \textbf{Bonferroni correction} tests each comparison at $\alpha' = \alpha / m$, while \textbf{Holm--Bonferroni} step-down increases statistical power.
+    \item \textbf{Cohen's Kappa ($\kappa$) Beyond Raw Accuracy:} Corrects observed accuracy $p_o$ for chance agreement $p_e$: $\kappa = \frac{p_o - p_e}{1 - p_e}$. An all-majority classifier on a $95\%/5\%$ imbalanced dataset gets $95\%$ accuracy yet $\kappa = \mathbf{0.00}$, immediately exposing zero skill!
+    \item \textbf{Sample Size Planning for Confidence Width:} To ensure a $95\%$ confidence interval half-width $\le \epsilon$ in the worst case ($p = 0.5$), we need $1.96\sqrt{0.25/n} \le \epsilon \implies n \ge (0.98/\epsilon)^2$ (e.g., $\epsilon = 0.02 \implies n \ge \mathbf{2{,}401}$ test samples).
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{10.\arabic*}]
+    \item A hypothesis misclassifies 24 of 200 independent test instances. Compute the $90\%$ and $99\%$ confidence intervals for $\text{error}_{\calD}(h)$.
+    \item On a shared test set of 500 examples, Model A fails while Model B succeeds on 28 samples; Model B fails while Model A succeeds on 12 samples. Run McNemar's test at $\alpha = 0.05$.
+    \item Explain why Accuracy is misleading when positive prevalence is $1\%$, and compare ROC-AUC vs.\ PR-AUC under extreme class imbalance.
+    \item Describe \textit{data leakage} when feature scaling (standardization) is fit on the entire dataset prior to $k$-fold splitting, and give the proper pipeline ordering.
+    \item Prove that the area under the ROC curve (AUC) equals the probability that a randomly chosen positive instance receives a higher score than a randomly chosen negative instance.
+    \item Compute the Macro-$F_1$ and Micro-$F_1$ scores for a 3-class classifier with $(TP, FP, FN)$ equal to $(40, 10, 10)$, $(20, 5, 15)$, and $(10, 5, 5)$.
+    \item Explain why Nested Cross-Validation is required when reporting both tuned hyperparameters and unbiased generalization performance.
+\end{enumerate}

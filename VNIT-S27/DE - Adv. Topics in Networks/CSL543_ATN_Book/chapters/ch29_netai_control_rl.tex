@@ -1,0 +1,176 @@
+% ==============================================================================
+% ch29_netai_control_rl.tex
+% ==============================================================================
+\chapter[NetAI II: RL Congestion, ABR \& Safety]{Machine Learning for Networks (NetAI II): RL Congestion, ABR \& Safety}
+\label{ch:ch29}
+
+\begin{objbox}{CO3, CO4 --- Deep Reinforcement Learning for Congestion, Video ABR \& Safe Guardrails}
+\begin{itemize}
+    \item Formulate network control problems as \textbf{Markov Decision Processes (MDPs)} solved via Deep Reinforcement Learning (PPO / A3C).
+    \item Analyze \textbf{Aurora} and \textbf{Orca} (SIGCOMM 2020): hybrid TCP-CUBIC + RL congestion control combining stability with responsiveness.
+    \item Analyze \textbf{Pensieve} (SIGCOMM 2017): neural Adaptive Bitrate (ABR) video streaming maximizing Quality of Experience (QoE).
+    \item Design \textbf{DeepPlace} VNF placement and \textbf{Safety Guardrails (Shields / Metis)} proving worst-case bounds on learned controllers.
+\end{itemize}
+\end{objbox}
+
+\section{Network Control as a Markov Decision Process (MDP)}
+\label{sec:ch29_mdp}
+
+Hand-tuned heuristics (Reno AIMD, buffer-based ABR, greedy VNF packing) bake rigid assumptions about link latency, buffer size, and workload patterns into fixed formulas. \textbf{Deep Reinforcement Learning (DRL)} frames sequential network control as an MDP $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$: an agent observes telemetry state $s_t \in \mathcal{S}$, executes action $a_t \in \mathcal{A}$ via policy $\pi_\theta(a_t | s_t)$, and maximizes expected discounted cumulative reward $\mathbb{E}[\sum_{t=0}^\infty \gamma^t R(s_t, a_t)]$.
+
+\section{Deep RL Congestion Control: Aurora \& Orca}
+\label{sec:ch29_cc_rl}
+
+\begin{itemize}
+    \item \textbf{Aurora (Jay et al., ICML 2019):} Pure end-to-end RL pacing agent trained with PPO over simulated links. State $s_t$ comprises a history window of latency gradient, latency ratio ($\mathrm{RTT}/\mathrm{RTT}_{\min}$), and send/ack ratio; action $a_t$ scales sending rate $r_{t+1} = r_t (1 + \alpha a_t)$ to maximize utility $U = \text{Throughput} - \lambda_1 \text{Latency} - \lambda_2 \text{Loss}$.
+    \item \textbf{The Pure-RL Pitfall \& Orca (Abbasloo et al., SIGCOMM 2020):} Pure RL agents like Aurora suffer $10\text{--}50\text{ ms}$ neural-network inference intervals and lack formal TCP-friendliness or convergence proofs when sharing queues with CUBIC! \textbf{Orca} introduces a \textbf{two-level hierarchical design}:
+    \begin{enumerate}
+        \item Classical \textbf{TCP CUBIC} executes per-ACK fine-grained window control at microsecond timescales inside the kernel (guaranteeing fast loss reaction and RTT stability).
+        \item Every coarse RTT epoch ($\sim 20\text{ ms}$), a lightweight \textbf{Actor-Critic RL agent} adjusts a multiplicative scaling factor $\alpha_t$ overriding $\mathrm{cwnd} \leftarrow 2^{\alpha_t} \cdot \mathrm{cwnd}_{\mathrm{CUBIC}}$---achieving both neural adaptability on dynamic cellular/Wi-Fi paths and formal CUBIC fallback safety!
+    \end{enumerate}
+\end{itemize}
+
+\section{Pensieve: Neural Adaptive Bitrate Video Streaming (SIGCOMM 2017)}
+\label{sec:ch29_pensieve}
+
+In DASH/HLS video players (Chapter~\ref{ch:ch25}), fixed rules either overestimate bandwidth (triggering jarring video stalls) or under-react (degrading to blurry 360p). \textbf{Pensieve (Mao et al., SIGCOMM 2017)} trains an \textbf{A3C (Asynchronous Advantage Actor-Critic)} agent directly inside a trace-driven chunk simulator:
+\begin{itemize}
+    \item \textbf{State $s_t$:} Past $k=8$ chunk download throughput values, download times, next chunk file sizes across $M=6$ bitrates, current playout buffer occupancy $B_t$, and remaining chunks.
+    \item \textbf{Action $a_t$:} Select bitrate $R_{n+1} \in \{0.3, 0.75, 1.2, 1.85, 2.85, 4.3\}\text{ Mbps}$ for the next 4-second video chunk.
+    \item \textbf{QoE Reward:} Directly optimizes human perceptual quality:
+    \[
+    \mathrm{QoE} = \sum_{n=1}^{N} q(R_n) - \mu \sum_{n=1}^{N} T_{\mathrm{rebuf}, n} - \sum_{n=1}^{N-1} |q(R_{n+1}) - q(R_n)|,
+    \]
+    balancing high video resolution $q(R_n)$, heavy stall penalty $\mu T_{\mathrm{rebuf}}$, and smooth transitions (avoiding flicker). Pensieve outperformed classical MPC and BOLA by $12\text{--}25\%$ QoE across real 3G/4G traces.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.9cm and 1.4cm]
+    \node[blkblue, minimum width=3.2cm] (env) {\textbf{Network / Player Env}\\Link Queue + Buffer $B_t$\\Generates Telemetry $s_t$, QoE $r_t$};
+    \node[blkpurple, right=2.0cm of env, minimum width=3.3cm] (rl) {\textbf{DRL Policy $\pi_\theta(a_t|s_t)$}\\(Pensieve A3C / Orca)\\Outputs Bitrate or $\alpha_t$};
+    \node[blkred, below=1.0cm of rl, minimum width=3.6cm] (shield) {\textbf{Safety Shield / Guardrail}\\Verify Bounds (e.g., $\mathrm{cwnd} \ge 2$,\\No Buffer Underflow / Loop)};
+
+    \draw[arr] (env) -- node[above, font=\scriptsize] {State $s_t$, Reward $r_t$} (rl);
+    \draw[arr] (rl) -- node[right, font=\scriptsize] {Proposed Action $a_t$} (shield);
+    \draw[arr, color=netGreen] (shield.west) -| node[near start, below, font=\scriptsize] {Safe Clamped Action $a_t^{\mathrm{safe}}$} (env.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Closed-Loop Network Reinforcement Learning Architecture Protected by a Runtime Safety Shield.}
+\label{fig:ch29_rl_shield}
+\end{figure}
+
+\section{DeepPlace VNF Placement \& RL Safety Guardrails (Shields)}
+\label{sec:ch29_safety}
+
+In NFV/TE orchestration (\textbf{DeepPlace} / \textbf{Decima}), Graph/Attention RL agents learn dynamic VNF placement and DAG scheduling policies far faster than solving $10{,}000$-variable MILPs online. However, neural networks remain opaque black boxes susceptible to \textbf{out-of-distribution (OOD) collapse} (e.g., outputting $\mathrm{cwnd} \to \infty$ or routing loops under an unseen link cut).
+
+To deploy RL safely in production:
+\begin{enumerate}
+    \item \textbf{Runtime Action Shielding:} A deterministic formal verifier (or invariant clamp) intercepts $a_t$: if $a_t$ violates a hard invariant (buffer exhaustion, link capacity overload, loop), the shield substitutes a proven fallback rule (e.g., baseline CUBIC or shortest-path OSPF).
+    \item \textbf{Decision-Tree Policy Distillation (Metis, SIGCOMM 2020):} Distills a trained neural RL policy into a compact, human-auditable \textbf{Decision Tree}, allowing operators to inspect every boundary branch and prove formal safety with SMT solvers!
+\end{enumerate}
+
+\begin{tracebox}{Worked Pensieve QoE Reward Comparison}
+Suppose two ABR strategies download 3 consecutive 4-second chunks with $\mu = 4.3$, bitrates $\{0.75, 1.85, 2.85\}\text{ Mbps}$ ($q(R)=R$ linear utility):
+\begin{itemize}
+    \item \textbf{Aggressive Rule:} Picks $[2.85, 2.85, 0.75]$ and hits $1.2\text{ s}$ rebuffering on Chunk 2:
+    \[
+    \mathrm{QoE}_1 = (2.85 + 2.85 + 0.75) - 4.3(1.2) - (0 + |0.75 - 2.85|) = 6.45 - 5.16 - 2.10 = \mathbf{-0.81}.
+    \]
+    \item \textbf{Pensieve Conservative Step:} Picks $[1.85, 1.85, 1.85]$ with $0\text{ s}$ stalls and zero flicker:
+    \[
+    \mathrm{QoE}_2 = (1.85 + 1.85 + 1.85) - 0 - 0 = \mathbf{+5.55}.
+    \]
+\end{itemize}
+\end{tracebox}
+
+\section{Decision-Tree Distillation via Metis \& Production Deployment}
+\label{sec:ch29_metis}
+
+Although Deep RL agents excel in simulation, network operators reject opaque multi-layer perceptrons inside kernel congestion loops or BGP route controllers because a single out-of-distribution spike can trigger catastrophic collateral damage. \textbf{Metis} (Meng et al., SIGCOMM 2020) solves interpretability by applying \textbf{DAgger-style imitation distillation}:
+\begin{enumerate}
+    \item Query the converged neural RL policy $\pi_\theta(s)$ across thousands of critical boundary states (high loss, microbursts, asymmetric paths).
+    \item Fit a compact, bounded-depth \textbf{Decision Tree} $\hat{\pi}_{\mathrm{tree}}(s)$ replicating $\pi_\theta$'s decisions within $1\text{--}2\%$ QoE/throughput.
+    \item Operators visually inspect every leaf rule (e.g., ``if $\mathrm{buffer} < 6\text{ s}$ and $\hat{C} < 1.5\text{ Mbps}$, choose $750\text{ kbps}$''), run formal SMT bounds checks on leaf outputs, and deploy the tree at nanosecond CPU/P4 inference speed!
+\end{enumerate}
+
+\section{Comparative Matrix of NetAI Control Systems}
+\label{sec:ch29_matrix}
+
+Table~\ref{tab:ch29_rl_systems} summarizes flagship Deep RL network control architectures across timescale, state space, and safety mechanisms:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.4cm} p{2.7cm} p{2.8cm} X}
+\toprule
+System & Control Domain & RL Algorithm & Safety / Stability Mechanism \\
+\midrule
+Aurora & Congestion Control & PPO (End-to-End) & Reward penalizes RTT inflation \& loss; no hard TCP guardrail. \\
+Orca & Congestion Control & Actor-Critic + CUBIC & Kernel CUBIC handles microsecond drops; RL scales $\alpha_t$ per RTT. \\
+Pensieve & DASH Video ABR & A3C (Trace Simulator) & Client buffer floor fallback prevents stall under severe drop. \\
+DeepPlace & NFV VNF Placement & GNN + Policy Gradient & Feasibility mask rejects server assignments violating CPU/RAM limits. \\
+Metis & Policy Distillation & DAgger $\to$ Decision Tree & Formal SMT verification on bounded tree leaves. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Reinforcement Learning Network Control Architectures.}
+\label{tab:ch29_rl_systems}
+\end{table}
+
+\begin{netbox}{Seminal Paper Spotlight: Neural Adaptive Video Streaming with Pensieve (Mao et al., SIGCOMM 2017)}
+Pensieve demonstrated that an A3C neural agent trained solely from trace-driven playback feedback automatically discovers nuanced chunk-bitrate trade-offs across heterogeneous cellular networks, beating hand-crafted buffer and rate-based ABR heuristics by $12\text{--}25\%$ QoE without manual parameter tuning.
+\end{netbox}
+
+\section{Sim-to-Real Gap \& Trace-Driven Network Emulation}
+\label{sec:ch29_sim2real}
+
+Training Deep RL agents purely on synthetic constant-bit-rate links produces brittle policies that fail on real cellular/Wi-Fi paths exhibiting sudden bandwidth drops, wireless MAC retransmissions, and cross-traffic bursts (\textbf{Sim-to-Real Gap}). Modern pipelines bridge this gap via:
+\begin{enumerate}
+    \item \textbf{Domain Randomization (Pantheon / Mahimahi):} Randomize link bandwidth, propagation RTT, buffer size, and random loss profiles across thousands of real-world Mahimahi trace episodes during PPO/A3C training.
+    \item \textbf{Safe Offline-to-Online Fine-Tuning:} Pre-train policies offline on logged CUBIC/BBR traces, then deploy online strictly inside a deterministic runtime \textbf{Safety Shield} (e.g., Orca clamping $\alpha_t \in [-1, +1]$).
+\end{enumerate}
+
+\section{Reward Shaping \& Multi-Objective Pareto Trade-Offs in NetAI}
+\label{sec:ch29_reward_shaping}
+
+In network RL, poorly balanced reward coefficients produce unintended \textbf{reward hacking}:
+\begin{itemize}
+    \item If a congestion controller weights throughput $10\times$ higher than latency, the agent deliberately fills bottleneck buffers to $100\%$ to avoid idle dips (\textbf{learned bufferbloat}).
+    \item Conversely, if latency penalty dominates, the agent starves itself to zero sending rate to keep $\mathrm{RTT} = \mathrm{RTprop}$!
+\end{itemize}
+Production NetAI designs normalize metrics against Kleinrock's optimum ($\log(\text{Throughput}) - \delta \log(\text{Latency} - \mathrm{RTprop})$) and evaluate Pareto frontiers across throughput, 99th-percentile tail latency, and Jain's Fairness Index simultaneously.
+
+\begin{tracebox}{Worked Metis Decision-Tree Distillation Example}
+Suppose a trained Pensieve A3C neural policy maps 18 continuous state features onto 6 DASH video bitrates. \textbf{Metis} generates $50{,}000$ critical state-action rollouts and distills them into a depth-4 tree with 16 leaves:
+\begin{center}
+\small
+\texttt{IF buffer < 5.2s AND est\_bw < 1.9 Mbps THEN bitrate = 0.75 Mbps ELSE IF est\_bw >= 3.4 Mbps THEN 2.85 Mbps}
+\end{center}
+This distilled tree executes in $< 50\text{ nanoseconds}$ on client CPUs, matches neural QoE within $1.4\%$, and lets engineers formally prove buffer-stall safety bounds!
+\end{tracebox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch29_exercises}
+
+Deep RL transforms congestion control (\texttt{Aurora}/\texttt{Orca}), video streaming (\texttt{Pensieve}), and VNF orchestration (\texttt{DeepPlace}) by optimizing end-to-end objectives directly from data, while hybrid kernel coupling (\texttt{Orca}), runtime safety shields, and decision-tree distillation (\texttt{Metis}) guarantee bounded worst-case behavior.
+
+\begin{enumerate}
+    \item Compare Aurora's pure-RL congestion loop against Orca's coupled CUBIC+RL design in terms of response latency, fairness to legacy TCP, and CPU inference cost.
+    \item In Pensieve's QoE objective, explain how increasing the rebuffer penalty $\mu$ from $4.3$ to $15.0$ changes the learned ABR policy on flaky LTE links.
+    \item Why can an RL-based WAN traffic engineering agent trained solely on normal traffic matrices fail catastrophically during a dual-fiber submarine cable cut, and how does a runtime safety shield prevent congestion collapse?
+    \item Explain how \textbf{Metis} converts an opaque neural network controller into an inspectable, formally verifiable controller.
+    \item Formulate VNF placement as an MDP: define the state vector $s_t$, action space $a_t$, and reward function $R(s_t, a_t)$ for placing a 3-VNF chain onto a 6-server NFVI.
+    \item Explain the \textbf{Sim-to-Real Gap} in RL congestion control and how Mahimahi trace-driven Domain Randomization mitigates overfitting to idealized Poisson/CBR links.
+    \item In \textbf{Orca}, why does clamping the RL scaling exponent $\alpha_t \in [-1, +1]$ protect shared bottleneck fairness?
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Pensieve, Orca \& Metis Safety Shields}
+Remember Pensieve's 3-term QoE objective (bitrate utility $-$ rebuffer penalty $-$ flicker penalty), Orca's hybrid microsecond CUBIC + coarse RL loop, and Metis decision-tree distillation for formal safety auditing.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 29)}
+\textbf{Seminal Papers:} Mao et al.\ (SIGCOMM 2017), \textit{Neural Adaptive Video Streaming with Pensieve}; Jay et al.\ (ICML 2019), \textit{Aurora}; Abbasloo et al.\ (SIGCOMM 2020), \textit{Classic Meets Modern: A Pragmatic Learning-Based Congestion Control for the Internet} (Orca); Meng et al.\ (SIGCOMM 2020), \textit{Interpreting Deep Learning-Based Networking Systems} (Metis).
+\end{netbox}
+\clearpage

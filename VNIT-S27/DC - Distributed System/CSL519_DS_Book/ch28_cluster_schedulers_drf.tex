@@ -1,0 +1,148 @@
+% ==============================================================================
+% CHAPTER 28: CLUSTER SCHEDULERS & DOMINANT RESOURCE FAIRNESS (DRF)
+% ==============================================================================
+\chapter{Cluster Schedulers: Mesos, Omega, Kubernetes \& Dominant Resource Fairness}
+\label{ch:schedulers}
+
+Packing millions of heterogeneous containers, batch jobs, and GPU training pods onto thousands of shared servers without starving tenants or fragmenting CPU/RAM requires scalable scheduling architectures and mathematically sound multi-resource fairness.
+
+% ==============================================================================
+\section{Scheduler Architectures: Monolithic, Two-Level \& Shared-State}
+\label{sec:scheduler_arch}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.6cm} p{2.5cm} p{2.2cm} X}
+\toprule
+Architecture & Representative System & State Visibility & Concurrency & Placement Quality \\
+\midrule
+Monolithic Central & Google Borg, Kubernetes \texttt{kube-scheduler} & Full cluster snapshot & High placement quality; single queue head-of-line risk \\
+Two-Level Pessimistic & Apache Mesos & Framework sees only offered slices & Zero conflicts; frameworks blind to un-offered global state \\
+\textbf{Shared-State Optimistic} & Google Omega, Nomad & Full shared Paxos/in-RAM cluster state & Parallel schedulers commit atomically via OCC retry on conflict! \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Production Datacenter Cluster Scheduling Architectures.}
+\end{table}
+
+\begin{corebox}{Kubernetes Scheduling Pipeline: Filter $\to$ Score $\to$ Bind}
+When a Pod arrives in \texttt{kube-scheduler}:
+\begin{enumerate}
+    \item \textbf{Scheduling Queue (Priority + Backoff):} Orders pending Pods by \texttt{PriorityClass}.
+    \item \textbf{Filter Phase (Predicates):} Eliminates infeasible nodes (insufficient CPU/RAM/GPU, taints/tolerations, port conflicts, affinity rules).
+    \item \textbf{Score Phase (Priorities):} Ranks surviving nodes via weighted plugins (\texttt{LeastAllocated} spreading vs.\ \texttt{ImageLocality} vs.\ topology zone spread).
+    \item \textbf{Bind Phase (Optimistic Async):} Updates the Pod's \texttt{nodeName} in the \texttt{etcd} API server via Raft consensus while reserving memory speculatively in scheduler cache.
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{Dominant Resource Fairness (DRF) for Multi-Resource Allocation}
+\label{sec:drf}
+% ==============================================================================
+
+Classic \textbf{Max-Min Fairness} works only for a single resource (e.g.\ CPU alone). In real clusters, a data-analytics job may demand $(1\text{ CPU}, 4\text{ GB RAM})$ per task while a compute simulation demands $(3\text{ CPUs}, 1\text{ GB RAM})$. Ghodsi et al.\ (NSDI 2011) introduced \textbf{Dominant Resource Fairness (DRF)}:
+
+\begin{definition}[Dominant Resource \& Dominant Share]
+Given cluster total capacities $\mathbf{C} = (C_1, \dots, C_m)$ across $m$ resource types and user $i$'s task demand vector $\mathbf{d}_i = (d_{i,1}, \dots, d_{i,m})$:
+\begin{itemize}
+    \item User $i$'s \textbf{Dominant Resource} is the resource type $r^*$ maximizing $d_{i, r^*} / C_{r^*}$ (the scarcest resource fraction per task).
+    \item User $i$'s \textbf{Dominant Share} $s_i$ is the maximum fraction of any total cluster resource currently allocated to $i$: $s_i = \max_{r} \frac{\text{alloc}_{i, r}}{C_r}$.
+\end{itemize}
+\textbf{DRF Allocation Rule (Progressive Filling):} At every step, pick the active user $i$ with the \textbf{smallest current dominant share $s_i$} whose demand $\mathbf{d}_i$ fits inside remaining free capacity, and grant $i$ one more task!
+\end{definition}
+
+\begin{theorem}[Four Economic Fairness Guarantees of DRF]
+Unlike naive asset pricing or static per-resource splitting, DRF simultaneously satisfies:
+\begin{enumerate}
+    \item \textbf{Sharing Incentive:} No user is worse off than receiving an equal $1/N$ static partition of the cluster ($\forall i,\; s_i \ge 1/N$).
+    \item \textbf{Strategy-Proofness:} A user \textbf{cannot} gain more total tasks by lying and inflating fake resource demands!
+    \item \textbf{Envy-Freeness:} No user prefers the bundle allocated to another user over its own.
+    \item \textbf{Pareto Efficiency:} Cannot allocate an extra task to any user without taking away from another.
+\end{enumerate}
+\end{theorem}
+
+\begin{examplebox}{Step-by-Step DRF Allocation Trace (2 Tenants, CPU + RAM)}
+Cluster capacity: $\mathbf{C} = (9\text{ CPUs},\; 18\text{ GB RAM})$.
+\begin{itemize}
+    \item User $A$ task demand: $(1\text{ CPU}, 4\text{ GB})$ $\implies$ shares per task: $(1/9,\; 4/18 = 2/9) \implies$ \textbf{RAM is $A$'s dominant resource ($2/9$ per task)}.
+    \item User $B$ task demand: $(3\text{ CPUs}, 1\text{ GB})$ $\implies$ shares per task: $(3/9 = 1/3,\; 1/18) \implies$ \textbf{CPU is $B$'s dominant resource ($1/3$ per task)}.
+\end{itemize}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{c p{2.4cm} p{3.3cm} p{2.7cm} X}
+\toprule
+Step & Chosen User & Total Allocated $(A, B)$ & Dominant Shares $(s_A, s_B)$ & Remaining \\
+\midrule
+1 & $A$ ($0 \le 0$) & $1A=(1,4)$; $0B=(0,0)$ & $(2/9,\; 0)$ & $(8\text{C}, 14\text{G})$ \\
+2 & $B$ ($0 < 2/9$) & $1A=(1,4)$; $1B=(3,1)$ & $(2/9,\; 3/9=1/3)$ & $(5\text{C}, 13\text{G})$ \\
+3 & $A$ ($2/9 < 1/3$) & $2A=(2,8)$; $1B=(3,1)$ & $(4/9,\; 3/9)$ & $(4\text{C}, 9\text{G})$ \\
+4 & $B$ ($3/9 < 4/9$) & $2A=(2,8)$; $2B=(6,2)$ & $(4/9,\; 6/9)$ & $(1\text{C}, 8\text{G})$ \\
+5 & $A$ ($B$ needs 3C) & $\mathbf{3A=(3,12)}$; $\mathbf{2B=(6,2)}$ & $\mathbf{(6/9=2/3,\; 2/3)}$ & $(0\text{C}, 4\text{G})$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Final Result: $A$ gets $3$ tasks, $B$ gets $2$ tasks, \textbf{100\% of CPUs utilized}, and both achieve exact equal dominant share $\mathbf{2/3}$!
+\end{examplebox}
+
+% ==============================================================================
+\section{Mesos vs.\ Omega Conflict Model \& Kubernetes Preemption Mechanics}
+\label{sec:mesos_omega_k8s}
+% ==============================================================================
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkpurple, text width=3.2cm] (st) at (0, 2.2) {\textbf{Omega Shared Cell State}\\Lock-Free / OCC Versioned Cluster View};
+    \node[blkblue, text width=2.8cm] (s1) at (-2.8, 0.5) {\textbf{Batch Scheduler}\\Copies state $\to$ schedules $\to$ OCC commit};
+    \node[blkgreen, text width=2.8cm] (s2) at (2.8, 0.5) {\textbf{Service Scheduler}\\Concurrent OCC commit (retries on conflict)};
+    \draw[biarr, dsSecondary] (s1.north) -- (st.south west);
+    \draw[biarr, dsGreen] (s2.north) -- (st.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Google Omega Optimistic Shared-State Scheduling: Parallel Schedulers Commit Placement Transactions via OCC.}
+\end{figure}
+
+\subsection{Preemption, Gang Scheduling \& Priority Inversion}
+In mixed production clusters running latency-sensitive web services alongside batch ML training:
+\begin{itemize}
+    \item \textbf{Kubernetes Preemption:} When a high-priority Pod fails the Filter phase everywhere, \texttt{kube-\allowbreak scheduler} simulates evicting lowest-priority Pods (respecting \texttt{PDB} disruption budgets) on candidate nodes until the high-priority Pod fits, then issues graceful \texttt{SIGTERM} evictions before binding!
+    \item \textbf{Gang (All-or-Nothing) Scheduling:} Distributed PyTorch/MPI jobs launching $64$ GPUs deadlock if only $40$ GPUs schedule and hold resources waiting indefinitely for the remaining $24$. Gang plugins (\texttt{Volcano}, \texttt{Kueue}) schedule all $64$ Pods atomically as a single \texttt{PodGroup} or queue the entire job!
+\end{itemize}
+
+\begin{faultbox}{Why Naive Bin-Packing vs.\ Spreading Hurts Distributed Storage}
+Using \texttt{MostAllocated} bin-packing saves power on stateless web workers, yet packing all $3$ Ceph/Raft replicas onto the same physical rack destroys fault tolerance! Always pair scheduler \texttt{topologySpreadConstraints} across \texttt{topology.kubernetes.io/zone} and \texttt{kubernetes.io/hostname} so stateful replicas disperse cleanly across failure domains.
+\end{faultbox}
+
+% ==============================================================================
+\section{Kubernetes Informer Cache, Descheduler \& Heterogeneous GPU Placement}
+\label{sec:k8s_informer_gpu}
+% ==============================================================================
+
+How does \texttt{kube-scheduler} evaluate thousands of pods per second without slamming \texttt{etcd} with full node-list queries on every pod?
+\begin{itemize}
+    \item \textbf{Shared Informers \& Optimistic Cache:} \texttt{kube-scheduler} opens a persistent \texttt{List-Watch} gRPC stream to \texttt{kube-apiserver}, maintaining an indexed in-memory snapshot of all Nodes and Pods updated incrementally by \texttt{resourceVersion} deltas!
+    \item \textbf{Dynamic Descheduler:} Initial placement only optimizes at pod creation time; as pods terminate, clusters drift into imbalanced utilization (\textbf{Resource Fragmentation}). A periodic \textbf{Descheduler} evicts low-priority pods from $95\%$-CPU hot nodes onto $15\%$-CPU underutilized nodes so large multi-GPU pods can fit without fragmentation!
+\end{itemize}
+
+\begin{examplebox}{Why Stranding Happens Without Multi-Resource Awareness}
+Suppose a node has $(16\text{ CPUs}, 16\text{ GB RAM})$ and hosts $4$ memory-heavy Pods each requesting $(1\text{ CPU}, 4\text{ GB RAM})$:
+\begin{itemize}
+    \item Remaining node resources: $(12\text{ CPUs}, \mathbf{0\text{ GB RAM}})$ --- $75\%$ of CPUs are permanently \textbf{stranded}!
+    \item Pairing memory-heavy Pods $(1, 4)$ with compute-heavy Pods $(3, 1)$ on the same node yields $3\times(1,4) + 3\times(3,1) = (12\text{ CPU}, 15\text{ GB RAM})$ --- boosting usable cluster efficiency from $25\%$ to $>85\%$!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Trace DRF step-by-step for cluster capacity $(12\text{ CPUs}, 24\text{ GB RAM})$ with User $X$ demanding $(2\text{ CPU}, 2\text{ GB})$ per task and User $Y$ demanding $(1\text{ CPU}, 6\text{ GB})$ per task.
+    \item Give a concrete scenario showing how Apache Mesos's Two-Level pessimistic resource offers suffer from \textbf{fragmentation/head-of-line blocking} when a framework needs a rare GPU + high-RAM combination, and how Omega's optimistic OCC resolves it.
+    \item Why does Kubernetes separate \textbf{Filter} from \textbf{Score} using a tunable \texttt{percentageOfNodesToScore} sampling threshold in clusters exceeding $5{,}000$ nodes?
+    \item Prove intuitively why inflating User $A$'s RAM request artificially from $4\text{ GB}$ to $6\text{ GB}$ in the worked example above actually \textit{reduces} (never increases) User $A$'s final task count (Strategy-Proofness).
+\end{enumerate}

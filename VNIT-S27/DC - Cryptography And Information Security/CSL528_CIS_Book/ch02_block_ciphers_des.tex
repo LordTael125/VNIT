@@ -342,6 +342,48 @@ Consider a toy 4-bit S-box $S(x) = (x + 1)^3 \bmod 17$ (or arbitrary 4-bit bijec
 \end{itemize}
 \end{examplebox}
 
+\subsection{Complete 4-Round Toy SPN Differential \& Linear Cryptanalysis Trace}
+To move beyond abstract definitions, consider a 16-bit \textbf{Substitution--Permutation Network (SPN)} (Heys' tutorial cipher) using four parallel 4-bit PRESENT S-boxes $S = [$ \texttt{C, 5, 6, B, 9, 0, A, D, 3, E, F, 8, 4, 7, 1, 2}$]$ per round, followed by a 16-bit bit-permutation $P(i) = (4i \bmod 15)$ for $i < 15$ and $P(15) = 15$, and five 16-bit round subkeys $K_1, \dots, K_5$.
+
+\begin{examplebox}{Difference Distribution Table (DDT) \& 3-Round Differential Trail}
+For the 4-bit PRESENT S-box $S$, evaluating $\Delta Y = S(x) \oplus S(x \oplus \Delta X)$ over all $x \in \{0,\dots,15\}$ produces two crucial high-probability entries:
+\begin{itemize}
+    \item $\Delta X = \texttt{0xF} \to \Delta Y \in \{\texttt{0x1, 0x4, 0xE, 0xF}\}$, each occurring $4/16 = 2^{-2}$ times (uniform maximum $\max \mathrm{DDT} = 4$).
+    \item $\Delta X = \texttt{0x1} \to \Delta Y \in \{\texttt{0x3, 0x7, 0x9, 0xD}\}$, each with probability $4/16 = 2^{-2}$.
+\end{itemize}
+Consider an attacker injecting plaintext difference $\Delta P = \texttt{0x0F00}$ (active only in S-box $S_{1,2}$):
+\begin{enumerate}
+    \item \textbf{Round 1:} $\Delta X_1 = \texttt{0x0F00} \xrightarrow{S_{1,2}} \Delta Y_1 = \texttt{0x0400}$ (prob $2^{-2}$). Bit permutation $P$ routes bit $10$ (within nibble 2) to bit $40 \bmod 15 = 10$ or nibble $2 \to$ single-bit difference $\texttt{0x0040}$ (1 active S-box in Round 2).
+    \item \textbf{Round 2:} $\Delta X_2 = \texttt{0x0040} \xrightarrow{S_{2,1}} \Delta Y_2 = \texttt{0x0040}$ (if $\texttt{0x4}\to\texttt{0x4}$ holds with prob $2^{-2}$), followed by $P$ routing to a single active nibble in Round 3.
+    \item \textbf{Round 3:} Active S-box transitions with prob $2^{-2}$, giving a 3-round characteristic probability $p_{\text{trail}} = (2^{-2})^3 = 2^{-6} \gg 2^{-16}$!
+    \item \textbf{Last-Round Key Recovery ($K_5$):} Collecting $\sim 200$ chosen pairs $(P, P \oplus \Delta P)$, the attacker guesses only the $4$ bits of $K_5$ feeding the active Round-4 output nibble, partially decrypts backwards through $S^{-1}$, and increments a counter whenever the expected Round-3 output difference appears. The correct 4-bit subkey stands out at frequency $\approx 1/64$ versus random noise $1/16$ (for wrong pairs filtered by inactive nibbles).
+\end{enumerate}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blk, minimum width=2.2cm] (dp) {$\Delta P = \texttt{0x0F00}$};
+    \node[blkblue, right=0.55cm of dp, minimum width=2.3cm] (r1) {Round 1 ($S_{1,2}$)\\Prob $2^{-2}$};
+    \node[blkamber, right=0.55cm of r1, minimum width=2.3cm] (r2) {Round 2 ($S_{2,1}$)\\Prob $2^{-2}$};
+    \node[blkpurple, right=0.55cm of r2, minimum width=2.3cm] (r3) {Round 3 ($S_{3,k}$)\\Prob $2^{-2}$};
+    \node[blkred, right=0.55cm of r3, minimum width=2.5cm] (r4) {Partial Decrypt $K_5$\\Count $\Delta U_4$ Hits};
+
+    \draw[arr] (dp)--(r1); \draw[arr] (r1)--(r2); \draw[arr] (r2)--(r3); \draw[arr] (r3)--(r4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{3-Round Differential Characteristic Used to Filter Last-Round Subkey $K_5$ in a 4-Round SPN.}
+\end{figure}
+
+\begin{mathbox}{Linear Approximation Table (LAT) \& Piling-Up Attack Complexity}
+For masks $(\alpha, \beta) \in \{0,1\}^4 \times \{0,1\}^4$, the LAT entry is $\mathrm{LAT}[\alpha, \beta] = \#\{x : \langle \alpha, x \rangle = \langle \beta, S(x) \rangle\} - 8$, giving bias $\epsilon = \mathrm{LAT}[\alpha, \beta]/16$. For the PRESENT S-box, the maximum non-trivial LAT magnitude is $|\mathrm{LAT}|_{\max} = 4$ ($\epsilon = \pm 1/4$). Across a 3-round linear trail visiting three active S-boxes with individual biases $\epsilon_1 = \epsilon_2 = \epsilon_3 = 1/4$, Matsui's Piling-Up Lemma yields total trail bias:
+\[
+    \epsilon_{\text{total}} = 2^{3-1} \left(\frac{1}{4}\right)^3 = 4 \cdot \frac{1}{64} = \frac{1}{16}.
+\]
+Hence $N \approx \epsilon_{\text{total}}^{-2} = 16^2 = \mathbf{256}$ known plaintexts suffice to recover the parity of key bits and isolate the active nibble of $K_5$!
+\end{mathbox}
+
 \section*{Chapter 2 Practice Exercises}
 \begin{enumerate}
     \item Explain why an ideal 64-bit block cipher requires $64 \times 2^{64}$ bits of key/table storage and how Feistel networks avoid this.

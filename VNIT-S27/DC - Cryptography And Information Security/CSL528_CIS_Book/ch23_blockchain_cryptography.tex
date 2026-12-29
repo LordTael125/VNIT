@@ -1,0 +1,129 @@
+% ==============================================================================
+% CHAPTER 23: BLOCKCHAIN CRYPTOGRAPHY, MERKLE PROOFS, VRF & ROLLUPS
+% ==============================================================================
+\chapter{Blockchain Cryptography: Merkle Trees, State Tries, VRF \& Rollups}
+\label{ch:blockchain}
+
+\begin{corebox}{Replacing Trusted Intermediaries With Cryptographic State Verification}
+A blockchain is an append-only, Byzantine-fault-tolerant state machine replicated across untrusted nodes. Its integrity rests entirely on cryptographic primitives covered earlier in this book: collision-resistant hash chains, \textbf{Merkle Trees} for $O(\log n)$ light-client inclusion proofs, \textbf{Modified Merkle Patricia Tries}, ECDSA/Schnorr/BLS signatures, \textbf{Verifiable Random Functions (VRFs)} for unbiased leader election, and ZK/Optimistic Rollups.
+\end{corebox}
+
+% ==============================================================================
+\section{Hash-Linked Blocks, Merkle Trees \& SPV Inclusion Proofs}
+\label{sec:merkle_trees}
+% ==============================================================================
+
+Each block header $B_k$ commits to $H(B_{k-1})$ (creating an immutable backward hash chain) and a \textbf{Merkle Root} $R_{\text{tx}}$ summarizing $N$ transactions $T_0, \dots, T_{N-1}$ in a binary hash tree where internal node $N_{i,j} = H(0x01 \parallel L \parallel R)$ and leaf $L_i = H(0x00 \parallel T_i)$ (domain separation prefixes \texttt{0x00}/\texttt{0x01} prevent second-preimage tree-truncation attacks!).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.6cm]
+    \node[blkgreen, minimum width=2.8cm] (root) {\textbf{Merkle Root $H_{0123}$}\\$H(H_{01} \parallel H_{23})$};
+    \node[blkblue, below left=0.8cm and 1.2cm of root, minimum width=2.3cm] (h01) {$H_{01} = H(H_0 \parallel H_1)$};
+    \node[blkamber, below right=0.8cm and 1.2cm of root, minimum width=2.3cm] (h23) {\textbf{Sibling $H_{23}$}\\(In Proof!)};
+    \node[blkamber, below left=0.8cm and 0.4cm of h01, minimum width=1.8cm] (h0) {\textbf{Sibling $H_0$}\\(In Proof!)};
+    \node[blkblue, below right=0.8cm and 0.4cm of h01, minimum width=1.8cm] (h1) {$H_1 = H(T_1)$\\(Target Tx)};
+    \node[blk, below left=0.8cm and 0.2cm of h23, minimum width=1.4cm] (h2) {$H_2$};
+    \node[blk, below right=0.8cm and 0.2cm of h23, minimum width=1.4cm] (h3) {$H_3$};
+
+    \draw[arr] (h01)--(root); \draw[arr] (h23)--(root);
+    \draw[arr] (h0)--(h01); \draw[arr] (h1)--(h01);
+    \draw[arr] (h2)--(h23); \draw[arr] (h3)--(h23);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Simplified Payment Verification (SPV) Inclusion Proof for Transaction $T_1$: Only Siblings $(H_0, H_{23})$ Are Needed.}
+\end{figure}
+
+\begin{examplebox}{SPV Bandwidth Savings Calculation}
+Suppose a block contains $N = 4096 = 2^{12}$ transactions ($250\text{ B}$ each $\approx 1\text{ MB}$ total). A smartphone light client holding only 80-byte block headers verifies transaction $T_{1337}$ with a Merkle proof containing merely $\log_2(4096) = \mathbf{12}$ sibling 32-byte SHA-256 hashes $= \mathbf{384\text{ bytes}}$ ($2600\times$ smaller than downloading the full block)!
+\end{examplebox}
+
+% ==============================================================================
+\section{UTXO (Taproot) vs. Ethereum Merkle Patricia State Trie}
+\label{sec:utxo_mpt}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Bitcoin UTXO \& Taproot (BIP 340/341):} Coins exist as discrete Unspent Transaction Outputs unlocked by Script predicates. \textbf{Taproot} upgrades legacy secp256k1 ECDSA to \textbf{BIP 340 Schnorr Signatures} (enabling MuSig2 key aggregation) and \textbf{MAST} (Merkelized Alternative Script Trees): cooperative multisig spends look identical on-chain to single-key payments, hiding complex backup timelocks unless triggered!
+    \item \textbf{Ethereum Account Model \& MPT:} Ethereum tracks global account balances, nonces, and smart-contract storage inside a \textbf{Modified Merkle Patricia Trie (MPT)} keyed by $\mathrm{Keccak256}(\text{address})$ (radix-16 nibbles with Branch, Extension, and Leaf nodes), producing deterministic \texttt{stateRoot}, \texttt{transactionsRoot}, and \texttt{receiptsRoot} hashes in every block header.
+\end{itemize}
+
+\begin{securitybox}{Bitcoin Double-SHA256 Merkle Malleability (CVE-2012-2459)}
+Because Bitcoin pads odd-sized Merkle tree layers by duplicating the last hash ($H(H_k \parallel H_k)$), an attacker can append duplicate trailing transactions $[T_0, T_1, T_2, T_2]$ to produce the \textit{exact same} Merkle Root as $[T_0, T_1, T_2]$—causing nodes that cache invalid block hashes by root to reject valid blocks! Always include tree size or domain tags to prevent duplicate-leaf second preimages.
+\end{securitybox}
+
+% ==============================================================================
+\section{Verifiable Random Functions (VRF) \& Layer-2 Rollups}
+\label{sec:vrf_rollups}
+% ==============================================================================
+
+Proof-of-Stake protocols (Algorand, Cardano, Polkadot) must elect block proposers randomly without allowing miners to bias randomness by withholding blocks. A \textbf{Verifiable Random Function (VRF)} (Micali--Rabin--Vadhan, 1999) acts as a public-key PRF:
+\begin{itemize}
+    \item Given secret key $sk$ and public seed $\alpha$ (e.g., epoch hash), validator evaluates $(y, \pi) = \mathsf{VRF\_Eval}_{sk}(\alpha)$.
+    \item Anyone verifies $y$ deterministically against $pk$ using proof $\pi$: $\mathsf{VRF\_Verify}_{pk}(\alpha, y, \pi) \in \{\text{True}, \text{False}\}$.
+    \item \textbf{Unpredictability \& Uniqueness:} Without $sk$, $y$ looks uniformly random; yet $sk$ fixes a \textit{unique} valid $y$ per $\alpha$, preventing a validator from grinding multiple candidate outputs!
+\end{itemize}
+
+\subsection{Scaling Execution: Optimistic vs. ZK-Rollups}
+To scale beyond $\sim 15$--$30$ TPS while inheriting Ethereum Layer-1 security, \textbf{Rollups} execute thousands of transactions off-chain and post compressed calldata/blobs + state roots to L1:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} X c X}
+\toprule
+Rollup Architecture & State Validity Mechanism & Withdrawal Finality & Cryptographic / Game Assumption \\
+\midrule
+Optimistic Rollup & Assume valid; interactive \textbf{Fraud Proofs} during challenge window & $\sim 7$ days & At least 1 honest watcher executes dispute game on-chain. \\
+ZK-Rollup & Every batch submits a \textbf{Validity Proof} (Groth16/PLONK/STARK) & Minutes (instant on L1 proof) & Soundness of SNARK/STARK verifier contract (zero trust in sequencer!). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Layer-2 Optimistic and Zero-Knowledge Rollup Security Models.}
+\end{table}
+
+\subsection{Merkle Consistency Proofs (RFC 6962) \& Ethereum Verkle / Blob Scaling}
+While an inclusion proof verifies that transaction $T_i$ lies inside a known root $R_N$, Certificate Transparency logs and light clients also need \textbf{Merkle Consistency Proofs} showing that a newer tree of size $N_2 > N_1$ is a pure \textit{append-only extension} of the earlier root $R_{N_1}$ without altering any historical leaf $[0..N_1-1]$—accomplished in $O(\log N_2)$ hashes by recomputing both $R_{N_1}$ and $R_{N_2}$ from shared minimal subtree roots!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkamber, minimum width=2.8cm] (inp) {\textbf{Taproot Internal Key}\\$Q = P + H(P \parallel m)G$\\($P = P_A + P_B$ MuSig2)};
+    \node[blkgreen, right=0.8cm of inp, minimum width=3.1cm] (kp) {\textbf{Key-Path Spend}\\Single 64-byte Schnorr sig!\\Zero script revealed on-chain};
+    \node[blkblue, below=0.75cm of kp, minimum width=3.3cm] (sp) {\textbf{Script-Path (MAST)}\\Reveal only used leaf script\\+ Merkle branch to $m$};
+
+    \draw[arr] (inp) -- node[above, font=\scriptsize\sffamily] {Cooperative} (kp);
+    \draw[darr] (inp.south) |- node[below, near end, font=\scriptsize\sffamily\color{cisAccent}] {Dispute / Timelock} (sp.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Bitcoin Taproot (BIP 341) Key-Path vs. MAST Script-Path Spend Architecture.}
+\end{figure}
+
+\textbf{Ethereum EIP-4844 (KZG Blobs) \& Verkle Trees:} To slash L2 rollup data fees, EIP-4844 attaches temporary 128-KB data \textbf{blobs} committed via 48-byte \textbf{KZG commitments} (\texttt{versionedHash} on-chain), allowing nodes to verify availability via Data Availability Sampling (DAS). Looking ahead, \textbf{Verkle Trees} replace MPT's 16-child Keccak branches with wide 256-ary \textbf{vector commitments} (IPA/Bandersnatch), shrinking stateless Ethereum block witnesses from $\sim 10\text{ MB}$ to under $300\text{ KB}$!
+
+\begin{examplebox}{Verifiable Random Function (ECVRF) Leader Election Pipeline}
+In Algorand or Cardano Ouroboros Praos, validator $i$ checks whether they win the right to propose block $r$ using public epoch seed $\alpha_r$ and secret key $sk_i$:
+\begin{enumerate}
+    \item Evaluate $(y, \pi) = \mathsf{ECVRF\_Prove}_{sk_i}(\alpha_r)$ (computing $H_{\text{curve}}(\alpha_r)^{sk_i}$ plus a Schnorr-style Chaum--Pedersen DLEQ proof $\pi$).
+    \item Hash output $\beta = \mathrm{SHA512}(y) / 2^{512} \in [0, 1)$. If $\beta < p_{\text{stake}}(w_i)$ (weighted by validator stake $w_i$), validator $i$ is elected!
+    \item Validator attaches $(y, \pi)$ to the block header; peers verify $\mathsf{ECVRF\_Verify}_{pk_i}(\alpha_r, y, \pi)$ in milliseconds without knowing $sk_i$ prior to block broadcast!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 23 Practice Exercises}
+\begin{enumerate}
+    \item Why must a Merkle tree prepend \texttt{0x00} to leaf hashes and \texttt{0x01} to internal node hashes (RFC 6962)? Construct a second-preimage attack if no prefix is used!
+    \item Compute the exact size of a Merkle inclusion proof for 1 transaction inside a block of $1{,}048{,}576$ ($2^{20}$) transactions using SHA-256.
+    \item Explain how Bitcoin Taproot (Schnorr + MAST) improves both transaction privacy and fee efficiency over legacy P2SH multisig.
+    \item Why does a VRF defeat Proof-of-Stake grinding attacks compared to using plain signatures $\mathsf{Sign}_{sk}(\alpha)$?
+    \item Contrast Optimistic Rollup fraud proofs against ZK-Rollup validity proofs regarding finality latency and cryptographic overhead.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 23 Key Takeaways}
+\begin{itemize}
+    \item Merkle trees enable $O(\log N)$ light-client inclusion proofs with domain-separated leaf/node hashing.
+    \item Bitcoin Taproot uses Schnorr + MAST for private multisigs; Ethereum uses Keccak-256 Merkle Patricia Tries for global state.
+    \item VRFs provide verifiable, unbiasable leader election, while ZK-Rollups compress off-chain execution into succinct L1 validity proofs.
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,161 @@
+% ==============================================================================
+% CHAPTER 20: DISTRIBUTED LOG BROKERS (APACHE KAFKA & STREAM STORAGE)
+% ==============================================================================
+\chapter{Distributed Log Brokers: Partitioned Logs, ISR \& Zero-Copy Streaming}
+\label{ch:kafka}
+
+Modern distributed pipelines decouple microservices, databases, and stream processors around a durable, replayable \textbf{Append-Only Commit Log}. \textbf{Apache Kafka} scales commit logs across thousands of brokers using partitioned replication, \textbf{In-Sync Replicas (ISR)}, and OS kernel zero-copy I/O.
+
+% ==============================================================================
+\section{Partitioned Append-Only Logs \& Consumer Group Scaling}
+\label{sec:kafka_logs}
+% ==============================================================================
+
+A Kafka \textbf{Topic} is split into $P$ ordered, immutable \textbf{Partitions} ($0 \dots P-1$). Producers route records via $\text{hash}(\text{key}) \bmod P$ (preserving per-key total order while scaling throughput horizontally). Each record receives a monotonic 64-bit \textbf{Offset}.
+\begin{itemize}
+    \item \textbf{Consumer Pull Model \& Offsets:} Unlike message queues that delete messages upon delivery, Kafka retains logs by time/size retention policies. Consumers track their own read \texttt{offset} (committed back to \texttt{\_\_consumer\_offsets}), enabling trivial time-travel replay.
+    \item \textbf{Consumer Groups:} Within a Consumer Group, each partition is assigned to \textbf{at most one} consumer instance at a time (providing parallel load balancing while preserving partition order). Multiple distinct Consumer Groups independently read the same stream (pub-sub).
+\end{itemize}
+
+% ==============================================================================
+\section{Replication, In-Sync Replicas (ISR) \& High-Watermark Safety}
+\label{sec:kafka_isr}
+% ==============================================================================
+
+Each partition has one \textbf{Leader} broker and $r - 1$ \textbf{Followers}. Rather than requiring strict static majorities on every write (like Raft), Kafka maintains a dynamic set of \textbf{In-Sync Replicas (ISR)} --- followers caught up within \texttt{replica.lag.time.max.ms}:
+\begin{itemize}
+    \item \textbf{Tunable Producer Durability (\texttt{acks}):}
+    \begin{itemize}
+        \item \texttt{acks=0}: Fire-and-forget (maximum throughput, loss possible on broker crash).
+        \item \texttt{acks=1}: Leader writes locally and replies (message lost if Leader crashes before followers fetch!).
+        \item \texttt{acks=all} (\texttt{-1}): Leader waits until \textbf{every current ISR member} persists the record (paired with \texttt{min.insync.replicas=2} to forbid single-node commits!).
+    \end{itemize}
+    \item \textbf{High Watermark (HW) vs.\ Leader Epoch:} The \textbf{High Watermark} is the highest offset replicated across all ISR members; consumers may only read offsets $< \text{HW}$ to prevent reading uncommitted records that might disappear on failover.
+\end{itemize}
+
+\begin{faultbox}{The Classic High-Watermark Log Truncation Bug (Fixed by Leader Epochs)}
+In early Kafka, followers learned the new HW asynchronously on their \textit{next} fetch round-trip. If a Leader wrote offset $5$, advanced its own HW to $5$, and crashed \textit{before} Follower $F$ received the updated HW in its next fetch response, $F$ upon election truncated its uncommitted offset $5$ --- losing an \texttt{acks=all} committed message!\\
+\textbf{Fix (KIP-101 Leader Epochs):} Every leader election increments a monotonic \textbf{Leader Epoch} recorded alongside offsets as \texttt{(epoch, startOffset)}. Upon failover, followers query the new leader's \texttt{OffsetsForLeaderEpoch} RPC to truncate strictly at epoch divergence boundaries rather than stale HW numbers!
+\end{faultbox}
+
+% ==============================================================================
+\section{OS Kernel Zero-Copy \texttt{sendfile()} \& Page Cache Dominance}
+\label{sec:kafka_zerocopy}
+% ==============================================================================
+
+How does a single Kafka broker saturate $10\text{--}40\text{ Gbps}$ NICs without JVM garbage collection stalls?
+\begin{enumerate}
+    \item \textbf{Sequential Append + Linux Page Cache:} Kafka avoids caching records inside JVM heap objects; writes go straight into OS kernel Page Cache and flush asynchronously via sequential disk DMA.
+    \item \textbf{Zero-Copy \texttt{sendfile()} System Call:} Normally, serving a file over a socket copies bytes $4$ times: Disk $\to$ Kernel Page Cache $\to$ User-Space Buffer $\to$ Kernel Socket Buffer $\to$ NIC (plus $4$ user/kernel context switches!). Calling POSIX \texttt{sendfile()} instructs the OS to transfer bytes \textbf{directly from Page Cache to the NIC DMA descriptor ring} via scatter-gather hardware --- \textbf{zero CPU copies} and \textbf{zero user-space crossings}!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkred, text width=3.8cm] (std) at (0, 2.0) {\textbf{Standard \texttt{read()}+\texttt{write()}}\\Page Cache $\to$ User RAM $\to$ Sock Buf\\4 copies + 4 context switches};
+    \node[blkgreen, text width=3.8cm] (zc) at (6.2, 2.0) {\textbf{Zero-Copy \texttt{sendfile()}}\\Page Cache $\xrightarrow{\text{DMA}}$ NIC Ring Buffer\\0 CPU copies + 2 context switches};
+    \draw[arr, dsGreen, very thick] (std.east) -- node[above, font=\scriptsize]{$3\times$--$5\times$ Throughput} (zc.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Zero-Copy \texttt{sendfile()} Pipeline Bypassing User-Space Heap Copies During Kafka Consumer Fetches.}
+\end{figure}
+
+% ==============================================================================
+\section{Exactly-Once Semantics (EOS): Idempotent Producers \& Transactions}
+\label{sec:kafka_eos}
+% ==============================================================================
+
+Network retries normally cause duplicate messages (At-Least-Once). Kafka achieves \textbf{Exactly-Once Semantics (EOS)} within a cluster via two mechanisms:
+\begin{itemize}
+    \item \textbf{Idempotent Producer:} Broker assigns each producer a \texttt{ProducerID (PID)} and tracks per-partition sequence numbers \texttt{seq}. Duplicate retries carrying \texttt{seq <= last\_seq} are acknowledged idempotently without re-appending to the partition log!
+    \item \textbf{Cross-Partition Transactions:} A two-phase \textbf{Transaction Coordinator} writes \texttt{PREPARE\_COMMIT} and \texttt{COMMIT} control markers across output partitions and consumer offset logs atomically; downstream consumers configured with \texttt{isolation.level=read\_committed} filter out aborted transaction records up to the Last Stable Offset (LSO).
+\end{itemize}
+
+\begin{examplebox}{Worked ISR Sizing \& Durability Calculation}
+Configure a critical banking topic with Replication Factor $r = 3$, \texttt{min.insync.replicas = 2}, and producer \texttt{acks = all}:
+\begin{itemize}
+    \item \textbf{Normal operation ($|\text{ISR}| = 3$):} Leader + 2 followers persist every message before ACK $\implies$ survives up to $2$ simultaneous broker crashes without losing committed writes!
+    \item \textbf{1 Broker Crashes ($|\text{ISR}| = 2 \ge \text{min.insync.replicas}$):} Writes continue seamlessly with zero downtime!
+    \item \textbf{2 Brokers Crash ($|\text{ISR}| = 1 < 2$):} Leader rejects new \texttt{acks=all} writes with \texttt{NotEnoughReplicasException}, choosing \textbf{CP consistency} over risking uncommitted data loss!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Kafka Segment Storage, Sparse Indexing \& Cooperative Rebalancing}
+\label{sec:kafka_segments_rebalance}
+% ==============================================================================
+
+How does Kafka retrieve an arbitrary historical offset $48{,}291{,}004$ in $O(1)$ disk seeks across multi-terabyte logs without keeping every offset in RAM?
+\begin{itemize}
+    \item \textbf{Log Segments:} Each partition directory splits into $1\text{ GB}$ immutable segment files named after their base offset (e.g.\ \texttt{00000000000048000000.log}).
+    \item \textbf{Sparse Offset \& Time Indexes (\texttt{.index}, \texttt{.timeindex}):} Rather than indexing every single message, Kafka writes one compact $8$-byte index entry only every $4\text{ KB}$ of data (\texttt{index.interval.bytes}). Finding offset $48{,}291{,}004$ uses binary search in memory-mapped \texttt{.index} ($\le 12$ steps) followed by a sequential scan of at most $4\text{ KB}$ inside the \texttt{.log} segment!
+    \item \textbf{Compact Topics (\texttt{cleanup.policy=compact}):} For event-sourcing state tables, background log-cleaner threads retain only the \textit{latest} record per key (plus tombstones for deletes), turning Kafka into a durable key-value changelog!
+\end{itemize}
+
+\subsection{Eager vs.\ Cooperative Incremental Consumer Rebalancing}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.9cm} p{2.9cm} X}
+\toprule
+Rebalance Protocol & Stop-The-World Pause? & Partition Revocation & Scaling Impact ($1{,}000$ Partitions) \\
+\midrule
+Eager (\texttt{Range/RoundRobin}) & \textbf{Yes} (all consumers halt!) & Revokes 100\% partitions, then reassigns & Multi-second global processing stall on every pod deploy \\
+\textbf{Cooperative Sticky} & \textbf{No} (incremental!) & Revokes \textit{only} the small subset moving to new pods & Unaffected partitions keep processing uninterrupted! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Legacy Eager vs.\ Modern Cooperative Sticky Consumer Rebalancing in Kafka.}
+\end{table}
+
+\begin{examplebox}{Worked Kafka Epoch Divergence Trace (Preventing Silent Data Loss)}
+Suppose Partition 0 has Leader $B_1$ and Follower $B_2$ in Epoch 1:
+\begin{enumerate}
+    \item $B_1$ appends offset $10$ (Epoch 1) locally and advances HW $= 10$, then crashes \textit{before} $B_2$ receives the updated HW $= 10$ (though $B_2$ did fetch offset $10$!).
+    \item $B_2$ becomes Leader in Epoch 2, appends offset $11$ (Epoch 2), and writes \texttt{(Epoch 2, startOffset = 11)} into its leader-epoch checkpoint file.
+    \item $B_1$ reboots, queries $B_2$'s \texttt{OffsetsForLeaderEpoch(Epoch=1)}, learns Epoch 1 ended at offset $11$, keeps offset $10$ intact, and replicates cleanly from offset $11$ --- eliminating both stale-HW truncation and divergent tail corruption!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{KRaft Architecture (Raft Metadata Quorum) \& Stream Processing Guarantees}
+\label{sec:kafka_kraft_streams}
+% ==============================================================================
+
+Historically, Apache Kafka depended on a separate Apache ZooKeeper cluster to elect the Partition Controller and persist topic/ISR configs --- causing painful split-brain bugs and slow metadata reloads when clusters exceeded $200{,}000$ partitions. \textbf{KRaft (KIP-500)} embeds an event-sourced \textbf{Raft} metadata quorum directly inside Kafka brokers:
+\begin{itemize}
+    \item Controller brokers maintain an internal replicated \texttt{\_\_cluster\_metadata} topic via Raft; standby controllers stay hot in RAM as Raft followers/observers, cutting failover recovery from minutes to \textbf{milliseconds}!
+    \item \textbf{Kafka Streams / Flink Watermarks:} Downstream stream engines process unbounded event-time windows using \textbf{Chandy--Lamport-style Checkpoint Barriers} injected into Kafka partitions alongside data records, taking consistent distributed snapshots of RocksDB operator state without stopping stream ingestion!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.4cm] (p) at (0, 1.4) {\textbf{Producer}\\Idempotent \texttt{(PID,seq)}};
+    \node[blkgreen, text width=3.1cm] (l) at (4.2, 1.4) {\textbf{Partition Leader ($B_1$)}\\Appends Segment + Epoch\\Waits ISR $\ge$ \texttt{min.isr}};
+    \node[blkamber, text width=2.7cm] (f) at (8.4, 2.3) {\textbf{Followers ($B_2, B_3$)}\\Fetch \& advance HW};
+    \node[blkpurple, text width=2.9cm] (c) at (8.4, 0.4) {\textbf{Consumer Group}\\Zero-copy \texttt{sendfile()}\\Reads $< \text{LSO}$};
+    \draw[arr] (p) -- (l);
+    \draw[biarr, dsAmber] (l.north east) -- (f.west);
+    \draw[arr, dsPurple] (l.south east) -- (c.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End Kafka Partition Replication, ISR High-Watermark Progression, and Zero-Copy Consumer Fetch.}
+\end{figure}
+
+\begin{notebox}{Exam Check: Producer Idempotency vs.\ End-to-End Exactly-Once}
+An Idempotent Producer (\texttt{enable.idempotence=true}) guarantees zero duplicate appends within a \textit{single} partition during broker/network retries. End-to-End Exactly-Once (\textbf{Read--Process--Write}) across a Kafka Consumer $\to$ Transform $\to$ Producer pipeline requires Kafka Transactions (\texttt{sendOffsetsToTransaction}) so the output record and the input consumer's committed offset update \textbf{atomically together}!
+\end{notebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain why increasing the number of partitions $P$ increases consumer group parallelism, yet limits total single-key ordering to within one partition and increases file-handle/election overhead.
+    \item Trace how setting \texttt{acks=all} with \texttt{min.insync.replicas=1} on a 3-replica topic still loses committed data during a single broker crash.
+    \item Contrast traditional \texttt{read()}/\texttt{write()} socket loops against \texttt{sendfile()} in terms of CPU cache pollution, DMA transfers, and context switches. Why can TLS encryption bypass \texttt{sendfile()} unless kernel TLS (kTLS) is enabled?
+    \item How does Kafka's KRaft mode (Raft-based metadata quorum) eliminate the legacy Apache ZooKeeper dependency for controller elections and ISR state management?
+\end{enumerate}

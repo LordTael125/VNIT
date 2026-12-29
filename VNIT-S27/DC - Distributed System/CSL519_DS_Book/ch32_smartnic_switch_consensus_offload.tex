@@ -1,0 +1,183 @@
+% ==============================================================================
+% CHAPTER 32: PROGRAMMABLE NETWORK HARDWARE OFFLOADS (P4, SWITCHML, SMARTNICS)
+% ==============================================================================
+\chapter{Programmable Hardware Offloads: SwitchML, NetCache \& SmartNIC Consensus}
+\label{ch:hardware_offloads}
+
+As datacenter Ethernet speeds surge from $100\text{ Gbps}$ to $400\text{ Gbps}$ and $800\text{ Gbps}$, packet inter-arrival times shrink below $15\text{ nanoseconds}$ --- leaving modern CPUs incapable of parsing RPC headers or aggregating gradient tensors at line rate. Programmable ASIC switches (Intel Tofino / PISA) and Data Processing Units (\textbf{SmartNICs / DPUs}) move coordination primitives like AllReduce aggregation, hot-key caching, and consensus sequencing \textbf{directly into the network data plane}!
+
+% ==============================================================================
+\section{Programmable Switch Architecture: PISA Constraints \& Register ALUs}
+\label{sec:pisa_constraints}
+% ==============================================================================
+
+A \textbf{Protocol Independent Switch Architecture (PISA)} programmable switch (programmed in \textbf{P4}) processes billions of packets per second at deterministic $O(1)$ latency using a fixed-depth \textbf{Match-Action Pipeline}:
+\begin{itemize}
+    \item \textbf{Programmable Parser:} Extracts custom distributed-systems headers (e.g.\ SwitchML pool index, NetCache key hash, NOPaxos sequence number) into Packet Header Vectors (PHVs).
+    \item \textbf{Fixed Pipeline Stages ($12\text{--}20$ Stages):} Each stage holds high-speed SRAM \textbf{Match-Action Tables (MATs)} and \textbf{Stateful Register ALUs}. Crucially, a stage can read/modify a stateful register \textit{only once} per packet pass, and SRAM per switch is tiny ($\sim 10\text{--}100\text{ MB}$ total across all stages!).
+    \item \textbf{Strict Data-Plane Limits:} To guarantee deterministic multi-terabit line rate, P4 forbids floating-point arithmetic, dynamic heap allocation, and unbounded loops --- forcing distributed systems designers to invent clever fixed-point, bounded-memory hardware algorithms!
+\end{itemize}
+
+\begin{corebox}{Why Offload Distributed Logic Into the Top-of-Rack Switch?}
+Every server-to-server AllReduce or hot-key query traverses the Top-of-Rack (ToR) switch anyway! Instead of $N$ servers exchanging $2(N-1)$ redundant traffic copies across NICs and PCIe buses, the ToR switch sits at the topological star center: it aggregates $N$ incoming packets into \textbf{1 multicast result} ($2\times$ network bandwidth cut!) or serves cached hot keys in \textbf{$<1\text{ }\mu\text{s}$ RTT} before the packet even touches a backend CPU!
+\end{corebox}
+
+% ==============================================================================
+\section{SwitchML: In-Network Gradient Aggregation for Distributed ML}
+\label{sec:switchml}
+% ==============================================================================
+
+In Chapter~\ref{ch:distributed_ml}, Ring-AllReduce transfers $2 \frac{N-1}{N} D$ bytes per worker. \textbf{SwitchML} (Sapio et al., NSDI 2021) slashes per-worker network traffic nearly in half ($D$ upload + $D$ multicast download, cutting cross-rack hops!) by performing vector summation inside the programmable switch!
+
+\begin{algobox}{SwitchML Pool-Based Aggregation \& Shadow-Slot Recovery Protocol}
+Because switch SRAM holds only a few megabytes while model tensors span gigabytes, SwitchML partitions the tensor into fixed $K$-element UDP chunks (e.g.\ $256\text{ B}$ = $64$ INT32 values per packet) and streams them through a small reusable \textbf{Pool of $S$ Switch Slots} ($S \approx 4{,}096$):
+\begin{enumerate}
+    \item \textbf{Block-Exponent Quantization (No Float ALU in P4!):} Before sending a $64$-element FP32 gradient chunk, each GPU worker computes a shared block exponent $e_{\max}$ (either globally or per exponent bucket) and converts each float $x_i$ into a fixed-point 32-bit integer $q_i = \lfloor x_i \cdot 2^f \rceil$ so the switch ALU executes exact integer \texttt{SUM}!
+    \item \textbf{Switch Aggregation:} Worker $w \in \{0..N-1\}$ sends packet \texttt{(slot\_idx, ver\_bit, vector[64])}. At stage $k$, the switch checks an $N$-bit arrival bitmask \texttt{seen[slot\_idx]}: if worker $w$'s bit is $0$, it sets bit $w$, adds \texttt{vector[i]} into \texttt{reg\_sum[slot\_idx][i]}, and increments \texttt{count[slot\_idx]}.
+    \item \textbf{Multicast Trigger:} When \texttt{count == N}, the switch resets the bitmask, flips \texttt{ver\_bit}, and \textbf{hardware-multicasts} the summed \texttt{reg\_sum} packet back to all $N$ workers simultaneously!
+    \item \textbf{Shadow-Slot Retransmission (Zero Packet-Drop Stalls):} What if worker $w$ never receives the multicast response (UDP drop) and retransmits, while other workers already moved on and started overwriting \texttt{slot\_idx} for the next tensor chunk? SwitchML allocates \textbf{two shadow copies} per logical slot indexed by an alternating \textbf{1-bit phase \texttt{ver\_bit} $\in \{0, 1\}$}! As long as a worker does not advance more than $1$ phase ahead of the switch, the previous phase's completed sum remains preserved intact in the shadow slot so retransmitters recover cleanly without corrupting the active phase!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.5cm] (w0) at (0, 3.0) {\textbf{Worker 0}\\Sends $(s, v=0, \vec{g}_0)$};
+    \node[blkblue, text width=2.5cm] (w1) at (0, 1.5) {\textbf{Worker 1}\\Sends $(s, v=0, \vec{g}_1)$};
+    \node[blkblue, text width=2.5cm] (w2) at (0, 0.0) {\textbf{Worker $N{-}1$}\\Sends $(s, v=0, \vec{g}_{N-1})$};
+
+    \node[blkpurple, text width=4.0cm] (sw) at (5.4, 1.5) {\textbf{P4 Switch SRAM Slot $s$}\\Bitmask \texttt{seen[$0..N-1$]}\\INT32 ALU: $\sum \vec{g}_i$\\Shadow Slot $(s, v=1)$ preserved!};
+
+    \node[blkgreen, text width=3.3cm] (mc) at (10.6, 1.5) {\textbf{Hardware Multicast}\\1 packet $\to$ All $N$ Workers\\when \texttt{count == N}!};
+
+    \draw[arr, dsSecondary] (w0.east) -- (sw.north west);
+    \draw[arr, dsSecondary] (w1.east) -- (sw.west);
+    \draw[arr, dsSecondary] (w2.east) -- (sw.south west);
+    \draw[arr, dsGreen, very thick] (sw.east) -- (mc.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SwitchML In-Network Aggregation Using Bitmask Deduplication, Fixed-Point INT32 ALUs, and Alternating Shadow Slots.}
+\end{figure}
+
+\begin{examplebox}{SwitchML SRAM Sizing \& Bandwidth Gain Calculation ($N = 32$ Workers)}
+Suppose $N = 32$ GPUs train over $100\text{ Gbps}$ ($12.5\text{ GB/s}$) links using SwitchML with $S = 4{,}096$ double-buffered slots ($2$ phases $\times 4{,}096$ logical slots $= 8{,}192$ physical slots), each holding $256\text{ B}$ ($64 \times 4\text{ B}$ INT32):
+\begin{itemize}
+    \item \textbf{Switch SRAM Required:} $8{,}192 \times 256\text{ B} = \mathbf{2.0\text{ MB}}$ (easily fits inside Tofino's $\sim 16\text{ MB}$ register SRAM!).
+    \item \textbf{Traffic Reduction:} Ring-AllReduce moves $2 \cdot \frac{31}{32} D = 1.9375\,D$ per worker NIC. SwitchML uploads $1.0\,D$ and receives $1.0\,D$ via switch multicast --- wait: why is SwitchML faster? Because SwitchML runs in \textbf{1 hop} ($O(1)$ switch latency vs.\ $2(N-1) = 62$ sequential ring hops!), eliminating straggler forwarding delays and reducing cross-spine traffic in hierarchical trees by up to \textbf{$2\times$--$3\times$}!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{NetCache: Line-Rate Key-Value Caching \& Cache Coherence in P4}
+\label{sec:netcache}
+% ==============================================================================
+
+Real-world key-value workloads (Memcached, Redis, Dynamo) follow steep \textbf{Zipfian distributions} ($\alpha \approx 0.99$): the top $10{,}000$ hot keys generate over $50\%$ of all cluster traffic, saturating single storage server NICs even with hash partitioning! \textbf{NetCache} (Jin et al., SOSP 2017) turns the ToR switch into a multi-billion-QPS read cache for those hot keys:
+\begin{itemize}
+    \item \textbf{Heavy-Hitter Sketch (Count-Min Sketch in SRAM):} The switch tracks approximate access frequencies of uncached keys inside a compact Count-Min Sketch. Whenever a key exceeds threshold $\tau$, the control plane promotes it into the switch's $O(1)$ MAT + value-register arrays!
+    \item \textbf{Read Hit Path (0 Backend Touch!):} A client \texttt{GET(k)} hits the switch MAT: if valid, the switch reads the cached value directly from SRAM register stages, swaps src/dst IP+UDP ports, and bounces the reply back to the client in \textbf{$<500\text{ ns}$} without ever waking a storage server!
+    \item \textbf{Strict Write-Invalidation Coherence:} A naive switch cache risks serving stale reads after a backend update! On any client \texttt{PUT(k, v)} or \texttt{DEL(k)}, the switch matches $k$, immediately flips $k$'s \textbf{valid bit to $0$} in SRAM, and forwards the write to the authoritative backend server. Subsequent reads see valid$=0$, bypass the cache directly to the server, and the controller safely refreshes the switch value only after confirming backend commit!
+\end{itemize}
+
+\begin{faultbox}{Switch Failover \& Asymmetric Multi-Pathing Hazard in NetCache}
+If a cluster runs ECMP multi-path routing across multiple spine switches, a client's \texttt{GET(k)} might traverse Spine Switch A while another client's \texttt{PUT(k, v)} traverses Spine Switch B --- leaving Switch A serving stale data! Consequently, NetCache places the cache strictly on the \textbf{single ToR switch directly above the authoritative storage rack} so $100\%$ of reads and writes for that rack's key shards are forced physically through the identical switch ASIC!
+\end{faultbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.4cm] (cli) at (0, 1.3) {\textbf{Client}\\Sends \texttt{GET(k)}\\or \texttt{PUT(k, v)}};
+    \node[blkpurple, text width=3.9cm] (tor) at (4.5, 1.3) {\textbf{Rack ToR P4 Switch}\\MAT Lookup $k$:\\Hit (\texttt{valid=1}) $\to$ Reply $<500\text{ ns}$\\Write $\to$ Clear \texttt{valid=0} \& fwd!};
+    \node[blkgreen, text width=3.1cm] (srv) at (9.6, 1.3) {\textbf{Storage Backend}\\Commits \texttt{PUT(k,v)}\\Serves cache misses};
+    \draw[arr, dsSecondary] (cli.east) -- (tor.west);
+    \draw[darr, dsGreen] (tor.north west) to[bend right=25] node[above, font=\scriptsize]{Fast Read Hit} (cli.north east);
+    \draw[arr, dsAccent] (tor.east) -- node[above, font=\scriptsize]{Miss / Write} (srv.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NetCache Rack-ToR Write-Invalidation Coherence Path Ensuring Zero Stale Reads Without Spine ECMP Races.}
+\end{figure}
+
+% ==============================================================================
+\section{NOPaxos \& SmartNIC / DPU Consensus Offloads}
+\label{sec:nopaxos_smartnic}
+% ==============================================================================
+
+Can programmable network switches accelerate State-Machine Replication (Paxos/Raft) itself?
+\begin{itemize}
+    \item \textbf{NOPaxos (Network-Ordered Paxos, OSDI 2016):} Classic Paxos takes $2$ RTTs on cold paths or requires a single leader bottleneck because the asynchronous network reorders packets! NOPaxos embeds a lightweight P4/Cavium \textbf{Ordered Unreliable Multicast (OUM)} sequencer inside the datacenter root switch: every client command passes through the sequencer, which stamps a monotonically increasing \texttt{session\_seq} in hardware and multicasts it to all replicas! Replicas execute commands directly in hardware sequence order in \textbf{1 RTT without a leader} --- falling back to a Paxos-style \textbf{View Change / Gap Agreement} only when a packet actually drops!
+    \item \textbf{SmartNIC / DPU Offloads (NVIDIA BlueField, Pensando):} Placing an ARM SoC + hardware RDMA/TLS/NVMe engine directly on the NIC card lets storage nodes offload Raft heartbeat timers, erasure coding parity math, IPsec encryption, and heartbeat failure detection onto the DPU --- freeing $100\%$ of host x86 cores for application databases and isolating consensus jitter from noisy-neighbor VM CPU spikes!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} p{3.1cm} X}
+\toprule
+Offload System & Hardware Target & Primary Bottleneck Solved & Correctness / Safety Mechanism \\
+\midrule
+SwitchML & Tofino / PISA Switch & ML AllReduce traffic \& stragglers & Bitmask deduplication + 1-bit shadow slots for loss \\
+NetCache & ToR PISA Switch & Zipfian hot-key NIC saturation & Write-invalidate valid bit on rack ToR choke point \\
+NOPaxos & Switch OUM Sequencer & Leader bottleneck + 2-RTT Paxos & View-Change reconciliation upon dropped seq gaps \\
+SmartNIC Raft / Storage & ARM DPU + Hardware DMA & Host CPU tax + tail-latency jitter & Isolated heartbeat watchdog + hardware CRC/NVMe \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Programmable Switch and SmartNIC Offloads in Modern Distributed Systems.}
+\end{table}
+
+\begin{notebox}{Exam Check: Why Hardware Offloads Never Eliminate Distributed Consensus!}
+Programmable switches are \textbf{not} Byzantine or crash-proof singletons: a ToR switch can reboot, drop UDP packets under microbursts, or overflow its small SRAM table. Therefore, every correct hardware offload separates \textbf{fast-path performance} (in-network aggregation, caching, or optimistic OUM sequencing) from \textbf{control-plane safety} (shadow slots, write invalidation, or Paxos gap recovery on switch/packet faults)!
+\end{notebox}
+
+% ==============================================================================
+\section{Worked NOPaxos Sequence-Gap Recovery \& SmartNIC Offload Architecture}
+\label{sec:nopaxos_gap_trace}
+% ==============================================================================
+
+How does \textbf{NOPaxos} handle a dropped Ordered Unreliable Multicast (OUM) packet without losing safety or linearizability?
+\begin{examplebox}{Step-by-Step NOPaxos Fast-Path vs.\ Gap-Recovery Trace ($N = 3$ Replicas)}
+Suppose the switch OUM sequencer stamps incoming client commands \texttt{cmd\_1, cmd\_2, cmd\_3} with hardware sequence numbers $(1, 2, 3)$ and multicasts them to replicas $\{R_1, R_2, R_3\}$:
+\begin{enumerate}
+    \item \textbf{Normal Fast Path (1 RTT):} $R_1$ and $R_2$ receive $(1, \texttt{cmd\_1}), (2, \texttt{cmd\_2}), (3, \texttt{cmd\_3})$ in strict gap-free order, execute all three immediately without inter-replica voting, and reply directly to the clients ($f+1$ or leader reply in $1$ RTT)!
+    \item \textbf{Packet Drop at $R_3$:} Suppose a switch buffer microburst drops packet $(2, \texttt{cmd\_2})$ on $R_3$'s port, so $R_3$ receives $(1, \texttt{cmd\_1})$ and $(3, \texttt{cmd\_3})$.
+    \item \textbf{Gap Reconciliation:} $R_3$ detects missing slot $2$, freezes execution at slot $1$, and requests slot $2$ from peers; if a majority holds $(2, \texttt{cmd\_2})$, $R_3$ heals cleanly. If $(2, \texttt{cmd\_2})$ was dropped everywhere, Leader $R_1$ initiates a fast \textbf{Gap-Commit Paxos Round} writing a deterministic \texttt{no-op} at slot $2$ across a quorum so every replica advances past slot $2$ identically!
+\end{enumerate}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    \node[blkblue, text width=2.4cm] (c) at (0, 1.3) {\textbf{Client}\\Sends \texttt{cmd}};
+    \node[blkpurple, text width=3.4cm] (oum) at (4.1, 1.3) {\textbf{OUM Switch}\\Stamps \texttt{seq = k}\\Multicasts to $\{R_1,R_2,R_3\}$};
+    \node[blkgreen, text width=3.5cm] (rep) at (9.0, 1.3) {\textbf{Replicas $\{R_1..R_3\}$}\\No gaps $\to$ Execute in 1 RTT!\\Gap $\to$ Paxos \texttt{no-op} reconcile};
+    \draw[arr, dsSecondary] (c.east) -- (oum.west);
+    \draw[arr, dsGreen, very thick] (oum.east) -- (rep.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NOPaxos 1-RTT Hardware-Sequenced Execution with Quorum Gap Reconciliation Upon OUM Drops.}
+\end{figure}
+
+\subsection{PISA Pipeline Stage Partitioning \& DPU Control-Plane Offload}
+Because each PISA switch stage accesses only local SRAM register arrays once per packet pass, a $64$-element SwitchML vector sum ($256\text{ B}$) cannot fit inside a single ALU stage! Instead, the P4 compiler partitions the vector across $k$ consecutive pipeline stages (e.g.\ $4$ INT32 elements per stage across $16$ stages, or recirculating packets cleanly when vector size exceeds stage width). Meanwhile, on host servers equipped with \textbf{DPUs} (BlueField-3), running Raft heartbeats, append-log replication, and erasure-coding parity generation on the DPU's dedicated ARM cores isolates storage consensus from tenant CPU exhaustion!
+
+\begin{corebox}{Summary: Selecting Switch vs.\ SmartNIC vs.\ Host-CPU Execution}
+\begin{itemize}
+    \item \textbf{Programmable Switch ASIC (Tbps, $<1\text{ }\mu\text{s}$):} Ideal for stateless or tiny-SRAM operations intersecting many flows simultaneously (SwitchML gradient sum, NetCache top-10K hot keys, OUM sequence stamping).
+    \item \textbf{SmartNIC / DPU ($100\text{--}400\text{ Gbps}$, GBs of DRAM):} Ideal for stateful per-connection/per-shard protocols requiring deep buffers, encryption, or NVMe DMA (Raft log shipping, TLS/IPsec offload, LRC erasure coding).
+\end{itemize}
+\end{corebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can a PISA P4 switch execute integer addition in SwitchML at $100\text{ Gbps}$ line rate, yet cannot run arbitrary IEEE-754 floating-point summation or unbounded pointer-chasing loops?
+    \item Trace what happens in SwitchML if Worker 3 drops the multicast result of slot $s$ (phase $0$) and retransmits its input packet after Workers 0, 1, and 2 have already sent phase $1$ packets to logical slot $s$.
+    \item Suppose a Memcached cluster stores $10^8$ keys where the top $10{,}000$ hot keys generate $60\%$ of all GET requests. If a single storage server handles $1\text{M QPS}$ and a ToR NetCache switch handles $2\text{B QPS}$, compute the effective cluster throughput speedup when NetCache serves the top $10{,}000$ keys cleanly.
+    \item Why must NetCache be deployed on the rack ToR switch directly above the storage shard rather than on one of several ECMP spine switches?
+\end{enumerate}

@@ -245,6 +245,28 @@ Eventual Consistency & If writes stop, all replicas converge to identical state 
 \caption{Spectrum of Consistency Models in Distributed Database Systems.}
 \end{table}
 
+\subsection{Long-Lived Distributed Workflows: Saga Pattern \& Transactional Outbox}
+Holding distributed locks across microservices or WAN links via 2PC destroys availability if a single participant slows down. Modern microservice architectures replace blocking 2PC with the \textbf{Saga Pattern} (Garcia-Molina \& Salem, 1987): a sequence of local ACID transactions $T_1, T_2, \dots, T_n$, each paired with a semantic \textbf{Compensating Transaction} $C_i$ that undoes $T_i$'s business effect if $T_k$ ($k > i$) fails ($T_1 \to T_2 \to \text{fail } T_3 \implies C_2 \to C_1$).
+\begin{itemize}
+    \item \textbf{Choreography vs. Orchestration:} Choreography emits domain events between services over Kafka/RabbitMQ (loose coupling, hard to trace cycles); Orchestration uses a durable state-machine coordinator issuing commands and tracking retries/compensations.
+    \item \textbf{ACD Without Isolation:} Sagas guarantee Atomicity (all complete or compensated) and Durability, but \emph{lack Isolation}—concurrent sagas can observe intermediate uncommitted states (\textit{dirty reads}) unless applications employ semantic countermeasures such as reservation holds (\texttt{PENDING} balances) or commutative updates.
+    \item \textbf{Transactional Outbox + CDC (Debezium):} Updating a local database row and publishing a Kafka event cannot both be atomic without 2PC. Instead, the service writes both the business state change and an event row into a local \texttt{Outbox} table inside \emph{one} local ACID transaction; a Change Data Capture (CDC) log reader (e.g., Debezium tailing PostgreSQL WAL) streams outbox rows to Kafka with guaranteed at-least-once delivery!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=2.4cm] (app) {\textbf{Order Service}\\Local ACID Txn:\\\texttt{INSERT Orders}\\+ \texttt{INSERT Outbox}};
+    \node[blkgreen, right=0.8cm of app, minimum width=2.3cm] (wal) {\textbf{DB WAL}\\(Single Atomic\\Commit)};
+    \node[blkamber, right=0.8cm of wal, minimum width=2.5cm] (cdc) {\textbf{Debezium CDC}\\Reads Logical WAL\\Replication Slot};
+    \node[blkpurple, right=0.8cm of cdc, minimum width=2.5cm] (kfk) {\textbf{Kafka Topic}\\Triggers Saga\\Payment $T_2$};
+    \draw[arr] (app)--(wal); \draw[arr] (wal)--(cdc); \draw[arr] (cdc)--(kfk);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Transactional Outbox Pattern Eliminating Dual-Write Races via Logical WAL Capture.}
+\end{figure}
+
 \section*{Chapter 8 Practice Exercises}
 \begin{enumerate}
     \item Why can an MV with \texttt{SUM} and \texttt{COUNT} be fast-refreshed incrementally on deletions, whereas an MV with \texttt{MAX} cannot?

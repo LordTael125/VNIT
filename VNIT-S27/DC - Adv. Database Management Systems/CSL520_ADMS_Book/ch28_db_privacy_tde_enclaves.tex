@@ -1,0 +1,151 @@
+% ==============================================================================
+% CHAPTER 28: PRIVACY, ENVELOPE TDE, CRYPTDB & CONFIDENTIAL COMPUTING
+% ==============================================================================
+\chapter{Enterprise Database Privacy: Envelope TDE, Encrypted DBs \& Enclaves}
+\label{ch:privacy_enclaves}
+
+Standard Transparent Data Encryption (Chapter~7) protects data at rest against stolen hard drives, yet still exposes plaintext tuples inside Buffer Pool RAM to compromised OS root administrators, cloud hypervisors, and curious DBAs. Stronger threat models require \textbf{Envelope Key Management (KMS)}, \textbf{Property-Preserving / Homomorphic Computation (CryptDB)}, \textbf{Differential Privacy Composition}, and \textbf{Hardware Trusted Execution Environments (Intel SGX / AMD SEV-SNP)}.
+
+\section{Two-Tier Envelope Encryption \& Key Rotation}
+
+Encrypting terabytes of database tables directly with a single Cloud KMS master key would require decrypting and re-encrypting the entire database during mandatory annual key rotation! Production engines (PostgreSQL/Oracle TDE, AWS KMS, MongoDB CSFLE) implement \textbf{Two-Tier Envelope Encryption}:
+\begin{enumerate}
+    \item \textbf{Data Encryption Key (DEK):} Fast AES-256-GCM symmetric key stored encrypted inside the database header; encrypts 8\,KB data blocks and WAL segments locally in CPU AES-NI hardware.
+    \item \textbf{Key Encryption Key (KEK / Master Key):} Stored exclusively inside an external Hardware Security Module (HSM) or Cloud KMS; encrypts only the tiny 32-byte DEK!
+    \item \textbf{Instant Key Rotation:} Rotating the KEK re-wraps only the 32-byte DEK ciphertext in milliseconds—zero data-page re-encryption needed!
+\end{enumerate}
+
+\section{Computing on Encrypted Data: CryptDB Onion Layers}
+
+Can an untrusted cloud DBMS execute \texttt{WHERE salary > 80000} and \texttt{SELECT SUM(bonus)} without ever holding the decryption key? \textbf{CryptDB (Popa et al., SOSP 2011)} introduced \textbf{Multi-Layer Onion Encryption}, wrapping each column in nested cryptographic schemes peeled dynamically via a trusted proxy:
+\begin{itemize}
+    \item \textbf{RND (Randomized AES-CBC):} Highest IND-CPA security (identical plaintexts produce distinct ciphertexts); supports zero SQL predicates until peeled.
+    \item \textbf{DET (Deterministic AES):} Identical plaintexts yield identical ciphertexts—enables exact \texttt{WHERE id = ?}, \texttt{GROUP BY}, and Equi-Joins!
+    \item \textbf{OPE (Order-Preserving Encryption):} Preserves numeric inequality ($x < y \implies E(x) < E(y)$), enabling native B+ Tree range scans (\texttt{BETWEEN}, \texttt{ORDER BY}) directly on ciphertexts!
+    \item \textbf{HOM (Paillier Additive Homomorphic Encryption):} Enables encrypted summation via ciphertext multiplication: $E(a) \cdot E(b) = E(a + b)$!
+\end{itemize}
+
+\begin{pitfallbox}{Inference Leakage in DET \& OPE Cryptosystems}
+Naveed, Kamara, and Wright (CCS 2015) demonstrated that \textbf{DET} and \textbf{OPE} leak frequency histograms and order statistics—allowing adversaries with auxiliary public distributions (like census age or salary histograms) to recover $> 80\%$ of encrypted column values via sorting/frequency-matching attacks! Consequently, modern systems limit DET/OPE and instead turn to \textbf{Hardware Enclaves} for sensitive cloud queries.
+\end{pitfallbox}
+
+\section{Confidential Computing: Hardware Enclaves (Always Encrypted / SGX / SEV)}
+
+Hardware \textbf{Trusted Execution Environments (TEEs)}—such as \textbf{Intel SGX}, \textbf{AMD SEV-SNP}, and \textbf{Azure SQL Always Encrypted with Secure Enclaves}—carve out an encrypted, integrity-protected memory region inside the CPU whose contents are decrypted \textit{exclusively inside the silicon die} and remain opaque even to the host OS kernel, cloud hypervisor, and physical DRAM bus probes!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.95cm]
+    \node[blkblue, minimum width=2.8cm] (cli) {\textbf{Trusted Client}\\Holds Master Key\\Sends Attested Session Key};
+    \node[blkred, right=1.1cm of cli, minimum width=3.5cm] (host) {\textbf{Untrusted Cloud Host / DBA}\\Sees Encrypted RAM \&\\Encrypted Disk Pages Only!};
+    \node[blkgreen, right=1.1cm of host, minimum width=3.5cm] (tee) {\textbf{CPU Hardware Enclave (TEE)}\\Remote Attestation Verified\\Decrypts \& Evaluates Joins/Ranges!};
+    \draw[arr] (cli)--(host); \draw[arr] (host)--(tee);
+    \draw[biarr] (cli.north) to[bend left=18] node[above, font=\scriptsize] {TLS Terminated Inside Enclave Silicon} (tee.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Confidential Database Computing Using Hardware Enclaves (Intel SGX / AMD SEV-SNP) Protecting Data-in-Use.}
+\label{fig:ch28_enclave}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} p{3.2cm} X p{3.0cm}}
+\toprule
+Security Mechanism & Protects Against & Rich SQL Support & Overhead \\
+\midrule
+Disk TDE (AES-256) & Stolen disks/backups; fails against root DBA. & 100\% full SQL; $< 3\%$ CPU overhead with AES-NI. \\
+Client-Side DET/OPE & Untrusted DB \& DBA; leaks frequency/order! & Point/Range only (no joins across distinct keys); low CPU. \\
+Fully Homomorphic (FHE) & All server-side observation mathematically. & Arbitrary circuits; $10^4\times\text{--}10^6\times$ too slow for general SQL. \\
+Hardware Enclave (TEE) & Root DBA, OS kernel, hypervisor, DRAM snooping! & Full SQL joins/ranges/aggregates inside enclave; $\sim 5\%\text{--}25\%$ overhead. \\
+\bottomrule
+\end{tabularx}
+\caption{Threat Model, SQL Expressiveness, and Overhead Comparison of Database Encryption Paradigms.}
+\label{tab:ch28_crypto}
+\end{table}
+
+\section{Differential Privacy Composition \& Privacy Budgets}
+
+When releasing analytical dashboards from sensitive medical or census databases, running multiple differentially private queries (Chapter~7) leaks cumulative information! By the \textbf{Basic Sequential Composition Theorem}, executing $k$ mechanisms $\mathcal{M}_1, \dots, \mathcal{M}_k$ with budgets $\varepsilon_1, \dots, \varepsilon_k$ degrades total privacy loss additively to $\varepsilon_{\text{total}} = \sum_{i=1}^k \varepsilon_i$ (or $\bigO(\sqrt{k}\varepsilon)$ under \textbf{Advanced / R\'enyi DP Composition}). SQL DP engines (Google Privacy on Beam, Tumult Analytics) enforce strict per-user \textbf{Contribution Bounding} (clamping max rows/value per user so $\Delta f$ stays finite!) and reject queries once a dataset's global $\varepsilon$-budget is exhausted.
+
+\begin{examplebox}{Sequential Composition \& Sensitivity Clamping Calculation}
+Suppose a hospital SQL table allows at most $C = 3$ visits per patient, with each billing amount clamped to $[0, 1000]$. To compute total revenue via Laplace DP with $\varepsilon = 0.5$:
+\begin{itemize}
+    \item Global $L_1$-sensitivity of \texttt{SUM(amount)} across one added/removed patient is $\Delta f = C \times 1000 = \mathbf{3{,}000}$ (without clamping $C$, $\Delta f = \infty$!).
+    \item Noise scale is $b = \Delta f / \varepsilon = 3000 / 0.5 = \mathbf{6{,}000}$ (adds $\mathrm{Lap}(6000)$ noise).
+    \item Running 4 separate regional \texttt{SUM} queries over disjoint patient regions consumes only $\varepsilon = 0.5$ total (\textbf{Parallel Composition}), whereas running 4 overlapping queries over the same patients consumes $4 \times 0.5 = \mathbf{2.0}$!
+\end{itemize}
+\end{examplebox}
+
+\section{Side-Channel Defenses, Oblivious RAM \& Cryptographic Erasure}
+
+Even inside an encrypted Hardware Enclave (Intel SGX / AMD SEV-SNP), a malicious cloud hypervisor monitoring \textbf{memory access patterns} (which B+ Tree page or hash bucket is fetched from DRAM!) or \textbf{branch timing} can still infer sensitive keys without ever reading plaintext bytes!
+\begin{itemize}
+    \item \textbf{Oblivious Query Processing (Oblix / Opaque):} Replaces data-dependent branches and random index probes inside the enclave with \textbf{Bitonic Oblivious Sort} and \textbf{Oblivious RAM (ORAM)} linear scans/shuffles so memory access traces are cryptographically independent of query predicates!
+    \item \textbf{Cryptographic Erasure (Crypto-Shredding):} Deleting a customer's records under GDPR across immutable backups and Parquet snapshots is nearly impossible via physical overwrite. By encrypting each tenant or user with a dedicated DEK and securely destroying that single DEK in KMS, all replicas and historical snapshots become mathematically unrecoverable in $\bigO(1)$ time!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkpurple, minimum width=2.9cm] (kms) {\textbf{Cloud KMS / HSM}\\Holds Master \textbf{KEK}\\(Rotates in ms!)};
+    \node[blkamber, right=1.0cm of kms, minimum width=3.1cm] (dek) {\textbf{Wrapped DEK Header}\\Encrypted 256-bit Key\\Stored in DB Control File};
+    \node[blkgreen, right=1.0cm of dek, minimum width=3.4cm] (aes) {\textbf{AES-NI Hardware}\\Encrypts 8\,KB Pages \&\\WAL Blocks at Wire Speed};
+    \draw[arr] (kms)--(dek) node[midway, above, font=\scriptsize] {Unwrap};
+    \draw[arr] (dek)--(aes) node[midway, above, font=\scriptsize] {In-RAM Key};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Tier Envelope Encryption Architecture Decoupling Fast Local Page Encryption from KMS Master Keys.}
+\label{fig:ch28_envelope}
+\end{figure}
+
+\section{Client-Side Field-Level Encryption (CSFLE) \& R\'enyi Differential Privacy}
+
+Modern compliance architectures (PCI-DSS, HIPAA, DPDP Act) increasingly combine \textbf{Client-Side Field-Level Encryption (CSFLE)}—where sensitive PII columns (\texttt{aadhaar}, \texttt{ssn}, \texttt{card\_pan}) are encrypted inside the application driver \emph{before} crossing TLS to the database—with \textbf{Queryable Encryption} (MongoDB 7.0+ structured encrypted equality/range tokens that avoid deterministic ciphertext leakage by appending fresh random nonces and encrypted inverted-index tokens).
+
+\subsection{Tight Privacy Accounting via R\'enyi Differential Privacy (RDP)}
+Basic Sequential Composition ($\varepsilon_{\text{total}} = \sum \varepsilon_i$) grossly overestimates privacy loss across hundreds of iterative SQL queries or ML epochs! By analyzing R\'enyi divergence of order $\alpha > 1$ (\textbf{Mironov, CSF 2017}), $k$ independent Gaussian/Laplace mechanisms degrade only as $\bigO(\sqrt{k}\,\varepsilon)$—allowing data scientists to run $10\times$ more exploratory queries under the exact same target $(\varepsilon, \delta)$ privacy guarantee!
+
+\section{End-to-End Defense-in-Depth Architecture \& Privacy Budget Accounting}
+
+No single cryptographic primitive solves every threat vector simultaneously. Production healthcare and banking databases layer four orthogonal controls:
+\begin{enumerate}
+    \item \textbf{Layer 1 (Transport \& Disk):} TLS 1.3 in transit + Envelope AES-256 TDE protecting stolen NVMe drives and snapshots.
+    \item \textbf{Layer 2 (Access \& Row Governance):} RBAC + PostgreSQL Row-Level Security (\texttt{RLS}) isolating multi-tenant queries inside the planner.
+    \item \textbf{Layer 3 (Data-in-Use):} Client-Side Field Encryption (CSFLE) or Hardware Enclaves (Intel SGX / AMD SEV-SNP) shielding sensitive PII from cloud hypervisors and DBAs.
+    \item \textbf{Layer 4 (Statistical Output):} Contribution-bounded Laplace/Gaussian Differential Privacy with R\'enyi DP budget tracking preventing re-identification through aggregate dashboards!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkblue, minimum width=2.6cm] (l1) {\textbf{TLS 1.3 + TDE}\\Stops Disk/Wire Theft};
+    \node[blkamber, right=0.75cm of l1, minimum width=2.6cm] (l2) {\textbf{RBAC + RLS}\\Stops App Tenant Leaks};
+    \node[blkpurple, right=0.75cm of l2, minimum width=2.8cm] (l3) {\textbf{TEE Enclave / CSFLE}\\Stops Root/Hypervisor};
+    \node[blkgreen, right=0.75cm of l3, minimum width=2.7cm] (l4) {\textbf{R\'enyi DP Engine}\\Stops Aggregate Inference};
+    \draw[arr] (l1)--(l2); \draw[arr] (l2)--(l3); \draw[arr] (l3)--(l4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Four-Layer Database Security and Privacy Defense-in-Depth Stack.}
+\label{fig:ch28_defense_stack}
+\end{figure}
+
+\section*{Chapter 28 Practice Exercises}
+\begin{enumerate}
+    \item Explain why Envelope Encryption (DEK + KMS KEK) enables millisecond key rotation on a $20\text{ TB}$ database.
+    \item Why can an attacker break Order-Preserving Encryption (OPE) on a \texttt{gender} or \texttt{salary} column using public census histograms?
+    \item What is \textbf{Remote Attestation} in a TEE/Enclave database, and why must the client verify it before releasing decryption keys?
+    \item Contrast Sequential vs. Parallel Composition in Differential Privacy, and explain why per-user Contribution Bounding is mandatory for SQL \texttt{SUM}.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 28 Key Takeaways}
+\begin{itemize}
+    \item Envelope encryption separates fast local data encryption (DEK) from external KMS master keys (KEK).
+    \item Property-preserving schemes (DET/OPE) enable server-side indexing but leak frequency/order distributions.
+    \item Hardware Enclaves (SGX/SEV-SNP) protect data-in-use from root DBAs and cloud hypervisors, while Differential Privacy with bounded user contributions bounds aggregate inference leakage.
+\end{itemize}
+\end{summarybox}

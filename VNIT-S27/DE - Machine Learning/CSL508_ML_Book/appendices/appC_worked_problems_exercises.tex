@@ -1,0 +1,516 @@
+% ==============================================================================
+% Appendix C: Complete Worked Solutions to All Chapter 1-32 Exercises (224 Qs)
+% ==============================================================================
+\chapter{Complete Worked Solutions to All Chapter Exercises}
+\label{app:worked_exercises}
+
+This appendix provides complete step-by-step solutions and numerical derivations to all 224 end-of-chapter exercises across Chapters~1--32.
+
+\section*{Chapter 1 Solutions}
+\begin{enumerate}[label=\textbf{1.\arabic*}]
+    \item \textbf{(a) ECG Arrhythmia:} $T$: Classify 12-lead ECG segments into normal vs.\ arrhythmia classes; $P$: Macro-$F_1$ and false-negative rate on clinical holdout; $E$: Cardiologist-annotated ECG waveforms. \textbf{(b) Spam Filter:} $T$: Classify incoming emails as spam or ham; $P$: Precision/Recall (penalizing false positives on legitimate mail); $E$: Historical emails tagged by users.
+    \item $V(\text{BestSuccessor}(b))$ requires searching unknown future states up to terminal outcomes, so it cannot be evaluated directly from board features alone. The Critic substitutes $\hat{V}(\text{Successor}(b))$ along game traces to form operational pairs $\langle b, V_{\text{train}}(b)\rangle$.
+    \item (i) Unsupervised, (ii) Supervised (regression), (iii) Reinforcement Learning, (iv) Semi-Supervised Learning.
+    \item Generative models learn joint $P(\vx, y)$ (Naive Bayes, GMM/HMM); Discriminative models learn $P(y\mid\vx)$ or boundary directly (Logistic Regression, SVM). Eager learners generalize during training (ID3, MLP); Lazy learners defer until query time ($k$-NN, LWR).
+    \item (1) Overfitting to training noise via excessive capacity, (2) label leakage or spurious shortcuts during training, (3) covariate or concept shift between training and test distributions.
+    \item Step 1: $\hat{V}(2) = 1 + 1(2) = 3$; $\delta_1 = 5 - 3 = 2 \implies \vw^{(1)} = [1, 1]^T + 0.05(2)[1, 2]^T = [1.1, 1.2]^T$. Step 2: $\hat{V}(4) = 1.1 + 1.2(4) = 5.9$; $\delta_2 = 6 - 5.9 = 0.1 \implies \vw^{(2)} = [1.1, 1.2]^T + 0.05(0.1)[1, 4]^T = \mathbf{[1.105, 1.220]^T}$.
+    \item Computing global $\mu, \sigma$ across all rows leaks test-set mean and scale information into training transformations, artificially inflating validation/test metrics.
+\end{enumerate}
+
+\section*{Chapter 2 Solutions}
+\begin{enumerate}[label=\textbf{2.\arabic*}]
+    \item Syntactic size: $(3+2)(4+2)(2+2)(5+2) = 5 \times 6 \times 4 \times 7 = \mathbf{840}$. Semantic size: $1 + (3+1)(4+1)(2+1)(5+1) = 1 + (4 \times 5 \times 3 \times 6) = \mathbf{361}$.
+    \item On PlayTennis D1--D6, FIND-S produces $\langle ?, ?, ?, \text{Weak} \rangle$ (which misclassifies D1), whereas Candidate-Elimination collapses to $\mathrm{VS} = \varnothing$ because the true concept is disjunctive across \texttt{Overcast} and \texttt{Rain+Weak} (full trace in Appendix~D, 2022 Sess-II Q2).
+    \item Negatives must be excluded: $S$ can only be pruned (never generalized) by negatives; positives must be covered: $G$ can only be pruned (never specialized) by positives.
+    \item Query $\vx^* = \langle \text{Sunny}, \text{Cold}, \text{Normal}, \text{Weak}, \text{Warm}, \text{Same} \rangle$: exactly $3$ hypotheses requiring \texttt{Sunny} predict $+$, and the other $3$ requiring \texttt{Warm} predict $-$, halving $\mathrm{VS}$ regardless of label.
+    \item Bijection proof: for any $h \in \mathrm{VS}_{H,D}$, flipping only $h(\vx_{\text{unseen}})$ yields $h' \in \mathrm{VS}_{H,D}$ since $H = \mathcal{P}(X)$ and $\vx_{\text{unseen}} \notin D$, forcing an exact $50/50$ vote tie.
+    \item Any hypothesis in $S$ consistent with positives yet covering the noisy negative is pruned from $S$, and $G$ specializes to exclude it; eventually $S$ and $G$ cross over and become empty ($\mathrm{VS} = \varnothing$, version space collapse).
+    \item Suppose $(\text{Sunny}, \text{Cold}, \text{High}, \text{Strong})\to +$ and $(\text{Rainy}, \text{Warm}, \text{Normal}, \text{Weak})\to +$. \texttt{FIND-S} generalizes every differing attribute to $\langle ?, ?, ?, ?, ?, ? \rangle$, predicting $+$ everywhere and misclassifying all negative examples!
+\end{enumerate}
+
+\section*{Chapter 3 Solutions}
+\begin{enumerate}[label=\textbf{3.\arabic*}]
+    \item $\Entropy(S) = -\frac{9}{14}\log_2\frac{9}{14} - \frac{5}{14}\log_2\frac{5}{14} = \mathbf{0.9403}$ bits; $\Gini(S) = 1 - (\frac{9}{14})^2 - (\frac{5}{14})^2 = \mathbf{0.4592}$. On \texttt{PlayTennis}, $\Gain(\text{Outlook}) = 0.2467$ beats Humidity ($0.1518$), Wind ($0.0481$), and Temp ($0.0292$), selecting \texttt{Outlook} as root.
+    \item Each unique primary key value $v_i$ holds $1$ pure row ($\Entropy(S_{v_i})=0$). Thus $\Gain(S, A) = \Entropy(S) - 0 = \Entropy(S)$, $\SplitInfo(S, A) = -\sum_{i=1}^n \frac{1}{n}\log_2\frac{1}{n} = \log_2 n$, and $\GainRatio = \Entropy(S)/\log_2 n$.
+    \item (a) Test $A$: $0\to 0$, $1\to$ test $B$ ($0\to 1, 1\to 0$). (b) Test $A$: $1\to 1$, $0\to$ test $B$ ($0\to 0, 1\to C$). (c) Test $A$: $0\to B$, $1\to \neg B$. (d) Test $A$: $1\to$ ($B=1\to 1$, $B=0\to C\land D$); $0\to C\land D$.
+    \item REP prunes whole subtrees greedily on a validation set in $O(|T||V|)$ time; Rule Post-Pruning converts branches to independent rules and drops individual preconditions using pessimistic binomial bounds, achieving finer-grained pruning.
+    \item In pure 2-variable \texttt{XOR}, each single attribute $x_1$ and $x_2$ has $\Gain = 0$ at the root; pre-pruning with $\Gain > \tau$ halts at the root leaf and misses the exact depth-2 tree.
+    \item By Cauchy--Schwarz / maximizing $1 - \sum_{i=1}^2 p_i^2 = 2p(1-p)$ over $p \in [0, 1]$, maximum occurs at $p=0.5$ giving $2(0.5)(0.5) = \mathbf{0.5}$, whereas $-p\log_2 p - (1-p)\log_2(1-p)$ peaks at $\mathbf{1.0}$ bit.
+    \item $\Gain(S, \text{ID}) = 1.0 - 0 = 1.0$, $\SplitInfo(S, \text{ID}) = \log_2 4 = 2.0 \implies \GainRatio(\text{ID}) = 1.0/2.0 = \mathbf{0.50}$. Meanwhile $\Gain(S, \text{Color}) = 1.0$, $\SplitInfo(S, \text{Color}) = 1.0 \implies \GainRatio(\text{Color}) = 1.0/1.0 = \mathbf{1.00}$! Gain Ratio cleanly prefers \texttt{Color}.
+\end{enumerate}
+
+\section*{Chapter 4 Solutions}
+\begin{enumerate}[label=\textbf{4.\arabic*}]
+    \item $\nabla_{\vw}\bigl[\frac{1}{2}\|\vy - \mX\vw\|_2^2 + \frac{\lambda}{2}\|\vw\|_2^2\bigr] = -\mX^T\vy + (\mX^T\mX + \lambda \mI)\vw = \mathbf{0}$. For any $\mathbf{v} \neq \mathbf{0}$, $\mathbf{v}^T(\mX^T\mX + \lambda\mI)\mathbf{v} = \|\mX\mathbf{v}\|_2^2 + \lambda \|\mathbf{v}\|_2^2 > 0$ whenever $\lambda > 0$.
+    \item Penalizing $w_0$ would make predictions shift if target units or origin change ($y \to y + c$ shouldn't shrink intercept toward zero).
+    \item $\mX = \begin{bmatrix}1\&0\&0\\1\&1\&1\\1\&2\&4\end{bmatrix}$, $\vy = [1, 2, 5]^T$. Solving $\mX\vw = \vy$ yields $w_0 = 1, w_1 = 0, w_2 = 1 \implies \hat{y} = \mathbf{1 + x^2}$.
+    \item $\nabla_{\vw}\bigl[\frac{1}{2}(\vy - \mX\vw)^T \mathbf{W}(\vy - \mX\vw)\bigr] = -\mX^T\mathbf{W}\vy + \mX^T\mathbf{W}\mX\vw = \mathbf{0} \implies \vw^* = (\mX^T\mathbf{W}\mX)^{-1}\mX^T\mathbf{W}\vy$.
+    \item Sampling variance scales inversely with $n$ ($O(d/n)$), whereas structural bias $(f(\vx) - \E_{\calD}[\hat{f}_{\calD}(\vx)])^2$ reflects model family misspecification (e.g., fitting a line to a sine wave), independent of $n$.
+    \item In $\R^2$, the $L_1$ constraint $|w_1| + |w_2| \le t$ forms a diamond whose sharp corners lie directly on the coordinate axes ($w_1=0$ or $w_2=0$); expanding elliptical MSE contours hit corners with high probability, inducing exact sparsity. The $L_2$ disk is smooth everywhere without corners.
+    \item As $\tau \to 0$, LWR fits only the immediate 1--2 nearest neighbors (low bias, extreme variance / jagged fit). As $\tau \to \infty$, all weights $w^{(i)} \to 1$, recovering global OLS (high bias on nonlinear curves, low variance).
+\end{enumerate}
+
+\section*{Chapter 5 Solutions}
+\begin{enumerate}[label=\textbf{5.\arabic*}]
+    \item Using $\tilde{\vx} = [1, x_1, x_2]^T$, $\vw^{(0)} = [0,0,0]^T$, $\eta = 0.5$: $(0,0,-1)$ gives $o=+1$ (or $0 \to \vw=[-1,0,0]^T$); $(0,1,+1)$ misclassified $\to \vw=[0, 0, 1]^T$; $(1,0,+1) \to$ if $1 > 0$ already correct; $(1,1,+1)$ correct. Epoch 2 checks $(0,0)$: $0 \implies \vw=[-1,0,1]^T$, then $(1,0)$ gives $0 \le 0 \implies \vw=[0,1,1]^T$, converging cleanly to $\vw = [-0.5, 1, 1]^T$.
+    \item $\sigma(-z) = \frac{1}{1+e^z} = \frac{e^{-z}}{1+e^{-z}} = 1 - \frac{1}{1+e^{-z}} = 1 - \sigma(z)$. Derivative: $\frac{d}{dz}(1+e^{-z})^{-1} = \frac{e^{-z}}{(1+e^{-z})^2} = \sigma(z)(1-\sigma(z))$.
+    \item Squaring $\sigma(\vw^T\vx)$ introduces non-monotonic curvature where saturated predictions produce near-zero gradients even for maximally wrong predictions, creating non-convex plateaus; BCE's $-\ln \sigma(z)$ is strictly convex.
+    \item For Softmax $p_k = e^{z_k}/\sum_j e^{z_j}$ and $\calL = -\sum_j y_j \ln p_j$, $\frac{\partial \calL}{\partial z_k} = p_k - y_k$, giving $\nabla_{\vw_k}\calL = \sum_{i=1}^n \bigl(P(y=k\mid \vx_i) - \mathbb{I}[y_i = k]\bigr)\tilde{\vx}_i$.
+    \item $p(y;\lambda) = \exp(-\lambda y + \ln\lambda) = \exp(\theta y - A(\theta))$ with natural parameter $\theta = -\lambda < 0$, log-partition $A(\theta) = -\ln(-\theta)$, mean $\mu = A'(\theta) = -1/\theta$, canonical link $\theta = -1/\mu$.
+    \item When classes are linearly separable, scaling $\vw \to c\vw$ ($c \to \infty$) drives $\sigma(y_i \vw^T\vx_i) \to 1$ and BCE loss $\to 0$. Adding $\frac{\lambda}{2}\|\vw\|_2^2$ penalizes large weights, guaranteeing a finite unique optimum.
+    \item Errors: $e_1 = 1 - 0 = 1$, $e_2 = 3 - 0 = 3$. Batch gradient step: $\Delta w_0 = 0.1(1 + 3) = 0.4$, $\Delta w_1 = 0.1(1\cdot 1 + 3\cdot 2) = 0.7 \implies \vw^{(1)} = \mathbf{[0.4, 0.7]^T}$.
+\end{enumerate}
+
+\section*{Chapter 6 Solutions}
+\begin{enumerate}[label=\textbf{6.\arabic*}]
+    \item $h_1 = \mathbb{I}[x_1 + x_2 - 0.5 > 0]$ (\texttt{OR}), $h_2 = \mathbb{I}[-x_1 - x_2 + 1.5 > 0]$ (\texttt{NAND}), $y = \mathbb{I}[h_1 + h_2 - 1.5 > 0]$ (\texttt{AND}).
+    \item $\frac{\partial \calL}{\partial z_m} = -\sum_k y_k \frac{\partial}{\partial z_m}(z_k - \ln \sum_j e^{z_j}) = -y_m + p_m \sum_k y_k = p_m - y_m$.
+    \item Backprop multiplies $\prod_l \mW^{(l)T}\diag(\sigma'(\vz^{(l)}))$. Since $\max_z \sigma'(z) = 0.25$, across 9 layers $(0.25)^9 \approx 3.8 \times 10^{-6}$, shrinking early-layer gradients exponentially unless weights exceed $4$ (which risks explosion).
+    \item $t=1$: $m_1 = 0.1(2) = 0.2$, $v_1 = 0.001(4) = 0.004$; $\hat{m}_1 = 2.0$, $\hat{v}_1 = 4.0 \implies \theta_1 = 1.0 - 0.1(2.0/2.0) = \mathbf{0.90}$.
+    \item BatchNorm normalizes per channel across the mini-batch (uses running stats at inference; fails at batch size 1); LayerNorm normalizes per sample across features (identical train/test behavior; standard in Transformers).
+    \item ReLU zeroes out all negative pre-activations (roughly half of symmetric zero-mean inputs), halving forward variance; multiplying variance by $2$ ($\Var(W) = 2/n_{\text{in}}$) preserves unit signal variance across deep ReLU stacks.
+    \item Scaling survivors by $1/(1-p)$ during training ensures $\E[a_{\text{drop}}] = (1-p)\frac{a}{1-p} = a$, so inference runs cleanly with the identity map without extra test-time multiplications.
+\end{enumerate}
+
+\section*{Chapter 7 Solutions}
+\begin{enumerate}[label=\textbf{7.\arabic*}]
+    \item $H_{\text{out}} = \lfloor \frac{64 + 2(1) - 3}{2} \rfloor + 1 = 32 \implies 32 \times 32 \times 64$. Parameters: $64 \times (3 \times 3 \times 32 + 1) = \mathbf{18{,}496}$.
+    \item $R_0=1, J_0=1$; $R_1 = 1 + (3-1)(1) = 3, J_1=1$; $R_2 = 3 + (3-1)(1) = \mathbf{5}$ ($5\times 5$).
+    \item Ratio $= \frac{1}{C_{\text{out}}} + \frac{1}{K^2} = \frac{1}{256} + \frac{1}{9} = 0.1150$ ($\approx \mathbf{8.7\times}$ FLOP reduction).
+    \item Place a $1\times 1$ projection convolution $\mW_s$ with stride $2$ on the skip path so $\mW_s \vx$ matches the reduced spatial dimensions and increased channel depth of $\mathcal{F}(\vx)$.
+    \item Max pooling is parameter-free and enforces local shift invariance; strided convolution learns parameterized spatial downsampling filters.
+    \item Dilated convolution with dilation rate $r$ inserts $r-1$ zeros between kernel taps, expanding effective kernel size to $K_{\text{eff}} = K + (K-1)(r-1)$ without adding any extra weights or shrinking resolution.
+    \item Flattening a $7\times 7 \times 512$ map into a $4096$-unit Dense layer costs $25{,}088 \times 4096 \approx 102.7\text{M}$ parameters; GAP averages each $7\times 7$ map into $512$ scalars with $0$ parameters, slashing overfitting.
+\end{enumerate}
+
+\section*{Chapter 8 Solutions}
+\begin{enumerate}[label=\textbf{8.\arabic*}]
+    \item Layer 1 (2 dirs): $2 \times 4(128+256+1)256 = 788{,}480$. Layer 2 ($D_2 = 2H = 512$): $2 \times 4(512+256+1)256 = 1{,}574{,}912$. Total $= \mathbf{2{,}363{,}392}$ params.
+    \item $\mathbf{b}_f = \mathbf{1}$ initializes $\mathbf{f}_t = \sigma(1) \approx 0.73$, preserving past cell memory and gradient flow at the start of training.
+    \item When $\mathbf{z}_t \to 0$, $\mathbf{h}_t \to \mathbf{h}_{t-1}$ (retains memory); when $\mathbf{z}_t \to 1$, $\mathbf{h}_t \to \tilde{\mathbf{h}}_t$ (overwrites with candidate state).
+    \item Truncated BPTT unrolls only $k$ steps per backward pass, reducing memory from $O(T H)$ to $O(k H)$ at the cost of ignoring dependencies $> k$ steps apart.
+    \item Gradient clipping divides huge gradients by $\|\mathbf{g}\|/\tau$ without amplifying tiny exponentially vanished gradients ($\ll \tau$).
+    \item Teacher forcing feeds ground-truth tokens $y_{t-1}^*$ during training for parallel/stable convergence; exposure bias occurs at test time when the model conditions on its own imperfect predictions $\hat{y}_{t-1}$ and errors compound.
+    \item Standard Dropout samples fresh masks per time step, corrupting long-term recurrent memory; Variational Dropout applies the \textit{same} dropout mask across all time steps $t=1,\dots,T$.
+\end{enumerate}
+
+\section*{Chapter 9 Solutions}
+\begin{enumerate}[label=\textbf{9.\arabic*}]
+    \item $\Var(\sum_{i=1}^{d_k} q_i k_i) = \sum_{i=1}^{d_k}(\E[q_i^2]\E[k_i^2] - 0) = d_k$, so dividing by $\sqrt{d_k}$ restores unit variance.
+    \item MHA: $4(512^2 + 512) = 1{,}050{,}624$; FFN: $512\cdot 2048 + 2048 + 2048\cdot 512 + 512 = 2{,}099{,}712$; Total $= \mathbf{3{,}150{,}336}$.
+    \item Setting upper-triangular mask $M_{ij} = -\infty$ ($j > i$) blocks future token visibility, enabling parallel training of all $n$ next-token predictions in one matrix multiply; inference generates one token per step using KV-caching.
+    \item $N = (224/16)^2 = \mathbf{196}$ patches ($197$ tokens with \texttt{[CLS]}); patch vector dimension $= 16\times 16\times 3 = \mathbf{768}$.
+    \item (a) Transformer parallelizes across $n$, RNN is sequential; (b) Max path length $O(1)$ vs.\ $O(n)$; (c) Transformer attention matrix requires $O(n^2)$ memory unless FlashAttention is used.
+    \item Pre-LN keeps a clean un-normalized residual identity path from output to input, preventing exploding/vanishing gradients at initialization without requiring careful warmup schedules.
+    \item MHA stores $h$ K/V heads per token; MQA shares $1$ K/V head across all $h$ query heads ($h\times$ smaller KV-cache); GQA groups $h$ queries into $G$ K/V groups balancing quality and KV-cache footprint.
+\end{enumerate}
+
+\section*{Chapter 10 Solutions}
+\begin{enumerate}[label=\textbf{10.\arabic*}]
+    \item $\hat{p} = 0.12$, $\hat{\sigma} = \sqrt{0.12(0.88)/200} = 0.0230$. $\text{CI}_{90\%} = [0.0823, 0.1577]$; $\text{CI}_{99\%} = [0.0607, 0.1793]$.
+    \item $\chi^2 = \frac{(|28-12|-1)^2}{28+12} = \frac{225}{40} = \mathbf{5.625} > 3.841 \implies$ Reject $H_0$ at $\alpha = 0.05$.
+    \item Majority guessing yields $99\%$ accuracy. ROC-AUC uses $\text{FPR} = FP/(FP+TN)$ which stays artificially small when $TN$ is huge; PR-AUC focuses directly on Precision $= TP/(TP+FP)$.
+    \item Global scaling leaks validation mean/variance into training folds. Fit \texttt{StandardScaler()} exclusively inside each training fold via Scikit-Learn \texttt{Pipeline}.
+    \item By Wilcoxon--Mann--Whitney equivalence, integrating TPR against FPR across all thresholds equals $\Pr(\hat{s}(\vx^+) > \hat{s}(\vx^-)) + 0.5\Pr(\text{tie})$.
+    \item $F_{1,1} = \frac{80}{80+10+10} = 0.800$; $F_{1,2} = \frac{40}{40+5+15} = 0.667$; $F_{1,3} = \frac{20}{20+5+5} = 0.667 \implies \text{Macro-}F_1 = \mathbf{0.711}$. Totals: $TP=70, FP=20, FN=30 \implies \text{Micro-}F_1 = \frac{140}{140+20+30} = \mathbf{0.737}$.
+    \item Tuning hyperparameters on the same CV folds used to report final accuracy leaks selection optimism; Nested CV uses an inner loop for tuning and an outer loop strictly for unbiased error estimation.
+\end{enumerate}
+
+\section*{Chapter 11 Solutions}
+\begin{enumerate}[label=\textbf{11.\arabic*}]
+    \item Using the 6 rows of VNIT 2018 Endsem Q2 ($3$ Mammal, $3$ Non-Mammal): without smoothing, $P(\text{LiveInWater=Yes}\mid\text{Non-Mammal}) = 0 \implies \text{Score}(\text{NM}) = 0$ vs.\ $\text{Score}(\text{Mammal}) = \frac{1}{2}(1)(1)(\frac{1}{3})(\frac{1}{3}) = \frac{1}{18}$. With Laplace $\alpha = 1$: Mammal ($N=3$, binary $K=2$, LiveInWater $K=3$): $\frac{1}{2}\cdot\frac{4}{5}\cdot\frac{4}{5}\cdot\frac{2}{6}\cdot\frac{2}{5} = \mathbf{0.0427}$; Non-Mammal: $\frac{1}{2}\cdot\frac{3}{5}\cdot\frac{3}{5}\cdot\frac{1}{6}\cdot\frac{3}{5} = \mathbf{0.0180} \implies$ Predicts \textbf{Mammal} ($70.3\%$).
+    \item $\ln P(c\mid d) \propto \ln P(c) + \sum_{w \in V} x_w \ln P(w\mid c) = b_c + \vw_c^T \vx$, which is an affine linear function of word frequency vector $\vx$.
+    \item Optimal 0--1 decision accuracy only requires the argmax class to match the true MAP class, which holds even when dependent features skew probability magnitudes toward $0$ or $1$.
+    \item As $m \to 0$, $\frac{n_{jk}+mp}{n_j+m} \to \frac{n_{jk}}{n_j}$ (pure MLE); as $m \to \infty$, it converges to the prior belief $p$.
+    \item $h_{\mathrm{ML}}$ ignores $P(h)$; $h_{\mathrm{MAP}}$ uses the single mode of $P(h\mid D)$; Bayes Optimal integrates over all $h \in H$ weighted by $P(h\mid D)$ (optimal risk, highest compute).
+    \item Naive Bayes models $P(\vx\mid y)P(y)$ (converges fast in $O(\log d)$ samples, higher asymptotic bias if independence fails); Logistic Regression models $P(y\mid\vx)$ directly (lower asymptotic error as $n \to \infty$).
+    \item In $\ln \frac{P(\vx\mid c=1)}{P(\vx\mid c=0)}$, if $\sigma_{1k}^2 = \sigma_{0k}^2 = \sigma_k^2$, the quadratic $x_k^2/(2\sigma_k^2)$ terms cancel identically, leaving only a linear hyperplane in $\vx$.
+\end{enumerate}
+
+\section*{Chapter 12 Solutions}
+\begin{enumerate}[label=\textbf{12.\arabic*}]
+    \item (a) $B \perp E$: \textbf{True} (collider $A$ and descendants $J, M$ are unobserved). (b) $B \perp E \mid A$: \textbf{False} (conditioning on $A$ opens $B\to A\leftarrow E$). (c) $B \perp E \mid J$: \textbf{False} (descendant $J$ of collider $A$ opens the path). (d) $J \perp M \mid A$: \textbf{True} (fork $J \leftarrow A \to M$ is blocked by $A$).
+    \item $P(S, P, LC, XR) = P(S)\,P(P)\,P(LC \mid S, P)\,P(XR \mid LC)$.
+    \item $P(C) = \sum_b P(C\mid b) \sum_a P(b\mid a) P(a)$: first eliminate $a$ to obtain factor $\tau(b) = \sum_a P(b\mid a)P(a)$, then compute $\sum_b P(C\mid b)\tau(b)$.
+    \item Conditioning on child $Y$ induces Explaining Away dependence between $X$ and $Y$'s other parents $\mathrm{Pa}(Y)\setminus \{X\}$; hence co-parents must belong to $\mathrm{MB}(X)$ to shield $X$.
+    \item $P(X_i \mid \mathrm{MB}(X_i)) \propto P(X_i \mid \mathrm{Pa}(X_i))\prod_{Y\in\mathrm{Ch}(X_i)} P(Y\mid\mathrm{Pa}(Y))$ requires normalizing only over the few discrete states of single variable $X_i$, rather than $2^n$ joint configurations.
+    \item Eliminating high-degree hub nodes first multiplies many factors together into huge intermediate tables (exponential in induced treewidth), whereas eliminating leaves/low-degree nodes first keeps factors small.
+    \item Naive Bayes is a fork-structured BBN with root class $Y$ pointing independently to every attribute $X_1, \dots, X_d$: $P(Y, X_1,\dots,X_d) = P(Y)\prod_{i=1}^d P(X_i\mid Y)$.
+\end{enumerate}
+
+\section*{Chapter 13 Solutions}
+\begin{enumerate}[label=\textbf{13.\arabic*}]
+    \item For concave $\ln$, $\ln(p_1 a_1 + p_2 a_2) \ge p_1 \ln a_1 + p_2 \ln a_2$. Setting $p_i = q(z_i)$ and $a_i = P(X, z_i \mid \vtheta)/q(z_i)$ yields $\ln P(X\mid\vtheta) \ge \sum_z q(z)\ln \frac{P(X, z\mid\vtheta)}{q(z)} = \mathrm{ELBO}(q, \vtheta)$.
+    \item Differentiating $\sum_{i,k} \gamma_{ik}[\ln \pi_k - \frac{1}{2}(\vx_i-\vmu_k)^T\mSigma_k^{-1}(\vx_i-\vmu_k)]$ wrt $\vmu_k$ gives $\sum_i \gamma_{ik}\mSigma_k^{-1}(\vx_i-\vmu_k)=\mathbf{0} \implies \vmu_k = \frac{1}{N_k}\sum_i \gamma_{ik}\vx_i$. For $\pi_k$ with Lagrange term $-\lambda(\sum_k \pi_k - 1)$: $\frac{N_k}{\pi_k} - \lambda = 0 \implies \pi_k = N_k / n$.
+    \item Complete step-by-step trace solved in Chapter~\ref{ch:em_algorithm} Example~13.2: $\mu_1^{(1)} = \mathbf{2.715}, \mu_2^{(1)} = \mathbf{5.285}$.
+    \item If $\vmu_k = \vx_i$ and $\sigma_k \to 0$, Gaussian density $\frac{1}{\sqrt{2\pi}\sigma_k} \to \infty$, spiking log-likelihood to $+\infty$. Adding covariance regularization $\mSigma_k \leftarrow \mSigma_k + \epsilon \mathbf{I}$ bounds the density cleanly.
+    \item EM requires no learning rate, respects probability simplex/positive-definiteness automatically, and guarantees monotonic ELBO ascent; Gradient Ascent handles non-conjugate models where M-step has no closed form.
+    \item Permuting component indices $(1, \dots, K)$ leaves $p(\vx\mid\vtheta) = \sum_k \pi_k \mathcal{N}(\vx\mid\vmu_k, \mSigma_k)$ identical, creating $K!$ symmetric equivalent modes in parameter space.
+    \item In the E-step, missing coordinates $\vx_i^{\text{miss}}$ are marginalized out (conditional Gaussian expectation $\E[\vx_i^{\text{miss}} \mid \vx_i^{\text{obs}}, z_i=k]$), and the M-step updates covariances adding conditional variance terms.
+\end{enumerate}
+
+\section*{Chapter 14 Solutions}
+\begin{enumerate}[label=\textbf{14.\arabic*}]
+    \item With $\boldsymbol{\pi}=[0.5, 0.5]$ and Ch.~\ref{ch:hmm} matrices $\mathbf{A}, \mathbf{B}$: $\alpha_1=[0.40, 0.05]$; $\alpha_2(R) = (0.40(0.7)+0.05(0.4))(0.2) = 0.060$, $\alpha_2(S) = (0.40(0.3)+0.05(0.6))(0.9) = 0.135 \implies P(O) = \mathbf{0.195}$.
+    \item Independent per-step argmax $\hat{q}_t = \argmax_i \gamma_t(i)$ maximizes marginal state accuracy at each $t$ separately, ignoring whether $a_{\hat{q}_t, \hat{q}_{t+1}} = 0$; Viterbi enforces transition feasibility across the joint path.
+    \item Taking logarithms converts underflowing probability products into numerically stable sums: $\tilde{\delta}_t(j) = \max_i [\tilde{\delta}_{t-1}(i) + \ln a_{ij}] + \ln b_j(o_t)$.
+    \item Because $\sum_{j=1}^N \xi_t(i, j) = \sum_{j=1}^N P(q_t=s_i, q_{t+1}=s_j \mid O, \lambda) = P(q_t=s_i \mid O, \lambda) = \gamma_t(i)$, summing $\hat{a}_{ij}$ over $j$ gives $\frac{\sum_t \gamma_t(i)}{\sum_t \gamma_t(i)} = 1$.
+    \item HMMs are generative $O(N^2 T)$ models obeying strict 1st-order Markov memory (train unsupervised via Baum--Welch); LSTMs are discriminative models capturing long non-Markov dependencies via continuous gated vectors.
+    \item Rescaling $\alpha_t(i) = c_t \tilde{\alpha}_t(i)$ keeps all $\alpha_t \in [0,1]$ summing to $1$. Since $\tilde{\alpha}_T$ absorbed $\prod_{t=1}^T c_t$, $\sum_i \alpha_T(i) = 1 = P(O\mid\lambda) \prod_{t=1}^T c_t \implies \ln P(O\mid\lambda) = -\sum_{t=1}^T \ln c_t$.
+    \item Linear-chain CRFs model $P(Q \mid O)$ discriminatively using arbitrary overlapping input features $f(q_{t-1}, q_t, O, t)$ without assuming conditional independence of observations, avoiding HMM independence constraints.
+\end{enumerate}
+
+\section*{Chapter 15 Solutions}
+\begin{enumerate}[label=\textbf{15.\arabic*}]
+    \item Distances from $(5,4)$: to $(5,3)$ is $1.0$ (T), $(6,5)$ is $1.41$ (F), $(2,4)$ is $3.0$ (T), $(8,6)$ is $3.61$ (F). Top-3 neighbors: 2 True vs.\ 1 False $\implies$ \textbf{True}.
+    \item Inverse-squared weights on VNIT 2024 Q2(b): Idx 4 (Red, $1/200 = 0.00500$), Idx 1 (Red, $1/625 = 0.00160$), Idx 2 (Blue, $1/1125 = 0.00089$), Idx 7 (Blue, $1/2050 = 0.00049$), Idx 6 (Red, $1/2225 = 0.00045$). Total Red $= 0.00705$ vs.\ Blue $= 0.00138 \implies$ \textbf{Red} ($83.6\%$).
+    \item $k=1$: near-zero bias, extreme variance (jagged Voronoi islands sensitive to single outliers). $k=n$: zero variance (predicts constant global majority), extreme bias.
+    \item Sort $x$-coords: $(2,3), (4,7), (5,4), (7,2), (8,1), (9,6)$. Split at median $(7,2)$ ($x=7$). Left subtree $(2,3), (4,7), (5,4)$ splits on $y$ at median $(5,4)$ ($y=4$); Right subtree $(8,1), (9,6)$ splits on $y$ at $(9,6)$ (or $(8,1)$).
+    \item Irrelevant coordinates inject random noise equally into every Euclidean distance, drowning out informative dimensions (curse of dimensionality), whereas Decision Trees ignore irrelevant features entirely by never splitting on them.
+    \item $l_{50}(0.05) = 0.05^{1/50} = \exp(\frac{-2.9957}{50}) = \mathbf{0.9418}$ ($94.2\%$ of each axis!).
+    \item CNN iteratively retains only misclassified training points needed to preserve decision boundaries (reducing $n$ for speed); ENN deletes noisy borderline training points misclassified by their $k$-NNs (smoothing boundaries).
+\end{enumerate}
+
+\section*{Chapter 16 Solutions}
+\begin{enumerate}[label=\textbf{16.\arabic*}]
+    \item Let $\vx_p$ be the orthogonal projection of $\vx_0$ onto $\vw^T\vx + b = 0$, so $\vx_0 = \vx_p + d \frac{\vw}{\|\vw\|}$ (signed distance $d$). Dot with $\vw$ and add $b$: $\vw^T\vx_0 + b = (\vw^T\vx_p + b) + d\|\vw\| = 0 + d\|\vw\| \implies |d| = \frac{|\vw^T\vx_0 + b|}{\|\vw\|_2}$.
+    \item $\alpha_1 = \alpha_2$ from $\alpha_1 - \alpha_2 = 0$. Dual: $\max 2\alpha - \frac{1}{2}[4\alpha^2 + 4\alpha^2 + 8\alpha^2] \dots$ Wait: $y_1 y_2 \vx_1^T \vx_2 = (-1)(-2) = +2$, so $\sum_{i,j}\alpha_i\alpha_j y_i y_j \vx_i^T\vx_j = \alpha^2(2 + 2 + 2 + 2) = 8\alpha^2$. Maximize $2\alpha - 4\alpha^2 \implies 2 - 8\alpha = 0 \implies \alpha_1 = \alpha_2 = \mathbf{0.25}$, $\vw = 0.25[(1,1) - (-1,-1)] = \mathbf{(0.5, 0.5)^T}$, $b = 0$, margin $= \frac{2}{\sqrt{0.5}} = 2\sqrt{2}$.
+    \item See Table~\ref{tab:svm_kkt_regimes}: $\xi_i=0$ (outside margin $\alpha_i=0$, or on margin $0 \le \alpha_i \le C$); $0 < \xi_i < 1$ (inside margin, correct side, $\alpha_i = C$); $\xi_i \ge 1$ (on hyperplane or misclassified, $\alpha_i = C$).
+    \item Log loss yields well-calibrated posterior probabilities but depends densely on all training samples; Hinge loss zeroes out loss beyond margin $1$, yielding sparse support vectors.
+    \item The dual equality constraint $\sum_{i=1}^n \alpha_i y_i = 0$ prevents changing a single $\alpha_i$ in isolation; changing $(\alpha_i, \alpha_j)$ jointly keeps $\alpha_i y_i + \alpha_j y_j$ constant.
+    \item Margins $y_i(x_i)$: $+2$ ($\xi_1=0$), $+0.5$ ($\xi_2=0.5$), $+1.5$ ($\xi_3=0$). Objective $= \frac{1}{2}(1^2) + 10(0.5) = \mathbf{5.5}$.
+    \item Platt Scaling fits a 2-parameter logistic regression $\hat{P}(y=1\mid f(\vx)) = \sigma(a f(\vx) + b)$ on held-out cross-validated SVM decision scores $f(\vx_i)$.
+\end{enumerate}
+
+\section*{Chapter 17 Solutions}
+\begin{enumerate}[label=\textbf{17.\arabic*}]
+    \item For any $\mathbf{c} \in \R^n$, $\mathbf{c}^T(\mathbf{K}_1 + \mathbf{K}_2)\mathbf{c} = \mathbf{c}^T\mathbf{K}_1\mathbf{c} + \mathbf{c}^T\mathbf{K}_2\mathbf{c} \ge 0$ and $\mathbf{c}^T(c\mathbf{K}_1)\mathbf{c} = c(\mathbf{c}^T\mathbf{K}_1\mathbf{c}) \ge 0$. By Schur's product theorem, the element-wise product $\mathbf{K}_1 \odot \mathbf{K}_2$ of two PSD matrices is also PSD.
+    \item Expanding $(x_1 z_1 + x_2 z_2 + x_3 z_3)^2$ yields $\phi(\vx) = [x_1^2, x_2^2, x_3^2, \sqrt{2}x_1 x_2, \sqrt{2}x_1 x_3, \sqrt{2}x_2 x_3]^T \in \R^6$.
+    \item Large $\gamma = 100$ makes $\exp(-\gamma\|\vx-\vz\|^2)$ decay rapidly around each training point, forming tight memorized islands (overfitting); tiny $\gamma = 0.01$ makes the kernel overly broad and smooth (underfitting).
+    \item $P(y=1)=1-0.85=\mathbf{0.15}$; $P(y=2)=0.85-0.55=\mathbf{0.30}$; $P(y=3)=0.55-0.20=\mathbf{0.35}$; $P(y=4)=\mathbf{0.20}$.
+    \item OvR trains $10$ binary classifiers ($10$ evaluations at test time); OvO trains $\binom{10}{2}=45$ classifiers ($45$ tests, or $9$ with DAG-SVM); ECOC trains $L$ (typically $15\text{--}31$) classifiers with fault tolerance.
+    \item By the Representer Theorem, the $L_2$-regularized RKHS minimizer has the form $f^*(\vx) = \sum_{i=1}^n \alpha_i K(\vx_i, \vx)$; substituting into Ridge Regression gives $\boldsymbol{\alpha} = (\mathbf{K} + \lambda \mathbf{I}_n)^{-1}\vy$, requiring only Gram matrix evaluations.
+    \item At $\vx = [0, 0]^T$, $\vw^T\vx = 0$. $P(y \le 1) = \sigma(-1) = 0.2689$, $P(y \le 2) = \sigma(1) = 0.7311$. Thus $P(y=1)=\mathbf{0.2689}$, $P(y=2)=0.7311 - 0.2689 = \mathbf{0.4622}$, $P(y=3)=1 - 0.7311 = \mathbf{0.2689}$.
+\end{enumerate}
+
+\section*{Chapter 18 Solutions}
+\begin{enumerate}[label=\textbf{18.\arabic*}]
+    \item Iter 1 ($\mu_1=2, \mu_2=4$): $C_1 = \{2, 3\}$ ($\mu_1'=2.5$), $C_2 = \{4,10,12,20,30,11,25\}$ ($\mu_2'=16.0$). Iter 2: $C_1 = \{2, 3, 4\}$ ($\mu_1''=\mathbf{3.0}$), $C_2 = \{10,12,20,30,11,25\}$ ($\mu_2''=\mathbf{18.0}$).
+    \item Intra-cluster $a(i) = d((0,0), (0,2)) = 2.0$. Nearest-other $b(i) = \frac{d((0,0),(4,0)) + d((0,0),(4,2))}{2} = \frac{4 + \sqrt{20}}{2} = 4.236$. Silhouette $s(i) = \frac{4.236 - 2.0}{4.236} = \mathbf{0.528}$.
+    \item Each iteration computes $nK$ distances in $\R^d$ ($O(nKd)$). Mini-Batch $K$-Means processes small random batches of size $b \ll n$ per step with decaying learning rate $1/n_k$, converging in milliseconds on millions of rows.
+    \item $\varepsilon = 1.5, \mathrm{MinPts}=2$: points $\{1,2,3\}$ each have $\ge 2$ neighbors in $[x-1.5, x+1.5]$ (all \textbf{Core}); $\{8,9,10\}$ are all \textbf{Core}; point $25$ has only itself ($1 < 2$) and is \textbf{Noise}.
+    \item $\mathbf{f}^T(\mathbf{D}-\mathbf{W})\mathbf{f} = \sum_i d_i f_i^2 - \sum_{i,j} W_{ij}f_i f_j = \frac{1}{2}\bigl(\sum_{i,j} W_{ij} f_i^2 - 2\sum_{i,j}W_{ij}f_i f_j + \sum_{i,j}W_{ij}f_j^2\bigr) = \frac{1}{2}\sum_{i,j}W_{ij}(f_i - f_j)^2 \ge 0$.
+    \item $K$-Medoids (PAM) constrains cluster centers to be actual data points minimizing total dissimilarity $\sum |x - m_k|$ rather than squared Euclidean distance to synthetic means, resisting extreme outliers.
+    \item On uniform or noisy clouds, WCSS decreases smoothly without an obvious knee; Silhouette explicitly weighs intra-cluster cohesion against inter-cluster separation to expose true structure.
+\end{enumerate}
+
+\section*{Chapter 19 Solutions}
+\begin{enumerate}[label=\textbf{19.\arabic*}]
+    \item UPGMA heights (Ch.~\ref{ch:hierarchical_gmm} Example~19.2): $\{D,F\}$ at $0.50$, $\{A,B\}$ at $0.71$, $\{D,E,F\}$ at $1.06$, $\{C,D,E,F\}$ at $2.05$, and Root $\{A,B,C,D,E,F\}$ at $3.828$.
+    \item $K=4, d=10$ (3 mixing weights + 40 means): (a) Full: $3 + 40 + 4(55) = \mathbf{263}$; (b) Diag: $3 + 40 + 4(10) = \mathbf{83}$; (c) Spherical: $3 + 40 + 4(1) = \mathbf{47}$.
+    \item (1) Biological phylogenetic / gene-expression taxonomies requiring nested multi-resolution trees; (2) Document topic hierarchies where $K$ is unknown upfront.
+    \item Lance--Williams: $d(A \cup B, C) = \alpha_A d(A,C) + \alpha_B d(B,C) + \beta d(A,B) + \gamma |d(A,C) - d(B,C)|$, where $(\alpha_A=\alpha_B=0.5, \beta=0)$ with $\gamma = -0.5$ (Single linkage) and $\gamma = +0.5$ (Complete linkage).
+    \item At $n = 10{,}000$, BIC charges $p_K \ln(10000) \approx 9.21 p_K$, penalizing extra parameters $4.6\times$ more strongly than AIC ($2 p_K$) and selecting a simpler model.
+    \item Single linkage takes $\min$ pairwise distance, allowing narrow bridges to chain elongated shapes; Ward's linkage minimizes variance increase $\frac{|A||B|}{|A|+|B|}\|\vmu_A - \vmu_B\|^2$, favoring compact equal-sized clusters.
+    \item $\vmu_1 = (0, 1)$, $\vmu_2 = (4, 1)$, $|C_1|=2, |C_2|=2 \implies \Delta\mathrm{ESS} = \frac{2\cdot 2}{2+2}\|(4,0)\|^2 = 1 \times 16 = \mathbf{16}$.
+\end{enumerate}
+
+\section*{Chapter 20 Solutions}
+\begin{enumerate}[label=\textbf{20.\arabic*}]
+    \item Mean $\bar{\vx} = (4, 5)^T$; centered points $(-3,-3), (-1,-1), (1,1), (3,3)$ lie strictly along $x_2 = x_1$. Covariance $\mSigma = \begin{bmatrix}5&5\\5&5\end{bmatrix}$ has rank 1: $\lambda_1 = \mathbf{10}, \lambda_2 = \mathbf{0}$, $\mathbf{u}_1 = (1/\sqrt{2}, 1/\sqrt{2})^T$, 1D projections $[-3\sqrt{2}, -\sqrt{2}, \sqrt{2}, 3\sqrt{2}]$.
+    \item By the Eckart--Young--Mirsky theorem, the optimal rank-$k$ Frobenius approximation to centered data $\tilde{\mX}$ is given by its top-$k$ SVD subspace, matching the top-$k$ PCA eigenvectors.
+    \item $\mathbf{S}_B = \sum_{c=1}^C N_c (\vmu_c - \vmu)(\vmu_c - \vmu)^T$ sums $C$ rank-1 matrices subject to linear constraint $\sum_{c=1}^C N_c(\vmu_c - \vmu) = \mathbf{0}$, bounding $\mathrm{rank}(\mathbf{S}_B) \le C - 1$.
+    \item PCA is linear, preserves global variance, and maps new points via $\mathbf{U}_k^T \vx$; t-SNE is nonlinear, preserves local neighbor probabilities only, and lacks a direct out-of-sample projection matrix.
+    \item Backpropagating directly through stochastic draw $\vz \sim \mathcal{N}(\vmu, \boldsymbol{\sigma}^2)$ is blocked; reparameterizing $\vz = \vmu + \boldsymbol{\sigma} \odot \boldsymbol{\epsilon}$ with $\boldsymbol{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$ makes $\vz$ deterministic and differentiable wrt $(\vmu, \boldsymbol{\sigma})$.
+    \item PCA maximizes raw coordinate variance; if feature A is in millimeters (variance $10^6$) and feature B is in meters (variance $1$), PC1 aligns trivially with feature A unless standardized first.
+    \item $\mathrm{ELBO}(\theta, \phi; \vx) = \E_{q_\phi(\vz\mid\vx)}[\ln p_\theta(\vx\mid\vz)] - \frac{1}{2}\sum_{j=1}^k \bigl(\mu_j^2 + \sigma_j^2 - 1 - \ln \sigma_j^2\bigr)$.
+\end{enumerate}
+
+\section*{Chapter 21 Solutions}
+\begin{enumerate}[label=\textbf{21.\arabic*}]
+    \item Fitness sum $= 100$: Roulette probabilities $= [0.10, 0.20, 0.30, 0.40]$. Rank sum $1+2+3+4 = 10$: Rank probabilities $= [0.10, 0.20, 0.30, 0.40]$ (identical here due to linear arithmetic progression, but Rank prevents single super-individuals with fitness $10^4$ from dominating!).
+    \item Schema $s = \texttt{\textasteriskcentered{}\textasteriskcentered{}10\textasteriskcentered{}\textasteriskcentered{}1\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}0}$ ($L=12$): fixed bits at positions $3, 4, 7, 12 \implies o(s) = \mathbf{4}$, $d(s) = 12 - 3 = \mathbf{9}$. Survival $\ge 1.2(1 - 0.7 \cdot \frac{9}{11})(0.99)^4 = 1.2(0.4273)(0.9606) = \mathbf{0.4926}$.
+    \item Tree 1: $\texttt{+( *(x, x), *(3, y) )}$; Tree 2: $\texttt{-( sin(x), 2 )}$. Swapping subtree $\texttt{*(3, y)}$ in Tree 1 with $\texttt{sin(x)}$ in Tree 2 yields valid expressions $x^2 + \sin(x)$ and $3y - 2$.
+    \item Lamarckian evolution writes lifetime-learned weights directly back into the inherited chromosome; the Baldwin effect keeps the genotype fixed while lifetime learning improves survival fitness, smoothing the evolutionary landscape.
+    \item When all individuals converge near similar fitness values, Roulette selection probabilities collapse to uniform $1/p$; Tournament selection compares pairs directly, maintaining steady selection pressure.
+    \item Code bloat is unbounded growth of non-functional intron subtrees in GP; controlled via maximum tree-depth limits or parsimony fitness penalties $-\alpha \cdot \mathrm{nodes}(T)$.
+    \item CMA-ES samples continuous vectors from a multivariate Gaussian whose mean and covariance matrix adapt to successful steps, outperforming binary bit-string GAs on smooth continuous tuning.
+\end{enumerate}
+
+\section*{Chapter 22 Solutions}
+\begin{enumerate}[label=\textbf{22.\arabic*}]
+    \item Weights $[+4, +4, -4]$, bias $\theta = -(2 - 0.5)(4) = -6.0$. For $(1, 1, 0)$: $z = 8 - 6 = +2 \implies \sigma(2) = \mathbf{0.881}$. For $(1, 1, 1)$: $z = 4 - 6 = -2 \implies \sigma(-2) = \mathbf{0.119}$.
+    \item Proof tree grounds $\text{Stable}(\text{Mug})$ via $\text{BottomFlat}$, $\text{Liftable}$ via $\text{Light} \land \text{Handle}$, and $\text{OpenVessel}$ via $\text{Concave}$, regressing to $\text{Cup}(x) \leftarrow \text{BottomFlat}(x) \land \text{Light}(x) \land \text{Handle}(x) \land \text{Concave}(x)$ (pruning $\text{Color=Red}$).
+    \item Under a complete domain theory, EBL derives no new logical facts outside $B$; it reformulates slow multi-step deductive chains into fast single-step operational rules.
+    \item With only 30 samples, a randomly initialized MLP overfits heavily, whereas KBANN starts with an $80\%$ accurate inductive structure from $B$ and needs only minor weight adjustments for exceptions.
+    \item Decision trees operate on fixed-length propositional feature vectors, whereas FOIL operates on first-order relational predicates with quantified variables, expressing recursive Horn clauses.
+    \item KBANN encodes symbolic propositional rules directly into initial network topology/weights; TangentProp (EBNN) uses pretrained neural domain networks to regularize input-output slopes $\nabla_{\vx} \hat{f}(\vx)$ during training.
+    \item ILP searches discrete symbolic unification spaces that break on noisy high-dimensional floating-point sensor/image arrays where continuous deep feature extractors excel.
+\end{enumerate}
+
+\section*{Chapter 23 Solutions}
+\begin{enumerate}[label=\textbf{23.\arabic*}]
+    \item $|(\mathcal{T}^*U)(s) - (\mathcal{T}^*V)(s)| \le \gamma \max_a \sum_{s'} P(s'\mid s,a)|U(s') - V(s')| \le \gamma \|U - V\|_\infty$. Taking $\max_s$ gives $\|\mathcal{T}^* U - \mathcal{T}^* V\|_\infty \le \gamma \|U - V\|_\infty$.
+    \item Under $\varepsilon$-greedy exploration, $Q$-Learning learns values for the optimal greedy path right along the cliff edge (risking occasional random falls), whereas SARSA prices in exploration slips and chooses the safer upper route.
+    \item Sweep 1: $V_1(s_2) = r_G$, $V_1(s_1) = -1$. Sweep 2: $V_2(s_2) = r_G$, $V_2(s_1) = \max(-1 + 0.8 r_G, \dots)$, propagating goal value backward one hop per sweep.
+    \item Monte Carlo waits until episode termination (zero bias, high variance); TD(0) bootstraps from next-state estimates every single step (low variance, slight initialization bias, works on continuing tasks).
+    \item Because $\E[\max_a \hat{Q}(s,a)] \ge \max_a \E[\hat{Q}(s,a)]$, noisy positive errors inflate $Q$-Learning targets. Double $Q$-Learning decouples action selection ($Q_A$) from value evaluation ($Q_B$).
+    \item SARSA uses actual exploratory $Q(s_2, a_2) = 2.0$: $Q^{\text{new}} = 4.0 + 0.2[1 + 0.9(2.0) - 4.0] = 4.0 + 0.2(-1.2) = \mathbf{3.76}$.
+    \item For bounded rewards $|R| \le R_{\max}$, $\sum_{k=0}^\infty \gamma^k R_{\max} = \frac{R_{\max}}{1-\gamma} < \infty$; $\gamma \to 0$ optimizes immediate reward while $\gamma \to 1$ values long-horizon returns.
+\end{enumerate}
+
+\section*{Chapter 24 Solutions}
+\begin{enumerate}[label=\textbf{24.\arabic*}]
+    \item Experience Replay stores past transitions in a buffer and samples i.i.d.\ mini-batches (breaking sequential frame correlation); Target Network $Q_{\theta^-}$ freezes target values $y_i$ over $C$ steps (preventing moving-target oscillations).
+    \item $\E_{a\sim\pi}[\nabla_\theta \ln \pi_\theta(a\mid s) b(s)] = b(s)\sum_a \pi_\theta(a\mid s)\frac{\nabla_\theta \pi_\theta(a\mid s)}{\pi_\theta(a\mid s)} = b(s)\nabla_\theta \sum_a \pi_\theta(a\mid s) = b(s)\nabla_\theta(1) = \mathbf{0}$.
+    \item For $\hat{A}_t > 0$, $\calL^{\text{CLIP}}$ increases linearly with slope $\hat{A}_t$ until $r_t = 1+\epsilon$, then flattens at $(1+\epsilon)\hat{A}_t$. For $\hat{A}_t < 0$, it decreases linearly above $r_t = 1-\epsilon$ and flattens at $(1-\epsilon)\hat{A}_t$ for $r_t < 1-\epsilon$.
+    \item Without $\beta\,\KL(\pi_\theta \,\|\, \pi_{\text{ref}})$, the RL policy exploits flaws in the learned reward model $r_\psi$ via repetitive or incoherent high-reward text (\textbf{reward hacking}).
+    \item DQN requires discrete action enumeration ($\max_a Q$), infeasible across 7 continuous joint torques without exponential discretization; PPO outputs continuous Gaussian policies directly.
+    \item Direct Preference Optimization (DPO) reparameterizes the Bradley--Terry preference loss directly in terms of policy ratio $\ln \frac{\pi_\theta(y\mid x)}{\pi_{\text{ref}}(y\mid x)}$, bypassing explicit reward modeling and PPO rollouts entirely.
+    \item Sampling high-TD-error transitions more often alters the state-visitation distribution; multiplying updates by importance-sampling weights $w_i = (N \cdot P(i))^{-\beta}$ cancels this sampling bias.
+\end{enumerate}
+
+\section*{Chapter 25 Solutions}
+\begin{enumerate}[label=\textbf{25.\arabic*}]
+    \item Probability a fixed row is omitted in $n$ independent uniform draws with replacement is $(1 - 1/n)^n$, which approaches $e^{-1} \approx \mathbf{0.3679}$ as $n \to \infty$.
+    \item Round 1 ($\epsilon_1 = 0.25$, $\alpha_1 = \frac{1}{2}\ln 3 = 0.5493$): $x_1$ jumps to $0.50$ while $x_2, x_3, x_4$ drop to $1/6$ each. Round 2 trains $h_2$ heavily focused on $x_1$, erring on $x_4$ (weight $1/6$ if $\epsilon_2 = 1/6$, $\alpha_2 = \frac{1}{2}\ln 5$), raising $x_4$ cleanly.
+    \item Random Forests average parallel deep low-bias trees to cancel high variance; Gradient Boosting fits residual bias sequentially, where shallow trees + small $\nu \in [0.01, 0.1]$ prevent overfitting.
+    \item In-sample training predictions give overfitted level-0 models near-zero error, causing the level-1 meta-learner to place excessive trust in the most overfitted base model.
+    \item Differentiating $\sum_{i \in I_j}(g_i w_j + \frac{1}{2} h_i w_j^2) + \frac{\lambda}{2}w_j^2$ wrt $w_j$ and setting to $0$ gives $G_j + (H_j + \lambda)w_j = 0 \implies w_j^* = -\frac{G_j}{H_j + \lambda}$.
+    \item GOSS keeps all high-gradient samples and randomly subsamples small-gradient ones (preserving split-gain accuracy); EFB packs mutually exclusive sparse one-hot features into single dense bins.
+    \item AdaBoost's exponential loss $\exp(-y F(\vx))$ assigns extreme weight to mislabeled outliers, distorting boundaries; GBM with Huber or regularized log-loss and shrinkage $\nu$ limits outlier sensitivity.
+\end{enumerate}
+
+\section*{Chapter 26 Solutions}
+\begin{enumerate}[label=\textbf{26.\arabic*}]
+    \item $m \ge \frac{1}{0.05}\bigl(\ln(3^{10}) + \ln(100)\bigr) = 20(10.986 + 4.605) = \mathbf{312}$ examples.
+    \item On any distinct finite point set $S$ of size $m$, $1$-NN classifies every $\vx_i \in S$ by itself ($d(\vx_i, \vx_i)=0$), achieving $0$ training error for all $2^m$ labelings $\implies \VC(1\text{-NN}) = \infty$.
+    \item Union of 2 intervals $[a_1, b_1] \cup [a_2, b_2]$ shatters any 4 sorted points (even alternating $+,-,+,-$ via $[x_1, x_1] \cup [x_3, x_3]$), whereas 5 points $(+,-,+,-,+)$ require 3 intervals $\implies \VC = \mathbf{4}$.
+    \item Radon's theorem partitions any $4$ planar points into two disjoint subsets whose convex hulls intersect; if one subset is labeled $+$ and the other $-$, no straight line can separate their intersecting hulls.
+    \item ERM minimizes training error $\mathrm{err}_S(h)$ alone (risks overfitting); SRM organizes nested classes $\calH_1 \subset \calH_2 \subset \dots$ and minimizes $\mathrm{err}_S(h)$ plus a VC complexity penalty.
+    \item Varying frequency $\alpha$ in $\mathbb{I}[\sin(\alpha x) \ge 0]$ produces arbitrarily fine oscillations able to match any $2^m$ binary pattern on $m$ points ($x_i = 10^{-i}$), giving $\VC = \infty$ from just 1 parameter!
+    \item Empirical Rademacher complexity measures $\calH$'s ability to fit random Rademacher noise $\sigma_i \in \{-1, +1\}$ on the \textit{actual observed dataset $S$}, yielding tighter bounds than distribution-free worst-case VC bounds.
+\end{enumerate}
+
+\section*{Chapter 27 Solutions}
+\begin{enumerate}[label=\textbf{27.\arabic*}]
+    \item Least Confidence ($1 - p_1$): $0.10, 0.52, \mathbf{0.65}$ (selects 3rd). Margin ($p_1 - p_2$): $0.85, \mathbf{0.01}, 0.02$ (selects 2nd). Entropy: $0.39, 0.86, \mathbf{1.10}$ nats (selects 3rd).
+    \item Identical views offer zero independent error correction; conditional independence given the class guarantees mistakes in view 1 appear uncorrelated in view 2, allowing mutual teaching.
+    \item Low temperature $\tau$ sharpens softmax weights onto hard negatives near the anchor; high $\tau$ smooths gradients uniformly across all negatives.
+    \item Self-training is inductive and iterative using model pseudo-labels; Label Propagation solves a harmonic graph diffusion system transductively over all labeled+unlabeled nodes.
+    \item Natural images have strong spatial redundancy (adjacent pixels predict each other trivially at $15\%$ masking); $75\%$ masking forces the encoder to learn global semantic structure.
+    \item Mapping all inputs to a constant vector trivially aligns positive pairs ($\mathrm{sim}=1$); InfoNCE batch negatives or BYOL/SimSiam asymmetric stop-gradient predictors prevent representation collapse.
+    \item Pool-based active learning ranks the entire static unlabeled pool $\calD_U$ globally before picking queries; stream-based evaluates each arriving sample sequentially and decides immediately whether to query or discard.
+\end{enumerate}
+
+\section*{Chapter 28 Solutions}
+\begin{enumerate}[label=\textbf{28.\arabic*}]
+    \item Co-rated items $\{1, 4\}$: User A $[5, 1]$ (mean $3.0$), User B $[4, 1]$ (mean $2.5$). Centered $(+2,-2)$ and $(+1.5,-1.5)$ give $\mathrm{sim}(A, B) = \mathbf{+1.0}$. With full B mean $\bar{r}_B = 7/3 = 2.333$, $\hat{r}_{A,3} = 3.0 + 1.0(2 - 2.333) = \mathbf{2.67}$.
+    \item Differentiating $\frac{1}{2}(r_{ui} - \mathbf{p}_u^T \mathbf{q}_i)^2 + \frac{\lambda}{2}(\|\mathbf{p}_u\|^2 + \|\mathbf{q}_i\|^2)$ gives SGD steps: $\mathbf{p}_u \leftarrow \mathbf{p}_u + \eta(e_{ui}\mathbf{q}_i - \lambda \mathbf{p}_u)$ and $\mathbf{q}_i \leftarrow \mathbf{q}_i + \eta(e_{ui}\mathbf{p}_u - \lambda \mathbf{q}_i)$.
+    \item $\mathrm{DCG@3} = \frac{1}{\log_2 2} + 0 + \frac{1}{\log_2 4} = 1.5$. Ideal $\mathrm{IDCG@3} = 1 + \frac{1}{\log_2 3} + 0.5 = 2.131 \implies \mathrm{NDCG@3} = 1.5/2.131 = \mathbf{0.704}$.
+    \item Since $N_{\text{items}} \ll M_{\text{users}}$, the item--item matrix is orders of magnitude smaller, and item relationships stay stable while individual user tastes fluctuate rapidly.
+    \item At $t=20$, $\sqrt{2\ln 20} = 2.448$: Arm 1 $= 0.6 + 2.448/\sqrt{10} = 1.374$; Arm 2 $= 0.5 + 2.448/\sqrt{5} = 1.595$; Arm 3 $= 0.2 + 2.448/\sqrt{2} = \mathbf{1.931} \implies$ Pull Arm 3.
+    \item WRMF defines binary preference $p_{ui} = \mathbb{I}[r_{ui} > 0]$ with confidence weights $c_{ui} = 1 + \alpha r_{ui}$, solving weighted ridge updates across all $M \times N$ entries in $O((|\Omega| + M + N)k^2)$ via algebraic Gram caching.
+    \item Two-Tower networks feed user metadata/context into a User Tower and item text/image/IDs into an Item Tower, enabling instant dot-product retrieval for cold-start items never seen during training.
+\end{enumerate}
+
+\section*{Chapter 29 Solutions}
+\begin{enumerate}[label=\textbf{29.\arabic*}]
+    \item $TP=60, FN=40, FP=90, TN=9810$ gives Accuracy $= \frac{9870}{10000} = 98.7\%$ and high ROC-AUC ($\mathrm{FPR} = 0.9\%$), yet Precision $= \frac{60}{150} = \mathbf{40\%}$.
+    \item $c(256) = 2(\ln 255 + 0.5772) - \frac{510}{256} = 10.245$. $s(2.5) = 2^{-2.5/10.245} = \mathbf{0.844}$ (clear anomaly); $s(10.0) = 2^{-10/10.245} = \mathbf{0.508}$ (normal).
+    \item Dividing all logits $z_k$ by a single positive scalar $T > 0$ is strictly monotonic, leaving $\argmax_k (z_k / T) = \argmax_k z_k$ (top-1 accuracy) 100\% unchanged.
+    \item Running SMOTE before CV leaks synthetic interpolations of validation-fold samples into training folds, inflating cross-validated recall artificially.
+    \item Split Conformal Prediction requires solely that calibration and test points $(\vx_1, y_1), \dots, (\vx_{n+1}, y_{n+1})$ are \textbf{exchangeable} (satisfied automatically by i.i.d.\ sampling).
+    \item Multiplying cross-entropy $-\ln p_t$ by $(1 - p_t)^2$ shrinks loss $100\times$ for easy samples ($p_t = 0.9 \implies 0.01$) compared to hard samples ($p_t = 0.1 \implies 0.81$).
+    \item $\mathrm{ECE} = \frac{60}{100}|0.15 - 0.20| + \frac{40}{100}|0.75 - 0.85| = 0.030 + 0.040 = \mathbf{0.070}$.
+\end{enumerate}
+
+\section*{Chapter 30 Solutions}
+\begin{enumerate}[label=\textbf{30.\arabic*}]
+    \item $\tilde{\mathbf{D}} = \diag(2, 3, 2)$. Multiplying $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$ yields diagonal entries $[1/2, 1/3, 1/2]$ and off-diagonal edge entries $(1,2) = (2,1) = (2,3) = (3,2) = 1/\sqrt{6} \approx 0.408$.
+    \item Both a 6-cycle and two disjoint triangles are 2-regular graphs; 1-WL color refinement produces identical local degree histograms at every hop, making standard MPNNs blind to the global cycle difference.
+    \item GAT adds attention parameters $\mathbf{a} \in \R^{2F'}$ per head, learning to assign $\alpha_{ij} \approx 0$ to noisy edges, whereas GCN applies fixed symmetric degree weights.
+    \item $d = 1$ differencing removes linear trend; 2 significant PACF spikes with decaying ACF indicates an AR(2) component $\implies \mathrm{ARIMA}(\mathbf{2, 1, 0})$.
+    \item Expanding splits over 60 months: Split 1 Train $[1..24]\to$ Val $[25..30]$; Split 2 $[1..30]\to[31..36]$; Split 3 $[1..36]\to[37..42]$; Split 4 $[1..42]\to[43..48]$; final holdout Test $[49..60]$.
+    \item Causal left-padding prevents filters at $t$ from reading $> t$, while exponentially doubling dilation $d = 2^l$ expands the receptive field to $O(2^L)$ in $L$ layers without pooling loss.
+    \item Over-smoothing homogenizes adjacent node embeddings toward a constant vector; over-squashing forces exponentially growing $L$-hop receptive information through narrow graph bottleneck edges, causing severe information loss.
+\end{enumerate}
+
+\section*{Chapter 31 Solutions}
+\begin{enumerate}[label=\textbf{31.\arabic*}]
+    \item For $d=3$, weights are $w(0)=w(2)=1/3$, $w(1)=1/6$: $\phi_1 = \frac{1}{3}(2) + \frac{1}{6}(4+3) + \frac{1}{3}(7) = \mathbf{4.17}$; $\phi_2 = \frac{1}{3}(1) + \frac{1}{6}(3+1) + \frac{1}{3}(5) = \mathbf{2.67}$; $\phi_3 = \mathbf{2.17}$ (sum $= 9 = v(\{1,2,3\})$).
+    \item Protected attributes correlate strongly with proxy features (ZIP code, browsing history, name), allowing complex models to reconstruct demographic groups implicitly.
+    \item $\sign(\nabla_{\vx}\calL) = [-1, +1]^T \implies \vx_{\text{adv}} = [0.5 - 0.1, 0.2 + 0.1]^T = \mathbf{[0.4, 0.3]^T}$.
+    \item Without clipping individual gradients to norm $C$, a single extreme training outlier could shift the batch gradient arbitrarily far, destroying any finite $(\varepsilon, \delta)$ privacy bound.
+    \item LIME varies across random perturbation draws and lacks theoretical fairness axioms; SHAP is uniquely determined by Efficiency, Symmetry, Dummy, and Consistency axioms.
+    \item Untargeted PGD maximizes loss away from the true label $y$; targeted PGD minimizes loss toward a specific attacker-chosen false label $y_{\text{target}} \neq y$.
+    \item Calibration, Equalized Odds (TPR/FPR parity), and Predictive Parity (PPV); all three hold simultaneously only when base rates $\Pr(Y=1\mid A=a)$ are identical across groups or the classifier achieves $100\%$ accuracy.
+\end{enumerate}
+
+\section*{Chapter 32 Solutions}
+\begin{enumerate}[label=\textbf{32.\arabic*}]
+    \item FP32 training stores weights ($4$ B), grads ($4$ B), Adam $m$ ($4$ B), Adam $v$ ($4$ B) $= 16$ B/param $\implies 7 \times 16 = \mathbf{112\text{ GB}}$. INT4 inference weights alone ($0.5$ B/param) $= \mathbf{3.5\text{ GB}}$.
+    \item Softmax temperature $\tau$ shrinks logit gradients by $1/\tau$ per side ($1/\tau^2$ in KL); multiplying KL by $\tau^2$ keeps distillation gradient magnitudes constant across $\tau$.
+    \item (a) Covariate shift ($P(\vx)$ degrades via smudge); (b) Concept drift ($P(y\mid\vx)$ shifts economically); (c) Prior/Label shift ($P(y)$ surges seasonally).
+    \item Shadow deployment evaluates latency/outputs silently on mirrored traffic with zero user impact; Canary routes $1\text{--}5\%$ of live traffic to measure real user KPIs before full rollout.
+    \item BF16 allocates 8 exponent bits identical to FP32 (dynamic range $\sim 10^{\pm 38}$), eliminating FP16 underflow/overflow without needing dynamic loss scaling.
+    \item Because rounding $q = \mathrm{round}(w/S)$ has zero derivative almost everywhere, STE passes incoming gradients straight through ($\frac{\partial q}{\partial w} \approx 1$) inside $[-C, C]$ during QAT.
+    \item ZeRO-1 shards optimizer states ($4\times$ memory cut); ZeRO-2 shards optimizer states + gradients ($8\times$); ZeRO-3 shards optimizer states, gradients, AND model weights across all $N_d$ GPUs.
+\end{enumerate}
+
+\section*{Part II: 40 High-Yield Quantitative Exam Drill Problems}
+
+To build speed and accuracy for VNIT Mid-Semester, End-Semester, and GATE-DA examinations, solve the following 40 numerical drills before inspecting the worked solutions below.
+
+\begin{enumerate}[label=\textbf{D\arabic*.}]
+    \item \textbf{[Concept Space]} How many semantically distinct conjunctive hypotheses exist over 5 attributes with cardinalities $2, 3, 3, 4, 2$?\\
+    \textbf{Solution:} $1 + (2+1)(3+1)(3+1)(4+1)(2+1) = 1 + (3\times 4\times 4\times 5\times 3) = 1 + 720 = \mathbf{721}$.
+
+    \item \textbf{[Entropy \& Gini]} A node has 12 positive and 4 negative examples. Compute $\Entropy(S)$ and $\Gini(S)$.\\
+    \textbf{Solution:} $p_+ = 0.75, p_- = 0.25$. $\Entropy = -0.75\log_2 0.75 - 0.25\log_2 0.25 = \mathbf{0.8113}$ bits; $\Gini = 1 - 0.5625 - 0.0625 = \mathbf{0.375}$.
+
+    \item \textbf{[Information Gain]} Splitting the 16-sample node in D2 yields $S_1 = [8+, 0-]$ and $S_2 = [4+, 4-]$. Compute $\Gain$ and $\GainRatio$.\\
+    \textbf{Solution:} $\Entropy_{\text{rem}} = \frac{8}{16}(0) + \frac{8}{16}(1.0) = 0.500 \implies \Gain = 0.8113 - 0.500 = \mathbf{0.3113}$. $\SplitInfo = 1.0 \implies \GainRatio = \mathbf{0.3113}$.
+
+    \item \textbf{[OLS Slope]} Data $(1, 3), (2, 5), (3, 7)$. Find $\hat{y} = w_0 + w_1 x$ and residual sum of squares.\\
+    \textbf{Solution:} Exact collinearity: $w_1 = 2, w_0 = 1 \implies \hat{y} = 1 + 2x$, $\mathrm{RSS} = \mathbf{0}$.
+
+    \item \textbf{[Ridge Shrinkage]} Centered data has $\sum x_i^2 = 10, \sum x_i y_i = 20$. Find $w_{\text{OLS}}$ and $w_{\text{Ridge}}$ at $\lambda = 10$.\\
+    \textbf{Solution:} $w_{\text{OLS}} = 20/10 = \mathbf{2.0}$; $w_{\text{Ridge}} = 20/(10+10) = \mathbf{1.0}$.
+
+    \item \textbf{[LWR Weight]} Compute Gaussian LWR weight for $x_i = 5$ at query $x_q = 3$ with bandwidth $\tau = 2$.\\
+    \textbf{Solution:} $w^{(i)} = \exp(-(5-3)^2 / (2 \cdot 2^2)) = e^{-4/8} = e^{-0.5} = \mathbf{0.6065}$.
+
+    \item \textbf{[Logistic Odds]} If $\vw^T\tilde{\vx} = \ln 4$, compute $P(y=1\mid\vx)$ and the odds ratio.\\
+    \textbf{Solution:} $\text{Odds} = e^{\ln 4} = 4:1$; $P(y=1\mid\vx) = \frac{4}{1+4} = \mathbf{0.80}$.
+
+    \item \textbf{[BCE Loss]} True label $y = 1$, predicted probability $\hat{p} = 0.25$. Compute Binary Cross-Entropy in nats and gradient $\hat{p} - y$.\\
+    \textbf{Solution:} $\calL = -\ln(0.25) = \ln 4 = \mathbf{1.3863}$ nats; gradient residual $= 0.25 - 1 = \mathbf{-0.75}$.
+
+    \item \textbf{[Perceptron Mistake Bound]} Data lies in sphere $R = 4$ with geometric margin $\gamma = 0.5$. Compute max Perceptron mistakes.\\
+    \textbf{Solution:} $k \le (R/\gamma)^2 = (4/0.5)^2 = 8^2 = \mathbf{64}$ mistakes.
+
+    \item \textbf{[MLP Parameter Count]} Compute total weights + biases in a 10--32--16--3 fully connected MLP.\\
+    \textbf{Solution:} $(10\times 32 + 32) + (32\times 16 + 16) + (16\times 3 + 3) = 352 + 528 + 51 = \mathbf{931}$ parameters.
+
+    \item \textbf{[CNN Output Size]} Input $128 \times 128 \times 3$, Conv with $32$ filters of $7\times 7$, stride $S=2$, padding $P=3$. Find output shape and params.\\
+    \textbf{Solution:} $H_{\text{out}} = \lfloor \frac{128 + 6 - 7}{2} \rfloor + 1 = 64 \implies \mathbf{64 \times 64 \times 32}$. Params $= 32(7\cdot 7\cdot 3 + 1) = \mathbf{4{,}736}$.
+
+    \item \textbf{[Receptive Field]} Three stacked $3 \times 3$ convs ($S=1$) followed by $2 \times 2$ pool ($S=2$) and one $3\times 3$ conv ($S=1$). Find final $R$.\\
+    \textbf{Solution:} $R_1=3, R_2=5, R_3=7$ ($J_3=1$); Pool: $R_4 = 7 + 1(1) = 8$ ($J_4=2$); Conv4: $R_5 = 8 + 2(2) = \mathbf{12 \times 12}$.
+
+    \item \textbf{[LSTM Params]} Input dim $D = 64$, hidden dim $H = 128$. Compute exact parameter count of a single-layer LSTM.\\
+    \textbf{Solution:} $4(D + H + 1)H = 4(64 + 128 + 1)(128) = 4(193)(128) = \mathbf{98{,}816}$.
+
+    \item \textbf{[Self-Attention Variance]} If $d_k = 100$ and $q_i, k_i \sim \mathcal{N}(0, 1)$, what is the standard deviation of unscaled $\mathbf{q}^T\mathbf{k}$?\\
+    \textbf{Solution:} $\Var = 100 \implies \text{Std} = \sqrt{100} = \mathbf{10}$.
+
+    \item \textbf{[ViT Tokens]} An image $384 \times 384 \times 3$ is patchified with $P = 16$ plus $1$ \texttt{[CLS]} token. Find sequence length.\\
+    \textbf{Solution:} $(384/16)^2 + 1 = 24^2 + 1 = 576 + 1 = \mathbf{577}$ tokens.
+
+    \item \textbf{[Binomial CI]} A model gets $40$ errors out of $n = 400$ test instances. Compute the $95\%$ CI for true error.\\
+    \textbf{Solution:} $\hat{p} = 0.10$, $\mathrm{SE} = \sqrt{0.1\cdot 0.9 / 400} = 0.015$. $\mathrm{CI}_{95\%} = 0.10 \pm 1.96(0.015) = \mathbf{[0.0706, 0.1294]}$.
+
+    \item \textbf{[McNemar Test]} $n_{01} = 22$, $n_{10} = 6$ on shared test set. Compute McNemar $\chi^2$.\\
+    \textbf{Solution:} $\chi^2 = \frac{(|22-6|-1)^2}{22+6} = \frac{225}{28} = \mathbf{8.036} > 3.841$ (statistically significant at $p < 0.05$).
+
+    \item \textbf{[F1 Score]} Precision $= 0.80$, Recall $= 0.50$. Compute $F_1$ score.\\
+    \textbf{Solution:} $F_1 = \frac{2(0.80)(0.50)}{0.80 + 0.50} = \frac{0.80}{1.30} = \mathbf{0.6154}$.
+
+    \item \textbf{[Bayes Rule]} Disease prevalence $1\%$; test sensitivity $99\%$, false positive rate $5\%$. Compute $P(\text{Disease} \mid \text{Pos})$.\\
+    \textbf{Solution:} $\frac{0.99 \times 0.01}{0.99 \times 0.01 + 0.05 \times 0.99} = \frac{0.0099}{0.0099 + 0.0495} = \frac{0.0099}{0.0594} = \mathbf{16.67\%}$.
+
+    \item \textbf{[Laplace Smoothing]} Word appears $0$ times in $200$ Spam tokens, vocabulary $|V| = 1{,}000$. Find Laplace $\alpha = 1$ probability.\\
+    \textbf{Solution:} $\frac{0 + 1}{200 + 1000} = \frac{1}{1200} = \mathbf{0.000833}$.
+
+    \item \textbf{[BBN Params]} A 10-node binary BBN where each node has at most $2$ parents. Compute max independent CPT parameters vs.\ full joint.\\
+    \textbf{Solution:} BBN $\le 10 \times 2^2 = \mathbf{40}$ params (vs.\ $2^{10}-1 = \mathbf{1{,}023}$ for full joint!).
+
+    \item \textbf{[EM Responsibilities]} Two 1D Gaussians ($\sigma=1$, $\pi_1=\pi_2=0.5$) at $\mu_1=0, \mu_2=2$. Find $\gamma_1(x=1)$.\\
+    \textbf{Solution:} Equal distance $1$ to both means $\implies \gamma_1(1) = \mathbf{0.50}$.
+
+    \item \textbf{[HMM Complexity]} State count $N = 10$, sequence length $T = 500$. Compare brute-force vs.\ Viterbi operations ($\propto N^T$ vs.\ $N^2 T$).\\
+    \textbf{Solution:} Brute force $\sim 10^{500}$; Viterbi $\sim 10^2 \times 500 = \mathbf{50{,}000}$ operations!
+
+    \item \textbf{[k-NN Tie Break]} Neighbors at distances $1, 2, 3$ have labels $-, +, +$. Predict unweighted $K=3$ vs.\ $1/d^2$ weighted.\\
+    \textbf{Solution:} Unweighted: $2(+)$ vs $1(-) \implies +$. Weighted: $W(-) = 1.0$, $W(+) = \frac{1}{4} + \frac{1}{9} = 0.361 \implies \mathbf{-}$!
+
+    \item \textbf{[SVM Margin]} Hyperplane $3x_1 + 4x_2 - 10 = 0$ has support vector $(3, 1)$ on $+1$ margin. Find geometric margin.\\
+    \textbf{Solution:} $\|\vw\|_2 = \sqrt{3^2 + 4^2} = 5$. Distance $= \frac{|3(3) + 4(1) - 10|}{5} = \frac{3}{5} = \mathbf{0.60}$.
+
+    \item \textbf{[RBF Kernel]} Compute $K(\vx, \vz) = \exp(-\gamma\|\vx - \vz\|_2^2)$ for $\vx=(1,2), \vz=(3,2), \gamma=0.25$.\\
+    \textbf{Solution:} $\|\vx - \vz\|_2^2 = 4 \implies K = \exp(-0.25 \times 4) = e^{-1} = \mathbf{0.3679}$.
+
+    \item \textbf{[Multiclass OvO]} How many binary classifiers are trained in One-vs.-One vs.\ One-vs.-Rest for $K = 12$ classes?\\
+    \textbf{Solution:} OvO: $\binom{12}{2} = \frac{12\times 11}{2} = \mathbf{66}$; OvR: $\mathbf{12}$.
+
+    \item \textbf{[K-Means Complexity]} Dataset $n=10^6, d=50, K=20, T=30$ iterations. Estimate distance scalar operations ($nKdT$).\\
+    \textbf{Solution:} $10^6 \times 20 \times 50 \times 30 = \mathbf{3 \times 10^{10}}$ multiply-adds.
+
+    \item \textbf{[Silhouette Score]} Point $i$ has intra-cluster mean distance $a(i) = 1.2$ and nearest-other-cluster distance $b(i) = 4.8$. Find $s(i)$.\\
+    \textbf{Solution:} $s(i) = \frac{4.8 - 1.2}{4.8} = \frac{3.6}{4.8} = \mathbf{0.75}$.
+
+    \item \textbf{[GMM BIC]} A 3-component full-covariance GMM in $d=4$ dimensions ($n=1{,}000$) achieves $\ell = -800$. Compute $\mathrm{BIC}$.\\
+    \textbf{Solution:} $p_3 = (3-1) + 3(4) + 3\frac{4\times 5}{2} = 2 + 12 + 30 = 44$. $\mathrm{BIC} = 44\ln(1000) - 2(-800) = 44(6.9078) + 1600 = \mathbf{1903.94}$.
+
+    \item \textbf{[PCA Variance]} Covariance eigenvalues are $[6.5, 2.0, 1.0, 0.5]$. How many PCs are required to retain $\ge 85\%$ variance?\\
+    \textbf{Solution:} Total $= 10.0$. Top 2 retain $\frac{6.5+2.0}{10.0} = \mathbf{85.0\%} \implies \mathbf{2}$ components.
+
+    \item \textbf{[Schema Survival]} $L = 10$, schema $s = \texttt{1\textasteriskcentered{}0\textasteriskcentered{}\textasteriskcentered{}1\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}\textasteriskcentered{}}$. Find order $o(s)$ and defining length $d(s)$.\\
+    \textbf{Solution:} Fixed bits at pos $1, 3, 6 \implies o(s) = \mathbf{3}$, $d(s) = 6 - 1 = \mathbf{5}$.
+
+    \item \textbf{[Q-Learning Step]} $Q(s,a)=10$, $r=-2$, $\gamma=0.9$, $\alpha=0.5$, $\max_{a'} Q(s',a')=20$. Find updated $Q(s,a)$.\\
+    \textbf{Solution:} $Q^{\text{new}} = 10 + 0.5(-2 + 0.9(20) - 10) = 10 + 0.5(6) = \mathbf{13.0}$.
+
+    \item \textbf{[AdaBoost Alpha]} Weak learner error $\epsilon_t = 0.10$. Compute voting weight $\alpha_t$.\\
+    \textbf{Solution:} $\alpha_t = \frac{1}{2}\ln\frac{0.90}{0.10} = \frac{1}{2}\ln 9 = \ln 3 = \mathbf{1.0986}$.
+
+    \item \textbf{[Bagging OOB]} For $n=500$, what fraction of unique samples appear in a bootstrap draw?\\
+    \textbf{Solution:} $1 - (1 - 1/500)^{500} \approx 1 - e^{-1} = \mathbf{63.2\%}$ (leaving $36.8\%$ OOB).
+
+    \item \textbf{[VC Bound]} What is the VC dimension of axis-aligned hyper-rectangles in $\R^d$?\\
+    \textbf{Solution:} $\VC = \mathbf{2d}$ (2 extreme points per coordinate axis: $2\times 2=4$ in 2D, $6$ in 3D).
+
+    \item \textbf{[Active Entropy]} Compare binary posterior $(0.5, 0.5)$ vs.\ $(0.9, 0.1)$ under Entropy Sampling.\\
+    \textbf{Solution:} $H(0.5,0.5) = \mathbf{1.0\text{ bit}} > H(0.9,0.1) = \mathbf{0.469\text{ bit}}$; queries $(0.5, 0.5)$.
+
+    \item \textbf{[UCB1]} At step $t = e^2 \approx 7.39$, Arm A has $\hat{\mu}_A = 0.4, N_A = 4$. Compute its UCB1 score.\\
+    \textbf{Solution:} $0.4 + \sqrt{\frac{2\ln(e^2)}{4}} = 0.4 + \sqrt{1} = \mathbf{1.40}$.
+
+    \item \textbf{[Shapley Sum]} If baseline $\E[f] = 15$ and prediction $f(\vx) = 27$ with $\phi_1 = 5, \phi_2 = -2$, find $\phi_3$ ($d=3$).\\
+    \textbf{Solution:} By Efficiency axiom: $15 + 5 - 2 + \phi_3 = 27 \implies \phi_3 = \mathbf{9.0}$.
+
+    \item \textbf{[Quantization]} A layer has $100\text{M}$ parameters. Compute VRAM size in FP32, BF16, and INT8.\\
+    \textbf{Solution:} FP32 ($4$ B): $\mathbf{400\text{ MB}}$; BF16 ($2$ B): $\mathbf{200\text{ MB}}$; INT8 ($1$ B): $\mathbf{100\text{ MB}}$.
+\end{enumerate}
+
+% ==============================================================================
+\section{Part III: 25 Conceptual True/False \& Diagnostic Justification Drills}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{C\arabic*.}]
+    \item \textbf{Statement:} \textit{If Candidate-Elimination converges to $S = G = \{h^*\}$, the learned concept is guaranteed to achieve zero test error on future unseen data.} \textbf{False.} Noise-free consistency on $D$ only guarantees $h^* \in \mathrm{VS}_{H,D}$; if the true target $c$ lies outside conjunctive space $H$ or $D$ is finite, test discrepancies can still occur once new conflicting attributes appear.
+    \item \textbf{Statement:} \textit{ID3 always selects the attribute with the fewest distinct categories.} \textbf{False.} ID3's Information Gain actually exhibits strong bias \textit{toward} attributes with many distinct values (e.g., Date or ID); C4.5 introduces Gain Ratio to penalize high SplitInfo.
+    \item \textbf{Statement:} \textit{Adding $L_2$ regularization makes Ordinary Least Squares $(\mathbf{X}^T\mathbf{X} + \lambda\mathbf{I})^{-1}$ invertible even when $d > n$.} \textbf{True.} Since $\mathbf{X}^T\mathbf{X} \succeq \mathbf{0}$ and $\lambda > 0$, all eigenvalues of $\mathbf{X}^T\mathbf{X} + \lambda\mathbf{I}$ are $\ge \lambda > 0$, guaranteeing strict positive definiteness.
+    \item \textbf{Statement:} \textit{A two-layer MLP with purely linear activations ($\phi(z)=z$) has strictly greater representational power than a single-layer perceptron.} \textbf{False.} Any composition $\mathbf{W}_2(\mathbf{W}_1 \vx + \mathbf{b}_1) + \mathbf{b}_2 = (\mathbf{W}_2\mathbf{W}_1)\vx + (\mathbf{W}_2\mathbf{b}_1 + \mathbf{b}_2)$ collapses algebraically into a single affine linear transformation.
+    \item \textbf{Statement:} \textit{Batch Normalization computes identical normalization statistics during training and test-time inference.} \textbf{False.} Training normalizes by current mini-batch $(\mu_B, \sigma_B^2)$, whereas inference uses frozen exponential moving averages $(\hat{\mu}, \hat{\sigma}^2)$ so single-sample test predictions remain deterministic.
+    \item \textbf{Statement:} \textit{Increasing stride $S$ or dilation $d$ in a CNN expands the receptive field without increasing parameter count.} \textbf{True.} Filter kernel weights remain $K \times K \times C_{\text{in}} \times C_{\text{out}}$ regardless of spatial stride or dilation spacing.
+    \item \textbf{Statement:} \textit{Self-attention layers without positional encodings are permutation-equivariant with respect to token order.} \textbf{True.} Permuting rows of $(\mathbf{Q}, \mathbf{K}, \mathbf{V})$ produces the exact same permutation of output rows unless positional embeddings break symmetry.
+    \item \textbf{Statement:} \textit{A classifier achieving $99\%$ accuracy on a dataset with $99.5\%$ negative samples is performing well.} \textbf{False.} Trivial all-negative prediction scores $99.5\%$ accuracy; evaluate via PR-AUC, F1, or Cohen's $\kappa$.
+    \item \textbf{Statement:} \textit{Gaussian Naive Bayes always produces a linear decision boundary when class variances $\sigma_{k,j}^2$ differ across classes.} \textbf{False.} Equal class-independent covariance ($\Sigma_1 = \Sigma_2$) yields a linear boundary (LDA), whereas class-specific variances yield a quadratic decision boundary (QDA).
+    \item \textbf{Statement:} \textit{In Bayesian Belief Network $A \to C \leftarrow B$, observing $C$ induces conditional dependence between $A$ and $B$.} \textbf{True.} Conditioning on a collider (or any descendant of $C$) opens the path via the Explaining Away phenomenon.
+    \item \textbf{Statement:} \textit{Standard EM guarantees monotonic non-decrease of incomplete log-likelihood $\ln P(X \mid \vtheta)$ at every iteration.} \textbf{True.} Maximizing the tight ELBO lower bound anchored at $\vtheta^{(t)}$ guarantees $\ell(\vtheta^{(t+1)}) \ge \ell(\vtheta^{(t)})$ (converging to a local maximum/saddle).
+    \item \textbf{Statement:} \textit{Replacing $\max$ with $\sum$ in the Viterbi recurrence yields the HMM Forward algorithm.} \textbf{True.} Forward sums probability across all hidden state paths to compute total $P(O \mid \lambda)$, whereas Viterbi tracks the single argmax path.
+    \item \textbf{Statement:} \textit{Standardizing features is optional for $k$-NN when features have vastly different numerical scales.} \textbf{False.} Unscaled Euclidean distance allows large-magnitude features (e.g., annual salary in rupees) to completely drown out small-scale features (e.g., age or credit score).
+    \item \textbf{Statement:} \textit{The SVM dual objective depends on training inputs solely through inner products $\langle \vx_i, \vx_j \rangle$.} \textbf{True.} This inner-product structure enables replacing $\vx_i^T\vx_j$ directly with any Mercer kernel $K(\vx_i, \vx_j)$ without materializing $\phi(\vx)$.
+    \item \textbf{Statement:} \textit{In Soft-Margin SVM, decreasing penalty $C \to 0$ encourages wider margins and tolerates more margin violations.} \textbf{True.} Smaller $C$ prioritizes minimizing $\frac{1}{2}\|\vw\|^2$ over minimizing slack $\sum \xi_i$, trading training fit for lower variance.
+    \item \textbf{Statement:} \textit{An ECOC binary code matrix with minimum pairwise Hamming distance $d_{\min} = 5$ can correct up to 2 single-bit classifier errors.} \textbf{True.} Error-correcting capacity is $\lfloor (d_{\min}-1)/2 \rfloor = \lfloor 4/2 \rfloor = 2$.
+    \item \textbf{Statement:} \textit{DBSCAN requires specifying the exact number of clusters $K$ before fitting.} \textbf{False.} DBSCAN discovers cluster count automatically from neighborhood radius $\epsilon$ and density threshold \texttt{MinPts}.
+    \item \textbf{Statement:} \textit{PCA guarantees superior class separability compared to Fisher LDA on labeled multi-class datasets.} \textbf{False.} PCA maximizes unsupervised total variance $\mathbf{u}^T\mSigma\mathbf{u}$ and ignores labels entirely; LDA explicitly maximizes between-class vs.\ within-class scatter.
+    \item \textbf{Statement:} \textit{Increasing mutation rate $p_m \to 0.5$ in a Genetic Algorithm accelerates convergence to global optima.} \textbf{False.} High $p_m$ disrupts beneficial building blocks and turns GA search into memoryless uniform random search.
+    \item \textbf{Statement:} \textit{KBANN maps propositional domain rules onto an initial MLP topology that backprop then refines using empirical data.} \textbf{True.} Knowledge-based initialization avoids random local minima and handles imperfect domain rules gracefully.
+    \item \textbf{Statement:} \textit{In tabular RL, $Q$-Learning learns the value of the $\varepsilon$-greedy exploratory behavior policy.} \textbf{False.} $Q$-Learning is off-policy and bootstraps toward the greedy $\max_{a'} Q(s',a')$, whereas on-policy SARSA learns the $\varepsilon$-greedy policy's value.
+    \item \textbf{Statement:} \textit{Random Forest reduces ensemble variance primarily by averaging decorrelated deep decision trees.} \textbf{True.} Feature subsampling ($m \approx \sqrt{d}$) lowers inter-tree correlation $\rho$, shrinking ensemble variance toward $\rho \sigma^2$.
+    \item \textbf{Statement:} \textit{A hypothesis class with finite VC dimension $d$ can shatter at least one subset of size $d+1$.} \textbf{False.} By definition, $\VC(\calH) = d$ means \textit{no} set of $d+1$ points can be shattered by $\calH$.
+    \item \textbf{Statement:} \textit{Applying SMOTE over the full dataset before $k$-fold cross-validation causes data leakage.} \textbf{True.} Synthetic minority samples interpolate across validation-fold neighbors, artificially inflating CV performance.
+    \item \textbf{Statement:} \textit{Gradient clipping in DP-SGD is performed on the mini-batch averaged gradient rather than per individual sample.} \textbf{False.} Sensitivity must bound each single training record's contribution independently, requiring \textit{per-sample} norm clipping before averaging and adding Gaussian noise.
+\end{enumerate}

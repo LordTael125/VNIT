@@ -263,6 +263,88 @@ Seq & \texttt{(ClientIP, SeqID)} & State in ReplyCache & Action on Arrival & Cac
 \end{center}
 
 % ==============================================================================
+\section{Modern RPC Transport: gRPC Over HTTP/2 Framing \& Flow Control}
+\label{sec:grpc_http2}
+% ==============================================================================
+
+Classic ONC/Sun RPC ran one blocking request per UDP packet or sequential TCP stream, suffering from \textbf{Head-of-Line (HoL) blocking} and coarse ASCII headers. Modern cloud-native systems (Kubernetes, Envoy, etcd, CockroachDB) standardize on \textbf{gRPC}, pairing binary \textbf{Protocol Buffers} payloads with \textbf{HTTP/2 multiplexed transport}.
+
+\begin{corebox}{Why HTTP/2 Transforms Distributed RPC}
+HTTP/2 replaces newline-delimited HTTP/1.1 text with binary \textbf{9-byte framed messages} multiplexed over a single persistent TCP socket:
+\begin{itemize}
+    \item \textbf{Stream Multiplexing:} Each RPC call receives a unique odd 31-bit \texttt{StreamID} ($1, 3, 5, \dots$). Frames from concurrent RPCs interleave freely without opening $K$ separate TCP handshakes or TLS sessions.
+    \item \textbf{HPACK Header Compression:} Static and dynamic lookup tables compress repetitive metadata (\texttt{:path}, \texttt{grpc-timeout}, auth tokens) by $80\text{--}90\%$.
+    \item \textbf{Per-Stream Backpressure (\texttt{WINDOW\_UPDATE}):} Receivers advertise credit windows per stream and per connection so a single slow consumer cannot exhaust broker RAM.
+    \item \textbf{Native Deadlines \& Cancellation:} Clients transmit \texttt{grpc-timeout} headers and send an instant \texttt{RST\_STREAM} frame if the caller cancels or times out, halting wasted downstream CPU work across microservice call trees!
+\end{itemize}
+\end{corebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.8cm] (s1) at (0, 1.5) {\textbf{RPC Stream 1}\\Unary \texttt{GetUser(42)}};
+    \node[blkpurple, text width=2.8cm] (s3) at (0, 0.0) {\textbf{RPC Stream 3}\\Server-Stream \texttt{Watch()}};
+    \node[blkamber, text width=4.6cm] (wire) at (5.3, 0.75) {\textbf{Single TCP + TLS Socket}\\ \texttt{[HEADERS s=1]} $\to$ \texttt{[DATA s=1]} $\to$ \texttt{[DATA s=3]} $\to$ \texttt{[WINDOW\_UPDATE s=3]} $\to$ \texttt{[TRAILERS s=1 (END\_STREAM)]}};
+    \node[blkgreen, text width=2.8cm] (srv) at (10.5, 0.75) {\textbf{gRPC Server}\\Demux by \texttt{StreamID}\\Thread-Pool Dispatch};
+
+    \draw[arr] (s1.east) -- (wire.north west);
+    \draw[arr] (s3.east) -- (wire.south west);
+    \draw[arr] (wire.east) -- (srv.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{gRPC Multiplexed Framing Over HTTP/2: Concurrent Streams Interleave Binary Frames Without Connection Churn.}
+\end{figure}
+
+\subsection{gRPC Wire Frame Format \& End-to-End Idempotency Matrix}
+Every gRPC message inside an HTTP/2 \texttt{DATA} frame adds a compact \textbf{5-byte Length-Prefixed Message (LPM) header}: 1 byte \texttt{Compressed-Flag} ($0$ or $1$) followed by a 4-byte big-endian payload length. Trailers sent at call completion carry \texttt{grpc-status} (\texttt{0 = OK}, \texttt{4 = DEADLINE\_EXCEEDED}, \texttt{14 = UNAVAILABLE}) and optional \texttt{grpc-message}.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} p{2.9cm} X}
+\toprule
+RPC Failure Scenario & Wire Observation & Safe for Non-Idempotent? & Required Recovery Mechanism \\
+\midrule
+Client $\to$ Server packet lost pre-arrival & Client hits deadline (\texttt{DEADLINE\_EXCEEDED}) & Yes (never ran) & Safe client retry with exponential backoff + jitter \\
+Server executes, crashes before reply & TCP \texttt{FIN/RST} or \texttt{UNAVAILABLE} & \textbf{No!} (ran once) & Requires At-Most-Once Reply Cache or idempotency key \\
+Reply lost in network; server alive & Client retries identical \texttt{(cid, seq\_id)} & \textbf{No} without cache & Server detects duplicate in \texttt{ReplyTable}, returns cached result \\
+Slow server outlives client deadline & Client sends \texttt{RST\_STREAM}; work may continue & \textbf{No} unless checked & Handler polls \texttt{ctx.Done()} before committing DB transaction \\
+\bottomrule
+\end{tabularx}
+\caption{Comprehensive RPC Invocation Semantics and Idempotency Safety Matrix Under Partial Failures.}
+\end{table}
+
+\begin{examplebox}{Exact Byte-Level gRPC Frame Trace for \texttt{SayHello("VNIT")}}
+Assume Protobuf field 1 (\texttt{string name = 1}) encodes as tag \texttt{0x0A} (field 1, wire type 2 = length-delimited), length \texttt{0x04}, ASCII \texttt{"VNIT"} (\texttt{56 4E 49 54}) --- 6 bytes total:
+\begin{enumerate}
+    \item \textbf{HTTP/2 \texttt{HEADERS} Frame (Stream 1):} Pseudo-headers \texttt{:method=POST}, \texttt{:path=/Greeter/SayHello}, \texttt{content-type=application/grpc+proto}, \texttt{te=trailers}.
+    \item \textbf{HTTP/2 \texttt{DATA} Frame (Stream 1, \texttt{END\_STREAM=0}):} 9-byte HTTP/2 frame header + 5-byte gRPC LPM prefix \texttt{00 00 00 00 06} + 6-byte Protobuf \texttt{0A 04 56 4E 49 54} = \textbf{20 bytes} total on wire!
+    \item \textbf{Server Response \texttt{HEADERS} + \texttt{DATA} + Trailing \texttt{HEADERS}:} Response payload framed identically, terminated by trailing \texttt{HEADERS} (\texttt{END\_STREAM=1}) carrying \texttt{grpc-status: 0}.
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Comparing Classic ONC RPC, Java RMI, and Modern gRPC}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.7cm} p{3.0cm} X}
+\toprule
+Dimension & ONC / Sun RPC & Java RMI & Modern gRPC \\
+\midrule
+IDL \& Schema & \texttt{.x} XDR file & Java \texttt{Remote} interface & \texttt{.proto} Protobuf v3 \\
+Transport Layer & UDP or raw TCP & TCP + Java Serialization & HTTP/2 multiplexed TLS/TCP \\
+Object Semantics & Procedural structs & Remote object refs + DGC & Procedural service stubs + streams \\
+Flow Control & App-level / TCP & TCP window only & Per-stream HTTP/2 \texttt{WINDOW\_UPDATE} \\
+Cross-Language & C / Unix centric & JVM-to-JVM only & Polyglot (C++, Go, Rust, Python, Java) \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution From Procedural ONC RPC and Object-Oriented Java RMI to Polyglot HTTP/2 gRPC.}
+\end{table}
+
+% ==============================================================================
 \section*{End-of-Chapter Practice Exercises}
 \addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
 % ==============================================================================

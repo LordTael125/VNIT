@@ -1,0 +1,185 @@
+% ==============================================================================
+% ch22_nfv_service_chaining.tex
+% ==============================================================================
+\chapter[NFV \& Service Function Chaining (NSH)]{Network Function Virtualization (NFV) \& Service Function Chaining}
+\label{ch:ch22}
+
+\begin{objbox}{CO2, CO4 --- ETSI NFV Architecture, VNF Placement, NSH \& SDN Synergy}
+\begin{itemize}
+    \item Contrast proprietary middlebox appliances against Network Function Virtualization (NFV) over COTS servers.
+    \item Detail the \textbf{ETSI NFV Reference Architecture}: \textbf{VNF}, \textbf{NFVI}, and \textbf{NFV-MANO} (NFVO, VNFM, VIM).
+    \item Quantify CAPEX and OPEX reductions achieved when NFV is paired with SDN orchestration (VNIT 2023 Endsem Q7).
+    \item Formulate \textbf{Service Function Chaining (SFC)} with Network Service Headers (\textbf{NSH}) and VNF Placement Optimization.
+\end{itemize}
+\end{objbox}
+
+\section{The Middlebox Sprawl Problem \& ETSI NFV Architecture}
+\label{sec:ch22_etsi}
+
+Enterprise and telecom networks historically deployed dedicated, vendor-proprietary hardware appliances for every network function: firewalls, NATs, intrusion detection (IDS), WAN optimizers, and 4G/5G Evolved Packet Core gateways. Scaling capacity required physically cabling new boxes (\textbf{high CAPEX}) and training specialists on disparate vendor CLIs (\textbf{high OPEX}).
+
+\textbf{Network Function Virtualization (NFV)} replaces hardware appliances with software \textbf{Virtual Network Functions (VNFs)}---running as VMs or cloud-native containers (CNFs) on standard Commercial Off-The-Shelf (COTS) x86/ARM servers. The European Telecommunications Standards Institute (\textbf{ETSI}) defines three pillars:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blkpurple, minimum width=3.1cm] (vnf1) {\textbf{VNF 1}\\vFirewall};
+    \node[blkpurple, right=0.5cm of vnf1, minimum width=3.1cm] (vnf2) {\textbf{VNF 2}\\vNAT / CGNAT};
+    \node[blkpurple, right=0.5cm of vnf2, minimum width=3.1cm] (vnf3) {\textbf{VNF 3}\\5G UPF / vDPI};
+
+    \node[blkblue, below=0.9cm of vnf2, minimum width=10.3cm, minimum height=1.25cm] (nfvi) {\textbf{NFV Infrastructure (NFVI)}\\Virtualization Layer (KVM / Kubernetes / OVS-DPDK)\\COTS Compute (x86) \quad|\quad Virtual Storage \quad|\quad Physical NICs \& SDN Fabric};
+
+    \node[blkgreen, right=0.9cm of vnf3, minimum width=3.4cm, minimum height=3.0cm, yshift=-0.95cm] (mano) {\textbf{NFV-MANO}\\[4pt]\textbf{NFVO}\\(Orchestrator)\\[3pt]\textbf{VNFM}\\(VNF Lifecycle)\\[3pt]\textbf{VIM}\\(OpenStack / K8s)};
+
+    \draw[biarr] (vnf1) -- (vnf1 |- nfvi.north);
+    \draw[biarr] (vnf2) -- (nfvi.north);
+    \draw[biarr] (vnf3) -- (vnf3 |- nfvi.north);
+    \draw[biarr] (vnf3.east) -- (mano.west |- vnf3.east);
+    \draw[biarr] (nfvi.east) -- (mano.west |- nfvi.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{ETSI NFV Reference Architectural Framework (VNFs, NFVI, and MANO Stack).}
+\label{fig:ch22_etsi}
+\end{figure}
+
+\begin{enumerate}
+    \item \textbf{VNFs:} Software implementations of network functions (e.g., virtual firewall, vEPC, vRouter) paired with Element Management Systems (EMS).
+    \item \textbf{NFV Infrastructure (NFVI):} Hardware compute/storage/networking resources abstracted by a hypervisor (KVM) or container runtime (Kubernetes) and virtual switches (OVS-DPDK).
+    \item \textbf{NFV Management and Orchestration (NFV-MANO):}
+    \begin{itemize}
+        \item \textbf{VIM (Virtualized Infrastructure Manager):} Controls physical/virtual compute and SDN networking (e.g., OpenStack, Kubernetes).
+        \item \textbf{VNFM (VNF Manager):} Automates instantiation, auto-scaling, healing, and termination of VNF instances.
+        \item \textbf{NFVO (NFV Orchestrator):} Composes multiple VNFs into end-to-end Network Services across multi-site NFVIs.
+    \end{itemize}
+\end{enumerate}
+
+\section{NFV + SDN Synergy: CAPEX \& OPEX Analysis (VNIT PYQ)}
+\label{sec:ch22_capex_opex}
+
+\begin{exambox}{VNIT PYQ Focus: NFV + SDN Benefits for CAPEX and OPEX (2023 Endsem Q7)}
+NFV and SDN are distinct yet deeply complementary: NFV virtualizes \textit{what} runs on the box (software middleboxes on x86), while SDN controls \textit{how} packets steer between those virtualized boxes across the fabric! Pairing them reduces both cost dimensions:
+\begin{itemize}
+    \item \textbf{CAPEX (Capital Expenditure) Reduction:}
+    \begin{itemize}
+        \item Replaces expensive proprietary middlebox chassis ($10\times$ markup) with high-volume commodity COTS servers and white-box switches.
+        \item Consolidates peak-provisioned idle appliances onto shared NFVI pools via statistical multiplexing and elastic scale-out.
+    \end{itemize}
+    \item \textbf{OPEX (Operational Expenditure) Reduction:}
+    \begin{itemize}
+        \item Zero-touch VNFM/NFVO automation slashes manual truck-rolls, rack wiring, and per-box CLI provisioning errors.
+        \item Dynamic SDN Service Chaining upgrades, patches, or bypasses VNFs in seconds via flow updates, lowering power, cooling, and floor-space footprint.
+    \end{itemize}
+\end{itemize}
+\end{exambox}
+
+\section{Service Function Chaining (SFC) \& Network Service Headers (NSH)}
+\label{sec:ch22_sfc}
+
+A packet entering a carrier network often requires traversing an ordered sequence of VNFs: $\text{Classifier} \to \text{vFirewall} \to \text{vNAT} \to \text{vDPI}$. Physically chaining these via static VLANs creates brittle spaghetti topologies.
+
+IETF \textbf{SFC (RFC 7665 / RFC 8300)} introduces the \textbf{Network Service Header (NSH)} inserted between outer transport (VXLAN-GPE / Ethernet) and the inner packet:
+\begin{itemize}
+    \item \textbf{Service Path Identifier (SPI, 24 bits):} Uniquely identifies the ordered Service Function Path.
+    \item \textbf{Service Index (SI, 8 bits):} Starts at $255$ and decrements by $1$ after each VNF hop, preventing chaining loops and letting each Service Function Forwarder (SFF) determine the next VNF purely from $(\text{SPI}, \text{SI})$!
+    \item \textbf{Metadata Context Headers:} Carry subscriber ID, tenant QoS policy, or DPI verdict \textit{between} VNFs without re-classifying the packet at every hop!
+\end{itemize}
+
+\section{VNF Placement \& Virtual CPE / 5G Core Slicing}
+\label{sec:ch22_placement}
+
+Given a substrate NFVI graph $G_s = (V_s, E_s)$ (where nodes have CPU/RAM capacities $C_v$) and an SFC request $\text{VNF}_1 \to \text{VNF}_2 \to \text{VNF}_3$ with bandwidth demand $d$ and end-to-end latency budget $L_{\max}$, \textbf{VNF Placement} solves a Mixed-Integer Linear Program (MILP) choosing binary assignment $x_{i,v} \in \{0,1\}$ (place $\text{VNF}_i$ on server $v$) to minimize server consolidation cost + inter-server link bandwidth while keeping total compute + propagation latency $\le L_{\max}$. In \textbf{5G Core Network Slicing}, NFV + SDN instantiate isolated virtual User Plane Functions (vUPFs) and vRAN slices per vertical (e.g., URLLC autonomous factory vs.\ eMBB smartphone streaming).
+
+\section{NSH Wire Layout \& Cloud-Native CNF Transition}
+\label{sec:ch22_nsh_cnf}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (5.0, 2.0) {Network Service Header (NSH, RFC 8300) Encapsulation};
+    \node[pkt, fill=netAmber!15, minimum width=2.4cm] (n1) at (1.2, 1.4) {Ver (2) | O/U | TTL (6)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm, right=of n1] (n2) {Length (6) | MD Type};
+    \node[pkt, fill=netSecondary!15, minimum width=2.6cm, right=of n2] (n3) {Next Proto (IPv4/IPv6/Eth)};
+    \node[pkt, fill=netGreen!15, minimum width=3.0cm, right=of n3] (n4) {\textbf{SPI} (24b) + \textbf{SI} (8b)};
+    \node[pkt, fill=netPurple!12, minimum width=10.0cm, below=of n1.south west, anchor=north west] (n5) {Mandatory / Variable Context Metadata Headers (Tenant ID, Policy Tag, Flow Verdict)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{IETF NSH Base Header, Service Path Identifier (SPI), Service Index (SI), and Context Metadata.}
+\label{fig:ch22_nsh}
+\end{figure}
+
+First-generation NFV suffered high virtualization overhead from monolithic VMs running guest kernels atop hypervisors. Modern telecom clouds (\textbf{Cloud-Native Network Functions --- CNFs}) package VNFs as lightweight Kubernetes microservices sharing a host DPDK/eBPF data plane, slashing VNF boot time from $60\text{ s}$ to $< 500\text{ ms}$ and improving per-core packet density by $3\text{--}5\times$.
+
+\section{VNF Scaling Models: Scale-Up vs.\ Scale-Out \& State Migration}
+\label{sec:ch22_scaling}
+
+Stateful middleboxes (vFirewall, CGNAT, vIDS) store millions of per-flow connection records. When traffic surges, \textbf{MANO VNFM} cannot merely spawn a second VNF instance naively without splitting stateful flows properly!
+\begin{itemize}
+    \item \textbf{Consistent Hashing Classifier:} Front-end SDN/DPDK classifier hashes flows symmetrically (\texttt{min(Src,Dst) + max(Src,Dst)}) so forward and reverse packets always hit the \textit{same} VNF replica.
+    \item \textbf{Split/Merge \& OpenNF State Migration:} When migrating half of an overloaded VNF's flow space to a newly booted replica, frameworks like \textbf{OpenNF} (Gember-Jacobson et al., SIGCOMM 2014) buffer packets briefly at the SDN controller while copying serialized flow-state chunks losslessly between VNFs, guaranteeing zero dropped TCP connections!
+\end{itemize}
+
+\begin{netbox}{Seminal Paper Spotlight: OpenNF (SIGCOMM 2014) \& ETSI NFV White Paper}
+OpenNF unified SDN flow steering with NFV internal state management, demonstrating that moving stateful flows across elastic VNF pools without packet reordering or missed intrusion signatures requires coordinated control-plane buffering alongside flow-table updates.
+\end{netbox}
+
+\section{NFV Reliability: VNF Healing, Affinity \& NUMA Pinning}
+\label{sec:ch22_numa}
+
+Running high-throughput DPDK VNFs inside virtualized NFVI servers fails to reach line rate if the hypervisor schedules vCPUs across distant NUMA sockets or mixes VNF polling cores with noisy-neighbor tenant VMs! Production NFV-MANO orchestrators enforce strict \textbf{Enhanced Platform Awareness (EPA)}:
+\begin{enumerate}
+    \item \textbf{CPU Pinning \& Isolation (\texttt{isolcpus}):} Dedicate physical cores exclusively to each VNF's DPDK poll threads without Linux CFS preemption.
+    \item \textbf{NUMA-Local PCIe Affinity:} Bind VNF hugepage RAM and vCPUs strictly to the same CPU socket holding the physical 100G NIC, avoiding cross-socket UPI/InfinityFabric bandwidth bottlenecks.
+    \item \textbf{Automated VNFM Healing:} Sub-second BFD/gRPC health probes trigger VNFM warm standby failover or Kubernetes pod restarts with zero manual operator intervention.
+\end{enumerate}
+
+\section{5G Core Network Slicing \& Multi-Access Edge Computing (MEC)}
+\label{sec:ch22_mec}
+
+In 5G telecom deployments, \textbf{NFV-MANO} + \textbf{SDN} instantiate isolated end-to-end \textbf{Network Slices} sharing physical NFVI PoPs:
+\begin{itemize}
+    \item \textbf{Ultra-Reliable Low-Latency (URLLC) Edge Slice:} MANO places a compact DPDK/eBPF vUPF directly at a \textbf{Multi-Access Edge Computing (MEC)} tower site ($< 2\text{ ms}$ RTT from autonomous factory robots), avoiding central metro backhaul delays.
+    \item \textbf{Enhanced Mobile Broadband (eMBB) Slice:} Places scalable vNAT, vFW, and video optimizer VNFs in regional Tier-2 data centers sized for peak evening streaming throughput.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.8cm} p{2.8cm} p{2.8cm} X}
+\toprule
+MANO Component & Standard Scope & Key Interfaces & Concrete Open-Source Examples \\
+\midrule
+NFVO & End-to-end Network Service & Os-Ma-nfvo, Or-Vnfm & OSM (Open Source MANO), ONAP. \\
+VNFM & VNF lifecycle (CRUD/scale) & Ve-Vnfm, Or-Vnfm & Juju VNFM, Kubernetes Operators (CNFs). \\
+VIM & NFVI compute/network/storage & Nf-Vi, Or-Vi & OpenStack (Nova/Neutron), Kubernetes + Multus. \\
+\bottomrule
+\end{tabularx}
+\caption{ETSI NFV-MANO Functional Components and Production Implementations.}
+\label{tab:ch22_mano}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch22_exercises}
+
+ETSI NFV disaggregates proprietary middleboxes into VNFs over COTS NFVI orchestrated by MANO; combined with SDN steering and NSH Service Function Chaining, operators slash CAPEX and OPEX while automating elastic 5G slices and virtual CPEs.
+
+\begin{enumerate}
+    \item Clearly distinguish SDN from NFV: can you deploy NFV without SDN, or SDN without NFV? Give a concrete example of each.
+    \item Trace an NSH header's \texttt{(SPI, SI)} fields across a 3-VNF chain \texttt{Classifier -> Firewall -> NAT -> IDS} starting at \texttt{SPI=42, SI=255}.
+    \item Why do stateless legacy VNFs strip NSH headers unless integrated via an \textbf{NSH Proxy} in the Service Function Forwarder (SFF)?
+    \item Formulate the CPU capacity constraint and link latency constraint of a 2-VNF placement MILP onto a 3-server NFVI triangle.
+    \item Compare deploying a residential \textbf{vCPE} (moving NAT/firewall/parental-control VNFs to the ISP edge PoP) vs.\ shipping smart hardware routers to 1 million homes in terms of CAPEX and OPEX.
+    \item Explain why placing a DPDK VNF's vCPUs on NUMA Socket 0 while its physical 100G NIC sits on PCIe Socket 1 degrades throughput by $> 40\%$, and how MANO EPA solves this.
+    \item Contrast VM-based VNFs against Kubernetes Cloud-Native Network Functions (CNFs) across boot latency, memory footprint, and horizontal auto-scaling agility.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: NFV + SDN CAPEX/OPEX Benefits (2023 Endsem Q7)}
+Clearly state how NFV virtualizes middleboxes on COTS servers while SDN dynamically steers traffic chains (NSH SPI/SI), jointly cutting \textbf{CAPEX} (commodity hardware pooling) and \textbf{OPEX} (MANO zero-touch lifecycle automation).
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 22)}
+\textbf{Standards:} ETSI GS NFV 002 (NFV Architectural Framework \& MANO); Quinn \& Elzur (RFC 8300, Network Service Header NSH).\\
+\textbf{Seminal Papers:} Gember-Jacobson et al.\ (SIGCOMM 2014), \textit{OpenNF: Enabling Innovation in Network Function Control}; Sherry et al.\ (SIGCOMM 2012), \textit{Making Middleboxes Someone Else's Problem}.
+\end{netbox}
+\clearpage

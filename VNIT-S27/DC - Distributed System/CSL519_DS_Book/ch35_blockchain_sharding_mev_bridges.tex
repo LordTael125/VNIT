@@ -1,0 +1,184 @@
+% ==============================================================================
+% CHAPTER 35: BLOCKCHAIN SHARDING, STATE CHANNELS, MEV & CROSS-CHAIN BRIDGES
+% ==============================================================================
+\chapter{Blockchain Sharding, State Channels, MEV \& Cross-Chain Bridges}
+\label{ch:sharding_bridges}
+
+Classic BFT consensus (PBFT, HotStuff) replicates $100\%$ of state and computation on every validator, capping throughput at a single machine's SSD and CPU limits. Scaling decentralized ledgers to global transaction rates introduces four adversarial distributed-systems challenges: \textbf{Cross-Shard Atomic Commits}, \textbf{Off-Chain State Channel Liveness}, \textbf{Adversarial Transaction Ordering (MEV)}, and \textbf{Cryptographic Cross-Chain Bridges}!
+
+% ==============================================================================
+\section{Blockchain Sharding \& The Train-and-Hotel Problem}
+\label{sec:sharding_train_hotel}
+% ==============================================================================
+
+State sharding partitions accounts and smart contracts across $S$ independent BFT validator committees (shards $C_1 \dots C_S$), multiplying throughput by $O(S)$. Yet any multi-shard transaction (e.g.\ debiting Alice on Shard $A$ and crediting Bob on Shard $B$) faces cross-shard coordination:
+
+\begin{faultbox}{Gray's Train-and-Hotel Problem in Asynchronous Cross-Shard Execution}
+Suppose a user executes a single travel trip requiring a train ticket (on Shard $A$) \textbf{and} a hotel room (on Shard $B$). Under naive asynchronous receipt-passing without locking (\textit{Fire-and-Forget}):
+\begin{enumerate}
+    \item Shard $A$ commits and charges the user for the train ticket, emitting an asynchronous cross-shard receipt to Shard $B$.
+    \item By the time the receipt reaches Shard $B$, another user already booked the last hotel room! Shard $B$ aborts, leaving the user holding an unwanted, non-refundable train ticket --- violating \textbf{All-or-Nothing Atomicity}!
+\end{enumerate}
+\end{faultbox}
+
+Production sharded blockchains resolve this via two fundamentally different cross-shard commit architectures:
+\begin{itemize}
+    \item \textbf{Lock-Based Cross-Shard 2PC (\texttt{OmniLedger / Atomix}, Kokoris-Kogias et al., IEEE S\&P 2018):} Client obtains BFT \textit{Lock-to-Abort} / \textit{Proof-of-Acceptance} cryptographic certificates from every input shard $A_i$ (locking UTXOs/state against concurrent spend!), then submits all lock proofs to output shard $B$ to commit atomically or unlock via abort proofs.
+    \item \textbf{Asynchronous Receipt + Escrow / Refund (\texttt{NEAR Nightshade / Cosmos IBC}):} Avoids cross-shard distributed locks completely (zero lock-hold starvation across shards!) by decomposing cross-shard calls into deterministic \textbf{Promise Receipts}: Shard $A$ deducts funds into a local escrow and issues a Merkle-proven \texttt{Receipt} to Shard $B$; if Shard $B$ fails, Shard $B$ emits a deterministic \texttt{RefundReceipt} back to Shard $A$!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=3.1cm] (sa) at (0, 2.0) {\textbf{Shard $A$ (BFT Group)}\\Locks input $X$ + issues\\BFT Proof $\mathcal{P}_{\text{lock}}$};
+    \node[blkamber, text width=3.1cm] (sb) at (5.0, 2.0) {\textbf{Shard $B$ (BFT Group)}\\Verifies $\mathcal{P}_{\text{lock}}$;\\Commits $Y$ + emits Commit Proof};
+    \node[blkgreen, text width=3.3cm] (fin) at (10.0, 2.0) {\textbf{Cross-Shard Finality}\\All shards observe commit\\or execute deterministic unlock!};
+
+    \draw[arr, dsSecondary] (sa.east) -- node[above, font=\scriptsize]{$\mathcal{P}_{\text{lock}}$} (sb.west);
+    \draw[arr, dsGreen] (sb.east) -- node[above, font=\scriptsize]{$\mathcal{P}_{\text{commit}}$} (fin.west);
+    \draw[darr, dsAccent] (sb.south) to[bend left=18] node[below, font=\scriptsize]{If $B$ aborts $\to \mathcal{P}_{\text{abort}}$ unlocks $X$ on $A$!} (sa.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cryptographic Cross-Shard 2PC (\texttt{Atomix}) Eliminating Centralized Coordinator Blocking via BFT Lock/Unlock Certificates.}
+\end{figure}
+
+% ==============================================================================
+\section{State Channels, Watchtowers \& Rollup Data Availability}
+\label{sec:state_channels_rollups}
+% ==============================================================================
+
+Why pay global BFT consensus fees for $10{,}000$ micro-payments between two parties? \textbf{State Channels} (e.g.\ Bitcoin Lightning Network, Ethereum State Channels) move $99.9\%$ of updates off-chain while inheriting Layer-1 (L1) security:
+
+\begin{algobox}{State Channel Lifecycle \& Challenge-Window Liveness}
+\begin{enumerate}
+    \item \textbf{Lock (On-Chain):} Alice and Bob deposit collateral into a 2-of-2 multisig L1 smart contract at state nonce $n = 0$.
+    \item \textbf{Off-Chain Updates:} For every transfer, both sign a new off-chain state $(n+1, \text{bal}_A, \text{bal}_B)$ plus revocation keys invalidating prior state $n$ (in Lightning, an asymmetric penalty key lets Bob seize $100\%$ of channel funds if Alice ever cheats by broadcasting old state $n$!).
+    \item \textbf{Unilateral Force-Close \& Challenge Window ($\Delta_{\text{dispute}}$):} If Bob goes offline, Alice posts the latest signed state $n_{\text{cur}}$ to L1. Crucially, L1 \textbf{blocks withdrawal for $\Delta_{\text{dispute}}$} (e.g.\ $24\text{--}168\text{ hours}$): if Alice lied and posted stale state $n_{\text{old}} < n_{\text{cur}}$, Bob (or a hired third-party \textbf{Watchtower}) submits the newer signed state / revocation proof within $\Delta_{\text{dispute}}$ to slash Alice!
+\end{enumerate}
+\end{algobox}
+
+\begin{faultbox}{Why State Channels Fail Under L1 Censorship \& Move Toward Rollups}
+State channels require \textbf{bounded synchrony liveness}: if an adversary bribes/DoS-floods L1 block producers for the entire $\Delta_{\text{dispute}}$ window so Bob's fraud proof is censored out of blocks, Alice steals the channel funds! Furthermore, channels require pre-locked capital for fixed participants. Modern \textbf{Optimistic \& ZK Rollups (L2)} solve multi-party scalability by posting compressed transaction batches directly to L1 (\textbf{Data Availability}), proving state transitions either lazily via interactive fraud proofs ($\Delta_{\text{dispute}} = 7\text{ days}$) or instantaneously via succinct \textbf{ZK-SNARK/STARK validity proofs}!
+\end{faultbox}
+
+% ==============================================================================
+\section{MEV, Proposer-Builder Separation (PBS) \& Fair Ordering}
+\label{sec:mev_pbs}
+% ==============================================================================
+
+Classic BFT consensus guarantees \textit{Safety} (all honest validators agree on one order) and \textit{Liveness} (valid transactions eventually enter), yet places \textbf{zero constraints on which valid order the leader picks}! In decentralized financial ledgers, this single-leader ordering monopoly creates \textbf{Maximal Extractable Value (MEV)} (Daian et al., Flash Boys 2.0, IEEE S\&P 2020):
+\begin{itemize}
+    \item \textbf{Sandwich \& Front-Running Attacks:} Watching a public P2P mempool, a malicious block proposer inserts its own buy transaction \textit{immediately before} a victim's large swap and its own sell transaction \textit{immediately after}, extracting risk-free slippage profit!
+    \item \textbf{Proposer-Builder Separation (PBS):} Rather than letting centralized validators run complex MEV searchers directly (which threatens consensus decentralization), PBS splits block production into specialized \textbf{Builders} (bidding for block-space in a sealed auction via Relays) and consensus \textbf{Proposers} (who blindly sign the highest-paying valid block header without seeing transactions beforehand!).
+    \item \textbf{Order-Fairness Protocols (\texttt{Aequitas / Themis}, Threshold Encryption):} Prevent leader manipulation altogether using either \textbf{($\gamma$-Batch Order Fairness)} --- if $\ge \gamma N$ replicas received $tx_1$ before $tx_2$, $tx_1$ must precede $tx_2$ (breaking Condorcet cycles cleanly into atomic batches!) --- or \textbf{Threshold Encrypted Mempools}, where transactions stay encrypted under a $(t, N)$ committee key until \textit{after} their finalized sequence order is committed!
+\end{itemize}
+
+% ==============================================================================
+\section{Light-Client Merkle Proofs \& Cross-Chain Bridge Security}
+\label{sec:bridges_merkle}
+% ==============================================================================
+
+How does Chain $B$ verify that a user legitimately locked $100\text{ ETH}$ on Chain $A$ without running a full archival node of Chain $A$? Every block header commits to a cryptographic root hash ($R_{\text{tx}}, R_{\text{state}}$) of a \textbf{Merkle Tree / Merkle-Patricia Trie (MPT)}:
+
+\begin{examplebox}{Light-Client Merkle Inclusion Proof Verification Cost}
+Suppose Chain $A$'s block contains $N = 1{,}048{,}576 = 2^{20}$ transactions committed inside a SHA-256 binary Merkle tree:
+\begin{enumerate}
+    \item A full node downloads all $1{,}048{,}576$ transactions ($\sim 300\text{ MB}$).
+    \item A \textbf{Light Client} stores only the $80\text{ B}$ block header ($R_{\text{tx}}$) and receives a \textbf{Merkle Branch} of $20$ sibling 32-byte hashes ($640\text{ bytes}$!) plus the transaction bytes.
+    \item Hashing bottom-up $20$ times ($O(\log N)$) yields $R'$; if $R' == R_{\text{tx}}$, the transaction is cryptographically proven included in that block!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} p{2.9cm} X}
+\toprule
+Bridge Architecture & Trust Assumption & Verification Cost on Target Chain & Historic Vulnerability Class \\
+\midrule
+Trusted Multisig / MPC & $t$-of-$n$ Bridge Signers honest & Tiny ($O(1)$ ECDSA / TSS check) & Key theft / insider compromise (e.g.\ Ronin \$624M hack!) \\
+Optimistic Bridge (Nomad-style) & $1$ honest Watcher + $\Delta_{\text{challenge}}$ & Low until fraud challenge & Buggy initialization accepting zero-root messages (\$190M!) \\
+Light-Client Relay & Source chain consensus ($2/3$ stake) & High (on-chain BFT sig verification) & High gas cost if verifying 500 validator signatures per block \\
+\textbf{ZK Light-Client Bridge} & Source consensus + SNARK soundness & \textbf{$O(1)$ succinct proof ($\sim 250\text{ B}$)} & Compresses 500 Ed25519/BLS checks into 1 cheap pairing! \\
+\bottomrule
+\end{tabularx}
+\caption{Security and Cost Taxonomy of Cross-Chain Bridge Verification Architectures.}
+\end{table}
+
+\begin{notebox}{Exam Check: Why Bridges Are Harder Than Single-Chain Consensus}
+Any bridge linking Chain $A$ and Chain $B$ must withstand \textbf{reorgs/forks} on Chain $A$: if Bridge $B$ mints wrapped tokens immediately after $1$ probabilistic confirmation on Chain $A$, a shallow $2$-block reorg on Chain $A$ erases the source deposit while leaving unbacked minted tokens forever on Chain $B$! Production bridges strictly wait for \textbf{cryptographic Finality} (e.g.\ Casper FFG / Tendermint $2/3$ commit) before verifying light-client Merkle proofs!
+\end{notebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=3.1cm] (src) at (0, 1.3) {\textbf{Source Chain $A$}\\Locks $100\text{ ETH}$ at slot $h$\\Finalized by $2/3$ Validators};
+    \node[blkpurple, text width=3.6cm] (zk) at (5.0, 1.3) {\textbf{ZK Prover / Relayer}\\Generates SNARK $\pi$ proving:\\(1) $2/3$ sigs valid; (2) Merkle branch};
+    \node[blkgreen, text width=3.3cm] (dst) at (10.2, 1.3) {\textbf{Target Chain $B$}\\Verifies $\pi$ in $O(1)$ gas\\Mints $100\text{ wETH}$ safely!};
+    \draw[arr, dsSecondary] (src.east) -- (zk.west);
+    \draw[arr, dsGreen, very thick] (zk.east) -- (dst.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{ZK Light-Client Cross-Chain Bridge Verifying Source-Chain Consensus Finality and Merkle Inclusion in $O(1)$ Gas.}
+\end{figure}
+
+% ==============================================================================
+\section{Data Availability Sampling (DAS) \& Bridge Exploit Forensics}
+\label{sec:das_bridge_forensics}
+% ==============================================================================
+
+How can lightweight nodes verify that a rollup sequencer actually published all transaction bytes for a $16\text{ MB}$ block without downloading $16\text{ MB}$?
+\begin{itemize}
+    \item \textbf{2D Reed--Solomon Data Availability Sampling (DAS):} The proposer arranges block data into a $k \times k$ matrix, erasure-codes rows and columns into a $2k \times 2k$ extended matrix ($4\times$ redundancy) committed via KZG polynomial commitments, and lets thousands of light clients each randomly sample just $s \approx 30$ cells! By erasure-coding bounds, hiding even $1$ single byte requires withholding $>25\%$ of the $2k \times 2k$ grid, which $30$ random samples detect with probability $1 - (0.75)^{30} > \mathbf{99.98\%}$!
+\end{itemize}
+
+\begin{examplebox}{Forensic Post-Mortem: Why Real Cross-Chain Bridges Lost \$2B+}
+Reviewing the three dominant distributed-systems failure patterns behind historic cross-chain bridge exploits:
+\begin{enumerate}
+    \item \textbf{Ronin Multisig Compromise (\$624M, 2022):} $5$-of-$9$ validator keys were controlled by one entity + compromised RPC nodes; violating independent failure-domain isolation!
+    \item \textbf{Wormhole Signature-Bypass Bug (\$326M, 2022):} Target contract skipped verifying that the trusted \texttt{sysvar} instruction address matched the authentic system program, letting an attacker forge fake guardian signature verification!
+    \item \textbf{Nomad Optimistic Zero-Root Bug (\$190M, 2022):} A routine upgrade initialized \texttt{acceptableRoot = 0x00...00} as valid (\texttt{confirmAt[0x00] = 1}), allowing anyone to copy-paste valid Merkle proofs with an unproven message root and bypass the fraud window completely!
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{Aequitas $\gamma$-Batch Order Fairness \& Condorcet Cycle Resolution}
+Suppose $N = 5$ validators observe three competing arbitrage transactions $\{tx_A, tx_B, tx_C\}$ arriving in rotated orders due to network jitter:
+\begin{itemize}
+    \item $V_1, V_2$: $[tx_A, tx_B, tx_C]$; $\quad V_3, V_4$: $[tx_B, tx_C, tx_A]$; $\quad V_5$: $[tx_C, tx_A, tx_B]$.
+    \item Notice $3/5$ ($60\%$) saw $tx_A \prec tx_B$, $4/5$ ($80\%$) saw $tx_B \prec tx_C$, and $3/5$ ($60\%$) saw $tx_C \prec tx_A$ --- forming a classic \textbf{Condorcet ordering cycle} $tx_A \to tx_B \to tx_C \to tx_A$!
+    \item \textbf{Aequitas / Themis Resolution:} Rather than failing liveness or letting a Byzantine leader pick an arbitrary front-run, $\gamma$-Batch Order Fairness groups the entire strongly connected component $\{tx_A, tx_B, tx_C\}$ into a single atomic execution batch (breaking internal ties via deterministic hash/uniform clearing price) while strictly forbidding any later transaction $tx_D$ from cutting ahead of the batch!
+\end{itemize}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} p{3.1cm} X}
+\toprule
+Scaling / Ordering Design & Atomicity Model & Latency to Finality & Core Trade-Off \\
+\midrule
+Cross-Shard 2PC (\texttt{Atomix}) & Lock-based BFT certificates & $2$ BFT shard RTTs & Strict atomicity; hot objects block under lock hold \\
+Async Receipts (\texttt{Nightshade}) & Escrow + deterministic RefundReceipt & $1$ shard RTT + async hops & Zero cross-shard locks; requires compensating app logic \\
+State Channels / Lightning & Off-chain signed state + L1 dispute & $0$ L1 RTTs (off-chain) & Locked capital; fails if L1 censors past $\Delta_{\text{dispute}}$ \\
+ZK Rollups + DAS & L1 Data Availability + SNARK validity & Instant once L1 proves & High prover compute; zero fraud-challenge delay \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Cross-Shard Execution, Layer-2 Channels, and ZK Rollup Architectures.}
+\end{table}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast \textbf{OmniLedger's Lock-based Cross-Shard 2PC} against \textbf{Asynchronous Receipt + Refund} architectures on the Train-and-Hotel problem. Which one prevents stranded partial states without holding cross-shard locks?
+    \item Explain why a State Channel participant who goes offline for $10$ days when $\Delta_{\text{dispute}} = 24\text{ hours}$ risks losing funds, and how Watchtowers mitigate offline risk (while still failing under L1 censorship).
+    \item How does \textbf{Threshold Encrypted Mempool} ordering neutralize sandwich attacks compared to plain BFT consensus?
+    \item Compute the exact Merkle inclusion proof size (in bytes) for a block holding $N = 65{,}536 = 2^{16}$ transactions with 32-byte SHA-256 hashes, and explain how a \textbf{ZK Light-Client Bridge} verifies source-chain consensus finality in $O(1)$ on-chain gas.
+\end{enumerate}

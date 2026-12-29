@@ -1,0 +1,189 @@
+% ==============================================================================
+% ch19_programmable_asics_pisa.tex
+% ==============================================================================
+\chapter[Programmable Data Planes: PISA, RMT \& Tofino]{Programmable Data Planes \& Switch ASICs: PISA, RMT \& Tofino}
+\label{ch:ch19}
+
+\begin{objbox}{CO2, CO4 --- Fixed-Function Bottlenecks, PISA/RMT Architecture \& Switch Silicon}
+\begin{itemize}
+    \item Explain why OpenFlow's fixed-parser ASICs cannot support new protocols or custom telemetry (VNIT 2023 Endsem Q5).
+    \item Architect the \textbf{Reconfigurable Match Tables (RMT)} / \textbf{Protocol-Independent Switch Architecture (PISA)} pipeline.
+    \item Detail hardware building blocks: Programmable Parser FSM, Packet Header Vector (\textbf{PHV}), Match-Action Units (\textbf{MAUs}), Traffic Manager, and Deparser.
+    \item Analyze stateful ASIC registers, SRAM/TCAM budgets, and line-rate ($12.8\text{--}51.2\text{ Tbps}$) timing constraints in Intel Tofino.
+\end{itemize}
+\end{objbox}
+
+\section{Why OpenFlow Was Not Enough: The Fixed-Function ASIC Wall}
+\label{sec:ch19_limitations}
+
+OpenFlow 1.0--1.5 achieved \textit{control-plane} programmability, yet the \textbf{data plane remained completely rigid}. Traditional fixed-function merchant ASICs (e.g., Broadcom Trident) hardcode their parser and lookup tables in silicon RTL for Ethernet, VLAN, IPv4, IPv6, and MPLS. Every time operators wanted a new encapsulation (such as VXLAN, Geneve, SRv6, or P4 INT), the industry waited \textbf{3--5 years} for a new ASIC tape-out! Moreover, OpenFlow's match field set ballooned from 12 fields in v1.0 to 44+ fields in v1.5, still incapable of parsing custom application headers or maintaining stateful line-rate sketches.
+
+\begin{exambox}{VNIT PYQ Focus: SDN vs.\ SDN + Programmable Data Planes (P4) (2023 Endsem Q5)}
+\begin{center}
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} X X}
+\toprule
+Dimension & Traditional SDN (OpenFlow) & SDN with Programmable Data Plane (P4 / PISA) \\
+\midrule
+Header Parsing & Fixed in silicon RTL; only understands standard OpenFlow OXM fields. & \textbf{Top-Down Programmable Parser FSM:} parse any custom protocol (INT, NDN, SRv6, VXLAN) in software. \\
+Pipeline Structure & Fixed table semantics; controller merely populates entries. & Compiler maps custom P4 match-action control flow onto RMT hardware stages. \\
+Stateful Processing & Minimal (basic byte counters and meters); complex state goes to CPU. & \textbf{Stateful ALUs + Register Arrays:} run sketches, caches, and SYN cookies at $100+\text{ Mpps}$. \\
+Telemetry & Coarse polling or sampling; slow controller round-trips. & Per-packet In-Band Network Telemetry (INT) stamped directly at line rate. \\
+Target Independence & Tied to OpenFlow protocol specification. & Write P4 once; compile to Tofino ASIC, SmartNIC, eBPF/XDP, or BMv2. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{exambox}
+
+\section{PISA \& RMT Hardware Pipeline Architecture}
+\label{sec:ch19_pisa}
+
+Bosshart et al.\ (SIGCOMM 2013) proved with \textbf{RMT (Reconfigurable Match Tables)}---later commercialized as \textbf{PISA (Protocol-Independent Switch Architecture)} in Barefoot/Intel Tofino---that a fully programmable switch ASIC can match fixed-function silicon in area, power, and \textbf{$6.4\text{--}51.2\text{ Tbps}$} line rate!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.65cm]
+    \node[blkamber, minimum width=2.2cm, minimum height=1.8cm] (par) {\textbf{Programmable}\\\textbf{Parser}\\(TCAM State\\Machine)};
+    \node[blkblue, right=0.55cm of par, minimum width=2.0cm, minimum height=1.8cm] (s1) {\textbf{MAU Stage 1}\\TCAM/SRAM\\+ VLIW ALUs};
+    \node[blkblue, right=0.45cm of s1, minimum width=2.0cm, minimum height=1.8cm] (s2) {\textbf{MAU Stage 2}\\TCAM/SRAM\\+ Stateful Regs};
+    \node[blkpurple, right=0.55cm of s2, minimum width=2.1cm, minimum height=1.8cm] (tm) {\textbf{Traffic Mgr}\\Queueing,\\Replication,\\Scheduling};
+    \node[blkgreen, right=0.55cm of tm, minimum width=2.0cm, minimum height=1.8cm] (eg) {\textbf{Egress MAUs}\\INT Timestamp\\+ Queue Depth};
+    \node[blkamber, right=0.55cm of eg, minimum width=1.9cm, minimum height=1.8cm] (dep) {\textbf{Deparser}\\Emit Serialized\\Bytes};
+
+    \draw[arr] (par) -- (s1);
+    \draw[arr] (s1) -- node[above, font=\tiny] {PHV} (s2);
+    \draw[arr] (s2) -- (tm);
+    \draw[arr] (tm) -- (eg);
+    \draw[arr] (eg) -- (dep);
+
+    \node[below=0.35cm of s2, font=\scriptsize\sffamily\color{netPrimary}] {Packet Header Vector (PHV: e.g.\ 4096-bit parallel bus carrying extracted fields + metadata)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Protocol-Independent Switch Architecture (PISA / RMT) Hardware Pipeline.}
+\label{fig:ch19_pisa}
+\end{figure}
+
+Every packet traverses five deterministic stages at a fixed clock frequency ($\sim 1\text{ GHz}$ per pipeline, issuing 1 packet per clock cycle):
+\begin{enumerate}
+    \item \textbf{Programmable Parser:} Implemented as a small TCAM-driven Finite State Machine (FSM). Extracts bit slices from the raw byte stream into fixed-width containers in the \textbf{Packet Header Vector (PHV)} (e.g., 8-bit, 16-bit, and 32-bit registers totaling $\sim 4\text{ kb}$) while forwarding the unparsed payload directly to a payload FIFO bypass buffer.
+    \item \textbf{Match-Action Units (MAUs):} A chain of $12$--$20$ identical physical pipeline stages. Each stage holds SRAM (exact-match / LPM hash tables), TCAM (ternary / wildcard tables), and parallel \textbf{VLIW ALUs} that modify every PHV field in a single clock cycle! Independent tables execute concurrently in one stage; data-dependent tables (\texttt{Table A} output feeds \texttt{Table B} key) must sit in consecutive stages.
+    \item \textbf{Stateful ALUs \& Register Memory:} Each MAU contains local SRAM \textbf{Register Arrays} accessible via single-cycle read-modify-write atomic operations (\texttt{reg[idx] += 1}), enabling line-rate sketches, flowlet tables, and heavy-hitter trackers without race conditions.
+    \item \textbf{Non-Programmable Traffic Manager (TM):} Shared packet buffer performing admission control, multicast replication, WFQ/DRR priority scheduling, and ECN marking.
+    \item \textbf{Egress MAUs \& Deparser:} Egress MAUs observe true queueing delay (\texttt{egress\_timestamp - ingress\_timestamp}) and queue depth (\texttt{enq\_qdepth}), then the \textbf{Deparser} serializes all valid PHV headers back in front of the payload bytes.
+\end{enumerate}
+
+\section{ASIC Constraints, Timing \& Target Diversity}
+\label{sec:ch19_constraints}
+
+To guarantee deterministic $1\text{ packet/ns}$ throughput with zero pipeline stalls:
+\begin{itemize}
+    \item \textbf{No Backward Loops:} A packet never jumps backward in an MAU pipeline (only forward through $S_1 \to S_2 \to \dots \to S_N$, unless explicitly recirculated via a loopback port at $50\%$ bandwidth penalty).
+    \item \textbf{Bounded Operations per Clock:} Loops (\texttt{for}/\texttt{while}) are forbidden inside MAUs; parser loops are bounded by header stack depth.
+    \item \textbf{Register Locality:} A stateful register array resides inside one specific MAU stage and can only be read/written once per packet pass.
+\end{itemize}
+
+\begin{tracebox}{Worked PISA Stage Allocation \& Data Dependency Check}
+Consider three P4 tables: \texttt{T\_mac\_acl} (reads \texttt{eth\_src}), \texttt{T\_ipv4\_lpm} (reads \texttt{ipv4\_dst}, sets \texttt{nhop\_id}), and \texttt{T\_nhop\_rewrite} (reads \texttt{nhop\_id}, writes \texttt{eth\_dst} and \texttt{egress\_port}).
+\begin{itemize}
+    \item \texttt{T\_mac\_acl} and \texttt{T\_ipv4\_lpm} have \textbf{no dependency} $\Rightarrow$ the P4 compiler places both in \textbf{Stage 0} concurrently!
+    \item \texttt{T\_nhop\_rewrite} has a match-dependency on \texttt{nhop\_id} produced by \texttt{T\_ipv4\_lpm} $\Rightarrow$ it MUST be placed in \textbf{Stage 1} (total pipeline latency = 2 stages).
+\end{itemize}
+\end{tracebox}
+
+\section{Silicon Resource Mapping: PHV Packing \& SRAM/TCAM Budgets}
+\label{sec:ch19_resources}
+
+Compiling P4\textsubscript{16} onto a hardware PISA chip (such as Intel Tofino's $6.4\text{--}12.8\text{ Tbps}$ 12--20 stage pipeline) solves a tight multi-dimensional hardware allocation problem:
+\begin{itemize}
+    \item \textbf{PHV Container Packing:} The PHV bus has fixed pools of 8-bit, 16-bit, and 32-bit containers. A 48-bit MAC address must split across one 32-bit and one 16-bit container; live-range analysis reuses containers once a field is no longer read in later MAU stages!
+    \item \textbf{SRAM vs.\ TCAM Trade-Off:} Each MAU stage provides roughly $10\text{--}15\text{ Mb}$ of dense SRAM (ideal for exact-match hash tables, action profiles, and stateful registers) and smaller, power-hungry TCAM blocks ($\sim 0.5\text{--}1\text{ Mb}$ per stage for ternary ACLs/LPM). Algorithmic LPM tries (such as DIR-24-8 or P4 LPM in SRAM) conserve TCAM for security ACLs.
+    \item \textbf{Crossbar \& Action Data Bus Limits:} Each stage limits the total width of match keys ($\le 512\text{ bits}$) and action parameters injected per lookup; splitting huge tables across two stages solves key-width overflow.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.2cm} p{2.8cm} X}
+\toprule
+Hardware Resource & Typical Per-Stage Budget & P4 Compiler Allocation Strategy \\
+\midrule
+PHV Bus Containers & $\sim 4\text{ kb}$ (8b/16b/32b) & Live-range overlay; pack temporary metadata into freed header slots. \\
+SRAM Blocks & $\sim 10\text{--}16\text{ Mb}$ & Cuckoo hash exact tables, stateful register arrays, counters, meters. \\
+TCAM Blocks & $\sim 0.5\text{--}1\text{ Mb}$ & Ternary wildcard ACLs, longest-prefix matches, range filters. \\
+Stateful ALUs & $4$--$6$ per stage & Single-cycle read-modify-write atomic sketch/counter updates. \\
+\bottomrule
+\end{tabularx}
+\caption{Representative Per-Stage Resource Constraints in PISA Programmable Switch Silicon.}
+\label{tab:ch19_asic_budget}
+\end{table}
+
+\section{Parser TCAM State Machine \& Multi-Pipe Scaling in Tofino}
+\label{sec:ch19_parser_pipes}
+
+Inside a PISA switch ASIC, a single ingress pipeline typically handles $1.6\text{--}3.2\text{ Tbps}$ (e.g., $16 \times 100\text{ GbE}$ ports). To scale to $12.8\text{ Tbps}$ or $25.6\text{ Tbps}$, switch silicon replicates \textbf{4 to 8 identical symmetric pipelines} around a unified shared Traffic Manager crossbar!
+\begin{itemize}
+    \item \textbf{Pipeline-Local Registers:} Stateful SRAM register arrays reside strictly inside their local pipeline (\texttt{Pipe 0} cannot directly read \texttt{Pipe 1}'s registers). Thus, flow-stateful apps (NAT, NetCache, CMS) must either pin symmetric traffic to one pipe via port layout or replicate read-only tables across all pipes via P4Runtime!
+    \item \textbf{Parser Lookahead vs.\ Advance:} The programmable parser inspects a 32-byte sliding window via small 256-entry TCAM rows, extracting aligned bytes into PHV containers and shifting the packet cursor forward until hitting \texttt{accept} or \texttt{reject}.
+\end{itemize}
+
+\begin{netbox}{Seminal Paper Spotlight: Forwarding Metamorphosis --- Fast Programmable Match-Action Processing in Hardware (Bosshart et al., SIGCOMM 2013)}
+Bosshart et al.\ debunked the industry myth that programmable switches sacrifice speed or area: their RMT ASIC layout demonstrated a 32-stage $640\text{ Gbps}$ programmable pipeline adding less than $15\%$ die area overhead over fixed-function silicon while enabling arbitrary header parsing and multi-stage match-action execution.
+\end{netbox}
+
+\section{Fixed-Function vs.\ FPGA vs.\ SmartNIC vs.\ PISA Switch Silicon}
+\label{sec:ch19_silicon_spectrum}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.5cm} p{2.6cm} X}
+\toprule
+Target Silicon & Aggregate Rate & Programmability & Ideal Workload Fit \\
+\midrule
+Fixed ASIC (Trident) & $12.8\text{--}51.2\text{ Tbps}$ & Config tables only & Commodity L2/L3 Clos ToR/Spine switching. \\
+PISA ASIC (Tofino) & $6.4\text{--}25.6\text{ Tbps}$ & Full P4\textsubscript{16} parser/MAU & Custom telemetry (INT), in-network ML/caching, L4 LB. \\
+FPGA SmartNIC & $100\text{--}400\text{ Gbps}$ & Arbitrary RTL/P4 & Deep crypto/regex, variable payload compression. \\
+x86 + DPDK/XDP & $40\text{--}200\text{ Gbps}$ & Arbitrary C/eBPF & Complex L7 proxies, huge DRAM session tables ($>10\text{M}$). \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware Programmability vs.\ Bandwidth Spectrum Across Modern Data Planes.}
+\label{tab:ch19_silicon}
+\end{table}
+
+\section{Deterministic Pipeline Timing \& Recirculation Cost Model}
+\label{sec:ch19_recirc}
+
+Let a PISA pipeline run at clock $f_{\mathrm{clk}} = 1.2\text{ GHz}$ processing 1 packet/clock per pipe ($1.2\text{ Bpps/pipe}$), with nominal single-pass latency $L_{\mathrm{pass}} \approx 400\text{ ns}$ across 12 MAU stages. If an expressive P4 program requires 18 dependent table stages, packets must \textbf{recirculate} once through a loopback port:
+\[
+\mathrm{Effective\ Throughput} = \frac{C_{\mathrm{pipe}}}{1 + \alpha_{\mathrm{recirc}}}, \qquad \mathrm{Latency} = (1 + \alpha_{\mathrm{recirc}}) \cdot L_{\mathrm{pass}}.
+\]
+If $100\%$ of packets recirculate once ($\alpha_{\mathrm{recirc}} = 1$), switch throughput drops by $50\%$! Hence, skilled P4 programmers minimize stage depth by merging independent ACL/LPM tables into parallel stages and replacing iterative \texttt{while} loops with unrolled parser states.
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch19_exercises}
+
+PISA/RMT eliminates OpenFlow's 3-year silicon upgrade bottleneck by replacing hardcoded switch pipelines with a programmable Parser FSM, PHV bus, chained SRAM/TCAM/ALU MAU stages, stateful registers, and Deparser---achieving multi-terabit deterministic line rates.
+
+\begin{enumerate}
+    \item Explain why fixed-function ASICs cannot implement custom telemetry headers like INT, and how PISA decouples switch silicon from protocol standards.
+    \item What is the Packet Header Vector (PHV), and why does the programmable parser bypass the packet payload around the MAUs?
+    \item Why can a P4 program not execute an unbounded \texttt{while} loop inside an Ingress MAU stage, whereas a programmable Parser FSM can parse variable-length header chains (like IPv6 extension headers or MPLS label stacks)?
+    \item Suppose a switch ASIC has 12 MAU stages and each stage holds $10\text{ Mb}$ SRAM. A P4 program has a dependency chain of length 15 tables. How can the switch execute it, and at what cost to aggregate port throughput?
+    \item Why must In-Band Network Telemetry (INT) queue depth and queueing delay be stamped in the \textit{Egress} MAU pipeline rather than the \textit{Ingress} MAU pipeline?
+    \item Why can a multi-pipe Tofino ASIC ($4 \times 3.2\text{ Tbps}$ pipelines) not share a single mutable P4 \texttt{register} array directly across all 4 pipes, and what architectural constraint does this impose on stateful NAT or NetCache?
+    \item Compare FPGA SmartNICs against PISA Switch ASICs across aggregate throughput, payload modification capability, and hardware cost per 100G port.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: PISA Pipeline Stages \& Silicon Limits}
+Draw the 6-block PISA pipeline cleanly (Parser FSM $\to$ Ingress MAUs $\to$ Traffic Manager $\to$ Egress MAUs $\to$ Deparser) and note why loops and IEEE-754 floats are excluded from line-rate MAU stages.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 19)}
+\textbf{Core Reference Book:} Peterson et al.\ Ch.\ 7 (Programmable Forwarding Pipelines).\\
+\textbf{Seminal Papers:} Bosshart et al.\ (SIGCOMM 2013), \textit{Forwarding Metamorphosis: Fast Programmable Match-Action Processing in Hardware} (RMT/PISA); Jose et al.\ (NSDI 2015), \textit{Compiling Packet Programs to Reconfigurable Switches}.
+\end{netbox}
+\clearpage

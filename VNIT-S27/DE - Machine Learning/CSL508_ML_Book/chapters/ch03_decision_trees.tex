@@ -1,0 +1,334 @@
+% ==============================================================================
+% Chapter 3: Decision Trees (ID3, C4.5, CART, Pruning, Inductive Bias)
+% ==============================================================================
+\chapter{Decision Trees: ID3, C4.5, CART, and Pruning}
+\label{ch:decision_trees}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 2 | CO1, CO2, CO3)}
+\textbf{Topics Covered:} Decision tree representation (disjunction of conjunctions); Shannon entropy and Information Gain; \texttt{ID3} algorithm with full worked calculations; \texttt{C4.5} Gain Ratio and continuous thresholds; \texttt{CART} Gini impurity and regression trees; Occam's Razor inductive bias; overfitting, Reduced-Error Pruning, and Rule Post-Pruning; cost-sensitive splitting.\\
+\textbf{Learning Outcomes:} Construct exact \texttt{ID3}/\texttt{C4.5}/\texttt{CART} trees by hand, derive entropy and Gini properties, prevent overfitting via pruning, and handle continuous/missing/cost-weighted attributes.
+\end{notebox}
+
+\section{Decision Tree Representation}
+
+A \textbf{decision tree} classifies instances by sorting them down the tree from the root to a leaf node, which provides the classification of the instance. Each internal node specifies a test of some attribute of the instance, and each branch descending from that node corresponds to one of the possible values (or threshold intervals) for that attribute.
+
+Mathematically, every decision tree represents a \textbf{disjunction of conjunctions} of constraints on the attribute values of instances:
+\begin{align*}
+\text{PlayTennis} = \text{Yes} \iff &\; (\text{Outlook}=\text{Overcast}) \lor (\text{Outlook}=\text{Sunny} \land \text{Humidity}=\text{Normal}) \\
+&\; \lor (\text{Outlook}=\text{Rain} \land \text{Wind}=\text{Weak}).
+\end{align*}
+Unlike conjunctive concept learners (Chapter~\ref{ch:concept_learning}), decision trees can represent \textbf{any finite discrete Boolean function} (e.g., \texttt{XOR}, disjunctions, $k$-of-$n$ rules), making the hypothesis space $H$ \textit{complete}.
+
+\section{Information-Theoretic Splitting Criteria}
+
+\subsection{Shannon Entropy}
+\begin{defbox}{Entropy of a Sample Set $S$}
+Let $S$ be a collection of training examples partitioned across $c$ classes with empirical class proportions $p_1, p_2, \dots, p_c$ ($\sum_{i=1}^c p_i = 1$). The \textbf{Shannon Entropy} (in bits, using $\log_2$) measures impurity:
+\[
+\Entropy(S) = -\sum_{i=1}^{c} p_i \log_2 p_i, \qquad \text{with convention } 0 \log_2 0 = 0.
+\]
+For binary classification ($p_+ = p, p_- = 1-p$), $\Entropy(S) = -p\log_2 p - (1-p)\log_2(1-p) \in [0, 1]$, peaking at $1.0$ bit when $p = 0.5$ and vanishing at $0$ when the set is pure ($p \in \{0, 1\}$).
+\end{defbox}
+
+\subsection{Information Gain (ID3 Criterion)}
+\begin{defbox}{Information Gain}
+The \textbf{Information Gain} $\Gain(S, A)$ of attribute $A$ relative to collection $S$ is the expected reduction in entropy caused by partitioning $S$ according to the values $\mathrm{Values}(A)$:
+\[
+\Gain(S, A) = \Entropy(S) - \sum_{v \in \mathrm{Values}(A)} \frac{|S_v|}{|S|} \Entropy(S_v),
+\]
+where $S_v = \{ \vx \in S \mid A(\vx) = v \}$.
+\end{defbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=5.3cm,
+    xlabel={Positive Class Proportion $p$},
+    ylabel={Impurity Measure},
+    xmin=0, xmax=1, ymin=0, ymax=1.05,
+    legend pos=south east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlPrimary, ultra thick, smooth, domain=0.001:0.999, samples=80] {-x*ln(x)/ln(2) - (1-x)*ln(1-x)/ln(2)};
+    \addlegendentry{Entropy: $-p\log_2 p - (1-p)\log_2(1-p)$}
+    \addplot[color=mlAccent, ultra thick, smooth, domain=0:1, samples=80] {2*x*(1-x)};
+    \addlegendentry{Gini (2$\times$ scaled = $4p(1-p)/2$): $2p(1-p)$}
+    \addplot[color=mlGreen, ultra thick, dashed, domain=0:1, samples=80] {1 - max(x, 1-x)};
+    \addlegendentry{Misclassification Error: $1 - \max(p, 1-p)$}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Comparison of Binary Impurity Measures: Entropy, Gini Index ($2p(1-p)$), and Misclassification Error.}
+\label{fig:impurity_curves}
+\end{figure}
+
+\subsection{The ID3 Algorithm}
+
+\begin{algobox}{ID3 (Iterative Dichotomiser 3 --- Quinlan, 1986)}
+\textbf{Function} $\texttt{ID3}(S, \text{Target}, \text{Attributes})$:
+\begin{enumerate}
+    \item Create a root node $r$.
+    \item If all examples in $S$ share the same target label $y^*$, return leaf node $r$ with label $y^*$.
+    \item If $\text{Attributes}$ is empty, return leaf node $r$ with the most common target value in $S$.
+    \item Otherwise:
+    \begin{enumerate}
+        \item Select $A^* = \argmax_{A \in \text{Attributes}} \Gain(S, A)$.
+        \item Set decision attribute of $r$ to $A^*$.
+        \item For each value $v \in \mathrm{Values}(A^*)$: add branch $A^* = v$. Let $S_v = \{\vx \in S \mid A^*(\vx) = v\}$.
+        \item If $S_v$ is empty, attach a leaf with the most common label in $S$; else attach subtree $\texttt{ID3}(S_v, \text{Target}, \text{Attributes} \setminus \{A^*\})$.
+    \end{enumerate}
+\end{enumerate}
+\end{algobox}
+
+\begin{exbox}{Complete Worked Trace of ID3 on VNIT 2024 Midsem Q1(a)}
+Given the 6-row dataset predicting \texttt{Passed} from \texttt{GPA} $\in \{L, M, H\}$ and \texttt{Studied} $\in \{F, T\}$:
+\begin{center}
+\small
+\begin{tabular}{cccc|c}
+\toprule
+Row & GPA & Studied & Passed & Class \\
+\midrule
+1 & L & F & F & $-$ \\
+2 & L & T & T & $+$ \\
+3 & M & F & F & $-$ \\
+4 & M & T & T & $+$ \\
+5 & H & F & T & $+$ \\
+6 & H & T & T & $+$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Step 1: Root Entropy.} Total $|S|=6$ with $4$ True ($+$) and $2$ False ($-$):
+\[
+\Entropy(S) = -\frac{4}{6}\log_2\frac{4}{6} - \frac{2}{6}\log_2\frac{2}{6} = -\frac{2}{3}(-0.5850) - \frac{1}{3}(-1.5850) = 0.9183 \text{ bits}.
+\]
+\textbf{Step 2: Root Split Evaluation.}
+\begin{itemize}
+    \item \textbf{Attribute \texttt{GPA}:}
+    $S_L = [1+, 1-] \implies \Entropy(S_L) = 1.0$;
+    $S_M = [1+, 1-] \implies \Entropy(S_M) = 1.0$;
+    $S_H = [2+, 0-] \implies \Entropy(S_H) = 0$.
+    \[
+    \Gain(S, \text{GPA}) = 0.9183 - \left(\frac{2}{6}(1.0) + \frac{2}{6}(1.0) + \frac{2}{6}(0)\right) = 0.9183 - 0.6667 = \mathbf{0.2516\text{ bits}}.
+    \]
+    \item \textbf{Attribute \texttt{Studied}:}
+    $S_F = [1+, 2-] \implies \Entropy(S_F) = -\frac{1}{3}\log_2\frac{1}{3} - \frac{2}{3}\log_2\frac{2}{3} = 0.9183$;
+    $S_T = [3+, 0-] \implies \Entropy(S_T) = 0$.
+    \[
+    \Gain(S, \text{Studied}) = 0.9183 - \left(\frac{3}{6}(0.9183) + \frac{3}{6}(0)\right) = 0.9183 - 0.4591 = \mathbf{0.4591\text{ bits}}.
+    \]
+\end{itemize}
+Since $0.4591 > 0.2516$, \textbf{\texttt{Studied}} is chosen as the root!
+\textbf{Step 3: Recursive Subtrees.}
+\begin{itemize}
+    \item Branch \texttt{Studied=T}: $S_T = [3+, 0-]$ is pure $\implies$ Leaf \textbf{Passed = T}.
+    \item Branch \texttt{Studied=F}: $S_F = \{(L,F,-), (M,F,-), (H,F,+)\}$. Remaining attribute is \texttt{GPA}: $S_{F,L}=[0+,1-]$, $S_{F,M}=[0+,1-]$, $S_{F,H}=[1+,0-]$---all pure!
+\end{itemize}
+Thus \texttt{ID3} produces a compact 2-level tree: \texttt{Studied=T} $\to$ \texttt{T}; \texttt{Studied=F} tests \texttt{GPA}: \texttt{L/M} $\to$ \texttt{F}, \texttt{H} $\to$ \texttt{T}.
+\end{exbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.1cm and 1.6cm]
+    \node[blkblue, minimum width=2.4cm] (root) {\textbf{Studied?}};
+    \node[blkgreen, below right=1.0cm and 1.8cm of root, minimum width=2.3cm] (leafT) {\textbf{Passed = T}\\$[3+, 0-]$};
+    \node[blkamber, below left=1.0cm and 1.4cm of root, minimum width=2.2cm] (gpa) {\textbf{GPA?}};
+    \node[blkred, below left=1.0cm and 1.1cm of gpa, minimum width=1.6cm] (l1) {\textbf{F} $[0+,1-]$};
+    \node[blkred, below=1.0cm of gpa, minimum width=1.6cm] (l2) {\textbf{F} $[0+,1-]$};
+    \node[blkgreen, below right=1.0cm and 1.1cm of gpa, minimum width=1.6cm] (l3) {\textbf{T} $[1+,0-]$};
+
+    \draw[arr] (root) -- node[above right, font=\scriptsize] {\texttt{T}} (leafT);
+    \draw[arr] (root) -- node[above left, font=\scriptsize] {\texttt{F}} (gpa);
+    \draw[arr] (gpa) -- node[left, font=\scriptsize] {\texttt{L}} (l1);
+    \draw[arr] (gpa) -- node[left, font=\scriptsize] {\texttt{M}} (l2);
+    \draw[arr] (gpa) -- node[right, font=\scriptsize] {\texttt{H}} (l3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Exact Decision Tree Learned by ID3 on VNIT 2024 Midsem Q1(a).}
+\label{fig:id3_2024_midsem}
+\end{figure}
+
+\section{Extensions: C4.5 Gain Ratio, Continuous Attributes, and CART}
+
+\subsection{Limitation of Information Gain and C4.5 Gain Ratio}
+Information Gain strongly favors attributes with many distinct values (e.g., \texttt{Student\_ID} or \texttt{Date}), because partitioning into singleton subsets yields zero conditional entropy despite zero generalization value. \textbf{C4.5} (Quinlan, 1993) normalizes Information Gain by \textbf{Split Information}:
+\[
+\SplitInfo(S, A) = -\sum_{v \in \mathrm{Values}(A)} \frac{|S_v|}{|S|} \log_2 \frac{|S_v|}{|S|}, \qquad
+\GainRatio(S, A) = \frac{\Gain(S, A)}{\SplitInfo(S, A)}.
+\]
+To prevent attributes with very small $\SplitInfo$ from dominating artificially, C4.5 first filters to attributes whose $\Gain(S, A)$ meets at least the average gain across all attributes, and then maximizes $\GainRatio$.
+
+\subsection{Handling Continuous Attributes and Missing Values}
+\begin{itemize}
+    \item \textbf{Continuous Thresholds:} Sort training examples by numerical feature $A$: $x_{(1)} \le x_{(2)} \le \dots \le x_{(m)}$. Candidate split thresholds $t = \frac{1}{2}(x_{(k)} + x_{(k+1)})$ need only be evaluated at \textit{adjacent pairs where the class label changes} ($y_{(k)} \neq y_{(k+1)}$), known as Fayyad--Irani boundary points.
+    \item \textbf{Missing Attribute Values:} During training, C4.5 distributes an instance with missing $A$ fractionally across branches weighted by $w_v = |S_v| / |S_{\text{known}}|$. At test time, it propagates down all branches and aggregates weighted class probabilities.
+\end{itemize}
+
+\subsection{CART: Gini Impurity and Regression Trees}
+Unlike ID3/C4.5 (which produce multi-way splits on categorical features), \textbf{CART} (Breiman et al., 1984) constructs strictly \textbf{binary trees} using the \textbf{Gini Impurity}:
+\[
+\Gini(S) = 1 - \sum_{i=1}^{c} p_i^2, \qquad \Delta\Gini(S, A) = \Gini(S) - \frac{|S_L|}{|S|}\Gini(S_L) - \frac{|S_R|}{|S|}\Gini(S_R).
+\]
+For \textbf{Regression Trees}, CART replaces Gini with \textbf{Variance / MSE Reduction}:
+\[
+\text{MSE}(S) = \frac{1}{|S|}\sum_{i \in S} (y_i - \bar{y}_S)^2, \qquad \bar{y}_S = \frac{1}{|S|}\sum_{i \in S} y_i.
+\]
+
+\section{Inductive Bias, Overfitting, and Tree Pruning}
+
+\subsection{Inductive Bias of ID3 vs.\ Candidate-Elimination}
+ID3 searches a \textit{complete} hypothesis space (all finite discrete trees) using an \textit{incomplete} greedy hill-climbing search without backtracking. Its inductive bias is an approximate \textbf{preference bias} (shortest-tree Occam's Razor):
+\begin{quote}
+\textit{Approximate inductive bias of ID3: Shorter trees are preferred over longer trees; trees that place high information-gain attributes closer to the root are preferred over those that do not.}
+\end{quote}
+This aligns with the \textbf{Minimum Description Length (MDL)} principle: prefer hypotheses minimizing $\text{DescriptionLength}(h) + \text{DescriptionLength}(D \mid h)$.
+
+\subsection{Overfitting and Pruning Strategies}
+\begin{defbox}{Formal Definition of Overfitting}
+Given a hypothesis space $H$, a hypothesis $h \in H$ is said to \textbf{overfit} the training data if there exists an alternative hypothesis $h' \in H$ such that $h$ has smaller error than $h'$ over the training examples, i.e., $\text{error}_{\text{train}}(h) < \text{error}_{\text{train}}(h')$, yet $h'$ has smaller error over the entire distribution of instances:
+\[
+\text{error}_{\calD}(h) > \text{error}_{\calD}(h').
+\]
+\end{defbox}
+
+Overfitting arises from noisy labels or coincidental correlations in small leaf subsets. Two primary remedies exist:
+\begin{enumerate}
+    \item \textbf{Pre-Pruning (Early Stopping):} Halt tree growth early via $\chi^2$ independence tests, minimum sample thresholds ($|S| < n_{\min}$), or maximum depth $d_{\max}$. Risk: \textit{horizon effect}, stopping before a strong two-attribute interaction (like \texttt{XOR}) is discovered.
+    \item \textbf{Post-Pruning (Preferred in Practice):} Grow the full tree first, then simplify:
+    \begin{itemize}
+        \item \textbf{Reduced-Error Pruning (REP):} Iteratively test replacing each internal node with its majority-class leaf; greedily prune the node giving the highest accuracy improvement on a separate \textbf{validation set}, continuing until validation accuracy drops.
+        \item \textbf{Rule Post-Pruning (used in C4.5):} Convert the full tree into root-to-leaf \texttt{IF--THEN} rules; prune individual preconditions from each rule if doing so improves estimated accuracy (pessimistic binomial confidence bound); sort surviving rules by accuracy. Rule post-pruning is finer-grained than subtree pruning because preconditions in different paths are decoupled.
+        \item \textbf{Cost-Complexity Pruning (CART $\alpha$-Pruning):} Minimize $R_\alpha(T) = R(T) + \alpha |T|$, where $R(T)$ is training misclassification cost and $|T|$ is the number of leaves.
+    \end{itemize}
+\end{enumerate}
+
+\begin{pyqbox}{VNIT PYQ Corner (2022 Endsem Q2a \& 2018 Endsem Q2a)}
+\textbf{PYQ (2022 Endsem Q2a --- Cost-Sensitive Medical Checkup Tree):} \textit{Given BP (free), Diabetes (cost 100), Cholesterol (cost 500), and TMT (cost 2000), propose an attribute selection formula integrating test cost with Information Gain to order medical tests.}\\
+\textbf{Solution:} Standard ID3 ignores feature acquisition costs. To balance diagnostic utility against financial cost $C(A) > 0$, Tan and Schlimmer (1990) / Núñez (1991) define cost-sensitive splitting scores:
+\[
+\text{Score}_{\text{Nunez}}(S, A) = \frac{2^{\Gain(S, A)} - 1}{(C(A) + 1)^w}, \quad w \in [0, 1], \qquad \text{or} \qquad \text{Gain-per-Cost}(S, A) = \frac{\Gain(S, A)}{C(A) + \epsilon}.
+\]
+Because \texttt{BP} has cost $0$ ($\epsilon=1$ or $C(\text{BP})+1=1$), \texttt{BP} is tested first whenever $\Gain(S, \text{BP}) > 0$; expensive \texttt{TMT} ($2000$) is deferred to leaf-level disambiguation only when cheaper tests leave residual uncertainty.
+\end{pyqbox}
+
+\section{Extended Worked Numerical Trace: Continuous CART Gini Split \& C4.5 Gain Ratio}
+
+To contrast \texttt{ID3}, \texttt{C4.5}, and \texttt{CART} on mixed numerical and categorical features, let us trace both \textbf{Gain Ratio} and \textbf{continuous Gini threshold search} explicitly.
+
+\begin{exbox}{Continuous Threshold Splitting in CART \& C4.5}
+Consider 6 applicants with continuous \texttt{CreditScore} $x \in \{580, 620, 640, 690, 710, 760\}$ and binary \texttt{Approved} labels $y \in \{-, -, +, -, +, +\}$.
+\begin{enumerate}
+    \item \textbf{Identify Boundary Split Points:} Adjacent pairs where the class label changes are $(620, 640) \to t_1 = 630$, $(640, 690) \to t_2 = 665$, and $(690, 710) \to t_3 = 700$. (Pairs $(580, 620)$ and $(710, 760)$ share identical labels and need not be tested!)
+    \item \textbf{Base Gini Impurity:} $3+, 3-$ gives $\Gini(S) = 1 - (0.5^2 + 0.5^2) = \mathbf{0.500}$.
+    \item \textbf{Evaluate $t_1 = 630$:} $S_L = [0+, 2-]$ ($\Gini = 0$), $S_R = [3+, 1-]$ ($\Gini = 1 - 0.75^2 - 0.25^2 = 0.375$).
+    \[
+    \Delta\Gini(630) = 0.500 - \left(\frac{2}{6}(0) + \frac{4}{6}(0.375)\right) = 0.500 - 0.250 = \mathbf{0.250}.
+    \]
+    \item \textbf{Evaluate $t_2 = 665$:} $S_L = [1+, 2-]$ ($\Gini = 0.444$), $S_R = [2+, 1-]$ ($\Gini = 0.444$) $\implies \Delta\Gini(665) = 0.500 - 0.444 = 0.056$.
+    \item \textbf{Evaluate $t_3 = 700$:} $S_L = [1+, 3-]$ ($\Gini = 0.375$), $S_R = [2+, 0-]$ ($\Gini = 0$) $\implies \Delta\Gini(700) = 0.500 - \frac{4}{6}(0.375) = \mathbf{0.250}$.
+\end{enumerate}
+Both $t_1 = 630$ and $t_3 = 700$ achieve identical maximum Gini reduction ($0.250$). Notice that under C4.5 Gain Ratio for $t_1 = 630$: $\Gain(630) = 1.0 - \frac{4}{6}(0.8113) = 0.4591$, $\SplitInfo(630) = -\frac{2}{6}\log_2\frac{2}{6} - \frac{4}{6}\log_2\frac{4}{6} = 0.9183$, giving $\GainRatio = \frac{0.4591}{0.9183} = \mathbf{0.500}$.
+\end{exbox}
+
+\section{Complete 14-Day PlayTennis ID3 Entropy \& Gain Walkthrough}
+
+Because Quinlan's 14-day \texttt{PlayTennis} benchmark appears routinely in university exams (including VNIT 2022 Sess-II Q2), we verify all four root Information Gain calculations explicitly ($|S| = 14$: $9$ Yes, $5$ No, $\Entropy(S) = 0.9403$ bits):
+\begin{itemize}
+    \item \textbf{Outlook:} Sunny $[2+, 3-]$ ($\Entropy=0.9710$), Overcast $[4+, 0-]$ ($\Entropy=0$), Rain $[3+, 2-]$ ($\Entropy=0.9710$).
+    \[
+    \Gain(S, \text{Outlook}) = 0.9403 - \left(\frac{5}{14}(0.9710) + \frac{4}{14}(0) + \frac{5}{14}(0.9710)\right) = 0.9403 - 0.6936 = \mathbf{0.2467}.
+    \]
+    \item \textbf{Humidity:} High $[3+, 4-]$ ($\Entropy=0.9852$), Normal $[6+, 1-]$ ($\Entropy=0.5917$).
+    \[
+    \Gain(S, \text{Humidity}) = 0.9403 - \left(\frac{7}{14}(0.9852) + \frac{7}{14}(0.5917)\right) = 0.9403 - 0.7885 = \mathbf{0.1518}.
+    \]
+    \item \textbf{Wind:} Weak $[6+, 2-]$ ($\Entropy=0.8113$), Strong $[3+, 3-]$ ($\Entropy=1.0000$).
+    \[
+    \Gain(S, \text{Wind}) = 0.9403 - \left(\frac{8}{14}(0.8113) + \frac{6}{14}(1.0000)\right) = 0.9403 - 0.8922 = \mathbf{0.0481}.
+    \]
+    \item \textbf{Temperature:} Hot $[2+, 2-]$ ($1.0$), Mild $[4+, 2-]$ ($0.9183$), Cool $[3+, 1-]$ ($0.8113$).
+    \[
+    \Gain(S, \text{Temp}) = 0.9403 - \left(\frac{4}{14}(1.0) + \frac{6}{14}(0.9183) + \frac{4}{14}(0.8113)\right) = 0.9403 - 0.9111 = \mathbf{0.0292}.
+    \]
+\end{itemize}
+Hence \texttt{Outlook} wins the root split; \texttt{Overcast} is an immediate pure leaf (\texttt{Yes}), \texttt{Sunny} splits next on \texttt{Humidity} ($\Gain=0.9710$), and \texttt{Rain} splits next on \texttt{Wind} ($\Gain=0.9710$).
+
+\subsection{Comparison of Major Decision Tree Algorithms}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.2cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Algorithm & Splitting Criterion & Branching & Pruning \& Missing Values \\
+\midrule
+ID3 & Information Gain & Multi-way (discrete) & No native pruning, no continuous or missing-value handling. \\
+C4.5 & Gain Ratio & Multi-way + threshold & Rule post-pruning (binomial pessimistic bound); fractional missing weights. \\
+CART & Gini / Variance MSE & Strictly Binary & Cost-complexity $\alpha$-pruning ($R_\alpha(T)$); surrogate splits for missing features. \\
+\bottomrule
+\end{tabularx}
+\caption{Side-by-Side Comparison of ID3, C4.5, and CART Decision Tree Learners.}
+\label{tab:id3_c45_cart}
+\end{table}
+
+\section{Python Illustration: Impurity Criteria \& Post-Pruning}
+
+\begin{lstlisting}[caption={Chapter 3: Computing Entropy, Gini, and Information Gain in Python}]
+import math
+from collections import Counter
+
+def entropy(y):
+    n = len(y)
+    return -sum((c/n) * math.log2(c/n) for c in Counter(y).values())
+
+def gini(y):
+    n = len(y)
+    return 1.0 - sum((c/n)**2 for c in Counter(y).values())
+
+def gain(rows, col):
+    base = entropy([r[-1] for r in rows])
+    buckets = {}
+    for r in rows:
+        buckets.setdefault(r[col], []).append(r[-1])
+    rem = sum((len(v)/len(rows)) * entropy(v) for v in buckets.values())
+    return base - rem
+
+play = [("Sunny","No"), ("Sunny","No"), ("Overcast","Yes"),
+        ("Rain","Yes"), ("Rain","Yes"), ("Rain","No")]
+print("Entropy:", round(entropy([r[1] for r in play]), 4),
+      "Gini:", round(gini([r[1] for r in play]), 4),
+      "Gain(Outlook):", round(gain(play, 0), 4))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 3 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Decision trees represent a \textbf{disjunction of conjunctions} over a complete discrete hypothesis space; ID3's inductive bias is a \textbf{preference bias} for short trees.
+    \item Information Gain favors high-cardinality keys; \textbf{C4.5 Gain Ratio} divides by $\SplitInfo(S, A)$ to correct this bias.
+    \item Continuous attributes only need split thresholds $t = \frac{1}{2}(x_{(k)} + x_{(k+1)})$ at adjacent label-change boundary pairs.
+    \item \textbf{Rule Post-Pruning} (C4.5) outperforms subtree Reduced-Error Pruning because preconditions in separate paths are pruned independently.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Geometric Boundaries \& Pruning Behavior}
+
+\begin{enumerate}
+    \item \textbf{Axis-Aligned Decision Boundaries:} Every internal node in ID3/C4.5/CART tests a single feature ($x_j \le t$), partitioning $\R^d$ strictly into axis-parallel hyper-rectangles. Consequently, learning a simple diagonal boundary like $x_1 + x_2 > 1$ requires an inefficient staircase approximation of many splits (mitigated by Oblique Decision Trees or feature rotation).
+    \item \textbf{Why Entropy vs.\ Gini Rarely Disagrees:} Comparing Figure~\ref{fig:impurity_curves}, both Shannon Entropy and scaled Gini Impurity ($2p(1-p)$) are strictly concave symmetric functions vanishing at $p \in \{0, 1\}$ and peaking at $p = 0.5$. In practice, ID3 (Entropy) and CART (Gini) yield identical trees $> 98\%$ of the time, though Gini avoids computing logarithms and runs slightly faster.
+    \item \textbf{Why Misclassification Error Fails as a Split Criterion:} Misclassification impurity $1 - \max(p, 1-p)$ is piecewise *linear* (not strictly concave!). If a node has $[400+, 400-]$ and splits into $[300+, 100-]$ and $[100+, 300-]$, misclassification error remains $0.25 + 0.25 = 0.50$ before and after splitting ($\Delta = 0$), failing to reward purer children that Entropy and Gini strictly prefer!
+    \item \textbf{Training vs.\ Validation Accuracy Under Post-Pruning:} As nodes are pruned bottom-up, training accuracy decreases monotonically while validation accuracy rises until reaching the optimal complexity point, then drops once underfitting begins.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{3.\arabic*}]
+    \item Compute $\Entropy(S)$ and $\Gini(S)$ for a dataset with 9 positive and 5 negative instances, and verify the exact ID3 split on the 14-day \texttt{PlayTennis} table.
+    \item Suppose attribute $A$ is a unique primary key across $n$ rows. Show mathematically that $\Gain(S, A) = \Entropy(S)$, $\SplitInfo(S, A) = \log_2 n$, and $\GainRatio(S, A) = \Entropy(S)/\log_2 n$.
+    \item Construct decision trees using minimal splits for the Boolean functions: (a) $A \land \neg B$, (b) $A \lor (B \land C)$, (c) $A \oplus B$ (\texttt{XOR}), and (d) $(A \land B) \lor (C \land D)$ (VNIT 2018 Sess-I Q3).
+    \item Compare Reduced-Error Pruning vs.\ Rule Post-Pruning on computational complexity, validation-set requirement, and granularity.
+    \item Explain the \textit{horizon effect} in pre-pruning using the two-variable \texttt{XOR} dataset.
+    \item Show mathematically that for a binary attribute split, Gini Impurity is always bounded by $[0, 0.5]$ while Entropy lies in $[0, 1.0]$.
+    \item Given 4 examples where \texttt{ID} takes 4 unique values and \texttt{Color} takes 2 values (perfectly separating classes $[2+, 0-]$ and $[0+, 2-]$), compare $\Gain$ and $\GainRatio$ for \texttt{ID} vs.\ \texttt{Color}.
+\end{enumerate}

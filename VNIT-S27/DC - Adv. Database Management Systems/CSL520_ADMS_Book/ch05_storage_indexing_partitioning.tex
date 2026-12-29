@@ -238,6 +238,31 @@ SELECT SUM(amount) FROM Sales WHERE sale_date >= DATE '2026-06-01';
     \item \textbf{Composite Index Column Order Rule:} A B+ Tree index on \texttt{(a, b, c)} accelerates prefixes \texttt{(a)}, \texttt{(a, b)}, and \texttt{(a, b, c)}, but \emph{cannot} efficiently seek on \texttt{(b)} alone! Place high-equality/selective columns first, and range columns last.
 \end{itemize}
 
+\subsection{Dynamic Hash Indexing: Extendible \& Linear Hashing}
+When workloads perform purely point-equality lookups (\texttt{WHERE id = ?}) without range scans, dynamic hash indexes resolve lookups in $\bigO(1)$ disk I/Os instead of $\bigO(\log_f N)$ B+ Tree depth:
+\begin{itemize}
+    \item \textbf{Extendible Hashing:} Uses a memory-resident directory of $2^d$ bucket pointers indexed by the top $d$ bits (\textbf{Global Depth}) of $h(k)$. Each disk bucket stores a \textbf{Local Depth} $d_L \le d$. When a bucket with $d_L < d$ overflows, \emph{only that single bucket} splits into two, updating $2^{d - d_L}$ directory entries with zero full-file rehash! Only when $d_L = d$ overflows does the directory double ($d \leftarrow d+1$).
+    \item \textbf{Linear Hashing:} Eliminates the directory entirely by splitting buckets sequentially in round-robin order ($0, 1, \dots, 2^r - 1$) using two hash functions $h_r(k) = h(k) \bmod (N \cdot 2^r)$ and $h_{r+1}(k) = h(k) \bmod (N \cdot 2^{r+1})$, controlled by a split pointer \texttt{next} whenever load factor exceeds $\sim 80\%$. Overflow chains absorb temporary skew until \texttt{next} reaches the bucket.
+\end{itemize}
+
+\begin{examplebox}{Extendible Hashing Bucket Split Trace (Bucket Cap = 2)}
+Start with Global Depth $d = 1$ (Directory \texttt{0, 1} pointing to $B_0 [d_L=1]$ and $B_1 [d_L=1]$). Keys have binary hashes: $k_1 = \texttt{0010}_2$, $k_2 = \texttt{0100}_2$, $k_3 = \texttt{0000}_2$, $k_4 = \texttt{1100}_2$.
+\begin{enumerate}
+    \item Insert $k_1 (\texttt{0010}), k_2 (\texttt{0100})$: using least-significant bit (LSB) $d=1$, both end in \texttt{0} $\to$ Bucket $B_0 = \{k_1, k_2\}$ ($d_L=1$).
+    \item Insert $k_3 (\texttt{0000})$: $B_0$ overflows! Since $d_L = d = 1$, double directory to $d = 2$ (slots \texttt{00, 01, 10, 11}). Split $B_0$ into $B_{00}$ ($d_L=2$) and $B_{10}$ ($d_L=2$): $k_2(\dots\texttt{00}), k_3(\dots\texttt{00}) \to B_{00}$; $k_1(\dots\texttt{10}) \to B_{10}$. Directory \texttt{01} and \texttt{11} still share $B_1$ ($d_L=1$).
+    \item Insert $k_4 (\texttt{1100})$: matches \texttt{00} $\to B_{00}$ overflows ($d_L=2 = d$) $\to$ doubles $d=3$, splits $B_{00}$ on 3rd bit into $B_{000}=\{k_3\}$ and $B_{100}=\{k_2, k_4\}$.
+\end{enumerate}
+\end{examplebox}
+
+\subsection{B+ Tree Bottom-Up Bulk Loading \& Prefix Compression}
+Inserting $100\text{ million}$ unsorted keys one-by-one into a B+ Tree triggers millions of random page fetches and leaves pages $\sim 69\%$ full ($\ln 2$). \textbf{Bottom-Up Bulk Loading} fixes both:
+\begin{enumerate}
+    \item External-sort all $(key, RID)$ pairs by $key$.
+    \item Sequentially stream sorted entries into leaf pages packed up to a target \textbf{fill factor} (e.g., $90\%$), leaving $10\%$ headroom for future inserts while emitting $(first\_key, leaf\_ptr)$ pairs upward.
+    \item Build internal levels bottom-up in a single sequential pass—achieving $10\times$--$30\times$ faster index creation and $30\%$ higher page density!
+\end{enumerate}
+Modern B+ Trees (PostgreSQL 13+ deduplication, SQLite, RocksDB index blocks) also apply \textbf{Prefix Compression} (storing common leading key bytes once per node header) and \textbf{Suffix Truncation} in internal separator keys (keeping only the shortest distinguishing prefix between left and right subtrees) to double internal node fan-out $f_{\text{fan}}$.
+
 \section*{Chapter 5 Practice Exercises}
 \begin{enumerate}
     \item Why do Slotted Pages store a Slot Array of offsets rather than packing variable-length tuples directly from byte 0?

@@ -265,6 +265,29 @@ DSA / DSS & DLP in $G_q \subset \Zp$ & $2|q|$ (512b) & Yes (Fatal reuse!) & NIST
 To construct valid $(p, q, g)$ for DSA: (1) choose a $160$- or $256$-bit prime $q$; (2) search random multipliers $L$ until $p = L \cdot q + 1$ is prime (e.g., 2048--3072 bits); (3) pick any $h \in \{2, \dots, p-2\}$ and set $g = h^{(p-1)/q} \bmod p$; if $g > 1$, then $g$ has exact prime order $q$ since $g^q \equiv h^{p-1} \equiv 1 \pmod p$!\\
 \textbf{Deterministic DSA (RFC 6979):} To eliminate catastrophic RNG failures (like Sony PS3's constant $k$), RFC 6979 derives $k$ deterministically from the private key and message hash: $k = \mathrm{HMAC\text{-}DRBG}(x, H(M))$, guaranteeing unique $k$ per message without needing runtime entropy!
 
+\subsection{ECDSA Nonce-Reuse Key Recovery (The 2010 Sony PS3 Break)}
+Elliptic Curve DSA (\textbf{ECDSA}) mirrors DSA inside a cyclic elliptic curve subgroup $E(\mathbb{F}_p)$ of prime order $n$ with base point $G$ and private key $d \in [1, n-1]$, public key $Q = dG$. Signing message digest $z = H(M)$ with ephemeral $k \in [1, n-1]$ computes:
+\[
+    R = (x_R, y_R) = kG, \qquad r = x_R \bmod n, \qquad s = k^{-1}(z + r d) \bmod n.
+\]
+Just as in DSA, if a broken RNG emits the \emph{same} nonce $k$ across two distinct messages $z_1 \neq z_2$, both signatures share the exact same $r$ value!
+
+\begin{examplebox}{Worked ECDSA Nonce-Reuse Key Recovery Trace}
+Consider the curve $E: y^2 \equiv x^3 + 2x + 2 \pmod{17}$ with base point $G = (5, 1)$ of prime order $n = 19$. Suppose Alice signs two digests $z_1 = 13$ and $z_2 = 4$ using the \textbf{same} nonce $k = 10$ (yielding $R = 10G = (7, 11)$, so $r = 7$):
+\begin{itemize}
+    \item Alice publishes $(r, s_1) = (7, 10)$ for $z_1 = 13$ and $(r, s_2) = (7, 11)$ for $z_2 = 4$ (with public key $Q = (0, 6)$).
+    \item \textbf{Step 1 (Recover Ephemeral $k$):} Subtracting $s_1 k \equiv z_1 + rd$ and $s_2 k \equiv z_2 + rd \pmod{19}$ eliminates $d$:
+    \[
+        k \equiv (z_1 - z_2)(s_1 - s_2)^{-1} \equiv (13 - 4)(10 - 11)^{-1} \equiv 9 \cdot (-1)^{-1} \equiv -9 \equiv \mathbf{10} \pmod{19}.
+    \]
+    \item \textbf{Step 2 (Recover Private Key $d$):} Compute $r^{-1} \bmod 19 = 7^{-1} \bmod 19 = 11$ ($7\cdot 11 = 77 \equiv 1 \pmod{19}$):
+    \[
+        d \equiv r^{-1}(s_1 k - z_1) \equiv 11(10\cdot 10 - 13) \equiv 11 \cdot 87 \equiv 11 \cdot 11 = 121 \equiv \mathbf{7} \pmod{19}.
+    \]
+    Verify: $7G = (0, 6) = Q$. In 2010, the fail0verflow team used this exact algebra on PS3 firmware ECDSA signatures (where Sony hardcoded a constant $k$!), extracting Sony's root signing key.
+\end{itemize}
+\end{examplebox}
+
 \section*{Chapter 9 Practice Exercises}
 \begin{enumerate}
     \item Compare a MAC and a Digital Signature with respect to key symmetry, verification scope, and non-repudiation.

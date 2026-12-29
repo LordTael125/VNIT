@@ -1,0 +1,213 @@
+% ==============================================================================
+% APPENDIX F: FORMAL DATABASE PROOFS COMPENDIUM & QUALIFYING EXAM BANK
+% ==============================================================================
+\chapter{Formal Database Proofs Compendium \& Qualifying Exam Bank}
+\label{app:formal_proofs}
+
+Graduate qualifying exams and systems research interviews test the mathematical invariants underpinning concurrency, crash recovery, distributed consensus, and storage lower bounds. This appendix compiles eight rigorous database proofs alongside a Ph.D./M.Tech. qualifying problem set.
+
+% ==============================================================================
+\section{Proof 1: Precedence Graph Theorem for Conflict Serializability}
+\label{app:f_serializability}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Conflict Serializability $\iff$ Acyclic Precedence Graph)}
+A schedule $S$ over committed transactions $\{T_1, \dots, T_n\}$ is conflict serializable if and only if its Precedence Graph $G(S) = (V, E)$ is acyclic.\\
+\textbf{Proof ($\Rightarrow$):} Suppose $S$ is conflict equivalent to a serial schedule $S' = (T_{\pi(1)}, \dots, T_{\pi(n)})$. For any edge $T_i \to T_j \in E$, there exists a conflicting pair $(o_i, o_j)$ on the same item $X$ with $o_i \prec_S o_j$. Since conflict equivalence preserves the relative order of all conflicting operations, $o_i \prec_{S'} o_j$, forcing $T_i$ to appear strictly before $T_j$ in $S'$. Thus every edge moves strictly forward along $\pi$, making any directed cycle $T_{i_1} \to \dots \to T_{i_1}$ impossible!\\
+\textbf{Proof ($\Leftarrow$):} Conversely, suppose $G(S)$ is acyclic. Then $G(S)$ admits at least one \textbf{topological ordering} $\tau = (T_{\tau(1)}, \dots, T_{\tau(n)})$ such that every edge $T_i \to T_j$ satisfies $T_i \prec_\tau T_j$. Consider the serial schedule $S_\tau$. For every conflicting pair $(o_i \in T_i, o_j \in T_j)$ in $S$: if $o_i \prec_S o_j$, then edge $T_i \to T_j \in E$, so $T_i \prec_\tau T_j$, hence $o_i \prec_{S_\tau} o_j$. Because adjacent non-conflicting operations can always be swapped without changing database state, $S$ transforms into $S_\tau$ via conflict-preserving swaps. $\blacksquare$
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 2: Strict 2PL Guarantees Both Conflict Serializability \& Strictness}
+\label{app:f_2pl}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Correctness of Strict Two-Phase Locking)}
+Under Strict 2PL (all \texttt{S}/\texttt{X} locks acquired before operations and \texttt{X}-locks held until \texttt{COMMIT}/\texttt{ABORT}): (1) Every produced schedule $S$ is conflict serializable ordered by commit/lock-point order; and (2) $S$ is Strict (no cascading aborts).\\
+\textbf{Proof:} Let $\mathrm{lp}(T_i)$ denote the instant $T_i$ holds all its locks (at or before commit). Suppose edge $T_i \to T_j$ exists due to conflicting operations on item $X$. Because $T_i$ held a conflicting lock on $X$ before $T_j$ could acquire its conflicting lock, $T_i$ must have released its lock on $X$ before $T_j$ entered its operation—meaning $\mathrm{lp}(T_i) < \mathrm{lp}(T_j)$. Any cycle $T_1 \to \dots \to T_k \to T_1$ would imply $\mathrm{lp}(T_1) < \dots < \mathrm{lp}(T_1)$, contradiction! Furthermore, because every \texttt{X}-lock is held until $T_i$ finishes (\texttt{COMMIT}/\texttt{ABORT}), no other transaction $T_j$ can read or overwrite $X$ written by an uncommitted $T_i$, directly satisfying Strictness! $\blacksquare$
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 3: ARIES Idempotent Crash-During-Recovery (\texttt{CLR} Theorem)}
+\label{app:f_aries}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Bounded Idempotent Undo via Compensation Log Records)}
+Repeatedly crashing during ARIES Undo never triggers infinite log growth or double-undo corruption.\\
+\textbf{Proof:} Every regular update log record has a finite \texttt{prevLSN} strictly smaller than its own \texttt{LSN}. When Undo reverses record $L_k$ of loser $T$, it writes a \texttt{CLR} storing $\texttt{UndoNextLSN} = L_k.\texttt{prevLSN} < L_k$. Suppose a second crash happens after this \texttt{CLR} hits WAL. On restart: (1) Redo repeats history including the \texttt{CLR}, restoring the exact page state as of the second crash; (2) Undo starts from $T$'s \texttt{lastLSN} (the \texttt{CLR}), reads $\texttt{UndoNextLSN}$, and jumps strictly past $L_k$ to $L_k.\texttt{prevLSN}$ without re-undoing $L_k$! Because each step strictly decreases the remaining \texttt{ToUndo} LSN height in a finite log, Undo is bounded by the original number of loser updates and terminates deterministically. $\blacksquare$
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 4: Two-Phase Commit (2PC) Blocking Impossibility}
+\label{app:f_2pc_block}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (2PC Uncertain-State Blocking)}
+In an asynchronous network with crash faults, no non-blocking atomic commit protocol can avoid blocking under arbitrary coordinator + network failures; specifically, in 2PC, a participant in \texttt{READY} must block if the Coordinator crashes before Phase~2.\\
+\textbf{Proof (Indistinguishability Argument):} Suppose Participant $P_1$ votes \texttt{YES} (\texttt{READY}) and loses contact with Coordinator $C$ and Participant $P_2$. From $P_1$'s local state, two valid global executions are indistinguishable:
+\begin{itemize}
+    \item \textbf{World A:} $P_2$ also voted \texttt{YES}, $C$ decided \texttt{GLOBAL\_COMMIT}, delivered \texttt{COMMIT} to $P_2$, and crashed before reaching $P_1$. If $P_1$ unilaterally aborts, $P_2$ committed while $P_1$ aborted—violating Atomicity!
+    \item \textbf{World B:} $P_2$ voted \texttt{NO}, $C$ decided \texttt{GLOBAL\_ABORT}, delivered \texttt{ABORT} to $P_2$, and crashed. If $P_1$ unilaterally commits, Atomicity is again violated!
+\end{itemize}
+Because $P_1$ cannot distinguish World A from World B without learning $C$'s or $P_2$'s state, $P_1$ \textit{must} remain blocked holding its locks until recovery communication succeeds! $\blacksquare$
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 5: CAP Theorem (Brewer / Gilbert--Lynch Formalization)}
+\label{app:f_cap}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Gilbert--Lynch CAP Impossibility)}
+No asynchronous distributed read/write data store can simultaneously guarantee \textbf{Atomic Consistency (Linearizability, C)}, \textbf{100\% Availability (A)}, and \textbf{Partition Tolerance (P)}.\\
+\textbf{Proof:} Partition the cluster nodes into two disjoint non-empty subsets $G_1$ and $G_2$ such that all network messages between $G_1$ and $G_2$ are dropped. Initialize register $X = v_0$.
+\begin{enumerate}
+    \item Client 1 sends \texttt{WRITE(X, v1)} to a node in $G_1$. By \textbf{Availability (A)}, $G_1$ must eventually respond \texttt{OK} without communicating with $G_2$.
+    \item Immediately after Client 1 receives \texttt{OK}, Client 2 sends \texttt{READ(X)} to a node in $G_2$. By \textbf{Availability (A)}, $G_2$ must eventually respond.
+    \item Because all messages between $G_1$ and $G_2$ were dropped, $G_2$'s local state is indistinguishable from an execution where Client 1 never wrote $v_1$—so $G_2$ must return stale $v_0$, violating \textbf{Linearizability (C)}! $\blacksquare$
+\end{enumerate}
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 6: Optimal Bloom Filter Hash Count $k$ Derivation}
+\label{app:f_bloom}
+% ==============================================================================
+
+\begin{theorybox}{Derivation of Optimal Bloom Filter Parameters $(k^*, m/n)$}
+Given an $m$-bit array, $n$ inserted keys, and $k$ independent uniform hash functions:
+\begin{itemize}
+    \item Probability a specific bit remains $0$ after all $kn$ bit-sets is $(1 - 1/m)^{kn} \approx e^{-kn/m}$.
+    \item False-positive probability for a non-member key is $p \approx \big(1 - e^{-kn/m}\big)^k$.
+    \item Let $q = e^{-kn/m} \implies k = -\frac{m}{n} \ln q$. Minimizing $\ln p = k \ln(1 - q) = -\frac{m}{n} \ln q \ln(1 - q)$ with respect to $q$: by symmetry of $q$ and $1-q$, the minimum occurs at $q = \frac{1}{2}$ (exactly half the bits set to $1$!).
+    \item Substituting $q = 1/2$ gives optimal hash count $k^* = \mathbf{\frac{m}{n} \ln 2} \approx 0.693 \frac{m}{n}$, and $p = (1/2)^{k^*} \implies \frac{m}{n} = -\frac{\ln p}{(\ln 2)^2} \approx \mathbf{1.44 \log_2(1/p)}$. $\blacksquare$
+\end{itemize}
+\end{theorybox}
+
+% ==============================================================================
+\section{Graduate Qualifying Examination Pattern Bank (Research Synthesis)}
+\label{app:f_qualifying}
+% ==============================================================================
+
+\begin{corebox}{M.Tech. / Ph.D. Qualifying Exam Questions (With Analytical Rubrics)}
+\begin{enumerate}
+    \item \textbf{Recovery vs. Disaggregated Cloud Storage:} Explain why Amazon Aurora does \textit{not} run ARIES Redo replay on primary failover, whereas a local NVMe PostgreSQL primary \textit{must} replay WAL from $\min(\mathrm{recLSN})$. What invariant replaces ARIES Redo in Aurora?\\
+    \textit{Key Points:} Aurora storage nodes continuously apply incoming redo log records asynchronously to materializable pages; primary never sends dirty pages, and failover instantly serves pages stamped with quorum-durable LSNs.
+    \item \textbf{SSI vs. 2PL Under High Contention:} Under what workload characteristics does PostgreSQL SSI outperform Strict 2PL, and when does SSI suffer higher abort rates than Strict 2PL?\\
+    \textit{Key Points:} SSI excels on read-heavy mixed workloads (zero reader/writer blocking); under high hot-row write skew contention (e.g., inventory counter decrements), SSI detects overlapping \texttt{rw}-cycles late at commit and aborts repeatedly, whereas 2PL serializes cleanly via brief blocking.
+    \item \textbf{Worst-Case Optimal Joins vs. System R:} Give a concrete 4-relation cyclic join query (e.g., 4-clique) where every possible System R binary join tree incurs asymptotically higher worst-case runtime than Leapfrog Triejoin, citing the AGM Fractional Edge Cover bound.\\
+    \textit{Key Points:} 4-clique $R(a,b)\njoin S(b,c)\njoin T(c,d)\njoin U(d,a) \dots$ with 6 edges has fractional edge cover $\rho^* = 2 \implies \mathrm{AGM} = \bigO(E^2)$, whereas binary join subtrees generate $\Omega(E^{2+})$ intermediates on skewed star+clique mixtures.
+    \item \textbf{Vectorized Push vs. LLVM JIT:} Explain why DuckDB's 2,048-row vectorized engine beats pure LLVM JIT on SIMD auto-vectorization and compile startup latency, yet loses slightly on ultra-deep arithmetic expressions unless Relaxed Operator Fusion is applied.\\
+    \textit{Key Points:} L1/L2 vector boundaries vs. register-resident fused loops; LLVM compile cost ($50\text{ ms}$) vs. $0\text{ ms}$ interpreter startup.
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{Proof 7: Raft Log Matching \& Leader Completeness Invariant}
+\label{app:f_raft}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Raft Safety: State Machine Safety Across Elections)}
+If a server has applied a log entry at index $i$ to its state machine, no other server will ever apply a different command for index $i$.\\
+\textbf{Proof Sketch:} Two properties hold inductively:
+\begin{enumerate}
+    \item \textbf{Log Matching:} Because a Leader creates at most one entry per \texttt{(term, index)} and \texttt{AppendEntries} verifies \texttt{(prevLogIndex, prevLogTerm)} matches the follower's log before appending, if two logs contain an entry with the same index and term, they are identical up through that index!
+    \item \textbf{Leader Completeness:} Any committed entry at \texttt{(term t, index i)} was replicated on a majority quorum $Q_1$. Any future elected Leader in term $t' > t$ must win votes from a majority quorum $Q_2$. Since $|Q_1| + |Q_2| > N$, $Q_1 \cap Q_2 \neq \emptyset$ contains at least one voter $v$ holding \texttt{(t, i)}. Because Raft voters deny votes to candidates with less up-to-date logs (lexicographically comparing last term then last index), the winning Leader is guaranteed to carry every committed entry from all earlier terms! $\blacksquare$
+\end{enumerate}
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 8: Differential Privacy Laplace Mechanism Indistinguishability}
+\label{app:f_dp}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Laplace Mechanism Satisfies $\varepsilon$-Differential Privacy)}
+For any query $f: \mathcal{D} \to \mathbb{R}^k$ with $L_1$-sensitivity $\Delta f = \max_{\|D - D'\|_1 = 1} \|f(D) - f(D')\|_1$, outputting $\mathcal{M}(D) = f(D) + (Y_1, \dots, Y_k)$ where $Y_i \stackrel{\text{i.i.d.}}{\sim} \mathrm{Lap}(\Delta f / \varepsilon)$ satisfies $\varepsilon$-Differential Privacy.\\
+\textbf{Proof:} Fix any neighboring databases $D, D'$ and arbitrary output vector $\mathbf{z} \in \mathbb{R}^k$. Recall $\mathrm{Lap}(b)$ has density $p(y) = \frac{1}{2b}\exp(-|y|/b)$ with $b = \Delta f / \varepsilon$:
+\[
+    \frac{\Pr[\mathcal{M}(D) = \mathbf{z}]}{\Pr[\mathcal{M}(D') = \mathbf{z}]}
+    = \prod_{i=1}^k \frac{\exp\!\left(-\frac{\varepsilon |z_i - f(D)_i|}{\Delta f}\right)}{\exp\!\left(-\frac{\varepsilon |z_i - f(D')_i|}{\Delta f}\right)}
+    = \exp\!\left(\frac{\varepsilon}{\Delta f} \sum_{i=1}^k \big(|z_i - f(D')_i| - |z_i - f(D)_i|\big)\right).
+\]
+By the Reverse Triangle Inequality ($|a - b| - |a - c| \le |b - c|$), the exponent sum is bounded above by $\sum_{i=1}^k |f(D)_i - f(D')_i| = \|f(D) - f(D')\|_1 \le \Delta f$. Hence the ratio is at most $\exp\!\left(\frac{\varepsilon}{\Delta f} \cdot \Delta f\right) = e^{\varepsilon}$! $\blacksquare$
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 9: Spanner External Consistency via Commit Wait}
+\label{app:f_spanner_proof}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Spanner Real-Time Ordering Guarantee)}
+If read-write transaction $T_1$ finishes committing before read-write transaction $T_2$ starts in absolute physical time ($t_{\text{abs}}^{\text{commit}}(T_1) < t_{\text{abs}}^{\text{start}}(T_2)$), then their commit timestamps satisfy $s_1 < s_2$.\\
+\textbf{Proof:} By Spanner's Start and Commit Wait invariants:
+\begin{enumerate}
+    \item $T_1$ sets $s_1 \ge \texttt{TT.now().latest}$ upon coordinator prepare, and sleeps until $\texttt{TT.now().earliest} > s_1$ before completing commit at $t_{\text{abs}}^{\text{commit}}(T_1)$. Since TrueTime guarantees $t_{\text{abs}} \ge \texttt{TT.now().earliest}$, we have $s_1 < t_{\text{abs}}^{\text{commit}}(T_1)$.
+    \item $T_2$ picks $s_2 \ge \texttt{TT.now().latest}$ at $t_{\text{abs}}^{\text{start}}(T_2)$. Since TrueTime guarantees $t_{\text{abs}} \le \texttt{TT.now().latest}$, we have $t_{\text{abs}}^{\text{start}}(T_2) \le s_2$.
+    \item Chaining: $s_1 < t_{\text{abs}}^{\text{commit}}(T_1) < t_{\text{abs}}^{\text{start}}(T_2) \le s_2 \implies \mathbf{s_1 < s_2}$. $\blacksquare$
+\end{enumerate}
+\end{theorybox}
+
+\begin{corebox}{Additional Qualifying Exam Synthesis Questions (Questions 5--8)}
+\begin{enumerate}
+    \setcounter{enumi}{4}
+    \item \textbf{TrueTime vs. Hybrid Logical Clocks:} Explain why CockroachDB does \textit{not} sleep for $2\varepsilon_{\max}$ on commits despite lacking GPS/Atomic clocks, and what anomaly/cost occurs instead when NTP clocks skew.\\
+    \textit{Key Points:} CockroachDB shifts uncertainty handling from writers to readers via Read-Restart / Read-Refresh inside the $(t_r, t_r + \varepsilon_{\max}]$ window; avoids write stalls at the cost of occasional read retries.
+    \item \textbf{Bw-Tree Delta Chains vs. OLC:} Why did empirical benchmarks show Optimistic Lock Coupling outperforming Latch-Free Bw-Trees on 64-core OLTP workloads?\\
+    \textit{Key Points:} Bw-Tree delta chains cause pointer-chasing cache misses and allocator contention, whereas OLC traverses contiguous B+ Tree pages using read-only 64-bit version validation.
+    \item \textbf{Chandy--Lamport Backpressure:} Why can aligned barrier checkpoints stall for minutes under skewed streaming joins, and how do Unaligned Checkpoints fix it?\\
+    \textit{Key Points:} Fast channels buffer indefinitely waiting for lagging barriers; Unaligned Checkpoints forward barriers immediately and persist in-flight channel buffers alongside RocksDB state.
+    \item \textbf{RUM Conjecture \& Learned Indexes:} Does replacing a B+ Tree with an ALEX learned index violate the RUM Conjecture?\\
+    \textit{Key Points:} No---ALEX compresses internal routing memory ($M$ low) and speeds up reads ($R$ low) on smooth distributions, while paying higher Update retraining costs ($U$ high) or extra Gapped Array space ($M$) when distributions shift!
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{Proof 10: WCOJ AGM Fractional Edge Cover Bound for Cyclic Triangles}
+\label{app:f_wcoj}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (AGM Bound \& Optimality of Leapfrog Triejoin on Triangles)}
+For any graph $G$ with $E$ edges, the maximum number of triangles $R(a,b) \njoin S(b,c) \njoin T(c,a)$ is $\bigO(E^{3/2})$, and Leapfrog Triejoin runs in $\bigO(E^{3/2} \log E)$ worst-case time.\\
+\textbf{Proof:} Assign fractional weights $w_R = w_S = w_T = \frac{1}{2}$ to the three binary relations so every variable $\{a, b, c\}$ is covered with weight $\ge 1$ ($w_R + w_T = 1$ for $a$, etc.). By the Atserias--Grohe--Marx inequality, $|\text{Output}| \le |R|^{1/2}|S|^{1/2}|T|^{1/2} = E^{3/2}$. In Leapfrog Triejoin, classify vertices by degree:
+\begin{itemize}
+    \item \textbf{Heavy vertices ($\deg(a) > \sqrt{E}$):} There are at most $\frac{2E}{\sqrt{E}} = 2\sqrt{E}$ heavy vertices. Each can participate in at most $E$ pairs $(b,c)$, contributing $\bigO(\sqrt{E} \cdot E) = \bigO(E^{3/2})$ work!
+    \item \textbf{Light vertices ($\deg(a) \le \sqrt{E}$):} Each edge $(a,b)$ out of a light vertex $a$ triggers an intersection of $N(a)$ with $N(b)$ driven by the smaller set ($\le \deg(a) \le \sqrt{E}$), summing over all $E$ edges to at most $\sum_{(a,b)\in E} \sqrt{E} \log E = \bigO(E^{3/2} \log E)$! $\blacksquare$
+\end{itemize}
+\end{theorybox}
+
+% ==============================================================================
+\section{Proof 11: Hybrid Hash Join Exact I/O Optimality Derivation}
+\label{app:f_hhj}
+% ==============================================================================
+
+\begin{theorybox}{Theorem (Smooth Transition of Hybrid Hash Join I/O Cost)}
+Given $b_R \le b_S$ and buffer pool $M$ ($f_{\text{ovh}} = 1$), allocating $k$ disk-spill partitions plus one resident partition $P_0$ of size $M - k$ achieves total I/O cost $(1 + 2q)(b_R + b_S)$ where $q = 1 - \frac{M - k}{b_R}$ is the spilled fraction.\\
+\textbf{Proof:} In Phase~1, both $R$ and $S$ are read once ($b_R + b_S$). Fraction $(1 - q)$ of $R$ hashes to $P_0$ and stays in RAM; fraction $(1 - q)$ of $S$ probes $P_0$ directly in RAM and outputs matches immediately with \textbf{zero extra I/O}. Only the remaining fraction $q$ of both $R$ and $S$ is written to disk partitions $P_1 \dots P_k$ ($+q(b_R + b_S)$) and read back in Phase~2 ($+q(b_R + b_S)$). Summing all I/Os gives $(b_R + b_S) + 2q(b_R + b_S) = (1 + 2q)(b_R + b_S)$, strictly dominating Grace Hash Join ($3(b_R + b_S)$) whenever $M > k$! $\blacksquare$
+\end{theorybox}
+
+% ==============================================================================
+\section{Quick Reference: Famous Database Systems Papers Mapped to Chapters}
+\label{app:f_papers}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{2.8cm} X}
+\toprule
+Landmark Paper / System & Ch. Coverage & Core Breakthrough Idea \\
+\midrule
+System R (Selinger et al., 1979) & Ch. 6 & Bottom-up DP join ordering + Interesting Orders + cost formulas. \\
+ARIES (Mohan et al., 1992) & Ch. 3 & Steal/No-Force WAL + Analysis/Redo/Undo + idempotent \texttt{CLR}s. \\
+SSI (Cahill / Fekete, 2008) & Ch. 4 & Eliminates Write Skew via \texttt{rw}-antidependency pivot tracking. \\
+C-Store / Vertica (2005) & Ch. 10 & Columnar RLE/Dict compression + Late Materialization + WOS/ROS. \\
+Dynamo (DeCandia et al., 2007) & Ch. 11 & Consistent Hashing + Virtual Nodes + Sloppy Quorums + Merkle Trees. \\
+Google Spanner (Corbett, 2012) & Ch. 19 & GPS/Atomic TrueTime + $2\varepsilon$ Commit Wait for External Consistency. \\
+Bw-Tree (Levandoski, 2013) & Ch. 14 & Mapping Table + lock-free \texttt{CAS} delta chains + Epoch Reclamation. \\
+HyPer / Morsel (Neumann / Leis) & Ch. 21, 26 & Produce/Consume LLVM JIT + NUMA Morsel-Driven Work Stealing. \\
+Amazon Aurora (Verbitski, 2017) & Ch. 27 & Log-is-the-database across 6-node 3-AZ storage quorums ($W=4, R=3$). \\
+HNSW (Malkov \& Yashunin, 2018) & Ch. 24 & Multi-layer proximity graph for $\bigO(\log N)$ high-recall ANN search. \\
+\bottomrule
+\end{tabularx}
+\caption{Canonical Systems Papers Synthesized Across Chapters 1--30.}
+\label{tab:appF_papers}
+\end{table}

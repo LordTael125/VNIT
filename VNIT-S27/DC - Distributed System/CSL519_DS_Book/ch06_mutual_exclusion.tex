@@ -266,6 +266,78 @@ Because requests carry strict total-order scalar timestamps \texttt{(ts, site\_i
 \end{examplebox}
 
 % ==============================================================================
+\section{Maekawa Projective Quorum Geometry \& Raymond Tree Reversal Trace}
+\label{sec:maekawa_raymond_deep}
+% ==============================================================================
+
+Maekawa's quorum-based mutual exclusion cuts message complexity from $O(N)$ to $O(\sqrt{N})$ by partitioning nodes into intersecting voting sets $R_i$ such that $\forall i, j: R_i \cap R_j \neq \emptyset$. While an ad-hoc grid achieves $|R_i| = 2\sqrt{N} - 1$ (row $\cup$ column), optimal \textbf{Finite Projective Planes} of order $q$ achieve the exact information-theoretic minimum $K = q + 1 \approx \sqrt{N}$ for $N = q^2 + q + 1$!
+
+\begin{examplebox}{Maekawa Fano Plane ($N = 7, K = 3$) \& Deadlock Avoidance via \texttt{FAILED}/\texttt{INQUIRE}/\texttt{YIELD}}
+For $q = 2$, the Fano projective plane has $N = 2^2 + 2 + 1 = 7$ nodes $\{1,2,3,4,5,6,7\}$ and $7$ symmetric quorums of size $K = 3$ where every pair of quorums intersects in \textbf{exactly 1 node}:
+\[
+\begin{aligned}
+R_1 &= \{1, 2, 3\}, & R_2 &= \{2, 4, 6\}, & R_3 &= \{3, 5, 6\}, & R_4 &= \{1, 4, 5\}, \\
+R_5 &= \{1, 6, 7\}, & R_6 &= \{2, 5, 7\}, & R_7 &= \{3, 4, 7\}.
+\end{aligned}
+\]
+Notice $R_1 \cap R_4 = \{1\}$, $R_1 \cap R_2 = \{2\}$, $R_4 \cap R_7 = \{4\}$.\\
+\textbf{Deadlock Scenario \& Resolution:} Suppose $P_1, P_4, P_7$ simultaneously request CS:
+\begin{enumerate}
+    \item $P_1$ locks voter $2 \in R_1$, $P_4$ locks voter $1 \in R_4$, and $P_7$ locks voter $3 \in R_7$ --- forming a symmetric hold-and-wait deadlock if each holds its partial lock!
+    \item When voter $1$ receives $P_1$'s higher-priority request \texttt{(ts=5, P\_1)} after already granting \texttt{LOCKED} to lower-priority $P_4$ \texttt{(ts=8, P\_4)}, voter $1$ sends \texttt{INQUIRE} to $P_4$ (instead of just queuing).
+    \item Because $P_4$ also received \texttt{FAILED} from voter $5$ (or has not yet collected all $3$ locks), $P_4$ sends \texttt{YIELD} back to voter $1$, freeing $1$ to grant \texttt{LOCKED} to $P_1$! Thus Maekawa requires $3(K-1)$ messages without contention and up to $5(K-1)$ under deadlock resolution.
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Raymond's Tree-Based Token Pointer Reversal Trace}
+In Raymond's algorithm, nodes maintain a single local parent pointer \texttt{HOLDER[i]} pointing along the unique directed path toward the current token root, plus a FIFO local wait queue \texttt{Q\_i}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    % Left: Before
+    \node[blkamber] (a1) at (0, 2.2) {$N_1$ \textbf{(Token)}};
+    \node[blkblue] (a2) at (0, 1.0) {$N_2$ ($Q_2=[5]$)};
+    \node[blkblue] (a3) at (-1.5, -0.2) {$N_4$};
+    \node[blkgreen] (a4) at (1.5, -0.2) {$N_5$ \textbf{(Req)}};
+    \draw[arr] (a2) -- (a1);
+    \draw[arr] (a3) -- (a2);
+    \draw[arr] (a4) -- (a2);
+    \node[font=\footnotesize\bfseries] at (0, -1.0) {(a) Initial Tree: \texttt{HOLDER} points to $N_1$};
+
+    % Right: After token reaches N5
+    \node[blkblue] (b1) at (6.5, 2.2) {$N_1$};
+    \node[blkblue] (b2) at (6.5, 1.0) {$N_2$ ($Q_2=\emptyset$)};
+    \node[blkblue] (b3) at (5.0, -0.2) {$N_4$};
+    \node[blkamber] (b4) at (8.0, -0.2) {$N_5$ \textbf{(Token!)}};
+    \draw[arr, dsAccent] (b1) -- (b2);
+    \draw[arr, dsAccent] (b2) -- (b4);
+    \draw[arr] (b3) -- (b2);
+    \node[font=\footnotesize\bfseries] at (6.5, -1.0) {(b) Post-Transfer: Path $N_1 \to N_2 \to N_5$ Reversed};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Raymond's Tree Pointer Reversal: Each Hop Flips \texttt{HOLDER} Toward the Popped Child Receiving the Token.}
+\end{figure}
+
+\begin{examplebox}{Worked 5-Node Suzuki--Kasami Token Queue Trace ($N_1..N_5$)}
+Initially $N_1$ holds idle token ($Q = []$, $LN = [0,0,0,0,0]$), and $RN_i = [0,0,0,0,0]$ everywhere:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c l l l X}
+\toprule
+Step & Action & $RN$ Arrays & Token $(Q, LN)$ & Transfer Rule \\
+\midrule
+1 & $N_3$ requests CS & All $RN_i[3] \leftarrow 1$ & $Q=[], LN=[0,0,0,0,0]$ & $N_1$ idle, $RN_1[3]=1 = LN[3]+1 \implies$ sends Token to $N_3$! \\
+2 & $N_3$ enters CS; $N_2, N_5$ request & $RN_i[2]\leftarrow 1, RN_i[5]\leftarrow 1$ & $Q=[], LN=[0,0,0,0,0]$ & $N_3$ busy inside CS; buffers updates in $RN_3$ \\
+3 & $N_3$ exits CS & $RN_3=[0,1,1,0,1]$ & $LN[3]\leftarrow 1$, $Q \leftarrow [2, 5]$ & Pops head $N_2$ from $Q \implies$ sends Token$(Q=[5], LN=[0,0,1,0,0])$ to $N_2$ \\
+4 & $N_2$ exits CS & $RN_2=[0,1,1,0,1]$ & $LN[2]\leftarrow 1$, $Q=[5]$ & Pops $N_5 \implies$ sends Token$(Q=[], LN=[0,1,1,0,0])$ to $N_5$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+% ==============================================================================
 \section*{End-of-Chapter Practice Exercises}
 \addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
 % ==============================================================================

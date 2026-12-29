@@ -1,0 +1,162 @@
+% ==============================================================================
+% CHAPTER 29: HYBRID TRANSACTIONAL / ANALYTICAL PROCESSING (HTAP)
+% ==============================================================================
+\chapter{Hybrid Transactional/Analytical Processing (HTAP) Dual Engines}
+\label{ch:htap_dual_engines}
+
+Historically, enterprises separated OLTP databases (row-oriented PostgreSQL/MySQL) from OLAP data warehouses (columnar Snowflake/ClickHouse) using nightly or CDC-based ETL pipelines—suffering stale dashboards ($15\text{ min}$--$24\text{ hr}$ lag) and complex dual-system synchronization. \textbf{HTAP (Hybrid Transactional/Analytical Processing)} databases execute real-time analytical queries directly over fresh transactional state without slowing down OLTP commits.
+
+\section{The Row-vs-Column Conflict \& HTAP Design Spectrum}
+
+A single storage layout cannot simultaneously achieve optimal OLTP and OLAP performance:
+\begin{itemize}
+    \item \textbf{OLTP Needs Row Layout:} Updating 10 columns of one order touches a single 8\,KB slotted page; columnar storage would scatter 10 separate I/Os across 10 files!
+    \item \textbf{OLAP Needs Column Layout:} Scanning 2 columns across 1 billion rows needs vectorized SIMD compression and Late Materialization; row layouts pollute CPU cache lines with 95\% unused attributes.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.95cm]
+    \node[blkblue, minimum width=3.1cm] (oltp) {\textbf{OLTP Row Engine (TiKV)}\\Multi-Raft Leaders\\Handles Low-Latency Writes};
+    \node[blkamber, right=1.1cm of oltp, minimum width=3.0cm] (raft) {\textbf{Async Raft Learner}\\Streams Row Mutations\\Converted to Columnar!};
+    \node[blkgreen, right=1.1cm of raft, minimum width=3.2cm] (olap) {\textbf{OLAP Column Engine (TiFlash)}\\Vectorized Scans + MVCC\\Snapshot Consistency!};
+    \draw[arr] (oltp)--(raft); \draw[arr] (raft)--(olap);
+    \node[blkpurple, below=0.7cm of raft, minimum width=5.6cm] (route) {\textbf{HTAP Cost Optimizer}: Automatically Routes Point Queries $\to$ Row Store \& Heavy Aggregations $\to$ Column Store!};
+    \draw[darr] (route.north west) -- (oltp.south);
+    \draw[darr] (route.north east) -- (olap.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Decoupled Dual-Engine HTAP Architecture (TiDB/TiFlash) Using Raft Learner Replicas for Resource Isolation and Freshness.}
+\label{fig:ch29_htap}
+\end{figure}
+
+\section{Three Production HTAP Architectures}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+HTAP Architecture & Representative Systems & Synchronization \& Isolation Mechanism \\
+\midrule
+1. Single-Node Dual-Format (In-Memory Shadow) & Oracle Database In-Memory, SQL Server Columnstore & Primary row buffer pool handles OLTP; background worker populates compressed in-memory column store synced via transaction journal. \\
+2. Virtual-Memory Fork / Delta-Main & SAP HyPer (early), SAP HANA & Hot delta row buffer absorbs writes; background merge packs into compressed read-optimized Main column store; OS \texttt{fork()} (early HyPer) or MVCC snapshots isolate OLAP. \\
+3. Scale-Out Raft Learner (Dual Nodes) & TiDB + TiFlash, MySQL HeatWave, AlloyDB & Dedicated OLTP nodes stream Raft/WAL logs asynchronously to separate OLAP nodes storing columnar segments—giving \textbf{zero CPU interference} on OLTP! \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Production HTAP Architectures Comparing Coupling vs. Resource Isolation.}
+\label{tab:ch29_htap}
+\end{table}
+
+\section{Freshness vs. Resource Isolation: MVCC Read-Index Synchronization}
+
+A critical HTAP guarantee is \textbf{Consistent Snapshot Freshness}: if an OLTP client commits an order at timestamp $T_c$ and immediately queries an analytics dashboard, the OLAP column replica must \textit{not} read a stale pre-$T_c$ state!
+\begin{algobox}{TiFlash / AlloyDB Consistent Columnar Read Protocol}
+\begin{enumerate}
+    \item Client analytical query acquires current cluster timestamp $t_{\text{read}}$ from the Placement Driver / Primary.
+    \item Query routes to the columnar replica (\texttt{TiFlash} Raft Learner).
+    \item Learner compares its locally applied Raft log index against the Leader's committed \texttt{ReadIndex} for $t_{\text{read}}$; it waits briefly (typically $< 5\text{ ms}$) until all redo entries up to $t_{\text{read}}$ are flushed into its Delta/Column store, then scans lock-free at MVCC snapshot $t_{\text{read}}$!
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{CPU \& Cache Thrashing in Co-Located HTAP}
+Running a 100M-row columnar hash aggregation on the \textit{same} physical server as a $50{,}000\text{ TPS}$ OLTP primary—even with dual-format memory—can wipe out the CPU's shared \textbf{L3 Last-Level Cache} and saturate memory bandwidth, doubling OLTP p99 latency! True enterprise HTAP enforces \textbf{Physical Workload Isolation} (separate NUMA sockets/cgroups, or decoupled Raft Learner nodes like TiFlash and Google AlloyDB columnar read pools).
+\end{pitfallbox}
+
+\begin{examplebox}{Automatic Hybrid Query Routing in an HTAP Optimizer}
+Consider an HTAP e-commerce database with 500M rows in \texttt{Orders} (both Row Store and Columnar Store):
+\begin{itemize}
+    \item \texttt{SELECT status, total FROM Orders WHERE order\_id = 9812441;} $\to$ Optimizer detects PK point lookup (cost 3 B+ Tree hops) and routes to \textbf{Row Engine} ($0.3\text{ ms}$).
+    \item \texttt{SELECT region, SUM(total) FROM Orders WHERE order\_date >= '2026-01-01' GROUP BY region;} $\to$ Optimizer estimates 60M matching rows across 2 columns and routes to \textbf{Columnar Engine} ($180\text{ ms}$ vectorized scan vs. $14\text{ s}$ on Row Engine!).
+    \item Even better: a single SQL query joining a hot 10-row lookup table (Row) with a 500M-row fact table (Column) blends both engines in one execution plan!
+\end{itemize}
+\end{examplebox}
+
+\section{Delta-to-Main Merging \& HTAP Resource Governance}
+
+In single-engine Delta-Main HTAP architectures (such as SingleStore Universal Storage or SAP HANA), newly inserted rows land in an unsorted, lock-free \textbf{Rowstore Delta Segment} (optimized for point writes and index lookups). Periodically, a background \textbf{Tuple Merger} sorts, dictionary-encodes, and packs cold Delta rows into immutable \textbf{Columnstore Segments} backed by min/max Zone Maps and Bloom Filters—allowing analytical scans to read compressed columns while transactions write at full OLTP speed!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={Concurrent Analytical Queries Running Alongside 20k TPS OLTP},
+    ylabel={OLTP p99 Latency (ms)},
+    xmin=0, xmax=16, ymin=0, ymax=55,
+    grid=major,
+    legend pos=north west,
+    title={\sffamily\bfseries HTAP OLTP Tail-Latency Isolation: Co-Located vs. Raft Learner Nodes}
+]
+\addplot[ultra thick, color=dbAccent, samples=20, domain=0:16] {4.0 + 0.19 * x^2};
+\addlegendentry{Co-Located Unthrottled HTAP (L3 Cache Thrash)}
+\addplot[ultra thick, color=dbGreen, samples=20, domain=0:16] {4.2 + 0.15 * x};
+\addlegendentry{Decoupled Raft Learner Columnar Replicas (TiFlash / AlloyDB)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Decoupled HTAP Replicas Preserve Sub-7\,ms OLTP Tail Latency Under Heavy Concurrent Analytical Scans.}
+\label{fig:ch29_isolation}
+\end{figure}
+
+\subsection{Workload Management (WLM) \& Cgroup Isolation}
+When HTAP runs on a single multi-socket machine, \textbf{Admission Control} and Linux \textbf{cgroups v2} pin OLTP worker threads to Socket~0 with guaranteed NVMe I/O bandwidth (\texttt{io.weight}), while capping analytical parallel workers to Socket~1 and bounding per-query \texttt{work\_mem} so runaway BI joins can never trigger an OOM kill of the transactional instance!
+
+\section{Hybrid Execution Plans: Joining Row Hot-Tables with Columnar Facts}
+
+True HTAP optimizers (SingleStore, Oracle In-Memory, TiDB) do not simply send an entire SQL query to \textit{either} Row or Columnar storage—they mix both at the \textbf{operator level} inside one execution plan!
+\begin{examplebox}{Mixed Row-and-Column Operator Tree for Real-Time Fraud Scoring}
+Consider scoring live card swipes against 12-month historical merchant chargeback baselines:
+\begin{enumerate}
+    \item \texttt{PointLookup(LiveCards)} reads the customer's current 1-row risk profile from the \textbf{Row Engine} ($0.1\text{ ms}$ via B+ Tree PK).
+    \item \texttt{VectorizedScan(HistTxns)} scans 800M historical transactions for that merchant category in the \textbf{Columnar Engine} (SIMD Dictionary + Zone Maps, $45\text{ ms}$).
+    \item \texttt{HashJoin} combines the fresh 1-row transactional credit limit with the 12-month columnar baseline inside one ACID snapshot—achieving real-time fraud blocking in $<50\text{ ms}$ without ETL!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{HTAP Freshness SLA Metrics: Lag-Time vs. Bounded Staleness}
+Production HTAP deployments monitor \textbf{Replication Apply Lag} ($\Delta t_{\text{apply}}$ between OLTP commit and columnar availability). While strong \texttt{ReadIndex} synchronization guarantees $\Delta t_{\text{apply}} = 0$ (zero stale reads, paying $\sim 2\text{--}10\text{ ms}$ wait), executive BI dashboards often specify bounded staleness (\texttt{SET tidb\_read\_staleness = '-5'}) to execute 100\% locally on columnar replicas with zero coordination!
+
+\section{Google AlloyDB \& Oracle Database In-Memory: Dual-Format Internals}
+
+Rather than replicating across separate physical clusters, single-cluster dual-format HTAP systems keep row and column copies synchronized inside memory:
+\begin{itemize}
+    \item \textbf{Oracle Database In-Memory (IM Column Store):} Maintains a memory-only columnar shadow copy inside the SGA alongside the classic row Buffer Cache. An \textbf{In-Memory Transaction Journal (IMTJ)} bitmap marks updated rows stale in $O(1)$ during OLTP commits so vectorized SIMD scans check only valid rows + tiny journal deltas without slowing OLTP writes!
+    \item \textbf{Google AlloyDB Columnar Engine:} Automatically populates an ultra-fast columnar cache inside dedicated Read Pool instances using ML-driven column hotness tracking—accelerating PostgreSQL analytical joins by $100\times$ with zero modifications to application SQL or OLTP primary CPU!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} X X}
+\toprule
+HTAP Dimension & Tightly Coupled (Oracle IM / SingleStore) & Loosely Coupled (TiFlash / AlloyDB Read Pool) \\
+\midrule
+Freshness Guarantee & Zero-lag ($\Delta t = 0$) via shared transaction journal. & Bounded sub-10\,ms via Raft \texttt{ReadIndex} or WAL stream. \\
+OLTP Tail Latency Risk & Higher (shared L3 cache \& memory bandwidth). & Minimal (physically isolated OLAP compute nodes). \\
+Elastic Analytical Scale & Tied to primary node RAM/CPU limits. & Independently scales OLAP read replicas elastically. \\
+\bottomrule
+\end{tabularx}
+\caption{Tightly Coupled vs. Loosely Coupled HTAP Trade-Offs.}
+\label{tab:ch29_coupled}
+\end{table}
+
+\section*{Chapter 29 Practice Exercises}
+\begin{enumerate}
+    \item Explain why storing every column separately fails for single-row OLTP \texttt{INSERT}/\texttt{UPDATE} workloads, while row storage fails for wide OLAP aggregations.
+    \item Contrast Oracle Database In-Memory (single-node dual-format) with TiDB + TiFlash (Raft Learner decoupled nodes) regarding OLTP tail-latency isolation.
+    \item How does a columnar Raft Learner guarantee snapshot consistency at $t_{\text{read}}$ without running synchronous 2PC on every OLTP commit?
+    \item Describe how an HTAP cost-based optimizer decides whether a table scan operator should read the row replica or the columnar replica.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 29 Key Takeaways}
+\begin{itemize}
+    \item HTAP eliminates brittle ETL lag by maintaining synchronized row-oriented and column-oriented representations over one ACID database.
+    \item Decoupled Raft-Learner / Read-Pool HTAP architectures protect OLTP p99 latency from heavy analytical CPU/cache interference.
+    \item Cost-based optimizers seamlessly route point lookups to row engines and wide aggregations to vectorized columnar engines under unified MVCC snapshots.
+\end{itemize}
+\end{summarybox}

@@ -313,6 +313,58 @@ Step & Quotient $q_i(x)$ & Remainder $r_i(x)$ & Auxiliary $v_i(x)$ ($v_0=0,\ v_1
 Since remainder hit $1$ at Step 3, $(\texttt{0x53})^{-1} = \texttt{0xCA}$ in $\GF(2^8)$ (matching Chapter 4's \texttt{SubBytes} verification!).
 \end{examplebox}
 
+\subsection{Full $\GF(2^8)$ Polynomial Extended Euclidean Trace \& Generator Orders}
+Finding multiplicative inverses in $\GF(2^8)$ modulo the AES polynomial $m(x) = x^8 + x^4 + x^3 + x + 1$ (\texttt{0x11B}) uses polynomial long division over $\GF(2)$ (where subtraction is XOR and carries never propagate).
+
+\begin{examplebox}{Step-by-Step Polynomial EEA for $(x^5 + x^2 + 1)^{-1} \bmod m(x)$ in $\GF(2^8)$}
+Let $a(x) = x^5 + x^2 + 1$ (\texttt{0x25}) and $m(x) = x^8 + x^4 + x^3 + x + 1$ (\texttt{0x11B}). We maintain $r_i(x)$ and $v_i(x)$ with $v_0 = 0,\ v_1 = 1$:
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{clll}
+\toprule
+Step & Quotient $q_i(x)$ (Hex) & Remainder $r_i(x)$ (Hex) & Auxiliary $v_i(x) = v_{i-2} \oplus q_i v_{i-1}$ \\
+\midrule
+0 & --- & $m(x)$ (\texttt{0x11B}) & $0$ \\
+--- & --- & $a(x)$ (\texttt{0x25}) & $1$ \\
+1 & $x^3 + 1$ (\texttt{0x09}) & $x^4 + x^2 + x$ (\texttt{0x16}) & $0 \oplus (x^3+1)\cdot 1 = x^3 + 1$ (\texttt{0x09}) \\
+2 & $x$ (\texttt{0x02}) & $x^3 + 1$ (\texttt{0x09}) & $1 \oplus x(x^3+1) = x^4 + x + 1$ (\texttt{0x13}) \\
+3 & $x$ (\texttt{0x02}) & $x^2$ (\texttt{0x04}) & $(x^3+1) \oplus x(x^4+x+1) = x^5 + x^3 + x^2 + x + 1$ (\texttt{0x2F}) \\
+4 & $x$ (\texttt{0x02}) & $1$ (\texttt{0x01}) & $(x^4+x+1) \oplus x(x^5+x^3+x^2+x+1) = \mathbf{x^6 + x^3 + x^2 + 1}$ (\textbf{\texttt{0x4D}}) \\
+5 & $x^2$ (\texttt{0x04}) & $0$ (\texttt{0x00}) & terminates (next $v_5 = \texttt{0x11B}$) \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{center}
+\textbf{Verification:} $\texttt{0x25} \otimes \texttt{0x4D} = (x^5+x^2+1)(x^6+x^3+x^2+1) = x^{11}+x^7+x^6+x^5+x^4+x^3+1$. Dividing by $x^8+x^4+x^3+x+1$ cancels $x^3(x^8+x^4+x^3+x+1) = x^{11}+x^7+x^6+x^4+x^3$, leaving $(x^5+x^2+x^2+1)\dots$ reducing cleanly to $\mathbf{1}$ (\texttt{0x01})!
+\end{examplebox}
+
+\begin{mathbox}{Lagrange's Theorem \& Cyclic Multiplicative Group $\GF(2^n)^*$}
+\textbf{Theorem (Lagrange):} If $H$ is a subgroup of a finite group $G$, then $|H|$ divides $|G|$. Consequently, for any element $g \in G$, its order $\ord(g)$ divides $|G|$, and $g^{|G|} = e$.
+\begin{proof}
+Partition $G$ into left cosets $aH = \{ah : h \in H\}$. The map $h \mapsto ah$ is a bijection between $H$ and $aH$, so every coset has size $|H|$. Distinct cosets are disjoint and cover $G$, hence $|G| = [G : H] \cdot |H|$.
+\end{proof}
+\textbf{Application to $\GF(2^n)^*$:} The non-zero elements of $\GF(2^n)$ form a cyclic multiplicative group of order $2^n - 1$. In $\GF(2^8)$, $|\GF(2^8)^*| = 255 = 3 \times 5 \times 17$. Notably, $x$ (\texttt{0x02}) modulo \texttt{0x11B} has order $51$ ($x^{51} = 1$, NOT $255$!), whereas $x+1$ (\texttt{0x03}) is a true \textbf{primitive element} (generator) of order $255$!
+\end{mathbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{c l c c X}
+\toprule
+Field & Irreducible Polynomial & Element & Order & Generator? \\
+\midrule
+$\GF(2^4)$ & $x^4 + x + 1$ & $x$ (\texttt{0x2}) & $15$ & Yes (generates all 15 non-zero elements) \\
+$\GF(2^4)$ & $x^4 + x + 1$ & $x^2+x$ (\texttt{0x6}) & $5$ & No ($5 \mid 15$; generates subgroup of size 5) \\
+$\GF(2^8)$ & $x^8 + x^4 + x^3 + x + 1$ & $x$ (\texttt{0x02}) & $51$ & No ($51 \mid 255$; still primitive for $m(x)$? No, $m(x)$ is irreducible, non-primitive!) \\
+$\GF(2^8)$ & $x^8 + x^4 + x^3 + x + 1$ & $x+1$ (\texttt{0x03}) & $255$ & Yes ($\phi(255) = 128$ generators exist in $\GF(2^8)^*$) \\
+\bottomrule
+\end{tabularx}
+\caption{Element Orders and Generators in $\GF(2^4)$ and AES Field $\GF(2^8)$.}
+\end{table}
+
 \section*{Chapter 3 Practice Exercises}
 \begin{enumerate}
     \item Use the Extended Euclidean Algorithm to find $29^{-1} \bmod 100$ and $19^{-1} \bmod 141$.

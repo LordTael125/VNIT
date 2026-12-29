@@ -1,0 +1,132 @@
+% ==============================================================================
+% CHAPTER 22: MODERN NETWORK SECURITY PROTOCOLS (TLS 1.3, QUIC, WIREGUARD)
+% ==============================================================================
+\chapter{Modern Network Security Protocols: TLS 1.3, QUIC \& WireGuard}
+\label{ch:network_protocols}
+
+\begin{corebox}{Engineering Zero-Round-Trip, Forward-Secret Transport}
+Legacy TLS 1.2 suffered from 2-RTT handshake latency, static RSA key transport (no forward secrecy), CBC padding oracles, and complex cipher-suite negotiation. Modern transport security—\textbf{TLS 1.3 (RFC 8446)}, \textbf{QUIC (RFC 9000/9001)}, and \textbf{WireGuard (Noise\_IKpsk2)}—eliminates legacy flaws, delivers 1-RTT (and 0-RTT) connection establishment, enforces Perfect Forward Secrecy by default, and minimizes cryptographic state machines.
+\end{corebox}
+
+% ==============================================================================
+\section{TLS 1.3 Architecture: 1-RTT Handshake, HKDF Schedule \& Downgrade Canary}
+\label{sec:tls13}
+% ==============================================================================
+
+TLS 1.3 strips away RSA key exchange, RC4, 3DES, CBC mode, SHA-1, and static Diffie--Hellman—leaving just 5 pure AEAD cipher suites (e.g., \texttt{TLS\_AES\_128\_\allowbreak GCM\_SHA256}, \texttt{TLS\_CHACHA20\_\allowbreak POLY1305\_SHA256}) and ephemeral \texttt{(EC)DHE} or hybrid post-quantum \texttt{X25519\allowbreak MLKEM768} key agreement.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.2cm]
+    \node[blkblue, minimum width=3.1cm, minimum height=5.2cm] (cli) {\textbf{TLS 1.3 Client}\\[4pt]Generates ephemeral $x$\\Sends \texttt{ClientHello}\\+ \texttt{key\_share} ($g^x$)\\[14pt]Derives Handshake Keys\\Verifies Cert + Sig\\Checks \texttt{Finished} MAC\\[6pt]Sends App Data!};
+    \node[blkgreen, right=5.2cm of cli, minimum width=3.3cm, minimum height=5.2cm] (srv) {\textbf{TLS 1.3 Server}\\[4pt]Generates ephemeral $y$\\Computes $g^{xy}$ immediately\\[4pt]Encrypts rest of handshake!\\Signs transcript $H(\text{CH}\dots\text{Cert})$\\[14pt]Derives Application Keys\\Receives App Data};
+
+    \draw[arr] ([yshift=1.85cm]cli.east) -- node[above, font=\scriptsize\sffamily] {1. \texttt{ClientHello} + \texttt{supported\_versions} + \texttt{key\_share}($g^x$)} ([yshift=1.85cm]srv.west);
+    \draw[arr] ([yshift=0.85cm]srv.west) -- node[above, font=\scriptsize\sffamily] {2. \texttt{ServerHello} + \texttt{key\_share}($g^y$) (Plaintext)} ([yshift=0.85cm]cli.east);
+    \draw[darr] ([yshift=-0.05cm]srv.west) -- node[above, font=\scriptsize\sffamily\color{cisAccent}] {3. \{EncryptedExtensions, Cert, CertVerify, Finished\}} ([yshift=-0.05cm]cli.east);
+    \draw[arr] ([yshift=-1.15cm]cli.east) -- node[above, font=\scriptsize\sffamily] {4. \{\texttt{Finished}\} + \textbf{Encrypted HTTP Request (1-RTT!)}} ([yshift=-1.15cm]srv.west);
+    \draw[darr] ([yshift=-2.05cm]srv.west) -- node[above, font=\scriptsize\sffamily] {5. \{\textbf{Encrypted HTTP Response}\}} ([yshift=-2.05cm]cli.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TLS 1.3 Full 1-RTT Handshake Sequence (Dashed Messages Are Encrypted Under Handshake/Application Traffic Keys).}
+\end{figure}
+
+\begin{algobox}{TLS 1.3 HKDF Key Schedule (Extract-and-Expand Separation)}
+TLS 1.3 feeds Pre-Shared Key (\texttt{PSK}, or $0$) and ephemeral Diffie--Hellman secret (\texttt{ECDHE}) through three chained HKDF stages (\texttt{HKDF-Extract} + \texttt{HKDF-Expand-Label}):
+\begin{enumerate}
+    \item \textbf{Early Secret:} $\mathrm{ES} = \mathrm{HKDF\text{-}Extract}(0,\ \mathrm{PSK}) \to$ derives \texttt{client\_early\_traffic\_secret} (for 0-RTT).
+    \item \textbf{Handshake Secret:} $\mathrm{HS} = \mathrm{HKDF\text{-}Extract}(\mathrm{Derive\text{-}Secret}(\mathrm{ES}, \texttt{"derived"}),\ \mathrm{ECDHE}) \to$ derives \texttt{client/server\_handshake\_traffic\_secret} (encrypts Server \texttt{Certificate}, protecting user/domain metadata from passive snooping!).
+    \item \textbf{Master Secret:} $\mathrm{MS} = \mathrm{HKDF\text{-}Extract}(\mathrm{Derive\text{-}Secret}(\mathrm{HS}, \texttt{"derived"}),\ 0) \to$ derives \texttt{client/server\_application\_traffic\_secret\_0} and \texttt{resumption\_master\_secret}.
+\end{enumerate}
+\end{algobox}
+
+\begin{securitybox}{Downgrade Canary Protection \& 0-RTT Replay Risk}
+\begin{itemize}
+    \item \textbf{Downgrade Canary (RFC 8446 Section 4.1.3):} If an active MitM strips TLS 1.3 extensions to force a TLS 1.2 handshake, a TLS 1.3-capable server places an 8-byte magic sentinel (\texttt{44 4F 57 4E 47 52 44 01}) inside the last 8 bytes of \texttt{ServerHello.Random}. Since the server signs \texttt{ServerHello.Random}, the client instantly detects the tamper and aborts!
+    \item \textbf{0-RTT Resumption Replay:} In 0-RTT mode, the client sends encrypted HTTP early data in its \textit{very first} flight using a resumption PSK. Because the server has not contributed fresh randomness yet, a network attacker can \textbf{replay} that 0-RTT packet! Therefore, 0-RTT is strictly restricted to idempotent requests (\texttt{GET}, never \texttt{POST} transfers) and guarded by anti-replay bloom filters / single-use tickets.
+\end{itemize}
+\end{securitybox}
+
+% ==============================================================================
+\section{QUIC (HTTP/3 Transport) \& WireGuard (Noise Framework)}
+\label{sec:quic_wireguard}
+% ==============================================================================
+
+\subsection{QUIC (RFC 9000 / 9001): Solving TCP Head-of-Line Blocking}
+Running TLS over TCP forces all multiplexed HTTP/2 streams onto one byte stream: losing a single TCP packet stalls every stream until retransmission. \textbf{QUIC} runs directly over \textbf{UDP}, embedding the TLS 1.3 handshake inside QUIC \texttt{CRYPTO} frames:
+\begin{itemize}
+    \item \textbf{Independent Multiplexed Streams:} Packet loss on Stream 1 never stalls Stream 2.
+    \item \textbf{Header Encryption \& Connection ID (CID):} Unlike plaintext TCP sequence numbers/ports, QUIC encrypts packet numbers and headers (using Header Protection keys derived via HKDF) and tracks connections by a 64-bit \textbf{Connection ID}—allowing seamless Wi-Fi-to-5G \textbf{connection migration} without re-handshaking!
+\end{itemize}
+
+\subsection{WireGuard VPN: Minimalist Noise\_IKpsk2 Protocol}
+Whereas IPsec/IKEv2 and OpenVPN span hundreds of thousands of lines of code and negotiate dozens of cipher algorithms, \textbf{WireGuard} fits in $\sim 4{,}000$ lines of kernel C using \textbf{fixed modern primitives}: Curve25519 (ECDH), ChaCha20-Poly1305 (AEAD), BLAKE2s (hashing/MAC), and SipHash24. Using the \textbf{Noise\_IKpsk2} handshake pattern:
+\begin{itemize}
+    \item Both peers already hold each other's static Curve25519 public keys ($S_i, S_r$).
+    \item Initiator combines 3 Diffie--Hellman operations ($e_i S_r$, $S_i S_r$, $e_i e_r$) plus optional symmetric PSK into a 1-RTT Noise handshake, remaining \textbf{completely silent} (zero response!) to unauthenticated port scanners via a BLAKE2s \texttt{mac1} cookie mechanism!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} c c c X}
+\toprule
+Protocol & Transport & Handshake RTT & Cipher Agility? & Signature / Auth Mechanism \\
+\midrule
+TLS 1.2 (RSA) & TCP & 2-RTT & High (bloated) & Static RSA (No PFS!) + X.509 \\
+TLS 1.3 & TCP & 1-RTT (0-RTT PSK) & Strict (5 AEADs) & Ephemeral ECDHE + Signed Transcript + X.509 \\
+QUIC (HTTP/3) & UDP & 1-RTT (0-RTT) & Strict (TLS 1.3) & Embedded TLS 1.3 + Encrypted Headers + CID \\
+WireGuard & UDP & 1-RTT & Zero (Fixed Suite) & Static Curve25519 Noise\_IKpsk2 (Silent to scans) \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Modern Encrypted Transport and Tunneling Protocols.}
+\end{table}
+
+\subsection{TLS 1.3 Post-Handshake \texttt{KeyUpdate} \& Noise Protocol Patterns}
+Long-lived TLS 1.3 connections rotate traffic keys periodically (before reaching AES-GCM's $2^{24.5}$-record confidentiality/integrity limits) by sending a single \texttt{KeyUpdate} handshake message, replacing current application secret $S_i$ via $S_{i+1} = \mathrm{HKDF\text{-}Expand\text{-}Label}(S_i, \texttt{"traffic upd"}, \texttt{""}, L)$—preserving forward secrecy even within an active socket!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, minimum width=2.8cm] (nn) {\textbf{Noise\_NN}\\Ephemeral $e \leftrightarrow e$\\Zero Auth (Opportunistic)};
+    \node[blkamber, right=0.6cm of nn, minimum width=3.1cm] (xx) {\textbf{Noise\_XX}\\Mutual static key exchange\\Identity hiding (WhatsApp/Lightning)};
+    \node[blkgreen, right=0.6cm of xx, minimum width=3.3cm] (ik) {\textbf{Noise\_IKpsk2}\\Known static $S_r$ + PSK\\1-RTT auth + DoS cookie (WireGuard)};
+
+    \draw[arr] (nn)--(xx); \draw[arr] (xx)--(ik);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Spectrum of Noise Protocol Framework Patterns (Perrin) From Unauthenticated \texttt{NN} to Mutual \texttt{XX} and \texttt{IKpsk2}.}
+\end{figure}
+
+\begin{securitybox}{QUIC Amplification DoS Defense \& Initial Packet Obfuscation}
+Because QUIC runs over connectionless UDP, an attacker could spoof a victim's IP in a tiny 1200-byte QUIC \texttt{Initial} packet and trigger a 5-KB \texttt{ServerHello} + Certificate amplification attack! RFC 9000 enforces a strict \textbf{3$\times$ anti-amplification rule}: until the server verifies the client's IP (via a \texttt{Retry} integrity token or ACK of server handshake bytes), the server MUST NOT send more than $3\times$ the bytes received from that unvalidated address!
+\end{securitybox}
+
+\begin{examplebox}{TLS 1.3 \texttt{HKDF-Expand-Label} Wire Structure}
+To prevent cross-protocol key confusion between TLS 1.3, QUIC, and TLS 1.2, every derived key encodes an explicit \texttt{HkdfLabel} struct:
+\begin{itemize}
+    \item \texttt{length} (2 bytes, e.g., \texttt{0x0010} for 16-byte AES-128 key, \texttt{0x000C} for 12-byte IV).
+    \item \texttt{label} = \texttt{"tls13 "} $\parallel$ specific label (e.g., \texttt{"key"}, \texttt{"iv"}, \texttt{"finished"}, \texttt{"c hs traffic"}).
+    \item \texttt{context} = \texttt{Transcript-Hash(ClientHello..Message)}, binding every session key cryptographically to the exact negotiated cipher suite, SNI, and key shares!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 22 Practice Exercises}
+\begin{enumerate}
+    \item Why does TLS 1.3 encrypt the server's \texttt{Certificate} message under the Handshake Secret, whereas TLS 1.2 sent certificates in cleartext?
+    \item Trace how the TLS 1.3 downgrade canary in \texttt{ServerHello.Random} prevents an active MitM from forcing TLS 1.2.
+    \item Explain why 0-RTT early data in TLS 1.3 / QUIC lacks Perfect Forward Secrecy (unless ephemeral PSKs rotate) and is vulnerable to replay attacks.
+    \item How does QUIC allow a smartphone to switch from Wi-Fi (IP $A$) to cellular 5G (IP $B$) without dropping an active TLS session?
+    \item Contrast WireGuard's ``zero cipher agility'' design philosophy against TLS 1.2 / IPsec cipher-suite negotiation.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 22 Key Takeaways}
+\begin{itemize}
+    \item TLS 1.3 mandates ephemeral PFS key exchange, pure AEAD ciphers, 1-RTT setup, and encrypted handshake certificates.
+    \item HKDF chains Early, Handshake, and Master secrets with cryptographic domain separation labels.
+    \item QUIC moves TLS 1.3 over UDP to eliminate TCP Head-of-Line blocking; WireGuard distills VPN crypto into Noise\_IKpsk2.
+\end{itemize}
+\end{summarybox}

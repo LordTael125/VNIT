@@ -1,0 +1,174 @@
+% ==============================================================================
+% CHAPTER 18: CLOUD KEY-VALUE STORES (DYNAMO & CASSANDRA)
+% ==============================================================================
+\chapter{Cloud Key-Value Stores: Amazon Dynamo \& Apache Cassandra}
+\label{ch:dynamo_cassandra}
+
+Designed for ``always-writable'' e-commerce shopping carts and high-throughput telemetry, \textbf{Amazon Dynamo} (DeCandia et al., 2007) and \textbf{Apache Cassandra} trade strong Linearizability during partitions for ultra-low tail latency and continuous write availability (PA/EL in PACELC).
+
+% ==============================================================================
+\section{Dynamo Architecture: Tunable Quorums, Sloppy Quorums \& Hinted Handoff}
+\label{sec:dynamo}
+% ==============================================================================
+
+Dynamo replicates every key across $N$ consecutive clockwise nodes (the \textbf{Preference List}) on a consistent hashing ring with virtual nodes. Clients tune durability vs.\ latency via $(N, R, W)$:
+\begin{itemize}
+    \item \textbf{Strict Quorum ($R + W > N$):} Read and write quorums overlap at $\ge 1$ node. For example, $(N=3, W=2, R=2)$ tolerates 1 crash while seeing the latest write (modulo concurrent clocks).
+    \item \textbf{Sloppy Quorum \& Hinted Handoff (Always-Writable):} What if $2$ of the $3$ preference-list nodes for key $k$ are unreachable during a network blip? Rather than failing a shopping-cart \texttt{PUT} (which Strict Quorum would reject!), Dynamo writes to the next healthy nodes further down the ring, tagging each payload with a \textbf{Hint} naming the intended home node. Once the home node recovers, the temporary custodian replays the hinted objects back and deletes its local hint!
+\end{itemize}
+
+\begin{faultbox}{Why Sloppy Quorums Break Strict Read--Write Intersection}
+Because a sloppy quorum writes to stand-in nodes \textit{outside} the normal $N$-node preference list, a concurrent \texttt{GET} hitting $R$ preference-list nodes may see stale data even when $R + W > N$! Sloppy quorums prioritize write availability (AP) over Linearizability, relying on \textbf{Read Repair} and \textbf{Merkle Anti-Entropy} to heal divergence after partitions resolve.
+\end{faultbox}
+
+\subsection{Conflict Detection via Vector Clocks vs.\ LWW}
+When disconnected partitions accept concurrent updates to the same key, Dynamo attaches a \textbf{Vector Clock} $\big[(node_i, cnt_i), \dots\big]$ to every object version:
+\begin{itemize}
+    \item If $V_A < V_B$ elementwise, version $B$ strictly supersedes $A$ and overwrites $A$ silently.
+    \item If $V_A \parallel V_B$ (incomparable), Dynamo preserves \textbf{both versions as siblings} and returns them to the client on the next \texttt{GET} for semantic application-level merge (e.g.\ taking the union of two shopping-cart item sets!).
+\end{itemize}
+
+% ==============================================================================
+\section{Apache Cassandra Storage Engine: LSM-Trees, Bloom Filters \& Compaction}
+\label{sec:cassandra_lsm}
+% ==============================================================================
+
+While Dynamo focused on ring routing and vector clocks, \textbf{Apache Cassandra} combines Dynamo's leaderless ring distribution with Google Bigtable's \textbf{Log-Structured Merge-Tree (LSM-Tree)} local storage engine to eliminate random disk seeks on writes:
+
+\begin{algobox}{Cassandra Write Path vs.\ Read Path}
+\textbf{Write Path (Sequential Only --- Zero Random Disk Seeks!):}
+\begin{enumerate}
+    \item Coordinator hashes partition key, forwards mutation to $N$ replicas, waits for $W$ ACKs (e.g.\ \texttt{QUORUM}).
+    \item Each replica \textbf{appends} mutation sequentially to an on-disk \textbf{CommitLog} (durability) AND inserts into an in-memory sorted skip-list \textbf{Memtable}.
+    \item When Memtable fills, it is flushed sequentially as an immutable sorted \textbf{SSTable} (Sorted String Table) onto disk. Updates and deletes never mutate old SSTables in place --- deletes write a special \textbf{Tombstone} marker!
+\end{enumerate}
+\textbf{Read Path (Multi-SSTable Merge + Bloom Filter Pruning):}
+\begin{enumerate}
+    \item Query checks Memtable + in-memory \textbf{Bloom Filters} for every SSTable (bit arrays proving in $O(1)$ RAM whether a key is \textit{definitely not} in an SSTable, skipping $99\%$ of unnecessary disk seeks!).
+    \item Matching SSTables are consulted via partition index/summary, and results are merged by latest timestamp (or Tombstone deletion).
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, text width=2.2cm] (wr) at (0, 1.4) {\textbf{Write Mutation}\\Key + Timestamp};
+    \node[blkamber, text width=2.5cm] (cl) at (3.6, 2.3) {\textbf{CommitLog}\\Append-only disk};
+    \node[blkgreen, text width=2.5cm] (mem) at (3.6, 0.5) {\textbf{Memtable}\\In-RAM sorted map};
+    \node[blkpurple, text width=2.8cm] (sst) at (7.5, 0.5) {\textbf{Immutable SSTables}\\+ Bloom Filters};
+    \node[blkred, text width=2.5cm] (cmp) at (11.0, 0.5) {\textbf{Compaction}\\Merge \& purge tombstones};
+
+    \draw[arr] (wr.north east) -- (cl.west);
+    \draw[arr] (wr.south east) -- (mem.west);
+    \draw[arr, dsGreen] (mem.east) -- node[above, font=\scriptsize]{Flush} (sst.west);
+    \draw[arr, dsAccent] (sst.east) -- (cmp.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Apache Cassandra LSM-Tree Storage Pipeline Converting Random Writes Into Sequential Flushes and Background Compactions.}
+\end{figure}
+
+\subsection{Compaction Strategies: Size-Tiered (STCS) vs.\ Leveled (LCS)}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+Compaction Strategy & Write Amplification & Space Amplification & Optimal Workload \\
+\midrule
+Size-Tiered (STCS) & Low ($O(\log N)$) & High ($\sim 50\%$ free disk needed) & Write-heavy time-series / append logs \\
+Leveled (LCS) & High ($\sim 10\times$ per level) & Low ($\le 10\%$ overhead) & Read-heavy point lookups (bounds SSTables checked to $\le 1$ per level!) \\
+Time-Window (TWCS) & Minimal & Low (drops expired SSTables whole) & TTL-bounded IoT / metrics streams \\
+\bottomrule
+\end{tabularx}
+\caption{Trade-Offs Among Cassandra Compaction Strategies (Write vs.\ Read vs.\ Space Amplification).}
+\end{table}
+
+\begin{examplebox}{Tunable Quorum Math \& Bloom Filter False-Positive Sizing}
+Suppose Cassandra runs $N = 3$ replicas per key across 3 availability zones:
+\begin{itemize}
+    \item Setting \texttt{LOCAL\_QUORUM} ($W = 2, R = 2$): $2 + 2 = 4 > 3 \implies$ strong read-after-write consistency while surviving $1$ node outage per zone.
+    \item Suppose a node holds $10$ SSTables, and each Bloom filter uses $m/n = 10$ bits per key ($k = 7$ hashes), yielding false-positive probability $p \approx (1 - e^{-kn/m})^k \approx \mathbf{0.8\%}$. On a miss query for an absent key, the node performs on average $10 \times 0.008 = \mathbf{0.08}$ disk reads instead of $10$ disk seeks ($125\times$ speedup!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Dynamo Vector-Clock Sibling Trace \& Cassandra Read Repair}
+\label{sec:dynamo_vc_read_repair}
+% ==============================================================================
+
+Unlike Cassandra's LWW scalar timestamps, Amazon Dynamo uses \textbf{Vector Clocks} per key (tracking \texttt{(coordinator\_node, counter)} pairs) so concurrent updates during partitions never silently overwrite one another:
+
+\begin{examplebox}{Dynamo Shopping-Cart Sibling Reconciliation Trace ($N=3$ Ring $[S_A, S_B, S_C]$)}
+\begin{enumerate}
+    \item Client writes \texttt{cart = \{Book\}} coordinated by $S_A$: stored with $V_1 = [(S_A, 1)]$.
+    \item Client adds \texttt{Pen} via $S_B$ (reading context $V_1$ first): $S_B$ produces $V_2 = [(S_A, 1), (S_B, 1)]$, \texttt{cart = \{Book, Pen\}}. Since $V_1 < V_2$, $V_2$ cleanly overwrites $V_1$.
+    \item Now a network partition separates $S_A$ from $\{S_B, S_C\}$!
+    \begin{itemize}
+        \item User device 1 hits $S_A$ (which still holds $V_2$ or stale context) and adds \texttt{Mug}, producing $V_3 = [(S_A, 2), (S_B, 1)]$ with \texttt{\{Book, Pen, Mug\}}.
+        \item Concurrently device 2 hits $S_C$ (holding $V_2$) and removes \texttt{Pen}, producing $V_4 = [(S_A, 1), (S_B, 1), (S_C, 1)]$ with \texttt{\{Book\}}.
+    \end{itemize}
+    \item Partition heals! Next \texttt{GET} sees $V_3 \parallel V_4$ (neither dominates!). Dynamo returns \textbf{both siblings} plus merged causal context $[(S_A,2),(S_B,1),(S_C,1)]$. The client application merges them (notice an add-wins cart yields \texttt{\{Book, Mug\}}, or union \texttt{\{Book, Pen, Mug\}}) and writes back $V_5 = [(S_A, 3), (S_B, 1), (S_C, 1)]$, collapsing the siblings!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Read Repair vs.\ Speculative Retry in Cassandra}
+When a Cassandra Coordinator handles a read at \texttt{QUORUM} ($R = 2$ of $N = 3$):
+\begin{itemize}
+    \item To avoid shipping full multi-MB values from all $R$ replicas, the Coordinator requests the \textbf{full data payload} from the single lowest-latency replica and only a \textbf{cryptographic digest} from the remaining $R - 1$ replicas!
+    \item If digests match, return data in $1$ minimal RTT! If digests mismatch, the Coordinator fetches full rows from all $R$ replicas, resolves by highest LWW timestamp, returns the freshest row to the client, and asynchronously pushes \textbf{Read Repair} mutations to stale replicas!
+    \item \textbf{Speculative Retry:} If the chosen fastest replica fails to answer within its p99 historical latency (e.g.\ $4\text{ ms}$), the Coordinator speculatively queries a backup replica without waiting for a full timeout --- slashing tail latency under JVM GC pauses!
+\end{itemize}
+
+\begin{faultbox}{Vector Clock Explosion \& Clock-Truncation Hazard in Dynamo}
+If a hot key is updated by $500$ different coordinator servers over months, its vector clock grows to $500$ entries! Dynamo caps vector clock length (e.g.\ max $10$ entries), evicting the oldest-timestamp pair when exceeded --- which can rarely reintroduce false sibling conflicts if an ancient evicted pair resurfaces!
+\end{faultbox}
+
+% ==============================================================================
+\section{LSM Write Amplification Math, Tombstone Storms \& Hot Partition Mitigation}
+\label{sec:lsm_amplification_hotkeys}
+% ==============================================================================
+
+Why does \textbf{Leveled Compaction (LCS)} incur higher write amplification than \textbf{Size-Tiered Compaction (STCS)}? In LCS with level size ratio $T = 10$ (e.g.\ $L_1 = 10\text{ MB}, L_2 = 100\text{ MB}, L_3 = 1\text{ GB}$), merging one full $L_k$ SSTable overlaps up to $T = 10$ SSTables at level $L_{k+1}$, rewriting all $10$ files! Across $L$ levels, total byte write amplification reaches:
+\[
+    \text{WA}_{\text{LCS}} \approx T \cdot L = 10 \cdot \lceil \log_{10}(\text{DB\_Size} / L_0) \rceil \approx 30\text{--}50\times!
+\]
+Conversely, LCS bounds \textbf{Space Amplification} to $\le 1.11\times$ ($90\%$ of bytes live at the bottom level) and guarantees at most $1$ SSTable per level ($L_1..L_{\max}$) is checked on point queries!
+
+\begin{examplebox}{The Cassandra Tombstone-Scan Outage \& Partition Key Design}
+Suppose a queue table in Cassandra repeatedly inserts and deletes rows under a single coarse partition key \texttt{queue\_id = "global\_jobs"}:
+\begin{enumerate}
+    \item Even after $1{,}000{,}000$ jobs are deleted, their \textbf{Tombstones} stay on disk across SSTables for \texttt{gc\_grace\_seconds} ($10$ days default, required so dead nodes don't resurrect deleted data!).
+    \item A \texttt{SELECT * FROM jobs WHERE queue\_id='global\_jobs' LIMIT 10} must read and filter out all $1{,}000{,}000$ tombstones in RAM before returning 10 live rows, triggering JVM GC pauses and coordinator timeouts!
+    \item \textbf{Fix:} Bucket partition keys by time (\texttt{queue\_id = "global\_jobs:2026-12-28-H11"}) so old buckets drop whole SSTables cleanly via TTL / Time-Window Compaction (TWCS)!
+\end{enumerate}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkblue, text width=2.4cm] (c) at (0, 1.3) {\textbf{Coordinator}\\Reads \texttt{QUORUM} ($R=2$)};
+    \node[blkgreen, text width=2.6cm] (r1) at (4.2, 2.2) {\textbf{Fast Replica $R_1$}\\Returns full row ($t=90$)};
+    \node[blkred, text width=2.7cm] (r2) at (4.2, 0.4) {\textbf{Stale Replica $R_2$}\\Digest mismatch ($t=40$)};
+    \node[blkamber, text width=2.9cm] (rr) at (8.7, 1.3) {\textbf{Read Repair}\\Client gets $t=90$; async write pushes $t=90 \to R_2$};
+    \draw[arr, dsGreen] (c) -- node[above left, font=\scriptsize]{Data req} (r1);
+    \draw[arr, dsAccent] (c) -- node[below left, font=\scriptsize]{Digest req} (r2);
+    \draw[darr, dsAmber] (r2) -- (rr);
+    \draw[arr, dsGreen] (r1) -- (rr);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cassandra Digest-Optimized Read Repair Repairing Stale Replicas Lazily on Quorum Reads.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Given $N = 5$ replicas, list all $(W, R)$ pairs that satisfy strict quorum intersection while maximizing (a) write throughput ($W$ minimal) vs.\ (b) read throughput ($R$ minimal).
+    \item Explain why Apache Cassandra uses \textbf{Last-Writer-Wins (LWW)} wall-clock timestamps instead of Dynamo-style Vector Clocks, and describe the silent data-loss hazard if NTP drifts across coordinator nodes.
+    \item Why can deleting millions of rows in an LSM-Tree temporarily \textit{slow down} read queries until compaction completes (the ``Tombstone Heap'' problem)?
+    \item Trace a Hinted Handoff lifecycle in Dynamo when Replica $B$ of preference list $[A, B, C]$ is partitioned for 5 minutes while a client executes 3 writes with $W=2$.
+\end{enumerate}

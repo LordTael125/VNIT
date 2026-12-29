@@ -1,0 +1,222 @@
+% ==============================================================================
+% ch04_bgp_policies_gao_rexford.tex
+% ==============================================================================
+\chapter[BGP Policies, Gao--Rexford \& Hot-Potato]{BGP Routing Policies, Gao--Rexford Model \& Hot-Potato Routing}
+\label{ch:ch04}
+
+\begin{objbox}{CO1 --- Commercial Inter-AS Economics, Valley-Free Stability \& Traffic Engineering}
+\begin{itemize}
+    \item Classify inter-AS business agreements (Customer--Provider transit, Settlement-Free Peering, Sibling).
+    \item Formalize the Gao--Rexford export and import rules and prove the Valley-Free Theorem.
+    \item Analyze BGP oscillations (Bad Gadget / Dispute Wheel) and prove stability under Gao--Rexford conditions.
+    \item Compare Hot-Potato (early-exit) and Cold-Potato routing and explain multi-homing traffic engineering tools.
+\end{itemize}
+\end{objbox}
+
+\section{Economic Relationships Between Autonomous Systems}
+\label{sec:ch04_economics}
+
+Unlike intra-domain shortest-path routing, inter-domain routing is governed by money. Every eBGP session reflects a bilateral commercial contract falling into one of three categories:
+\begin{enumerate}
+    \item \textbf{Customer--Provider (Transit):} The customer AS pays the provider AS per Mbps (often billed at the 95th percentile of 5-minute traffic samples) for global reachability. The provider announces all its routes (and the rest of the Internet) to the customer, and re-announces the customer's prefixes to everyone.
+    \item \textbf{Peer-to-Peer (Settlement-Free Peering):} Two ASes of comparable traffic volume exchange traffic strictly between themselves and their respective customer cones at zero monetary settlement. Neither peer transits traffic destined to the other's providers or other peers.
+    \item \textbf{Sibling-to-Sibling:} Two ASes owned by the same organization that provide mutual full transit without restriction.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.1cm and 1.6cm]
+    \node[blkpurple, minimum width=2.3cm] (t1) {\textbf{Tier-1 ISP $A$}\\(No Providers)};
+    \node[blkpurple, right=2.6cm of t1, minimum width=2.3cm] (t2) {\textbf{Tier-1 ISP $B$}\\(No Providers)};
+    \node[blkblue, below=1.2cm of t1, minimum width=2.3cm] (r1) {\textbf{Regional ISP $C$}};
+    \node[blkblue, below=1.2cm of t2, minimum width=2.3cm] (r2) {\textbf{Regional ISP $D$}};
+    \node[blkgreen, below=1.1cm of r1, minimum width=2.3cm] (stub1) {\textbf{Enterprise $E_1$}};
+    \node[blkgreen, below=1.1cm of r2, minimum width=2.3cm] (stub2) {\textbf{Content AS $E_2$}};
+
+    % Peering links (dashed green)
+    \draw[biarr, color=netGreen, dashed] (t1) -- node[above, font=\scriptsize\sffamily] {Settlement-Free Peer} (t2);
+    \draw[biarr, color=netGreen, dashed] (r1) -- node[above, font=\scriptsize\sffamily] {IXP Peer} (r2);
+
+    % Customer -> Provider arrows (pointing from provider to customer as p2c)
+    \draw[arr] (t1) -- node[left, font=\scriptsize] {\$\$ Transit} (r1);
+    \draw[arr] (t2) -- node[right, font=\scriptsize] {\$\$ Transit} (r2);
+    \draw[arr] (t1) -- (r2);
+    \draw[arr] (r1) -- node[left, font=\scriptsize] {\$\$ Transit} (stub1);
+    \draw[arr] (r2) -- node[right, font=\scriptsize] {\$\$ Transit} (stub2);
+
+    % Valley violation illustration
+    \draw[darr] (stub1.north east) to[bend left=18] node[midway, below, sloped, font=\tiny] {ILLEGAL VALLEY: $E_1\to C\to D\to E_2$ ok via peer, NOT $C\to A\to B$ via $C$!} (r1.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{AS Hierarchy: Customer-to-Provider (Solid Arrows Pointing Downward to Customer) and Settlement-Free Peering (Dashed).}
+\label{fig:ch04_gao_hierarchy}
+\end{figure}
+
+\section{The Gao--Rexford Model and Valley-Free Theorem}
+\label{sec:ch04_gaorexford}
+
+Lixin Gao and Jennifer Rexford (IEEE/ACM ToN, 2001) distilled Internet BGP policy into two simple economic rules that guarantee global routing stability without requiring ASes to reveal private contracts.
+
+\begin{definition}[Gao--Rexford Export Policy]
+An AS $u$ enforces selective export based on the neighbor from which route $r$ was learned:
+\begin{itemize}
+    \item If $r$ is learned from a \textbf{customer}, export $r$ to \textbf{all} neighbors (providers, peers, and customers).
+    \item If $r$ is learned from a \textbf{peer} or a \textbf{provider}, export $r$ \textbf{only to customers} (never to peers or providers, because doing so would provide free transit).
+\end{itemize}
+\end{definition}
+
+\begin{definition}[Gao--Rexford Import Preference]
+Every AS $u$ assigns \texttt{LOCAL\_PREF} strictly in the order:
+\[
+\mathrm{LOCAL\_PREF}(\text{Customer}) > \mathrm{LOCAL\_PREF}(\text{Peer}) > \mathrm{LOCAL\_PREF}(\text{Provider}).
+\]
+\end{definition}
+
+\begin{theorem}[Valley-Free Path Structure]
+Under the Gao--Rexford Export Policy, every valid AS path from source AS $s$ to destination AS $d$ follows the regular expression:
+\[
+(\text{c2p})^* \, (\text{p2p})^? \, (\text{p2c})^*
+\]
+where $\text{c2p}$ denotes a customer-to-provider step (uphill), $\text{p2p}$ denotes at most one peering step (flat), and $\text{p2c}$ denotes a provider-to-customer step (downhill). No path ever traverses a $\text{p2c}$ or $\text{p2p}$ edge followed by a $\text{c2p}$ or $\text{p2p}$ edge (``no valleys'').
+\end{theorem}
+
+\begin{proof}
+Suppose an AS $u$ receives route $r$ over a $\text{p2c}$ edge (i.e., from its provider) or a $\text{p2p}$ edge (from a peer). By the Gao--Rexford export rule, $u$ exports $r$ exclusively to its customers ($\text{p2c}$ edges). Every subsequent AS along the advertisement also receives $r$ from a provider and can only export it further down to its customers. Therefore, once a path descends via a provider or crosses a peering link, it can never climb back up a customer-to-provider edge or cross another peer link.
+\end{proof}
+
+\subsection{Why BGP Can Diverge: The Bad Gadget (Dispute Wheel)}
+Without Gao--Rexford constraints, arbitrary BGP preferences can diverge forever! Griffin, Shepherd, and Wilfong (2002) exhibited the \textbf{Bad Gadget}: three ASes $\{1, 2, 3\}$ each prefer the 2-hop counterclockwise path through their neighbor over the direct 1-hop path to destination AS $0$:
+\[
+1: [1, 3, 0] \succ [1, 0], \qquad 2: [2, 1, 0] \succ [2, 0], \qquad 3: [3, 2, 0] \succ [3, 0].
+\]
+If AS $1$ chooses $[1,0]$, AS $2$ switches to $[2,1,0]$; seeing $2$ drop $[2,0]$, AS $3$ falls back to $[3,0]$; seeing $[3,0]$, AS $1$ switches to $[1,3,0]$---invalidating AS $2$'s path $[2,1,0]$ and triggering an infinite cycle of \texttt{UPDATE}/\texttt{WITHDRAW} storms. Gao--Rexford proved that when the customer--provider graph is a DAG (no customer--provider cycles) and every AS prefers customers over peers over providers, no Dispute Wheel can exist, guaranteeing \textbf{unique, deterministic convergence}.
+
+\begin{netbox}{Customer Cone Size \& Tier-1 Clique}
+The \textbf{customer cone} of AS $X$ is the set of ASes reachable from $X$ using only $\text{p2c}$ (downhill) links. \textbf{Tier-1 ISPs} (e.g., Lumen/Level3, Arelion, NTT, Cogent, Tata, Zayo) sit at the apex of the hierarchy with zero providers and form a full peering clique so each reaches the entire Internet without buying transit.
+\end{netbox}
+
+\section{Hot-Potato vs.\ Cold-Potato Routing}
+\label{sec:ch04_hotpotato}
+
+When two large transit ASes $A$ and $B$ interconnect at multiple geographically distant peering points (e.g., Mumbai and Frankfurt), Step 7 of the BGP Decision Process (lowest IGP cost to \texttt{NEXT\_HOP}) causes \textbf{Hot-Potato Routing}:
+\begin{itemize}
+    \item \textbf{Hot-Potato (Early-Exit) Routing:} AS $A$ hands the packet off to AS $B$ at the \textit{nearest} egress point (lowest intra-AS IGP metric), minimizing AS $A$'s internal backbone bandwidth cost and forcing AS $B$ to carry the packet across the long-haul link. Because both AS $A$ and AS $B$ behave identically, Internet traffic paths are routinely \textbf{asymmetric}.
+    \item \textbf{Cold-Potato (Late-Exit) Routing:} An AS deliberately overrides Step 7 (using \texttt{MED} from the neighbor or overriding \texttt{LOCAL\_PREF}) to carry traffic over its own backbone closer to the destination---common when a content provider (e.g., Google, Netflix) wants tight SLA control over latency and loss until the user's access ISP.
+\end{itemize}
+
+\begin{tracebox}{Worked Hot-Potato vs.\ Cold-Potato Calculation}
+AS $A$ peers with AS $B$ in both Mumbai (MUM) and Singapore (SIN). A user in Mumbai requests content hosted inside AS $B$ in Singapore. Intra-AS IGP RTTs inside AS $A$ are $2\text{ ms}$ to MUM and $65\text{ ms}$ to SIN; inside AS $B$, the MUM--SIN link has RTT $72\text{ ms}$.
+\begin{itemize}
+    \item \textbf{Under Hot-Potato Routing:} AS $A$ chooses exit MUM ($\mathrm{IGP}=2 < 65$), yielding total forward RTT $= 2 + 72 = 74\text{ ms}$, while AS $B$'s return traffic from SIN exits at SIN to AS $A$ ($\mathrm{IGP}_B=2$), traveling $2 + 65 = 67\text{ ms}$ on AS $A$'s fiber!
+    \item \textbf{Under Cold-Potato Routing:} AS $A$ sets higher \texttt{LOCAL\_PREF} on SIN or honors AS $B$'s \texttt{MED} ($5$ at SIN, $50$ at MUM), carrying traffic on its own $65\text{ ms}$ fiber to reduce end-to-end latency.
+\end{itemize}
+\end{tracebox}
+
+\section{Inbound \& Outbound Traffic Engineering Mechanisms}
+\label{sec:ch04_te}
+
+\begin{enumerate}
+    \item \textbf{Outbound TE:} Controlled directly via \texttt{LOCAL\_PREF} and BGP Communities on import.
+    \item \textbf{Inbound TE (Harder):} An AS cannot force remote ASes' \texttt{LOCAL\_PREF}, so it relies on:
+    \begin{itemize}
+        \item \textbf{AS-Path Prepending:} Artificially repeating its own ASN $[X, X, X]$ on a backup link to push remote ASes away at Step 3.
+        \item \textbf{Prefix Deaggregation (More-Specific Announcements):} Announcing \texttt{/24} blocks selectively on different links so LPM overrides all BGP attributes. (Major driver of global FIB table bloat.)
+        \item \textbf{Provider Communities:} Tagging routes with provider-defined communities (e.g., ``set local-pref 80 in Region X'').
+    \end{itemize}
+\end{enumerate}
+
+\section{Case Study: Multi-Homed Enterprise Inbound/Outbound TE Matrix}
+\label{sec:ch04_multihome_matrix}
+
+Suppose Enterprise AS 65100 connects to two transit providers: Primary ISP-1 (AS 174, $10\text{ Gbps}$) and Backup ISP-2 (AS 3356, $1\text{ Gbps}$) announcing \texttt{203.0.113.0/22}. Table~\ref{tab:ch04_te_matrix} summarizes how operators coordinate outbound and inbound paths simultaneously:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.6cm} p{2.5cm} p{4.8cm} X}
+\toprule
+Direction & Mechanism & Configuration Effect & Risk / Trade-Off \\
+\midrule
+Outbound Primary & \texttt{LOCAL\_PREF} & Import rule sets $\mathrm{LP}=200$ from ISP-1, $\mathrm{LP}=100$ from ISP-2. & Entire AS exits via ISP-1 deterministically. \\
+Inbound Active/Backup & Provider Community & Tag export to ISP-2 with ISP-2's ``set customer-LP=70'' community. & Cleanest inbound backup: ISP-2 prefers ISP-1 path via Step 1! \\
+Inbound Coarse Shift & \texttt{AS\_PATH} Prepend & Export \texttt{[65100, 65100, 65100]} to ISP-2. & Fails for ISP-2's direct customers (LP overrides Step 3). \\
+Inbound Hard Split & Selective \texttt{/24} & Announce \texttt{203.0.113.0/23} + \texttt{203.0.114.0/23} on ISP-1, only \texttt{/22} on ISP-2. & LPM forces 100\% traffic onto ISP-1 unless ISP-1 fails; bloats DFZ. \\
+\bottomrule
+\end{tabularx}
+\caption{Multi-Homed Traffic Engineering Toolset (AS 65100 Case Study).}
+\label{tab:ch04_te_matrix}
+\end{table}
+
+\begin{netbox}{Seminal Paper Spotlight: Stable Internet Routing Without Global Coordination (Gao \& Rexford, ToN 2001)}
+Before Gao and Rexford, BGP was feared to be fundamentally fragile because arbitrary local policies can create unsolvable Dispute Wheels. Their breakthrough theorem proved that if ASes simply obey commercial self-interest---preferring paying customers over peers over paid providers, and never offering free transit between peers/providers---global BGP stability emerges \textit{without} any central coordinator or disclosure of private peering contracts.
+\end{netbox}
+
+\section{BGP Large Communities \& Policy Implementation in FRR/BIRD}
+\label{sec:ch04_communities_frr}
+
+Classical 32-bit BGP Communities (\texttt{ASN:Action}, RFC 1997) fail when 32-bit ASNs (e.g., AS 4200000001) cannot fit inside a 16-bit prefix field. \textbf{BGP Large Communities (RFC 8092)} expand the format to 96 bits (\texttt{GlobalAdmin:LocalData1:LocalData2}), enabling clean policy signaling across 4-byte ASNs (e.g., \texttt{2914:420:3} signaling NTT to prepend $3\times$ in Europe).
+
+\begin{lstlisting}[language=bash, caption={FRRouting (FRR) Route-Map Implementing Gao--Rexford Customer-First \& Valley-Free Export}, label={lst:ch04_frr}]
+! --- Import Policies: Customer (LP 200) > Peer (LP 150) > Provider (LP 100) ---
+route-map RM-CUST-IN permit 10
+  set local-preference 200
+  set community 65100:100 additive
+route-map RM-PEER-IN permit 10
+  set local-preference 150
+  set community 65100:200 additive
+route-map RM-PROV-IN permit 10
+  set local-preference 100
+  set community 65100:300 additive
+
+! --- Valley-Free Export to Peers/Providers: Export ONLY Customer Routes (65100:100) ---
+bgp community-list standard CL-CUSTOMER permit 65100:100
+route-map RM-PEER-PROV-OUT permit 10
+  match community CL-CUSTOMER
+route-map RM-PEER-PROV-OUT deny 20
+\end{lstlisting}
+
+\section{95th-Percentile Transit Billing \& Peering Ratio Disputes}
+\label{sec:ch04_billing}
+
+Commercial transit contracts bill customers using \textbf{95th-percentile burstable metering}: the ISP samples average 5-minute interface bitrates over a 30-day month ($8{,}640$ samples), discards the top $5\%$ ($432$ samples = $36\text{ hours}$ of bursts), and bills the 433rd highest sample! This allows enterprises to absorb occasional traffic spikes without upgrading committed circuits, while incentivizing CDN offloading (Chapter~\ref{ch:ch25}) to flatten evening peaks.
+
+Meanwhile, Tier-1 settlement-free peering relies on balanced traffic ratios (typically $\le 2:1$ inbound/outbound). When streaming giants (Netflix/YouTube) began pushing $10:1$ downstream ratios onto residential access ISPs (Comcast/AT\&T), peering disputes erupted until content providers deployed caches directly inside ISP networks or paid direct PNI interconnection fees.
+
+\section{Anycast Catchment Shaping \& Multi-Exit Discriminator (MED) Traps}
+\label{sec:ch04_med_traps}
+
+While \texttt{MED} hints to a neighboring dual-connected AS which physical peering city should carry inbound traffic, careless multi-AS \texttt{MED} configuration causes \textbf{MED Oscillation} (Griffin \& Wilfong, 2002): inside an iBGP Route Reflector cluster, comparing \texttt{MED} across paths from \textit{different} neighbor ASes violates strict preference transitivity ($A \succ B \succ C \succ A$), creating non-terminating update loops! Consequently, Cisco IOS and FRRouting default to comparing \texttt{MED} \textbf{only among paths learned from the exact same neighboring ASN}, unless \texttt{bgp deterministic-med} is enabled consistently across every router in the AS.
+
+\begin{tracebox}{Worked 95th-Percentile Billing Optimization Strategy}
+An enterprise peaks at $80\text{ Gbps}$ for 2 hours every evening ($24 \times 30 = 720$ 5-minute samples/month $> 432$ allowed burst slots!) on a single $100\text{ Gbps}$ ISP link billed at \$0.80/Mbps:
+\begin{itemize}
+    \item \textbf{Unoptimized:} 433rd sample $= 80\text{ Gbps} \implies$ bill $= 80{,}000 \times \$0.80 = \mathbf{\$64{,}000/\text{mo}}$.
+    \item \textbf{Dual-ISP Balanced Spillover (or Off-Peak Sync):} Shifting bulk backups from 8 PM to 3 AM drops the evening peak $> 432$ samples down to $45\text{ Gbps} \implies$ bill drops to $\mathbf{\$36{,}000/\text{mo}}$ ($44\%$ savings with identical total monthly terabytes!).
+\end{itemize}
+\end{tracebox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch04_exercises}
+
+The Gao--Rexford commercial model reconciles ISP profit incentives with global routing stability, proving that customer-first preferences and valley-free export prevent BGP Dispute Wheels. Hot-potato routing minimizes backbone transit cost via Step 7 IGP distance, creating pervasive path asymmetry.
+
+\begin{enumerate}
+    \item Identify which of the following AS paths violate the Valley-Free Theorem given $C$=customer, $P$=provider, $R$=peer: (a) $A \xrightarrow{\text{c2p}} B \xrightarrow{\text{p2p}} C \xrightarrow{\text{p2c}} D$; (b) $A \xrightarrow{\text{c2p}} B \xrightarrow{\text{p2c}} C \xrightarrow{\text{c2p}} D$; (c) $A \xrightarrow{\text{p2p}} B \xrightarrow{\text{p2p}} C$.
+    \item Construct a 4-AS Dispute Wheel and verify that no stable BGP route assignment exists. Which Gao--Rexford assumption is violated?
+    \item An enterprise dual-homes to ISP-1 (primary) and ISP-2 (backup) using prefix \texttt{192.0.2.0/23}. Explain why AS-Path prepending \texttt{[65001, 65001, 65001]} to ISP-2 fails to prevent inbound traffic from ISP-2's direct customers. How could the enterprise force traffic onto ISP-1 instead, and at what cost to the global DFZ?
+    \item Explain why Tier-1 ISPs have zero transit providers and why peering disputes among Tier-1s cause partial Internet ``de-peering'' blackouts.
+    \item Compare Hot-Potato and Cold-Potato routing for a global CDN delivering 4K video to residential broadband subscribers.
+    \item An ISP monitors 5-minute traffic samples over 30 days ($8640$ samples): $400$ samples hit $90\text{ Gbps}$, $100$ samples hit $60\text{ Gbps}$, and remaining samples average $35\text{ Gbps}$. Compute the 95th-percentile billed bandwidth.
+    \item Write an FRR route-map snippet tagging customer-learned prefixes with Large Community \texttt{65100:1:100} and blocking any route lacking that community from being exported to lateral peers.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Gao--Rexford \& Hot-Potato Proofs}
+Always verify three items on inter-AS policy exam questions: (1) check whether a path violates $\text{(c2p)}^*(\text{p2p})^?(\text{p2c})^*$ (no $\text{p2c}\to\text{c2p}$ or $\text{p2p}\to\text{p2p}$ valleys); (2) apply Step 1 \texttt{LOCAL\_PREF} ($\text{Cust} > \text{Peer} > \text{Prov}$) \textit{before} Step 3 \texttt{AS\_PATH} length; and (3) note Step 7 lowest IGP cost drives Hot-Potato asymmetry.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 4)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 4.6.3 (ISP Policy \& Hot-Potato Routing); Peterson et al.\ Ch.\ 2.\\
+\textbf{Seminal Papers:} Gao \& Rexford (IEEE/ACM ToN 2001), \textit{Stable Internet Routing Without Global Coordination}; Griffin, Shepherd, \& Wilfong (ToN 2002), \textit{The Stable Paths Problem and Interdomain Routing} (Bad Gadget).
+\end{netbox}
+\clearpage

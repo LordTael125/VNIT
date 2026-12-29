@@ -299,3 +299,71 @@ WHERE order_date >= DATE '2026-04-01' AND order_date < DATE '2026-05-01';
 \bottomrule
 \end{tabular}
 \end{center}
+
+% ==============================================================================
+\section{Lab 7: Vector Search (\texttt{pgvector} HNSW) \& Hybrid RAG Filtering}
+\label{app:lab7}
+% ==============================================================================
+\textbf{Objective:} Build an HNSW approximate nearest-neighbor index over normalized embeddings, evaluate \texttt{ef\_search} recall vs. latency, and implement a filtered hybrid sparse+dense Reciprocal Rank Fusion (RRF) query.
+\begin{lstlisting}[language=SQL]
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE TechArticles (
+    doc_id      BIGINT PRIMARY KEY,
+    category    TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    tsv         TSVECTOR GENERATED ALWAYS AS (to_tsvector('english', title)) STORED,
+    embedding   VECTOR(384) NOT NULL
+);
+
+CREATE INDEX idx_articles_gin  ON TechArticles USING GIN (tsv);
+CREATE INDEX idx_articles_hnsw ON TechArticles USING hnsw (embedding vector_cosine_ops)
+    WITH (m = 16, ef_construction = 128);
+
+-- Hybrid Dense (HNSW) + Sparse (BM25/FTS) Reciprocal Rank Fusion (RRF):
+SET hnsw.ef_search = 64;
+WITH dense_hits AS (
+    SELECT doc_id, ROW_NUMBER() OVER (ORDER BY embedding <=> $1) AS r_dense
+    FROM TechArticles WHERE category = 'Database'
+    ORDER BY embedding <=> $1 LIMIT 30
+),
+sparse_hits AS (
+    SELECT doc_id, ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv, plainto_tsquery($2)) DESC) AS r_sparse
+    FROM TechArticles WHERE category = 'Database' AND tsv @@ plainto_tsquery($2)
+    LIMIT 30
+)
+SELECT COALESCE(d.doc_id, s.doc_id) AS doc_id,
+       COALESCE(1.0 / (60 + d.r_dense), 0) + COALESCE(1.0 / (60 + s.r_sparse), 0) AS rrf_score
+FROM dense_hits d FULL OUTER JOIN sparse_hits s ON d.doc_id = s.doc_id
+ORDER BY rrf_score DESC LIMIT 10;
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 8: DuckDB Vectorized Parquet Analytics \& Recursive Graph Closure}
+\label{app:lab8}
+% ==============================================================================
+\textbf{Objective:} Execute zero-copy vectorized analytical aggregations over partitioned Parquet files using DuckDB, plus cycle-safe recursive graph reachability and \texttt{EXPLAIN ANALYZE} profiling.
+\begin{lstlisting}[language=SQL]
+-- 1. Export Partitioned Columnar Parquet Dataset & Query via Zone Maps:
+COPY (SELECT * FROM Orders) TO 'orders_lake' (FORMAT PARQUET, PARTITION_BY (region, yr));
+
+EXPLAIN ANALYZE
+SELECT region,
+       DATE_TRUNC('month', order_date) AS mth,
+       APPROX_COUNT_DISTINCT(cust_id) AS est_unique_buyers,
+       SUM(amount) AS total_rev
+FROM read_parquet('orders_lake/**/*.parquet', hive_partitioning = true)
+WHERE region = 'West' AND yr = 2026 AND amount > 500
+GROUP BY ALL
+ORDER BY total_rev DESC;
+
+-- 2. Cycle-Safe Recursive Graph Reachability (Datalog Semi-Naive in SQL):
+WITH RECURSIVE Reach (src, dst, hops, visited) AS (
+    SELECT src, dst, 1, [src, dst] FROM GraphEdges WHERE src = 101
+    UNION ALL
+    SELECT r.src, e.dst, r.hops + 1, list_append(r.visited, e.dst)
+    FROM Reach r JOIN GraphEdges e ON r.dst = e.src
+    WHERE NOT list_contains(r.visited, e.dst) AND r.hops < 6
+)
+SELECT dst, MIN(hops) AS shortest_hops FROM Reach GROUP BY dst ORDER BY shortest_hops;
+\end{lstlisting}

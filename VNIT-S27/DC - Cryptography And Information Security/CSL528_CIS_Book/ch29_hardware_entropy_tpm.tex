@@ -1,0 +1,144 @@
+% ==============================================================================
+% CHAPTER 29: HARDWARE ENTROPY, DRBGs, DUAL_EC_DRBG & TPM 2.0 / HSMs
+% ==============================================================================
+\chapter{Hardware Entropy, DRBGs, Backdoors \& Hardware Roots of Trust}
+\label{ch:entropy_tpm}
+
+\begin{corebox}{Why Cryptography Collapses Without Unpredictable Randomness}
+Every symmetric key, AES-GCM nonce, ECDSA ephemeral $k$, and RSA prime pair $p, q$ depends on cryptographically secure pseudorandom numbers. Weak seeding (e.g., the 2008 Debian OpenSSL bug reducing entropy to 15-bit PIDs!) or kleptographic backdoors (\texttt{Dual\_EC\_DRBG}) silently destroy entire ecosystems. This chapter covers physical TRNG entropy extraction, NIST SP 800-90A DRBGs, and hardware roots of trust (\textbf{TPM 2.0} and \textbf{HSMs}).
+\end{corebox}
+
+% ==============================================================================
+\section{TRNGs, Entropy Conditioning \& NIST SP 800-90A DRBGs}
+\label{sec:trng_drbg}
+% ==============================================================================
+
+A \textbf{True Random Number Generator (TRNG)} harvests physical unpredictability (jitter in free-running silicon ring oscillators, avalanche diode thermal noise, or CPU instructions like \texttt{RDSEED}). Because raw physical noise is biased (e.g., 55\% ones), it passes through a \textbf{Conditioner / Extractor} (such as Von Neumann debiasing, Toeplitz hashing, or SHA-256/CBC-MAC) to reach full min-entropy before seeding a \textbf{Deterministic Random Bit Generator (DRBG / CSPRNG)}:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, minimum width=2.5cm] (trng) {\textbf{Noise Source}\\Ring Oscillators /\\Thermal Jitter};
+    \node[blkamber, right=0.7cm of trng, minimum width=2.7cm] (cond) {\textbf{Entropy Conditioner}\\SHA-256 / AES-CMAC\\Health Tests (SP 800-90B)};
+    \node[blkpurple, right=0.7cm of cond, minimum width=2.9cm] (drbg) {\textbf{DRBG State $(V, K)$}\\Instantiate / Reseed /\\Backtracking Resistance};
+    \node[blkgreen, right=0.7cm of drbg, minimum width=2.5cm] (out) {\textbf{Key Material}\\ECDSA $k$, AES keys,\\TLS Randoms};
+
+    \draw[arr] (trng)--(cond); \draw[arr] (cond)--(drbg); \draw[arr] (drbg)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Stage Cryptographic Randomness Architecture (NIST SP 800-90A/B/C).}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{\texttt{CTR\_DRBG}:} Uses AES-256 in counter mode with state $(K, V)$. To provide \textbf{backtracking resistance} (compromising current state cannot recover past random outputs), every generate call immediately overwrites $(K, V)$ using fresh AES outputs!
+    \item \textbf{\texttt{HMAC\_DRBG} \& Linux \texttt{getrandom()}:} Iterates HMAC-SHA256 (or ChaCha20 in modern Linux kernels) over $(K, V)$ with continuous re-seeding from hardware interrupts and \texttt{RDRAND}.
+\end{itemize}
+
+% ==============================================================================
+\section{The \texttt{Dual\_EC\_DRBG} Kleptographic Backdoor}
+\label{sec:dual_ec}
+% ==============================================================================
+
+Standardized in NIST SP 800-90A (2006) and withdrawn in 2014 after Snowden revelations, \textbf{\texttt{Dual\_EC\_DRBG}} serves as the textbook case study in \textbf{kleptography} (subverting a cryptographic standard mathematically so only the creator holds a trapdoor).
+
+\begin{mathbox}{Algebra of the \texttt{Dual\_EC\_DRBG} Backdoor (Shumow--Ferguson, 2007)}
+\texttt{Dual\_EC\_DRBG} used two fixed elliptic curve points $P, Q \in E(\mathbb{F}_p)$ with secret state $s_i \in \Z_n$:
+\[
+    s_{i+1} = x(s_i P), \qquad r_i = \mathrm{LSB}_{240}\big(x(s_i Q)\big).
+\]
+Suppose the designer generated $P = e Q$ knowing secret integer $e = d^{-1} \bmod n$ (so $Q = dP$ is impossible to find from $P, Q$ without $e$, yet the designer chose $e$ first and set $P = e Q$!):
+\begin{enumerate}
+    \item An eavesdropper observes just 30 bytes ($240$ bits) of raw output $r_i$ (e.g., inside a TLS \texttt{ServerHello.Random}).
+    \item Missing the top $16$ bits of the 256-bit $x$-coordinate $x(s_i Q)$, the attacker guesses the $2^{16} = 65{,}536$ possible prefixes, checks which yield valid points $R = (x, y) \in E(\mathbb{F}_p)$ ($50\%$ pass), and tests candidate $x(e \cdot R) = x(e s_i Q) = x(s_i P) = \mathbf{s_{i+1}}$ against the next 2 bytes of output!
+    \item Knowing $s_{i+1}$ predicts \textit{every future session key} produced by the victim's generator!
+\end{enumerate}
+\end{mathbox}
+
+% ==============================================================================
+\section{Hardware Roots of Trust: TPM 2.0, PCRs \& HSMs}
+\label{sec:tpm_hsm}
+% ==============================================================================
+
+Storing private keys in OS files leaves them exposed to kernel malware or cold-boot RAM dumps. Dedicated security hardware isolates keys physically:
+\begin{itemize}
+    \item \textbf{TPM 2.0 (Trusted Platform Module):} A tamper-resistant microcontroller on the motherboard holding an Endorsement Key (\texttt{EK}) burned in at manufacture and 24 \textbf{Platform Configuration Registers (PCRs)} for Measured Boot. A PCR cannot be written directly—only \textbf{extended} via one-way hash chaining:
+    \[
+        \mathrm{PCR}_{\text{new}} \leftarrow \mathrm{SHA256}\big(\mathrm{PCR}_{\text{old}} \parallel \mathrm{SHA256}(\text{measurement})\big).
+    \]
+    \textbf{Sealing \& Remote Attestation:} Disk-encryption keys (BitLocker/LUKS) can be \textit{sealed} to \texttt{PCR[0..7]} so the TPM refuses to release the key if a rootkit modified the UEFI firmware or bootloader! During Remote Attestation, the TPM signs PCR values using an Attestation Key (\texttt{AK}) to prove software integrity to a cloud verifier.
+    \item \textbf{HSMs (Hardware Security Modules):} High-throughput FIPS 140-3 Level 3/4 network appliances used by CAs, payment networks, and cloud KMS. Keys are generated inside tamper-zeroizing silicon and accessed solely via \textbf{PKCS\#11} APIs (\texttt{C\_Sign}, \texttt{C\_Decrypt}), never leaving the hardware boundary in plaintext!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c X}
+\toprule
+Hardware Module & Form Factor & Primary Security Function \\
+\midrule
+TPM 2.0 & Motherboard chip / fTPM & Measured boot (PCR extend), disk key sealing, device identity attestation. \\
+TEE (SGX / TrustZone) & CPU enclave / secure world & Isolated RAM execution encrypted by CPU memory controller; protects from rogue OS. \\
+Network HSM & PCIe card / Rack appliance & High-speed PKCS\#11 signing/encryption, CA root key custody, tamper-zeroization. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Hardware Roots of Trust and Key Custody Boundaries.}
+\end{table}
+
+\subsection{\texttt{HMAC\_DRBG} Algorithm \& Von Neumann Entropy Debiasing}
+To turn biased physical coin flips (e.g., $\Pr[1] = 0.6,\ \Pr[0] = 0.4$) into uniform independent bits without knowing the exact bias $p$, John von Neumann (1951) grouped consecutive pairs:
+\[
+    \texttt{01} \mapsto \texttt{0}, \qquad \texttt{10} \mapsto \texttt{1}, \qquad \texttt{00},\ \texttt{11} \mapsto \text{discard}.
+\]
+Because $\Pr[\texttt{01}] = (1-p)p = p(1-p) = \Pr[\texttt{10}]$, output bits are exact 50/50 unbiased bits! Modern NIST SP 800-90B conditioners replace Von Neumann with SHA-256/AES-CMAC extractors feeding \textbf{\texttt{HMAC\_DRBG}}:
+
+\begin{algobox}{NIST SP 800-90A \texttt{HMAC\_DRBG} Update \& Generate Loop}
+Maintain 256-bit key $K$ and value $V$ (initialized to $K = 0^{256},\ V = \texttt{0x01}^{32}$):
+\begin{algorithmic}[1]
+\State \textbf{\texttt{Update(data)}:} $K \leftarrow \mathrm{HMAC}(K, V \parallel \texttt{0x00} \parallel \text{data})$; \quad $V \leftarrow \mathrm{HMAC}(K, V)$;
+\State \If{\text{data} $\neq \emptyset$} $K \leftarrow \mathrm{HMAC}(K, V \parallel \texttt{0x01} \parallel \text{data})$; \quad $V \leftarrow \mathrm{HMAC}(K, V)$; \EndIf
+\State \textbf{\texttt{Generate($N$ bytes)}:} While $|\text{out}| < N$, compute $V \leftarrow \mathrm{HMAC}(K, V)$ and append $V$; then call \textbf{\texttt{Update($\emptyset$)}} immediately to guarantee backtracking resistance!
+\end{algorithmic}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkamber, minimum width=2.3cm] (rom) {\textbf{UEFI / Root of Trust}\\Measures BIOS $\to$ \texttt{PCR[0]}};
+    \node[blkblue, right=0.55cm of rom, minimum width=2.4cm] (grub) {\textbf{Bootloader (GRUB)}\\Measures Kernel $\to$ \texttt{PCR[4]}};
+    \node[blkpurple, right=0.55cm of grub, minimum width=2.6cm] (seal) {\textbf{TPM Unseal Check}\\Does \texttt{PCR[0..7]} match\\sealed policy?};
+    \node[blkgreen, right=0.55cm of seal, minimum width=2.4cm] (key) {\textbf{Release Disk Key}\\Decrypt LUKS / BitLocker};
+
+    \draw[arr] (rom)--(grub); \draw[arr] (grub)--(seal); \draw[arr] (seal)--(key);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TPM 2.0 Measured Boot Chain: Each Stage Extends PCRs Before Execution, Binding Disk Keys to Clean Boot State.}
+\end{figure}
+
+\begin{examplebox}{Von Neumann Debiasing \& SP 800-90B Health Tests}
+Suppose a biased ring-oscillator raw bit stream yields \texttt{00 01 11 10 01 00 10 11}:
+\begin{itemize}
+    \item Pair 1 (\texttt{00}): discard; Pair 2 (\texttt{01}): emit \textbf{\texttt{0}}; Pair 3 (\texttt{11}): discard; Pair 4 (\texttt{10}): emit \textbf{\texttt{1}};
+    \item Pair 5 (\texttt{01}): emit \textbf{\texttt{0}}; Pair 6 (\texttt{00}): discard; Pair 7 (\texttt{10}): emit \textbf{\texttt{1}}; Pair 8 (\texttt{11}): discard $\implies$ debiased output \textbf{\texttt{0101}}.
+    \item \textbf{Continuous Health Tests (NIST SP 800-90B):} Hardware TRNGs run a \textbf{Repetition Count Test} (halting if $C$ identical outputs repeat consecutively) and an \textbf{Adaptive Proportion Test} (halting if one symbol exceeds threshold within a 512/1024-sample window) to catch frozen oscillators or physical fault tampering!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 29 Practice Exercises}
+\begin{enumerate}
+    \item Why must raw physical noise from a ring-oscillator TRNG pass through an entropy conditioner (like SHA-256) before being used as keys?
+    \item Explain what \textbf{backtracking resistance} means in NIST SP 800-90A \texttt{CTR\_DRBG} and how state update achieves it.
+    \item Trace how knowing the trapdoor scalar $e$ satisfying $P = eQ$ lets an attacker recover the internal state $s_{i+1}$ of \texttt{Dual\_EC\_DRBG} from 32 bytes of TLS random output.
+    \item Why does TPM 2.0 forbid directly overwriting a PCR, permitting only $\mathrm{PCR}_{\text{new}} = H(\mathrm{PCR}_{\text{old}} \parallel \text{digest})$?
+    \item Contrast a TPM 2.0 chip against a FIPS 140-3 Level 3 HSM regarding performance, key exportability, and intended deployment.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 29 Key Takeaways}
+\begin{itemize}
+    \item Secure randomness chains physical TRNG noise $\to$ cryptographic conditioning $\to$ backtracking-resistant DRBG (\texttt{CTR\_DRBG}, \texttt{HMAC\_DRBG}).
+    \item \texttt{Dual\_EC\_DRBG} demonstrated how hidden algebraic relationships ($P = eQ$) embed kleptographic state-recovery backdoors.
+    \item TPM 2.0 enables measured-boot PCR attestation and key sealing, while HSMs protect CA and enterprise keys inside tamper-zeroizing hardware.
+\end{itemize}
+\end{summarybox}

@@ -124,7 +124,7 @@ Aggregation & $_{G}\gamma_{F(A)}(r)$ & Groups by $G$ and evaluates aggregates $F
 \end{table}
 
 \subsection{SQL Set Operations \& Correlated Subquery Execution}
-Set operators (\texttt{UNION}, \texttt{INTERSECT}, \texttt{EXCEPT}) eliminate duplicates by default (triggering an expensive Sort/Hash Distinct), whereas appending \texttt{ALL} (\texttt{UNION ALL}) streams rows directly in $O(N)$ time. Meanwhile, a correlated subquery references an outer alias (\texttt{e.did}) and conceptually re-evaluates per outer tuple---though modern optimizers *unnest* (decorrelate) \texttt{EXISTS} into a fast Hash Semi-Join!
+Set operators (\texttt{UNION}, \texttt{INTERSECT}, \texttt{EXCEPT}) eliminate duplicates by default (triggering an expensive Sort/Hash Distinct), whereas appending \texttt{ALL} (\texttt{UNION ALL}) streams rows directly in $O(N)$ time. Meanwhile, a correlated subquery references an outer alias (\texttt{e.did}) and conceptually re-evaluates per outer tuple---though modern optimizers \textit{unnest} (decorrelate) \texttt{EXISTS} into a fast Hash Semi-Join!
 \subsection{Logical Query Evaluation Order vs. Written Syntax}
 While SQL is written starting with \texttt{SELECT ... FROM ... WHERE ...}, the relational engine evaluates clauses in a strict logical pipeline:
 \begin{align*}
@@ -238,8 +238,8 @@ A window function takes the form:
     \texttt{func(args) OVER ( [PARTITION BY p\_cols] [ORDER BY o\_cols] [ROWS|RANGE frame] )}
 \]
 \begin{itemize}
-    \item \textbf{Ranking Functions:} \texttt{ROW\_NUMBER()} (strictly $1,2,3,4$), \texttt{RANK()} (gaps on ties: $1,2,2,4$), \texttt{DENSE\_RANK()} (no gaps on ties: $1,2,2,3$), and \texttt{NTILE(k)} (divides partition into $k$ equal buckets).
-    \item \textbf{Value / Navigation Functions:} \texttt{LAG(col, offset, default)} and \texttt{LEAD(col, offset, default)} compare the current row with prior/next rows without an expensive self-join!
+    \item \textbf{Ranking Functions:} \texttt{ROW\_NUMBER()} (strictly $1,2,3,4$), \texttt{RANK()} (gaps on ties: $1,2,2,4$), \texttt{DENSE\_RANK()} (no gaps: $1,2,2,3$), and \texttt{NTILE(k)} ($k$ equal buckets).
+    \item \textbf{Navigation Functions:} \texttt{LAG(col, offset, default)} and \texttt{LEAD(col, offset, default)} read prior or next rows without an expensive self-join!
     \item \textbf{Window Frames (\texttt{ROWS} vs. \texttt{RANGE}):} \texttt{ROWS BETWEEN 2 PRECEDING AND CURRENT ROW} defines a physical 3-row sliding window (for moving averages), whereas \texttt{RANGE} groups peers with equal \texttt{ORDER BY} values together.
 \end{itemize}
 
@@ -271,7 +271,7 @@ Apr & 200 & 1 & 1 & $(150+200)/2 = 175.0$ \\
 Enterprise RDBMS engines natively provide statistical aggregates inside SQL:
 \begin{itemize}
     \item \textbf{Dispersion:} \texttt{STDDEV\_POP(x)}, \texttt{STDDEV\_SAMP(x)}, \texttt{VAR\_POP(x)}, \texttt{VAR\_SAMP(x)}.
-    \item \textbf{Bivariate Correlation \& Regression:} \texttt{CORR(y, x)} (Pearson correlation coefficient), \texttt{COVAR\_POP(y, x)}, \texttt{REGR\_SLOPE(y, x)}, and \texttt{REGR\_INTERCEPT(y, x)}.
+    \item \textbf{Correlation \& Regression:} \texttt{CORR(y, x)} (Pearson correlation), \texttt{COVAR\_POP(y, x)}, \texttt{REGR\_SLOPE(y, x)}, and \texttt{REGR\_INTERCEPT(y, x)}.
     \item \textbf{Ordered-Set Percentiles:} \texttt{PERCENTILE\_CONT(0.5) WITHIN GROUP (ORDER BY sal)} computes the exact interpolated median.
 \end{itemize}
 
@@ -339,6 +339,54 @@ SQL Construct & Semantics & Common Use Case \\
 \end{tabularx}
 \caption{Essential SQL Null-Handling and Lateral Subquery Constructs.}
 \end{table}
+
+\subsection{Window Frame Semantics: \texttt{ROWS}, \texttt{RANGE} \& \texttt{GROUPS}}
+A window specification \texttt{OVER (PARTITION BY ... ORDER BY ... <frame>)} defines a sliding frame around each current row. Choosing the wrong frame unit is one of the most common SQL analytical bugs when duplicate sort keys (\textit{peers}) exist:
+\begin{itemize}
+    \item \textbf{\texttt{ROWS BETWEEN a AND b}:} Counts physical rows relative to the current row position, breaking ties arbitrarily by scan order.
+    \item \textbf{\texttt{RANGE BETWEEN a AND b}:} Groups all peers sharing the identical \texttt{ORDER BY} key value together! Critically, the SQL default when \texttt{ORDER BY} is present without an explicit frame is \texttt{RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW}, meaning tied rows receive the \emph{same} cumulative sum rather than a strict row-by-row running total.
+    \item \textbf{\texttt{GROUPS BETWEEN a AND b} (SQL:2011+):} Counts distinct peer groups rather than individual rows or numeric key intervals (e.g., \texttt{GROUPS BETWEEN 1 PRECEDING AND CURRENT ROW} includes all rows with the immediately preceding distinct date and the current date).
+\end{itemize}
+
+\begin{examplebox}{Window Frame Divergence on Tied Dates (\texttt{ROWS} vs. \texttt{RANGE} vs. \texttt{GROUPS})}
+Consider daily revenue rows sorted by \texttt{dt}: $(d_1=\text{May 1}, 100)$, $(d_2=\text{May 2}, 200)$, $(d_3=\text{May 2}, 300)$, $(d_4=\text{May 4}, 400)$. Compare \texttt{SUM(amt) OVER (ORDER BY dt <frame>)} at row $d_2$ and row $d_3$:
+\begin{center}
+\footnotesize
+\begin{tabularx}{\linewidth}{l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Row} & \textbf{\texttt{ROWS 1 PRECEDING}} & \textbf{\texttt{RANGE INTERVAL '1' DAY PRECEDING}} & \textbf{\texttt{GROUPS 1 PRECEDING}} & \textbf{Default \texttt{RANGE UNB. PREC.}} \\
+\midrule
+$d_1$ (May 1, 100) & $100$ & $100$ & $100$ & $100$ \\
+$d_2$ (May 2, 200) & $100+200 = \mathbf{300}$ & $100+200+300 = \mathbf{600}$ & $100+200+300 = \mathbf{600}$ & $\mathbf{600}$ \\
+$d_3$ (May 2, 300) & $200+300 = \mathbf{500}$ & $100+200+300 = \mathbf{600}$ & $100+200+300 = \mathbf{600}$ & $\mathbf{600}$ \\
+$d_4$ (May 4, 400) & $300+400 = \mathbf{700}$ & $400$ (May 3 absent!) & $200+300+400 = \mathbf{900}$ & $1000$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Observe that \texttt{RANGE} includes peer $d_3$ even when evaluating $d_2$, and excludes May 2 when evaluating May 4 (gap of 2 calendar days), whereas \texttt{GROUPS 1 PRECEDING} reaches back to the previous distinct peer group (May 2)!
+\end{examplebox}
+
+\subsection{Recursive Common Table Expressions (\texttt{WITH RECURSIVE})}
+Relational algebra without recursion cannot express transitive closure (e.g., organizational reporting hierarchies or shortest bill-of-materials paths). SQL:1999 introduces \texttt{WITH RECURSIVE}, evaluated via semi-naive fixpoint iteration over a \textbf{Base (Anchor) Term} and a \textbf{Recursive Term}:
+\begin{lstlisting}[language=SQL]
+WITH RECURSIVE OrgTree (emp_id, mgr_id, depth, path) AS (
+    -- 1. Anchor Member (Iteration 0: CEO / Roots)
+    SELECT emp_id, mgr_id, 0, CAST(emp_id AS VARCHAR(200))
+    FROM Employees WHERE mgr_id IS NULL
+    UNION ALL
+    -- 2. Recursive Member (Joins Working Table Delta with Base Table)
+    SELECT e.emp_id, e.mgr_id, t.depth + 1, t.path || '->' || e.emp_id
+    FROM Employees e
+    JOIN OrgTree t ON e.mgr_id = t.emp_id
+    WHERE t.depth < 20
+)
+SEARCH DEPTH FIRST BY emp_id SET order_seq
+CYCLE emp_id SET is_cycle DEFAULT 'N' USING cycle_path
+SELECT * FROM OrgTree ORDER BY order_seq;
+\end{lstlisting}
+\begin{pitfallbox}{Infinite Cycles in Recursive CTEs}
+If an edge table contains a cycle ($A \to B \to A$) and the recursive query uses \texttt{UNION ALL} without a depth bound or SQL:2023 \texttt{CYCLE} clause, execution loops infinitely until temp disk or statement timeout exhausts! Using \texttt{UNION} instead of \texttt{UNION ALL} terminates on finite graphs by deduplicating visited tuples, but cannot carry monotonically increasing \texttt{depth} columns unless cycle checks explicitly prune revisited node IDs.
+\end{pitfallbox}
 
 \section*{Chapter 1 Practice Exercises}
 \begin{enumerate}

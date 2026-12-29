@@ -1,0 +1,235 @@
+% ==============================================================================
+% CHAPTER 13: ADVANCED SQL ANALYTICS, CEP, JSONB & TEMPORAL TABLES
+% ==============================================================================
+\chapter{Advanced SQL Analytics: Windows, \texttt{MATCH\_RECOGNIZE}, JSONB \& Temporal Tables}
+\label{ch:adv_sql_temporal}
+
+Modern enterprise SQL engines (PostgreSQL 17, Oracle 23ai, DuckDB, Snowflake) go far beyond basic relational joins. They execute complex event processing (CEP) directly inside SQL, index semi-structured JSON documents alongside relational columns, and maintain bitemporal audit history natively using SQL:2011 system-versioned tables.
+
+\section{Window Frame Exclusion, Gaps-and-Islands \& \texttt{FILTER} Clauses}
+
+Beyond \texttt{ROWS}, \texttt{RANGE}, and \texttt{GROUPS} frames (Chapter~1), SQL:2011 provides the \texttt{EXCLUDE} subclause inside window frames:
+\begin{itemize}
+    \item \texttt{EXCLUDE CURRENT ROW}: Computes moving averages or peer comparisons \emph{excluding} the row itself (essential for leave-one-out anomaly scoring!).
+    \item \texttt{EXCLUDE TIES} / \texttt{EXCLUDE GROUP}: Excludes peers sharing the current sort key or the entire peer group.
+    \item \textbf{Selective Aggregation (\texttt{FILTER WHERE}):} Replaces verbose \texttt{SUM(CASE WHEN ... END)} expressions cleanly:
+    \texttt{COUNT(*) FILTER (WHERE status = 'FAILED') OVER (PARTITION BY region)}.
+\end{itemize}
+
+\begin{examplebox}{Classic Gaps-and-Islands Detection via Window Subtraction}
+Suppose user login dates for \texttt{uid=7} are \texttt{2026-05-01, 02, 03, 07, 08}. Subtracting \texttt{ROW\_NUMBER()} (as days) from each date maps every contiguous streak (\textit{island}) to a constant anchor date!
+\begin{lstlisting}[language=SQL]
+WITH Islands AS (
+    SELECT uid, login_dt,
+           login_dt - (ROW_NUMBER() OVER (PARTITION BY uid ORDER BY login_dt) * INTERVAL '1 day') AS grp
+    FROM UserLogins
+)
+SELECT uid, MIN(login_dt) AS streak_start, MAX(login_dt) AS streak_end,
+       COUNT(*) AS streak_days
+FROM Islands
+GROUP BY uid, grp
+ORDER BY uid, streak_start;
+-- Output for uid=7: [May 1..May 3] (3 days), [May 7..May 8] (2 days)!
+\end{lstlisting}
+\end{examplebox}
+
+\section{SQL Pattern Matching: \texttt{MATCH\_RECOGNIZE} (Complex Event Processing)}
+
+Financial fraud detection, clickstream funnel attribution, and IoT sensor monitoring require detecting ordered \emph{sequences of rows} (e.g., V-shaped stock price dips or three consecutive failed logins followed by a large transfer). SQL:2016 introduced \texttt{MATCH\_RECOGNIZE}—compiling regular-expression state machines directly over partitioned, ordered SQL streams!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, minimum width=2.4cm] (start) {\textbf{STRT}\\First Peak\\(\texttt{price} baseline)};
+    \node[blkred, right=0.9cm of start, minimum width=2.7cm] (down) {\textbf{DOWN+}\\1+ Strict Drops\\(\texttt{price < PREV(price)})};
+    \node[blkgreen, right=0.9cm of down, minimum width=2.7cm] (up) {\textbf{UP+}\\1+ Strict Rises\\(\texttt{price > PREV(price)})};
+    \node[blkamber, right=0.9cm of up, minimum width=2.6cm] (out) {\textbf{ONE ROW PER MATCH}\\Emit Start, Bottom,\\Peak \& Recovery \%};
+    \draw[arr] (start)--(down); \draw[arr] (down)--(up); \draw[arr] (up)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Finite Automaton Compiled by SQL \texttt{MATCH\_RECOGNIZE} for V-Shaped Price Recovery Detection.}
+\label{fig:ch13_match_recognize}
+\end{figure}
+
+\begin{examplebox}{Detecting V-Shaped Stock Rebound Patterns in One Single Scan}
+\begin{lstlisting}[language=SQL]
+SELECT * FROM StockTicks
+MATCH_RECOGNIZE (
+    PARTITION BY ticker
+    ORDER BY tick_ts
+    MEASURES
+        STRT.tick_ts AS start_ts,
+        LAST(DOWN.tick_ts) AS bottom_ts,
+        LAST(DOWN.price) AS trough_price,
+        LAST(UP.price) AS peak_price
+    ONE ROW PER MATCH
+    AFTER MATCH SKIP PAST LAST ROW
+    PATTERN (STRT DOWN+ UP+)
+    DEFINE
+        DOWN AS DOWN.price < PREV(DOWN.price),
+        UP   AS UP.price   > PREV(UP.price)
+);
+\end{lstlisting}
+Notice how \texttt{PATTERN (STRT DOWN+ UP+)} uses standard regex quantifiers (\texttt{+}, \texttt{*}, \texttt{?}, \texttt{\{2,5\}}), while \texttt{AFTER MATCH SKIP PAST LAST ROW} prevents overlapping false-positive matches in a single $\bigO(N)$ streaming pass!
+\end{examplebox}
+
+\section{Semi-Structured SQL: JSONB Indexing \& SQL/JSON Path Queries}
+
+Relational systems no longer force a binary choice between rigid normalization and schemaless document stores (Chapter~10). PostgreSQL's binary \textbf{\texttt{JSONB}} type parses JSON once on insert into a compact dictionary-sorted binary representation, eliminating repeated text parsing and supporting \textbf{GIN (Generalized Inverted Index)} acceleration:
+\begin{lstlisting}[language=SQL]
+CREATE TABLE Events (
+    id BIGINT PRIMARY KEY,
+    payload JSONB NOT NULL
+);
+-- GIN index with jsonb_path_ops hashes entire key-value paths (compact & fast!):
+CREATE INDEX idx_events_gin ON Events USING GIN (payload jsonb_path_ops);
+
+-- Containment (@>) and SQL/JSON Path extraction execute via GIN Bitmap Index Scan:
+SELECT id, payload->>'service' AS svc
+FROM Events
+WHERE payload @> '{"status": 500, "region": "ap-south"}'
+  AND jsonb_path_exists(payload, '$.latency_ms ? (@ > 250)');
+\end{lstlisting}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Storage / Index Option & Disk Size \& Write Cost & Query Capabilities Accelerated \\
+\midrule
+\texttt{JSON} (Text) & Compact raw string; fastest ingest. & None natively; must re-parse full text per row. \\
+\texttt{JSONB} + Default GIN & Larger (~15\%); indexes every key and value separately. & Supports \texttt{@>}, \texttt{?}, \texttt{?|}, \texttt{?\&} key-existence and containment. \\
+\texttt{JSONB} + \texttt{jsonb\_path\_ops} & $2\times$--$3\times$ smaller GIN index; faster builds. & Accelerates deep containment \texttt{@>} via hashed path tokens. \\
+Expression B+ Tree & Tiny single-field index: \texttt{((payload->>'uid'))}. & Point equality, range scans, and \texttt{ORDER BY} sorting! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of PostgreSQL JSON/JSONB Indexing Strategies for Hybrid Relational-Document Workloads.}
+\label{tab:ch13_jsonb}
+\end{table}
+
+\section{Upserts (\texttt{MERGE}) \& SQL:2011 System-Versioned Temporal Tables}
+
+Batch ETL pipelines and CDC synchronization streams rely on atomic \textbf{Upsert} semantics (\texttt{MERGE} in SQL:2003 / PostgreSQL 15+ / Oracle, or \texttt{INSERT ... ON CONFLICT DO UPDATE}). Unlike separate \texttt{SELECT} + \texttt{INSERT/UPDATE} statements—which fail under concurrent writers due to race conditions—\texttt{MERGE} executes atomically inside one statement plan.
+
+\subsection{Bitemporal Data Modeling: Valid Time vs. Transaction (System) Time}
+Financial ledgers, healthcare records, and compliance audits must answer \emph{``What did we believe Alice's salary was on Jan 15, as known on Feb 1?''} SQL:2011 standardizes two orthogonal time axes:
+\begin{itemize}
+    \item \textbf{System Time (\texttt{SYSTEM\_TIME}):} Managed automatically by the DBMS (\texttt{sys\_start}, \texttt{sys\_end} timestamps). Every \texttt{UPDATE} closes the prior row's \texttt{sys\_end = NOW()} and inserts a new historical row into an archive table; \texttt{DELETE} moves the row to history rather than erasing it!
+    \item \textbf{Application (Valid) Time (\texttt{BUSINESS\_TIME}):} Managed by the application to represent real-world effective intervals (e.g., an insurance policy effective next month), protected against overlapping intervals using PostgreSQL \textbf{Exclusion Constraints} (\texttt{EXCLUDE USING GIST (emp\_id WITH =, valid\_range WITH \&\&)}).
+\end{itemize}
+
+\begin{lstlisting}[language=SQL]
+-- Query historical state as of an exact past instant (Time-Travel SQL):
+SELECT emp_id, salary FROM Employees
+FOR SYSTEM_TIME AS OF TIMESTAMP '2026-01-15 09:00:00+05:30'
+WHERE emp_id = 104;
+\end{lstlisting}
+
+\begin{pitfallbox}{Subtle Bugs in \texttt{MERGE} Concurrency \& Temporal Exclusion}
+Under \texttt{READ COMMITTED}, a naive \texttt{MERGE} checking \texttt{WHEN NOT MATCHED} can still hit a unique-constraint violation if two sessions simultaneously merge the same new key; PostgreSQL's \texttt{INSERT ... ON CONFLICT} avoids this using speculative insertion index locks! Similarly, naive \texttt{CHECK} constraints cannot forbid overlapping date intervals across two distinct rows—always enforce temporal non-overlap with a \texttt{GiST} exclusion constraint.
+\end{pitfallbox}
+
+\section{Temporal Joins, Exclusion Constraints \& Interval Indexing}
+
+Joining two valid-time tables (e.g., matching employee salary intervals \texttt{[s1, e1)} against department assignment intervals \texttt{[s2, e2)}) requires \textbf{Interval Overlap Predicates}: $s_1 < e_2 \land s_2 < e_1$. Standard B+ Trees perform terribly on 2D interval overlap because indexing $s_1$ alone cannot prune long intervals starting early and ending late!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=3.2cm] (iv) {\textbf{PostgreSQL \texttt{daterange}}\\Half-Open \texttt{[2026-01-01, 2026-06-01)}};
+    \node[blkgreen, right=0.9cm of iv, minimum width=3.2cm] (gist) {\textbf{GiST / SP-GiST Index}\\Bounding Interval Tree\\($\bigO(\log N)$ Overlap Probe \texttt{\&\&})};
+    \node[blkred, right=0.9cm of gist, minimum width=3.2cm] (excl) {\textbf{\texttt{EXCLUDE USING GIST}}\\Enforces Non-Overlapping\\Schedules Atomically!};
+    \draw[arr] (iv)--(gist); \draw[arr] (gist)--(excl);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PostgreSQL Range Types, GiST Interval Indexing, and Declarative Temporal Exclusion Constraints.}
+\label{fig:ch13_temporal}
+\end{figure}
+
+\begin{examplebox}{Preventing Double-Booked Meeting Rooms via \texttt{EXCLUDE USING GIST}}
+\begin{lstlisting}[language=SQL]
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE TABLE RoomBookings (
+    booking_id BIGINT PRIMARY KEY,
+    room_id    INT NOT NULL,
+    slot       TSTZRANGE NOT NULL,
+    EXCLUDE USING GIST (room_id WITH =, slot WITH &&)
+);
+-- Concurrent transactions inserting overlapping [10:00,11:00) and [10:30,11:30)
+-- for the same room_id serialize safely: the second raises ExclusionViolation!
+\end{lstlisting}
+Notice why a standard \texttt{UNIQUE(room\_id, slot)} index fails: $[10{:}00, 11{:}00)$ and $[10{:}30, 11{:}30)$ are distinct values so \texttt{UNIQUE} allows both! \texttt{EXCLUDE USING GIST} checks the \texttt{\&\&} (overlap) operator inside the GiST index under strict index-page locking.
+\end{examplebox}
+
+\section{Advanced SQL Aggregation: \texttt{GROUPING SETS}, Ordered-Set \& Lateral Unnesting}
+
+Complex BI reports often compute multiple aggregation granularities in a single table pass using \texttt{GROUPING SETS} combined with the \texttt{GROUPING()} bitmask function (distinguishing true \texttt{NULL} data values from subtotal rows):
+\begin{lstlisting}[language=SQL]
+SELECT COALESCE(region, 'ALL_REGIONS') AS reg,
+       COALESCE(category, 'ALL_CATS')  AS cat,
+       GROUPING(region) AS is_reg_total,
+       SUM(revenue) AS rev,
+       PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95_lat
+FROM FactSales
+GROUP BY GROUPING SETS ((region, category), (region), ());
+\end{lstlisting}
+Similarly, \textbf{JSON Array Lateral Unnesting} via \texttt{CROSS JOIN LATERAL} with the set-returning function \texttt{jsonb\_array\_elements(payload->'items')} turns nested NoSQL-style JSON arrays into normalized relational rows on the fly inside a single SQL query—allowing window functions, joins, and \texttt{GROUP BY} over nested document arrays!
+
+\section{Pivot / Unpivot Transformations \& Multi-Step Funnel Analytics}
+
+Reporting dashboards frequently rotate normalized row metrics into wide cross-tabulated columns (\texttt{PIVOT}) or unroll wide quarterly columns back into normalized rows (\texttt{UNPIVOT}). While Oracle and DuckDB offer native \texttt{PIVOT}/\texttt{UNPIVOT} syntax, ANSI-portable SQL implements pivoting cleanly via \texttt{FILTER (WHERE ...)} and unpivoting via \texttt{CROSS JOIN LATERAL (VALUES ...)}:
+\begin{lstlisting}[language=SQL]
+-- Portable High-Speed Pivot (1 Single Sequential Scan!):
+SELECT dept_id,
+       SUM(amt) FILTER (WHERE qtr = 'Q1') AS q1_rev,
+       SUM(amt) FILTER (WHERE qtr = 'Q2') AS q2_rev,
+       SUM(amt) FILTER (WHERE qtr = 'Q3') AS q3_rev,
+       SUM(amt) FILTER (WHERE qtr = 'Q4') AS q4_rev
+FROM DeptSales GROUP BY dept_id;
+
+-- Portable Unpivot via LATERAL VALUES (Zero Union-All Redundant Scans!):
+SELECT s.dept_id, v.qtr, v.rev
+FROM WideDeptSales s
+CROSS JOIN LATERAL (
+    VALUES ('Q1', s.q1_rev), ('Q2', s.q2_rev), ('Q3', s.q3_rev), ('Q4', s.q4_rev)
+) AS v(qtr, rev)
+WHERE v.rev IS NOT NULL;
+\end{lstlisting}
+Notice why \texttt{CROSS JOIN LATERAL (VALUES ...)} crushes naive \texttt{UNION ALL} unpivoting: \texttt{UNION ALL} scans the base table 4 separate times, whereas \texttt{LATERAL VALUES} scans the table \emph{once} in memory!
+
+\begin{examplebox}{E-Commerce Conversion Funnel Using Window + \texttt{FILTER}}
+Compute per-user funnel completion (\texttt{VIEW} $\to$ \texttt{CART} $\to$ \texttt{PAY} within 30 minutes) in one SQL pass without self-joins:
+\begin{lstlisting}[language=SQL]
+WITH UserTimes AS (
+    SELECT user_id,
+           MIN(ts) FILTER (WHERE step = 'VIEW') AS t_view,
+           MIN(ts) FILTER (WHERE step = 'CART') AS t_cart,
+           MIN(ts) FILTER (WHERE step = 'PAY')  AS t_pay
+    FROM ClickEvents GROUP BY user_id
+)
+SELECT COUNT(*) FILTER (WHERE t_view IS NOT NULL) AS step1_view,
+       COUNT(*) FILTER (WHERE t_cart >= t_view)   AS step2_cart,
+       COUNT(*) FILTER (WHERE t_pay  >= t_cart AND t_pay <= t_view + INTERVAL '30 minutes') AS step3_paid
+FROM UserTimes;
+\end{lstlisting}
+\end{examplebox}
+
+\section*{Chapter 13 Practice Exercises}
+\begin{enumerate}
+    \item Modify the Gaps-and-Islands SQL query to tolerate up to a 1-day gap between consecutive logins while still grouping them into one streak.
+    \item Write a \texttt{MATCH\_RECOGNIZE} query detecting ``double-top'' price peaks separated by a dip of at least $5\%$.
+    \item Explain when an expression B+ Tree index on \texttt{(payload->>'tenant\_id')} outperforms \texttt{GIN(payload)}.
+    \item Contrast \texttt{SYSTEM\_TIME} vs. \texttt{BUSINESS\_TIME} in SQL:2011 and give an example requiring both (Bitemporal query).
+\end{enumerate}
+
+\begin{summarybox}{Chapter 13 Key Takeaways}
+\begin{itemize}
+    \item \texttt{EXCLUDE} clauses, \texttt{FILTER WHERE}, and window subtraction solve complex gaps-and-islands and leave-one-out analytics cleanly.
+    \item \texttt{MATCH\_RECOGNIZE} compiles regex patterns over sorted SQL partitions for single-pass Complex Event Processing.
+    \item Binary \texttt{JSONB} with \texttt{GIN} / expression indexes bridges relational ACID and semi-structured agility, while SQL:2011 temporal tables enable native time-travel auditing.
+\end{itemize}
+\end{summarybox}

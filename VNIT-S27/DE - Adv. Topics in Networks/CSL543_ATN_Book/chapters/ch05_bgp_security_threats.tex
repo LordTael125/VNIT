@@ -1,0 +1,209 @@
+% ==============================================================================
+% ch05_bgp_security_threats.tex
+% ==============================================================================
+\chapter[BGP Security Threats: Hijacks \& Route Leaks]{BGP Security Threat Landscape: Hijacks, Path Forgery \& Route Leaks}
+\label{ch:ch05}
+
+\begin{objbox}{CO1 --- Inter-Domain Threat Taxonomy, Incident Forensics \& Monitoring}
+\begin{itemize}
+    \item Explain why legacy BGP-4 lacks origin authentication, path integrity, and route-leak prevention.
+    \item Distinguish Exact-Prefix Hijacking, Sub-Prefix More-Specific Hijacking, and AS-Path Forgery/Shortening.
+    \item Analyze real-world incidents (Pakistan Telecom--YouTube 2008) and RFC 7908 Route Leak Types 1--6.
+    \item Design automated BGP hijack and forgery detectors using RouteViews, BGPStream, and CAIDA AS datasets (Official Lab 6).
+\end{itemize}
+\end{objbox}
+
+\section{Why BGP-4 Is Inherently Vulnerable}
+\label{sec:ch05_vuln}
+
+BGP-4 was standardized in 1994 assuming mutual trust among network operators. Every BGP \texttt{UPDATE} is accepted purely on the word of the sending peer without cryptographic proof of three critical invariants:
+\begin{enumerate}
+    \item \textbf{Origin Authenticity:} Does the rightmost ASN in \texttt{AS\_PATH} actually own or have authorization from the prefix holder (registered at IANA/RIR) to originate prefix $P/m$?
+    \item \textbf{Path Integrity:} Did the packet forwarding path truly traverse every AS listed in \texttt{AS\_PATH} in order, without fabricated shortcuts or omitted hops?
+    \item \textbf{Export Policy Compliance (Valley-Freeness):} Is the announcing AS permitted to export this route to the receiving neighbor (no route leaks)?
+\end{enumerate}
+
+\section{Taxonomy of BGP Attacks}
+\label{sec:ch05_taxonomy}
+
+\subsection{Type 1: Exact-Prefix Origin Hijacking}
+An attacker AS $M$ originates the \textit{exact} prefix $P/m$ legitimately owned by victim AS $V$. Because both announcements have identical prefix length $m$, routers around the Internet compare candidate paths using the 11-step BGP decision process (primarily \texttt{LOCAL\_PREF} and \texttt{AS\_PATH} length). Consequently, ASes topologically closer to $M$ (or paying $M$ as a customer) redirect traffic into $M$'s blackhole or Man-in-the-Middle (MitM) interception node, while ASes closer to $V$ retain valid connectivity---creating a \textit{partitioned} hijack blast radius.
+
+\subsection{Type 2: Sub-Prefix (More-Specific) Hijacking}
+Instead of announcing $P/m$, attacker $M$ announces a longer, more-specific subnet $P'/m'$ with $m' > m$ (e.g., splitting a $/23$ into $/24$ blocks). Because Longest Prefix Match (LPM) in the forwarding plane strictly overrides all BGP attributes (\texttt{LOCAL\_PREF}, \texttt{AS\_PATH} length, and even \texttt{WEIGHT}), \textbf{every router worldwide} that receives $P'/m'$ forwards matching traffic toward $M$---achieving near-$100\%$ global traffic capture!
+
+\begin{tracebox}{Case Study: Pakistan Telecom vs.\ YouTube Hijack (February 24, 2008)}
+YouTube (AS 36561) legitimately announced \texttt{208.65.152.0/22}. Attempting domestic censorship, Pakistan Telecom (AS 17557) injected the more-specific \texttt{208.65.153.0/24} internally without a \texttt{NO\_EXPORT} community. Its upstream transit provider, PCCW Global (AS 3491), lacked strict prefix-filter lists and propagated \texttt{208.65.153.0/24} globally. Within $90\text{ seconds}$, LPM diverted virtually all global YouTube traffic into Pakistan Telecom's routers, causing a two-hour worldwide outage until PCCW withdrew the announcement.
+\end{tracebox}
+
+\subsection{Type 3: AS-Path Manipulation / Forgery (Path Shortening)}
+Even if an origin validator (like RPKI ROV) confirms that victim AS $V$ is the true origin, an attacker $M$ can append $V$ at the end of a forged \texttt{AS\_PATH}---for instance announcing \texttt{AS\_PATH = [M, V]} even though $M$ and $V$ have no peering link! This \textbf{Type-1 / Fake-Link Path Forgery} beats genuine 4-hop paths at Step 3 (\texttt{AS\_PATH} length), hijacking traffic while bypassing origin-only checks.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.5cm]
+    \node[blkgreen, minimum width=2.4cm] (v) {\textbf{AS 100 (Victim)}\\Owns \texttt{100.20.0.0/23}};
+    \node[blkblue, right=1.6cm of v, minimum width=2.2cm] (a2) {\textbf{AS 200}};
+    \node[blkblue, below=1.1cm of a2, minimum width=2.2cm] (a3) {\textbf{AS 300}};
+    \node[blkred, right=1.8cm of a3, minimum width=2.6cm] (m) {\textbf{AS 400 / AS 500}\\Attacker};
+    \node[blkamber, right=1.8cm of a2, minimum width=2.4cm] (obs) {\textbf{AS 600 (Observer)}};
+
+    \draw[thick, color=netPrimary] (v) -- (a2) -- (obs);
+    \draw[thick, color=netPrimary] (v) -- (a3) -- (a2);
+    \draw[thick, color=netPrimary] (a3) -- (m) -- (obs);
+    \draw[thick, color=netPrimary] (a2) -- (m);
+
+    \draw[darr] (m.north) -- node[right, font=\scriptsize, align=left] {1) Sub-prefix: \texttt{100.20.0.0/24}\\2) Forged Path: \texttt{[500, 100]}} (obs.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{VNIT Midsem W24 Topology Illustrating Sub-Prefix Hijack and AS-Path Forgery Against AS 100.}
+\label{fig:ch05_hijack}
+\end{figure}
+
+\subsection{Type 4: Route Leaks (RFC 7908 Types 1--6)}
+A \textbf{route leak} occurs when an AS propagates legitimate BGP announcements beyond their intended commercial scope, violating the Gao--Rexford valley-free invariant (Chapter~\ref{ch:ch04}). Because the origin ASN and \texttt{AS\_PATH} are cryptographically authentic, route leaks bypass RPKI ROV and BGPsec! RFC 7908 classifies six canonical leak patterns:
+\begin{enumerate}
+    \item \textbf{Type 1 (Hairpin Turn with Full Prefix):} A multi-homed customer learns a route from Provider $A$ and leaks it to Provider $B$. Because $B$ sees the customer as a customer link ($\mathrm{LOCAL\_PREF}$ highest!), $B$ routes global traffic \textit{through the tiny customer}, melting its links.
+    \item \textbf{Type 2 (Lateral ISP--ISP--ISP Leak):} Peer $A \to \text{AS } M \to \text{Peer } B$.
+    \item \textbf{Type 3 (Transit Provider to Lateral Peer):} Provider $A \to \text{AS } M \to \text{Peer } B$.
+    \item \textbf{Type 4 (Lateral Peer to Transit Provider):} Peer $A \to \text{AS } M \to \text{Provider } B$.
+    \item \textbf{Type 5 (Prefix Re-origination with Data-Plane Modification):} Stripping \texttt{AS\_PATH} and re-originating another AS's prefix.
+    \item \textbf{Type 6 (Accidental Leak of Internal Prefixes):} Exporting private or unaggregated internal $/24$ routes to the DFZ.
+\end{enumerate}
+
+\section{BGP Monitoring, Telemetry \& Hijack Detection}
+\label{sec:ch05_monitoring}
+
+Because BGP lacks built-in cryptographic alerts, operators rely on out-of-band global BGP collectors and algorithmic anomaly detection:
+\begin{itemize}
+    \item \textbf{RouteViews (University of Oregon) \& RIPE RIS:} Hundreds of volunteer BGP peers stream real-time RIB snapshots (every $2$--$8$ hours) and MRT \texttt{UPDATE} feeds.
+    \item \textbf{CAIDA AS-Relationships \& Prefix2AS Datasets:} Infer customer--provider--peer relationships and historical AS-to-prefix ownership mappings.
+    \item \textbf{BGPStream / ARTEMIS:} Sub-minute automated detection comparing live observed \texttt{(prefix, origin\_ASN, neighbor\_edge)} tuples against operator ground-truth tables.
+\end{itemize}
+
+\begin{exambox}{Official VNIT Lab 6: Detecting Prefix Hijacks \& AS-Path Forgery with Python}
+In Lab 6, students load CAIDA AS-level topologies and use Python's \texttt{ipaddress} module (\texttt{ip\_network}, \texttt{subnet\_of}, \texttt{supernet\_of}) to flag:
+\begin{enumerate}
+    \item \textbf{Exact or Sub-Prefix Hijack:} An observed \texttt{(prefix\_obs, origin\_obs)} where \texttt{prefix\_obs.subnet\_of(prefix\_reg)} holds, yet \texttt{origin\_obs != origin\_reg}.
+    \item \textbf{AS-Path Forgery:} An observed \texttt{AS\_PATH} containing an adjacency $(A_i, A_{i+1})$ absent from the verified CAIDA AS-relationship graph $G_{\mathrm{AS}}$, or exhibiting a valley violation ($\text{p2c}$ followed by $\text{c2p}$).
+\end{enumerate}
+\end{exambox}
+
+\section{Real-Time Hijack Detection: ARTEMIS \& Quantitative Blast-Radius Analysis}
+\label{sec:ch05_artemis}
+
+Because global BGP route leaks and sub-prefix hijacks propagate across the entire DFZ in under $90\text{ seconds}$, manual notification via mailing lists (NANOG) takes hours too long. \textbf{ARTEMIS} (Sermpezis et al., IEEE/ACM ToN 2018) shifts detection from third-party heuristics to \textbf{self-operated ground-truth monitoring}:
+\begin{enumerate}
+    \item \textbf{Local Ground-Truth Configuration:} Each victim AS maintains an authoritative list of its own prefixes, authorized origin ASNs, and valid upstream neighbor ASNs.
+    \item \textbf{Sub-Second Streaming Ingestion:} ARTEMIS subscribes simultaneously to live BGPStream (RouteViews/RIPE RIS) and local BMP (BGP Monitoring Protocol) feeds. Any mismatch in \texttt{(prefix, origin)} or unauthorized \texttt{(origin, upstream\_neighbor)} link fires an immediate alert within $2\text{--}10\text{ seconds}$.
+    \item \textbf{Automated Self-Defense Mitigation:} Upon detecting a \texttt{/23} exact or sub-prefix hijack, ARTEMIS automatically instructs the victim's border routers to inject matching \texttt{/24} more-specific prefixes (fighting LPM with LPM!) or activate pre-staged scrubbing tunnels via BGP communities.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.5cm} p{2.5cm} X}
+\toprule
+Attack Vector & Blast Radius & Bypasses RPKI ROV? & Primary Mitigation \\
+\midrule
+Exact-Prefix Hijack & Partial (Hop/LP) & No (Dropped by ROV) & RPKI ROV + IRR/RADb Prefix Filters \\
+Sub-Prefix Hijack ($m'>m$) & Global ($\sim 100\%$) & No (If \texttt{maxLen} tight) & Tight ROA \texttt{maxLen} + Automated Deaggregation \\
+AS-Path Forgery (Type 3) & Moderate--High & \textbf{Yes} (Origin matches) & BGPsec / Peer-Lock / ARTEMIS Neighbor Check \\
+Route Leak (RFC 7908) & High (Transit overload) & \textbf{Yes} (Valid origin \& path) & ASPA (RPKI) + RFC 9234 \texttt{Only-To-Customer (OTC)} \\
+\bottomrule
+\end{tabularx}
+\caption{Comparative Threat Matrix of BGP Attacks Against RPKI ROV and Modern Defenses.}
+\label{tab:ch05_threat_matrix}
+\end{table}
+
+\section{Forensic Case Study: 2019 Safe Host / Verizon Route Leak \& Mitigations}
+\label{sec:ch05_forensics}
+
+On June 24, 2019, a small Swiss colocation provider (\textbf{Safe Host}, AS 21217) accidentally leaked BGP optimizer-generated more-specific routes learned from China Telecom into its transit customer/peer \textbf{DQE Communications} (AS 33154), which forwarded them onward into Tier-1 \textbf{Allegheny / Verizon} (AS 701) without customer-cone prefix filters (\texttt{IRR max-prefix} limits). Because the leaked \texttt{/24}s were more specific than Cloudflare, Amazon, and Linode's \texttt{/21}--\texttt{/22} blocks, Verizon preferred the leaked customer path (Step 1 \texttt{LOCAL\_PREF} + LPM), draining massive North American web traffic through a tiny regional fiber link and knocking out major services for over 2 hours!
+
+\begin{netbox}{Operational Defense-in-Depth Checklist (MANRS Actions 1--4)}
+To eliminate hijack and leak propagation, the \textbf{Mutually Agreed Norms for Routing Security (MANRS)} initiative mandates four concrete operator controls:
+\begin{enumerate}
+    \item \textbf{Filtering:} Maintain strict automated IRR/RPKI prefix-filter lists (\texttt{bgpq4}) and \texttt{maximum-prefix} limits on every customer eBGP session.
+    \item \textbf{Anti-Spoofing:} Deploy uRPF (Unicast Reverse Path Forwarding, BCP 38) at access edges to block source-IP DDoS spoofing.
+    \item \textbf{Coordination:} Maintain accurate PeeringDB, WHOIS, and NOC abuse contacts for rapid incident response.
+    \item \textbf{Global Validation:} Publish signed RPKI ROAs for all originated prefixes and enforce ROV drops on peers/transits.
+\end{enumerate}
+\end{netbox}
+
+\section{IRR Prefix Filters (\texttt{bgpq4}) \& Maximum-Prefix Session Limits}
+\label{sec:ch05_irr}
+
+Before RPKI gained wide traction, operators relied on \textbf{Internet Routing Registries (IRR)} (RADb, RIPE DB, ARIN IRR) storing \texttt{route} and \texttt{as-set} objects. Tools like \texttt{bgpq4} compile an AS-SET recursively into router prefix-lists applied on eBGP customer ingress, blocking accidental leaks of tier-1 full tables. Pairing IRR filters with hard \texttt{maximum-prefix} session tear-down thresholds (e.g., tear down customer session if routes jump $> 2\times$ normal baseline) stops catastrophic leaks within milliseconds, while \textbf{Peer-Lock} explicitly forbids non-Tier-1 customers from ever announcing paths containing Tier-1 ASNs!
+
+\begin{tracebox}{Worked Sub-Prefix Hijack Blast-Radius Calculation}
+Suppose Victim AS 100 announces \texttt{198.51.100.0/22} ($1{,}024$ IP addresses) across 4 equidistant Tier-1 peers.
+\begin{enumerate}
+    \item \textbf{Exact-Prefix Attack (\texttt{/22} from AS 666):} AS 666 captures only the fraction of ASes whose shortest path to AS 666 beats AS 100 (typically $20\text{--}45\%$ of global ASes).
+    \item \textbf{Sub-Prefix Attack (\texttt{198.51.100.0/24} and \texttt{198.51.101.0/24} from AS 666):} Because $/24 > /22$ in Longest Prefix Match everywhere, AS 666 captures \textbf{$100\%$ of global traffic} targeting the $512$ hosts inside \texttt{.100.0/24} and \texttt{.101.0/24}, while the upper half (\texttt{.102.0/23}) remains reachable at AS 100!
+\end{enumerate}
+\end{tracebox}
+
+\section{Timeline of BGP Hijack Propagation \& Convergence Delay}
+\label{sec:ch05_timeline}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11.0cm, height=5.0cm,
+    xlabel={Elapsed Time Since Malicious Sub-Prefix Injection (Seconds)},
+    ylabel={Fraction of Global ASes Diverted (\%)},
+    xmin=0, xmax=180, ymin=0, ymax=105,
+    grid=both, grid style={gray!20},
+    legend pos=south east,
+    title={\sffamily\bfseries Sub-Prefix Hijack Global Propagation vs.\ ARTEMIS Automated Defense}
+]
+\addplot[thick, color=netAccent] coordinates {(0,0) (10,18) (25,52) (45,81) (75,95) (120,98) (180,98)};
+\addlegendentry{Unmitigated Sub-Prefix Hijack}
+\addplot[thick, color=netGreen] coordinates {(0,0) (10,18) (15,24) (20,12) (35,3) (60,1) (180,1)};
+\addlegendentry{ARTEMIS Detection ($8\text{ s}$) + Self-Deaggregation}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Typical Global AS Hijack Capture Curve vs.\ Automated ARTEMIS Mitigation Timeline.}
+\label{fig:ch05_hijack_curve}
+\end{figure}
+
+Observe in Figure~\ref{fig:ch05_hijack_curve} that without automated monitoring, $> 90\%$ of global ASes converge onto a sub-prefix hijack within $60\text{--}90\text{ seconds}$ (bounded mainly by MRAI timers). Automated detection pipelines like ARTEMIS slash impact duration from hours to under $30\text{ seconds}$.
+
+\begin{tracebox}{Worked CAIDA Path-Forgery Forensic Audit}
+Given CAIDA verified adjacencies $\{(100,200),\allowbreak (100,300),\allowbreak (200,300),\allowbreak (200,600),\allowbreak (300,400),\allowbreak (400,500),\allowbreak (500,600)\}$ and origin $\langle \texttt{100.20.0.0/23}, \text{AS } 100 \rangle$, audit three received announcements at AS 600:
+\begin{itemize}
+    \item \texttt{[600, 500, 400, 300, 100]} for \texttt{100.20.0.0/23}: Every edge exists in $G_{\mathrm{AS}}$, origin matches $100$ $\implies$ \textbf{VALID}.
+    \item \texttt{[600, 500, 100]} for \texttt{100.20.0.0/23}: Origin matches $100$ (bypasses RPKI ROV!), \textit{but} edge $(500, 100) \notin E(G_{\mathrm{AS}})$ $\implies$ \textbf{AS\_PATH\_\allowbreak FORGERY}.
+    \item \texttt{[600, 500, 400]} for \texttt{100.20.0.0/24}: \texttt{/24} is a proper subnet of \texttt{/23} and origin $400 \neq 100$ $\implies$ \textbf{SUB\_PREFIX\_\allowbreak HIJACK}.
+\end{itemize}
+\end{tracebox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch05_exercises}
+
+BGP's implicit trust allows exact-prefix hijacks, globally catastrophic sub-prefix hijacks, AS-path forgery, and RFC 7908 valley-violating route leaks. Monitoring frameworks (RouteViews, RIPE RIS, CAIDA, ARTEMIS) detect anomalies in seconds, motivating cryptographic control-plane defenses (Chapter~\ref{ch:ch06}).
+
+\begin{enumerate}
+    \item Why does a sub-prefix hijack (\texttt{/24} vs.\ \texttt{/23}) capture traffic globally even when the victim AS has shorter \texttt{AS\_PATH} or higher \texttt{LOCAL\_PREF}?
+    \item Explain why RPKI Route Origin Validation (ROV) stops Type-1 and Type-2 prefix hijacks, yet fails against Type-3 AS-Path forgery and Type-1 route leaks.
+    \item Trace an RFC 7908 Type-1 route leak for a dual-homed enterprise AS 65010 connected to Tier-1 ISPs AS 174 and AS 3356. Why does AS 3356 prefer routing through AS 65010?
+    \item Write pseudocode using \texttt{ipaddress.ip\_network} to distinguish a benign deaggregation announcement (same origin ASN) from a sub-prefix hijack (different origin ASN).
+    \item How can an attacker perform a stealthy \textbf{MitM BGP hijack} (intercepting traffic without causing an outage)? Hint: consider selective \texttt{AS\_PATH} poisoning toward the victim's providers.
+    \item Explain how \textbf{Peer-Lock} blocks AS-Path forgery and route leaks involving Tier-1 carriers without requiring cryptographic protocol extensions.
+    \item Why do Internet BGP filters commonly drop announcements longer than \texttt{/24} in IPv4 and \texttt{/48} in IPv6, and how does this limit defensive deaggregation against a \texttt{/24} hijack?
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: BGP Hijack Taxonomy (2023/2024 PYQs)}
+Always differentiate the three primary BGP threats clearly: (1) \textbf{Exact-Prefix Hijack} (splits Internet along hop-count/LP), (2) \textbf{Sub-Prefix Hijack} (captures $\sim 100\%$ via LPM), and (3) \textbf{AS-Path Forgery} (evades origin-only RPKI ROV), plus RFC 7908 \textbf{Route Leaks}.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 5)}
+\textbf{Core Lab Link:} Official VNIT Lab 6 (\textit{CAIDA AS-Level Topology + Prefix Hijack / Forgery Detection}).\\
+\textbf{Seminal Papers:} Ballani, Francis, \& Zhang (SIGCOMM 2007), \textit{A Study of Prefix Hijacking and Interception in the Internet}; Sermpezis et al.\ (ToN 2018), \textit{ARTEMIS}; Sriram et al.\ (RFC 7908, Route Leak Taxonomy).
+\end{netbox}
+\clearpage

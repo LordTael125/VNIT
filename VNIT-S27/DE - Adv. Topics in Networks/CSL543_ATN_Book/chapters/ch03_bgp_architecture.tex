@@ -1,0 +1,265 @@
+% ==============================================================================
+% ch03_bgp_architecture.tex
+% ==============================================================================
+\chapter{Inter-Domain Routing \& BGP-4 Architecture}
+\label{ch:ch03}
+
+\begin{objbox}{CO1 --- Border Gateway Protocol (BGP-4), Sessions \& Decision Process}
+\begin{itemize}
+    \item Distinguish Autonomous Systems (ASes), eBGP vs.\ iBGP semantics, and the role of BGP as a path-vector protocol.
+    \item Explain the iBGP split-horizon rule and solve $O(N^2)$ scaling limits via Route Reflectors (RRs) and Confederations.
+    \item Inspect BGP wire messages (\texttt{OPEN}, \texttt{UPDATE}, \texttt{KEEPALIVE}, \texttt{NOTIFICATION}) and core path attributes.
+    \item Execute the complete 11-step BGP Best-Path Decision Process across multi-homed scenarios.
+\end{itemize}
+\end{objbox}
+
+\section{Autonomous Systems and Path-Vector Routing}
+\label{sec:ch03_as_pathvector}
+
+The global Internet comprises roughly $75{,}000+$ active \textbf{Autonomous Systems (ASes)}---collections of IP prefixes under a single administrative routing policy identified by a 16-bit or 32-bit ASN (RFC 6793). While IGPs minimize additive path costs inside an AS, \textbf{BGP-4 (RFC 4271)} operates between ASes as a \textbf{path-vector} protocol over TCP port \textbf{179}.
+
+Unlike distance-vector protocols (which only announce cost), every BGP route carries the full ordered sequence of traversed ASNs in the \texttt{AS\_PATH} attribute. Loop detection is immediate and stateless: when AS $X$ receives an \texttt{UPDATE} whose \texttt{AS\_PATH} already contains $X$, it rejects the announcement.
+
+\section{eBGP vs.\ iBGP, Full-Mesh Rule \& Scaling}
+\label{sec:ch03_ebgp_ibgp}
+
+BGP operates in two distinct modes depending on whether the peer resides in a different AS or the same AS:
+\begin{itemize}
+    \item \textbf{External BGP (eBGP):} Sessions between border routers of different ASes (typically directly connected, $\mathrm{TTL}=1$). Upon export over eBGP, the speaker prepends its own ASN to \texttt{AS\_PATH}, sets \texttt{NEXT\_HOP} to its own interface IP, and strips \texttt{LOCAL\_PREF}.
+    \item \textbf{Internal BGP (iBGP):} Sessions between routers within the \textit{same} AS (typically established between loopback IPs over the IGP). Crucially, iBGP speakers do \textbf{not} modify \texttt{AS\_PATH} and preserve the eBGP \texttt{NEXT\_HOP} (unless \texttt{next-hop-self} is configured).
+\end{itemize}
+
+\subsection{The iBGP Split-Horizon Rule and $O(N^2)$ Scaling Problem}
+Because iBGP does not prepend ASNs, it cannot use \texttt{AS\_PATH} to detect intra-AS loops. Consequently, RFC 4271 mandates the \textbf{iBGP split-horizon rule}: \textit{a route learned from one iBGP peer must never be re-advertised to another iBGP peer}. Without mitigation, this forces all $N$ BGP speakers in an AS to form a \textbf{full mesh} of $N(N-1)/2$ TCP connections. Two scaling architectures eliminate the full mesh:
+\begin{enumerate}
+    \item \textbf{Route Reflectors (RR, RFC 4456):} Designated RR routers relax split-horizon by reflecting routes among \textit{clients} and \textit{non-clients} using rules summarized in Table~\ref{tab:ch03_rr}. Loops are prevented by two non-transitive attributes: \texttt{ORIGINATOR\_ID} and \texttt{CLUSTER\_LIST}.
+    \item \textbf{BGP Confederations (RFC 5065):} Splits one external AS into multiple private sub-ASes (from 64512--65534), each internally full-meshed, interconnected via modified eBGP sessions that preserve \texttt{LOCAL\_PREF} and \texttt{MED}.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.6cm} c c c}
+\toprule
+Route Learned From & Reflect to eBGP Peers? & Reflect to RR Clients? & Reflect to Non-Clients? \\
+\midrule
+eBGP Peer & Yes & Yes & Yes \\
+RR Client & Yes & Yes & Yes \\
+RR Non-Client & Yes & Yes & \textbf{No} \\
+\bottomrule
+\end{tabularx}
+\caption{Route Reflector Forwarding Matrix (RFC 4456).}
+\label{tab:ch03_rr}
+\end{table}
+
+\section{BGP Protocol Messages and Path Attributes}
+\label{sec:ch03_messages}
+
+BGP relies on TCP for reliable, ordered delivery and defines four core message types (plus \texttt{ROUTE-REFRESH}, RFC 2918):
+\begin{enumerate}
+    \item \textbf{\texttt{OPEN}:} Exchanges BGP version (4), local ASN, Hold Time (typically $90\text{ s}$ or $180\text{ s}$), BGP Identifier (router ID), and optional capabilities (4-byte ASN, Multiprotocol BGP for IPv6/EVPN, Graceful Restart).
+    \item \textbf{\texttt{UPDATE}:} Carries \textit{Withdrawn Routes} (prefixes no longer reachable), \textit{Path Attributes}, and \textit{Network Layer Reachability Information (NLRI)} (new/updated prefixes).
+    \item \textbf{\texttt{KEEPALIVE}:} 19-byte header sent every $\mathrm{HoldTime}/3$ seconds to confirm session liveness.
+    \item \textbf{\texttt{NOTIFICATION}:} Reports protocol or FSM errors and immediately closes the TCP session.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (6.0, 2.35) {BGP-4 \texttt{UPDATE} Message Wire Structure (RFC 4271)};
+    \node[pkt, fill=netPrimary!12, minimum width=2.8cm] (hdr) at (1.4, 1.7) {Marker (16B) + Len (2B) + Type=2 (1B)};
+    \node[pkt, fill=netAccent!12, minimum width=1.6cm, right=of hdr] (wlen) {Withdrawn Len (2B)};
+    \node[pkt, fill=netAccent!8, minimum width=2.2cm, right=of wlen] (with) {Withdrawn Routes (Var)};
+    \node[pkt, fill=netSecondary!15, minimum width=1.8cm, right=of with] (tlen) {Total Attr Len (2B)};
+    \node[pkt, fill=netSecondary!10, minimum width=2.2cm, right=of tlen] (attr) {Path Attributes (Var)};
+    \node[pkt, fill=netGreen!15, minimum width=1.8cm, right=of attr] (nlri) {NLRI Prefixes (Var)};
+
+    % RIB pipeline below
+    \node[blkblue, minimum width=2.7cm] (adjin) at (2.2, 0.1) {\textbf{Adj-RIB-In}\\(Raw Learned Routes)};
+    \node[blkamber, right=0.8cm of adjin, minimum width=2.7cm] (loc) {\textbf{Loc-RIB}\\(Best Path Selection)};
+    \node[blkgreen, right=0.8cm of loc, minimum width=2.7cm] (adjout) {\textbf{Adj-RIB-Out}\\(Export Filter $\to$ Peers)};
+
+    \draw[arr] (adjin) -- node[above, font=\tiny] {Import Policy} (loc);
+    \draw[arr] (loc) -- node[above, font=\tiny] {Export Policy} (adjout);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{BGP \texttt{UPDATE} Wire Layout (Top) and Router Adj-RIB-In / Loc-RIB / Adj-RIB-Out Pipeline (Bottom).}
+\label{fig:ch03_update}
+\end{figure}
+
+Path Attributes fall into four categories:
+\begin{itemize}
+    \item \textbf{Well-Known Mandatory:} Must appear in every \texttt{UPDATE} with NLRI: \texttt{ORIGIN} (IGP $<$ EGP $<$ Incomplete), \texttt{AS\_PATH}, and \texttt{NEXT\_HOP}.
+    \item \textbf{Well-Known Discretionary:} Recognized by all speakers, optional: \texttt{LOCAL\_PREF} (intra-AS exit preference), \texttt{ATOMIC\_AGGREGATE}.
+    \item \textbf{Optional Transitive:} Unknown speakers propagate them unchanged (partial bit set): \texttt{AGGREGATOR}, \texttt{COMMUNITY} (RFC 1997, e.g., \texttt{NO\_EXPORT}).
+    \item \textbf{Optional Non-Transitive:} Never propagated across ASes: \texttt{MED} (Multi-Exit Discriminator, hints preferred ingress link to neighbor AS), \texttt{ORIGINATOR\_ID}, \texttt{CLUSTER\_LIST}.
+\end{itemize}
+
+\section{The Complete 11-Step BGP Best-Path Decision Process}
+\label{sec:ch03_decision}
+
+When multiple valid routes (with resolved \texttt{NEXT\_HOP} and loop-free \texttt{AS\_PATH}) exist for the same prefix in \texttt{Adj-RIB-In}, a BGP router breaks ties strictly in the following order (Cisco/FRR/RFC 4271 canonical ladder, including vendor Weight at step 0):
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}c >{\bfseries}p{3.4cm} X c}
+\toprule
+Step & Attribute / Rule & Preference Criterion & Scope \\
+\midrule
+0 & \texttt{WEIGHT} (Cisco/FRR local) & Prefer \textbf{highest} locally assigned weight (default 0) & Local router \\
+1 & \texttt{LOCAL\_PREF} & Prefer \textbf{highest} Local Preference (default 100) & Whole AS \\
+2 & Locally Originated & Prefer routes originated locally (\texttt{network}/\texttt{aggregate}) over learned & Local router \\
+3 & \texttt{AS\_PATH} Length & Prefer \textbf{shortest} \texttt{AS\_PATH} (number of AS hops; AS\_SET = 1) & Global \\
+4 & \texttt{ORIGIN} Type & Prefer lowest code: $\mathrm{IGP}\ (0) < \mathrm{EGP}\ (1) < \mathrm{Incomplete}\ (?)$ & Global \\
+5 & \texttt{MED} & Prefer \textbf{lowest} Multi-Exit Discriminator (compared only if same neighbor AS) & Neighbor pair \\
+6 & eBGP over iBGP & Prefer \textbf{eBGP}-learned path over \textbf{iBGP}-learned path (hot-potato bias) & Intra-AS \\
+7 & IGP Cost to \texttt{NEXT\_HOP} & Prefer \textbf{lowest} OSPF/IS-IS cost to reach BGP \texttt{NEXT\_HOP} & Intra-AS \\
+8 & BGP Multipath (Optional) & If enabled and tied through Step 7, install up to $k$ paths in FIB & Local router \\
+9 & Route Age (eBGP) & Prefer \textbf{oldest} (most stable) eBGP route to avoid flap churn & Local router \\
+10 & Lowest Router ID & Prefer path from peer with \textbf{lowest} BGP Router ID (or \texttt{ORIGINATOR\_ID}) & Tie-breaker \\
+11 & Lowest Peer IP Address & Final deterministic tie-breaker: lowest neighbor IP address & Tie-breaker \\
+\bottomrule
+\end{tabularx}
+\caption{Canonical 11-Step BGP Best-Path Selection Process.}
+\label{tab:ch03_decision}
+\end{table}
+
+\begin{tracebox}{Worked 11-Step BGP Best-Path Trace}
+Router $R_1$ inside AS 500 learns three candidate routes to prefix \texttt{198.51.100.0/24} (all with Weight 0 and valid \texttt{NEXT\_HOP}):
+\begin{itemize}
+    \item \textbf{Path A} (from eBGP peer \texttt{192.0.2.1}, Router ID \texttt{1.1.1.1}): \texttt{LOC\_PREF}=100, \texttt{AS\_PATH}=[200, 100], \texttt{ORIGIN}=IGP, \texttt{MED}=50, IGP cost=20.
+    \item \textbf{Path B} (from iBGP peer \texttt{10.0.0.2}, Router ID \texttt{2.2.2.2}): \texttt{LOC\_PREF}=150, \texttt{AS\_PATH}=[300, 400, 100], \texttt{ORIGIN}=Incomplete, \texttt{MED}=10, IGP cost=40.
+    \item \textbf{Path C} (from eBGP peer \texttt{192.0.2.5}, Router ID \texttt{0.0.0.9}): \texttt{LOC\_PREF}=100, \texttt{AS\_PATH}=[200, 100], \texttt{ORIGIN}=IGP, \texttt{MED}=20, IGP cost=35.
+\end{itemize}
+\textbf{Evaluation:}
+\begin{enumerate}
+    \item Step 1 (\texttt{LOCAL\_PREF}): Path B has $150 > 100$. \textbf{Path B wins immediately!} Despite having a longer \texttt{AS\_PATH} (3 vs.\ 2), worse \texttt{ORIGIN}, higher IGP cost, and being iBGP, policy (\texttt{LOCAL\_PREF}) overrides path length.
+    \item Now suppose an operator resets Path B's \texttt{LOCAL\_PREF} to $100$. All three tie on Weight (0), \texttt{LOCAL\_PREF} (100), and non-local origin.
+    \item Step 3 (\texttt{AS\_PATH} Length): Path B has length 3; Paths A and C have length 2 $\Rightarrow$ Path B is eliminated.
+    \item Step 4 (\texttt{ORIGIN}): Both A and C are \texttt{IGP} (tie).
+    \item Step 5 (\texttt{MED}): Both A and C arrive from neighbor AS 200, so MEDs are compared. Path C has $\mathrm{MED}=20 < 50$ $\Rightarrow$ \textbf{Path C wins} at Step 5 (even though Path A has lower IGP cost and lower eBGP status).
+\end{enumerate}
+\end{tracebox}
+
+\section{BGP Finite State Machine (FSM) \& Route Flap Damping}
+\label{sec:ch03_fsm_rfd}
+
+Every eBGP and iBGP session maintains a 6-state Finite State Machine over TCP port 179 (Figure~\ref{fig:ch03_fsm}):
+\begin{enumerate}
+    \item \textbf{\texttt{Idle}:} Initial state; refuses incoming TCP connections until configured peer start event triggers outbound TCP SYN (\texttt{ConnectRetry} timer started).
+    \item \textbf{\texttt{Connect} / \texttt{Active}:} In \texttt{Connect}, awaits TCP 3-way handshake completion. If TCP fails, transitions to \texttt{Active} (retrying active TCP connects) until socket opens.
+    \item \textbf{\texttt{OpenSent} / \texttt{OpenConfirm}:} Sends \texttt{OPEN} message (ASN, Hold Time, Capabilities), validates peer's \texttt{OPEN}, sends initial \texttt{KEEPALIVE}, and awaits peer's \texttt{KEEPALIVE}.
+    \item \textbf{\texttt{Established}:} Full steady state exchanging \texttt{UPDATE}, \texttt{KEEPALIVE}, and \texttt{ROUTE-REFRESH} messages. Any Hold-Timer expiry ($90\text{--}180\text{ s}$) or malformed message triggers \texttt{NOTIFICATION} and drops back to \texttt{Idle}.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blk, minimum width=2.0cm] (idle) {\textbf{Idle}};
+    \node[blkblue, right=1.1cm of idle, minimum width=2.1cm] (conn) {\textbf{Connect}};
+    \node[blkamber, below=0.9cm of conn, minimum width=2.1cm] (act) {\textbf{Active}};
+    \node[blkblue, right=1.2cm of conn, minimum width=2.2cm] (os) {\textbf{OpenSent}};
+    \node[blkpurple, right=1.2cm of os, minimum width=2.4cm] (oc) {\textbf{OpenConfirm}};
+    \node[blkgreen, right=1.2cm of oc, minimum width=2.5cm] (est) {\textbf{Established}\\(\texttt{UPDATE} Flow)};
+
+    \draw[arr] (idle) -- node[above, font=\tiny] {Start} (conn);
+    \draw[arr] (conn) -- node[above, font=\tiny] {TCP OK} (os);
+    \draw[biarr] (conn) -- node[right, font=\tiny] {Retry} (act);
+    \draw[arr] (act.east) -| (os.south);
+    \draw[arr] (os) -- node[above, font=\tiny] {\texttt{OPEN} OK} (oc);
+    \draw[arr] (oc) -- node[above, font=\tiny] {\texttt{KEEPALIVE}} (est);
+    \draw[darr] (est.north) to[bend right=25] node[above, font=\tiny] {\texttt{NOTIFICATION} / Hold Timeout} (idle.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Six-State BGP-4 Session Finite State Machine (RFC 4271).}
+\label{fig:ch03_fsm}
+\end{figure}
+
+\subsection{BGP Convergence Delay, MRAI \& Route Flap Damping}
+During major link failures, BGP path exploration can generate millions of transient \texttt{UPDATE}s across the DFZ. Two mechanisms stabilize the control plane:
+\begin{itemize}
+    \item \textbf{Minimum Route Advertisement Interval (MRAI, default $30\text{ s}$ eBGP / $5\text{ s}$ iBGP):} Batches consecutive updates to the same prefix before transmitting, damping transient path-hunting chatter at the cost of slower convergence.
+    \item \textbf{Route Flap Damping (RFD, RFC 2439 / RIPE-580):} Assigns an exponentially decaying penalty ($+1000$ per withdraw, half-life $15\text{ min}$) to unstable prefixes; if penalty exceeds the \textit{suppress threshold}, the route is quarantined until stability returns. Aggressive RFD thresholds were later relaxed (RIPE-580) because healthy multi-homed prefixes triggered false-positive suppression during global path hunting.
+\end{itemize}
+
+\section{MP-BGP Extensions, Graceful Restart \& ADD-PATH}
+\label{sec:ch03_mpbgp_addpath}
+
+Modern networks extend RFC 4271 using negotiated \texttt{OPEN} capabilities:
+\begin{enumerate}
+    \item \textbf{Multiprotocol BGP (MP-BGP, RFC 4760):} Introduces \texttt{MP\_REACH\_NLRI} and \texttt{MP\_UNREACH\_NLRI} carrying Address Family Identifiers (\textbf{AFI/SAFI}) for IPv6 Unicast, L3VPN VPNv4/VPNv6, EVPN VXLAN MAC/IP routes, and BGP FlowSpec over a single TCP control session.
+    \item \textbf{BGP ADD-PATH (RFC 7911):} Normally, a Route Reflector advertises \textit{only} its single best path per prefix, hiding alternate backup routes from RR clients and breaking BGP Multipath / fast failover! ADD-PATH attaches a 4-byte Path Identifier to each NLRI so an RR can advertise $k$ diverse next-hop paths simultaneously to clients without oscillation.
+    \item \textbf{Graceful Restart (RFC 4724):} Allows a router undergoing control-plane BGP daemon reboot to signal peers via the \texttt{R-bit} capability to keep forwarding packets along stale FIB entries for up to $120\text{ s}$ (\texttt{End-of-RIB} marker), enabling hitless software upgrades.
+\end{enumerate}
+
+\begin{pitfallbox}{iBGP Next-Hop Unreachability \& Route Reflection Blackholes}
+A classic operational outage occurs when an edge router redistributes an external eBGP route into iBGP without setting \texttt{next-hop-self}. Internal routers receive the route with \texttt{NEXT\_HOP} equal to the remote ISP's /30 interface IP; because that /30 subnet is absent from the internal OSPF/IS-IS table, Step 0 of the BGP decision process marks the route \textbf{inaccessible} and silently drops all traffic! Always advertise border loopbacks into IGP and apply \texttt{next-hop-self} on eBGP-to-iBGP boundaries.
+\end{pitfallbox}
+
+\section{BGP Table Growth, Memory Sizing \& Confederation Design}
+\label{sec:ch03_table_scaling}
+
+With the global IPv4 Default-Free Zone (DFZ) surpassing $950{,}000$ active prefixes and IPv6 exceeding $200{,}000$ prefixes, a full-table BGP border router connected to $6$ transit/IXP peers stores $6 \times 1.15\text{M} \approx 6.9\text{ million}$ candidate paths across \texttt{Adj-RIB-In} alongside $1.15\text{M}$ selected routes in \texttt{Loc-RIB} and hardware FIB TCAM/SRAM!
+
+\begin{tracebox}{Worked BGP Confederation vs.\ Route Reflector Comparison}
+Suppose an ISP operates $N = 60$ core/edge BGP routers split into 3 regional POPs of 20 routers each:
+\begin{itemize}
+    \item \textbf{Pure iBGP Full Mesh:} Requires $60 \times 59 / 2 = \mathbf{1{,}770}$ TCP sessions; adding 1 router requires updating 60 router configs!
+    \item \textbf{Dual Route Reflectors (2 RRs):} Each of 58 clients peers with both RRs plus 1 RR-to-RR link $= 2(58) + 1 = \mathbf{117}$ sessions ($15\times$ reduction).
+    \item \textbf{3-Sub-AS Confederation (AS 65001, 65002, 65003):} Each PoP runs a 20-router internal mesh ($3 \times 190 = 570$ internal sessions) plus 3 Confederation-eBGP links, preserving independent regional IGP topologies cleanly.
+\end{itemize}
+\end{tracebox}
+
+\section{BGP Monitoring Protocol (BMP) \& Route-Refresh Mechanics}
+\label{sec:ch03_bmp}
+
+Historically, inspecting a peer's \textit{rejected} pre-policy routes (\texttt{Adj-RIB-In}) required screen-scraping router CLIs. \textbf{BMP (RFC 7854)} streams continuous \texttt{Route Monitoring}, \texttt{Peer Up/Down}, and \texttt{Stats Reports} directly from routers over TCP to central telemetry collectors---exposing both pre-policy and post-policy RIBs in real time without impacting BGP forwarding performance.
+
+Furthermore, changing an import route-map previously forced tearing down the BGP session (\texttt{hard reset}), dropping customer traffic for minutes. \textbf{Route Refresh (RFC 2918)} and \textbf{Enhanced Route Refresh (RFC 7313)} allow a router to request a non-disruptive re-advertisement (\texttt{BoRR} / \texttt{EoRR} delimiters) of the neighbor's \texttt{Adj-RIB-Out} while keeping the \texttt{Established} TCP session and FIB intact!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.7cm} p{2.7cm} X}
+\toprule
+BGP Mechanism & Message / RFC & Disruption? & Operational Purpose \\
+\midrule
+Hard Reset & \texttt{NOTIFICATION} & Full drop & Tears down TCP 179 and clears entire RIB/FIB. \\
+Route Refresh & \texttt{Type 5 (RFC 2918)} & Zero drops & Re-requests peer's Adj-RIB-Out after import policy edit. \\
+Graceful Restart & \texttt{OPEN Cap (4724)} & Zero drops & Preserves stale FIB entries across control-plane reboot. \\
+BMP Telemetry & \texttt{RFC 7854} & Out-of-band & Streams raw pre-policy Adj-RIB-In routes to collectors. \\
+\bottomrule
+\end{tabularx}
+\caption{Operational BGP Session Management and Non-Disruptive Policy Tools.}
+\label{tab:ch03_ops}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch03_exercises}
+
+BGP-4 scales inter-domain reachability across $75{,}000+$ ASes through path-vector loop prevention, Route Reflectors/Confederations, and a deterministic 11-step attribute ladder where administrative policy (\texttt{LOCAL\_PREF}) dominates topological length (\texttt{AS\_PATH}).
+
+\begin{enumerate}
+    \item Why does BGP require an underlying IGP (such as OSPF or IS-IS) inside an AS even when all border routers run iBGP?
+    \item Explain the function of \texttt{ORIGINATOR\_ID} and \texttt{CLUSTER\_LIST} in preventing loops across hierarchical Route Reflectors.
+    \item Two candidate routes to \texttt{203.0.113.0/24} tie through Step 5: Path $X$ is learned via iBGP from an ASBR with IGP cost 5, while Path $Y$ is learned via eBGP on a local interface with IGP cost 0 (actually eBGP vs.\ iBGP). Which path wins, and at which step?
+    \item Under what conditions does a BGP router compare \texttt{MED} values between two paths? What is \texttt{always-compare-med}, and why can enabling it carelessly cause oscillations?
+    \item Write the BGP \texttt{COMMUNITY} behavior of \texttt{NO\_EXPORT} (\texttt{0xFFFFFF01}) and \texttt{NO\_ADVERTISE} (\texttt{0xFFFFFF02}), and describe an inbound traffic-engineering use case for communities.
+    \item Explain how \textbf{BGP ADD-PATH (RFC 7911)} solves Route Reflector path hiding when two edge routers connect to different upstream providers for active/active ECMP load sharing.
+    \item Calculate the total number of BGP RIB path entries stored on a border router receiving a full $950{,}000$-prefix IPv4 table from 4 eBGP transit peers and 2 iBGP Route Reflectors.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: BGP 11-Step Selection \& AS-Path Ordering}
+Remember the reading convention for \texttt{AS\_PATH}: the rightmost ASN is the \textbf{Origin AS} (first announcer), and each transit AS prepends its own ASN on the left upon eBGP export. Never skip Step 1 (\texttt{LOCAL\_PREF}) when comparing paths!
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 3)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 4.6 (Inter-AS Routing: BGP); Tanenbaum Ch.\ 5.6.7.\\
+\textbf{Seminal Standards \& Papers:} Rekhter, Li, \& Hares (RFC 4271, BGP-4); Bates et al.\ (RFC 4456, BGP Route Reflection); Labovitz et al.\ (SIGCOMM 2000), \textit{Delayed Internet Routing Convergence}.
+\end{netbox}
+\clearpage

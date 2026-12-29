@@ -1,0 +1,190 @@
+% ==============================================================================
+% Chapter 15: Instance-Based Learning (KNN, Distance Weighting, KD-Trees, CBR)
+% ==============================================================================
+\chapter{Instance-Based Learning: \texorpdfstring{$k$}{k}-NN, KD-Trees, and Case-Based Reasoning}
+\label{ch:instance_based}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 5 | CO1, CO2, CO4)}
+\textbf{Topics Covered:} Eager vs.\ Lazy learning; \textbf{$k$-Nearest Neighbors ($k$-NN)} classification \& regression; Distance metrics (Euclidean, Manhattan, Minkowski, Cosine, Mahalanobis); Distance-weighted $k$-NN (Shepard's method); Voronoi tessellations; Spatial indexing (\texttt{KD-Trees} \& Ball Trees); Curse of Dimensionality; \textbf{Case-Based Reasoning (\texttt{CBR})} and Lazy Decision Trees (VNIT PYQ).\\
+\textbf{Learning Outcomes:} Hand-trace $k$-NN queries (VNIT 2024 Midsem Q2 \& 2022 Endsem Q4b), analyze time/space complexity, construct 2D KD-trees, and critique eager vs.\ lazy decision trees.
+\end{notebox}
+
+\section{Eager vs.\ Lazy Learning}
+
+\begin{itemize}
+    \item \textbf{Eager Learners} (Decision Trees, Linear/Logistic Regression, MLPs, SVMs) construct a global parametric or structural approximation $\hat{f}$ during training and discard training samples afterward. Inference is fast ($O(1)$ or $O(d)$), but one global model must cover the entire input space.
+    \item \textbf{Lazy (Instance-Based) Learners} ($k$-NN, Locally Weighted Regression, Case-Based Reasoning) simply store the training dataset $\calD$ ($O(1)$ training time) and defer all generalization until a query point $\vx_q$ arrives, fitting a local approximation in the neighborhood of $\vx_q$.
+\end{itemize}
+
+\section{\texorpdfstring{$k$}{k}-Nearest Neighbors (\texorpdfstring{$k$}{k}-NN) and Distance Metrics}
+
+Given training set $\calD = \{(\vx_i, y_i)\}_{i=1}^n$ in $\R^d$ and query $\vx_q$:
+\begin{enumerate}
+    \item Compute distance $d(\vx_q, \vx_i)$ for all $i = 1, \dots, n$.
+    \item Identify the $k$ nearest training instances $\mathcal{N}_k(\vx_q)$.
+    \item \textbf{Classification:} Output majority class $\hat{y}_q = \argmax_{c} \sum_{\vx_i \in \mathcal{N}_k(\vx_q)} \mathbb{I}[y_i = c]$.
+    \item \textbf{Regression:} Output mean target $\hat{y}_q = \frac{1}{k} \sum_{\vx_i \in \mathcal{N}_k(\vx_q)} y_i$.
+\end{enumerate}
+
+\textbf{Distance-Weighted $k$-NN:} Assigning weight $w_i = \frac{1}{d(\vx_q, \vx_i)^2 + \epsilon}$ allows even $k = n$ (Shepard's method) to avoid distant outliers dominating the vote:
+\[
+\hat{y}_q = \argmax_c \sum_{\vx_i \in \mathcal{N}_k(\vx_q)} w_i \, \mathbb{I}[y_i = c], \qquad
+\hat{y}_{\text{reg}}(\vx_q) = \frac{\sum_{i \in \mathcal{N}_k} w_i y_i}{\sum_{i \in \mathcal{N}_k} w_i}.
+\]
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.1cm} p{4.6cm} X}
+\toprule
+Metric & Formula $d(\vx, \vz)$ & When to Use \\
+\midrule
+Euclidean ($L_2$) & $\sqrt{\sum_{j=1}^d (x_j - z_j)^2}$ & Standard continuous isotropic features (after standardization!). \\
+Manhattan ($L_1$) & $\sum_{j=1}^d |x_j - z_j|$ & Grid-aligned features, sparse/noisy dimensions, high $d$. \\
+Minkowski ($L_p$) & $\bigl(\sum_{j=1}^d |x_j - z_j|^p\bigr)^{1/p}$ & Generalizes $L_1$ ($p=1$), $L_2$ ($p=2$), Chebyshev ($p=\infty$). \\
+Cosine Distance & $1 - \frac{\vx^T \vz}{\|\vx\|_2 \|\vz\|_2}$ & TF-IDF text vectors, embeddings where magnitude is irrelevant. \\
+Mahalanobis & $\sqrt{(\vx-\vz)^T \mSigma^{-1} (\vx-\vz)}$ & Accounts for feature scale differences and covariance correlations. \\
+\bottomrule
+\end{tabularx}
+\caption{Common Distance Metrics for Instance-Based Learning.}
+\label{tab:knn_metrics}
+\end{table}
+
+\begin{warnbox}{Feature Scaling Mandatory for $k$-NN}
+If feature 1 is Income ($10^4\text{--}10^6$) and feature 2 is Age ($18\text{--}80$), unscaled Euclidean distance is completely dominated by Income. Always apply Z-score standardization $x'_j = (x_j - \mu_j)/\sigma_j$ or Min--Max scaling using \textbf{training-set statistics only}.
+\end{warnbox}
+
+\begin{exbox}{Worked Numerical Trace: VNIT 2024 Midsem Q2(b) $k$-NN Classification}
+Given 7 labeled points $(\text{Brightness}, \text{Saturation}, \text{Class})$ and query $\vx_q = (20, 35)$ with $K = 5$:
+\begin{center}
+\small
+\begin{tabular}{ccccccc}
+\toprule
+Idx & Brightness & Saturation & Class & $(\Delta B)^2 + (\Delta S)^2$ & Euclidean Dist & Rank \\
+\midrule
+1 & 40 & 20 & Red & $20^2 + (-15)^2 = 625$ & $25.00$ & 2 \\
+2 & 50 & 50 & Blue & $30^2 + 15^2 = 1125$ & $33.54$ & 3 \\
+3 & 60 & 90 & Blue & $40^2 + 55^2 = 4625$ & $68.01$ & 7 \\
+4 & 10 & 25 & Red & $(-10)^2 + (-10)^2 = 200$ & $14.14$ & 1 \\
+5 & 70 & 70 & Blue & $50^2 + 35^2 = 3725$ & $61.03$ & 6 \\
+6 & 60 & 10 & Red & $40^2 + (-25)^2 = 2225$ & $47.17$ & 5 \\
+7 & 25 & 80 & Blue & $5^2 + 45^2 = 2050$ & $45.28$ & 4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The $K=5$ nearest neighbors (Ranks 1--5) are: Idx 4 (\textbf{Red}), Idx 1 (\textbf{Red}), Idx 2 (\textbf{Blue}), Idx 7 (\textbf{Blue}), Idx 6 (\textbf{Red}). Vote count: $\mathbf{3\text{ Red}}$ vs.\ $2\text{ Blue}$ $\implies$ Predicted Class = \textbf{Red}. (Distance-weighted voting gives an even stronger Red margin because the top two neighbors are both Red!)
+\end{exbox}
+
+\section{Voronoi Partitions, Complexity, KD-Trees, and Curse of Dimensionality}
+
+\begin{itemize}
+    \item \textbf{Voronoi Tessellation ($1$-NN Decision Boundary):} The $1$-NN rule partitions $\R^d$ into convex Voronoi cells around each training point, yielding a piecewise-linear decision boundary. As $n \to \infty$, Cover and Hart (1967) proved that the asymptotic $1$-NN error rate is at most twice the Bayes optimal error rate ($R^* \le R_{1\text{-NN}} \le 2R^*(1 - R^*)$).
+    \item \textbf{Computational Complexity:} Brute-force $k$-NN takes $O(1)$ training time, $O(nd)$ memory, and $O(nd + n \log k)$ (or $O(nd)$ with quickselect) query time.
+    \item \textbf{KD-Trees \& Ball Trees:} A \textbf{KD-Tree} recursively splits space along alternating coordinate medians, reducing average query time to $O(d \log n)$ in low dimensions ($d \lesssim 15$). However, for $d \gtrsim 20$, backtracking visits nearly all leaves, degrading back to $O(nd)$.
+    \item \textbf{Curse of Dimensionality:} In high dimensions $d$, volume concentrates near the hypersphere shell and the ratio $\frac{d_{\max} - d_{\min}}{d_{\min}} \to 0$ (all pairs become nearly equidistant), eroding nearest-neighbor contrast. Remedy: dimensionality reduction (PCA) or feature selection prior to $k$-NN.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=0.95]
+    \draw[thick, mlPrimary] (0,0) rectangle (6,4);
+    \draw[thick, mlAccent] (3.2,0) -- (3.2,4);
+    \draw[thick, mlSecondary] (0,2.1) -- (3.2,2.1);
+    \draw[thick, mlSecondary] (3.2,1.6) -- (6,1.6);
+    \fill[mlPrimary] (3.2,2.6) circle (3pt) node[above right, font=\scriptsize] {Root $x=3.2$};
+    \fill[mlSecondary] (1.6,2.1) circle (2.8pt) node[above, font=\scriptsize] {L: $y=2.1$};
+    \fill[mlSecondary] (4.8,1.6) circle (2.8pt) node[above, font=\scriptsize] {R: $y=1.6$};
+    \fill[mlGreen] (1.2,0.9) circle (2.8pt);
+    \fill[mlGreen] (2.1,3.3) circle (2.8pt);
+    \fill[mlGreen] (4.5,3.1) circle (2.8pt);
+    \fill[mlGreen] (5.1,0.7) circle (2.8pt);
+    \node[below, font=\footnotesize\sffamily] at (3,-0.2) {2D KD-Tree Axis-Aligned Recursive Space Partitioning};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Axis-Aligned Spatial Partitioning by a 2D KD-Tree.}
+\label{fig:kdtree}
+\end{figure}
+
+\section{Case-Based Reasoning (CBR) and Lazy Decision Trees}
+
+\textbf{Case-Based Reasoning (CBR)} generalizes $k$-NN to complex symbolic/structured cases (such as CAD engineering blueprints or legal precedents) through the 4-R cycle: \textbf{Retrieve} similar past cases $\to$ \textbf{Reuse} / adapt their solution to the current query $\to$ \textbf{Revise} after domain validation $\to$ \textbf{Retain} the newly solved case in memory.
+
+\begin{pyqbox}{VNIT PYQ Corner (2022 Endsem Q5a \& 2018 Endsem Q6a --- Lazy ID3)}
+\textbf{PYQ:} \textit{Suggest a lazy version of the eager decision tree algorithm ID3. What are its advantages and disadvantages compared to eager ID3?}\\
+\textbf{Solution:} \textbf{Lazy Decision Trees (Friedman, Kohavi, \& Yun, 1996):} At training time, simply store the training dataset $\calD$. When a test query $\vx_q$ arrives, build \textit{only the single root-to-leaf path} tailored to $\vx_q$: at each step on active subset $S$, greedily choose the attribute $A^*$ maximizing Information Gain on $S$, take \textit{only the branch} matching $\vx_q$'s value $A^*(\vx_q)$, discard other branches, and recurse until $S$ is pure or attributes are exhausted.\\
+\textbf{Advantages:} (1) Avoids data fragmentation along irrelevant branches not containing $\vx_q$; (2) adapts specifically to the test query, often beating eager ID3 on small/complex datasets; (3) incorporates new training examples instantaneously without full tree retraining.\\
+\textbf{Disadvantages:} (1) High per-query inference time $O(d \cdot n)$ vs.\ $O(\text{depth})$ in eager ID3; (2) no compact interpretable global rule set; (3) must retain the entire training dataset in memory.
+\end{pyqbox}
+
+\section{Worked Trace: Distance-Weighted \texorpdfstring{$k$}{k}-NN \& Curse of Dimensionality}
+
+\begin{exbox}{Distance-Weighted $k$-NN vs.\ Unweighted $k$-NN Tie-Breaking}
+Consider 1D points $\{1(-), 2(-), 4(+), 5(+), 8(-)\}$ and query $x_q = 3.2$ with $K = 4$:
+\begin{itemize}
+    \item Nearest 4 neighbors: $x=4$ ($d=0.8$, $+$), $x=2$ ($d=1.2$, $-$), $x=5$ ($d=1.8$, $+$), $x=1$ ($d=2.2$, $-$).
+    \item \textbf{Unweighted Majority ($K=4$):} $2(+)$ vs.\ $2(-)$ --- an exact tie!
+    \item \textbf{Inverse-Squared Weighted ($w_i = 1/d_i^2$):}
+    \begin{align*}
+    W(+) &= \frac{1}{0.8^2} + \frac{1}{1.8^2} = 1.5625 + 0.3086 = \mathbf{1.8711}, \\
+    W(-) &= \frac{1}{1.2^2} + \frac{1}{2.2^2} = 0.6944 + 0.2066 = 0.9010.
+    \end{align*}
+    Distance weighting cleanly resolves the tie in favor of $\mathbf{+}$!
+\end{itemize}
+\end{exbox}
+
+\subsection{Hypervolume Geometry of the Curse of Dimensionality}
+Suppose training points are distributed uniformly inside a $d$-dimensional unit hypercube $[0, 1]^d$. To capture a fraction $r = 0.10$ ($10\%$) of training data inside a local sub-cube around query $\vx_q$, the required edge length is $l_d(r) = r^{1/d}$:
+\begin{itemize}
+    \item For $d = 2$: $l_2(0.10) = 0.10^{1/2} = 0.316$ ($32\%$ of each axis).
+    \item For $d = 10$: $l_{10}(0.10) = 0.10^{1/10} = \mathbf{0.794}$ ($79\%$ of every axis!).
+    \item For $d = 100$: $l_{100}(0.10) = 0.10^{1/100} = \mathbf{0.977}$ ($98\%$ of every axis---``nearest'' neighbors are no longer local!).
+\end{itemize}
+
+\section{Python Implementation: Distance-Weighted \texorpdfstring{$k$}{k}-NN Verification}
+
+\begin{lstlisting}[caption={Chapter 15: Verifying VNIT 2024 Midsem Q2(b) with Uniform vs Weighted k-NN}]
+import numpy as np
+from sklearn.neighbors import KNeighborsClassifier
+
+X = np.array([[40,20], [50,50], [60,90], [10,25], [70,70], [60,10], [25,80]])
+y = np.array(["Red", "Blue", "Blue", "Red", "Blue", "Red", "Blue"])
+q = np.array([[20, 35]])
+
+for w_mode in ["uniform", "distance"]:
+    clf = KNeighborsClassifier(n_neighbors=5, weights=w_mode).fit(X, y)
+    print(f"weights={w_mode:8s} -> pred={clf.predict(q)[0]}, probs={np.round(clf.predict_proba(q)[0], 3)}")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 15 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item $k$-NN is a \textbf{non-parametric, lazy} learner ($O(1)$ train, $O(nd)$ brute-force query); always standardize features before computing Euclidean distance.
+    \item \textbf{KD-Trees} accelerate queries to $O(d\log n)$ in low $d$, but degrade back to $O(nd)$ for $d \gtrsim 20$ due to the \textbf{Curse of Dimensionality}.
+    \item Increasing $k$ smooths boundaries (higher bias, lower variance); distance weighting ($w_i = 1/d_i^2$) resolves ties cleanly.
+    \item \textbf{Lazy ID3} builds only the single test-query path at inference time, trading fast $O(\text{depth})$ inference for reduced fragmentation bias.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Approximate Nearest Neighbors (ANN) at Scale}
+
+\begin{enumerate}
+    \item \textbf{Scaling Beyond Exact KD-Trees (HNSW \& IVF-PQ):} When searching $10^8$ dense 768-D embeddings (e.g., RAG vector databases or image retrieval), exact KD-trees degrade to brute-force $O(nd)$. Modern systems use \textbf{Approximate Nearest Neighbor (ANN)} search:
+    \begin{itemize}
+        \item \textbf{HNSW (Hierarchical Navigable Small World):} Multi-layer skip-list proximity graph achieving sub-millisecond $>98\%$ recall at billion scale.
+        \item \textbf{IVF-PQ (Inverted File + Product Quantization):} Clusters vectors via $K$-Means coarse centroids and compresses residuals into compact byte codes.
+        \item \textbf{Locality-Sensitive Hashing (LSH):} Uses random hyperplane projections so similar vectors collide into the same hash bucket with high probability.
+    \end{itemize}
+    \item \textbf{Odd $k$ vs.\ Class Imbalance:} Choosing odd $k$ avoids $50/50$ ties only in *binary* classification; for $K \ge 3$ classes or heavily imbalanced datasets, distance-weighted $k$-NN ($w_i = 1/(d_i + \epsilon)$) outperforms unweighted majority voting.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{15.\arabic*}]
+    \item Classify query $(5, 4)$ with $K=3$ using Euclidean distance on the VNIT 2022 Endsem Q4 dataset: True $\{(1,3), (3,1), (2,4), (5,3)\}$, False $\{(6,5), (7,8), (8,6), (8,7)\}$.
+    \item Recompute the prediction of VNIT 2024 Midsem Q2(b) using inverse-squared distance weighting $w_i = 1/d_i^2$.
+    \item Explain the bias--variance trade-off in $k$-NN as $k$ varies from $k=1$ to $k=n$.
+    \item Construct a balanced 2D KD-Tree for points $(2,3), (5,4), (9,6), (4,7), (8,1), (7,2)$.
+    \item Explain why increasing irrelevant noisy features degrades $k$-NN far more severely than Decision Trees.
+    \item Compute the required sub-cube edge length $l_{50}(0.05)$ to capture $5\%$ of uniform data in $d=50$ dimensions.
+    \item Contrast \textbf{Condensed Nearest Neighbor (CNN / Hart)} against \textbf{Edited Nearest Neighbor (ENN)} for prototype reduction.
+\end{enumerate}

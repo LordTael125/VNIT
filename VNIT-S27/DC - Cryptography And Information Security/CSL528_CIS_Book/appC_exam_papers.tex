@@ -213,3 +213,119 @@ Every mechanism studied in Chapters 1--11 converges inside a single everyday HTT
     \item \textbf{CO3 (SHA-512 / SHA-256 + HMAC):} Both sides feed the DH secret and transcript hash into HKDF (built on HMAC) to derive independent symmetric traffic keys and nonces.
     \item \textbf{CO1 (AES-GCM over $\GF(2^8)$ and $\GF(2^{128})$):} Application HTTP data is encrypted in parallel using AES-CTR (confusion/diffusion via $\GF(2^8)$) and authenticated via GHASH ($\GF(2^{128})$), protecting confidentiality and integrity across untrusted Internet firewalls!
 \end{enumerate}
+
+% ==============================================================================
+\section{Honors Mock Examination C: Modern Cryptography (Ch. 12--21, 100 Marks)}
+\label{app:mock_exam_c}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{[15 Marks] Provable Security \& AEAD:} (a) Prove why deterministic encryption cannot be IND-CPA secure. (b) State the Bellare--Namprempre theorem and explain why Lucky 13 succeeded against TLS 1.2 CBC despite unified alert messages. (c) Contrast AES-GCM and AES-GCM-SIV under accidental nonce reuse.
+    \item \textbf{[20 Marks] Stream Ciphers \& ECC:} (a) Trace 1 full step of the ChaCha20 Quarter-Round on $(a,b,c,d) = (\texttt{0x11111111}, \texttt{0x01020304}, \texttt{0x9b8d6f43}, \texttt{0x01234567})$. (b) On $E: y^2 \equiv x^3 + 2x + 2 \pmod{17}$, compute $2P$ for $P = (5, 1)$. (c) Explain why Curve25519 uses an $x$-only Montgomery ladder and why Weierstrass servers must validate received points against invalid-curve attacks.
+    \item \textbf{[20 Marks] Pairings, Primality \& DLP:} (a) Show how BLS aggregates $n$ validator signatures on one message $M$ and explain the Rogue-Key Attack + Proof-of-Possession defense. (b) Solve $2^x \equiv 18 \pmod{29}$ via Pohlig--Hellman ($28 = 4 \times 7$).
+    \item \textbf{[25 Marks] Post-Quantum \& ZKP:} (a) Explain how ML-KEM's Fujisaki--Okamoto re-encryption check achieves IND-CCA2 security. (b) Why does ML-DSA perform rejection sampling (aborts)? (c) Prove Special Soundness and HVZK for Schnorr's 3-move $\Sigma$-protocol.
+    \item \textbf{[20 Marks] Threshold MPC \& FHE:} (a) Reconstruct secret $S$ over $\mathbb{F}_{17}$ from Shamir shares $(1, 6), (2, 15), (4, 7)$. (b) Verify Paillier decryption of $E(m_1)\cdot E(m_2) \bmod n^2$ via binomial expansion mod $n^2$.
+\end{enumerate}
+
+\textbf{Honors Exam C Compact Solutions:}
+(1) Deterministic $\mathsf{Enc}(m_0)$ lets $\mathcal{A}$ recognize $c^*$ trivially; Lucky 13 leaked HMAC SHA-256 block-compression timing; GCM-SIV uses 2 passes so nonce reuse leaks only equality. (2) QR outputs $(\texttt{ea2a92f4}, \texttt{cb1cf8ce}, \texttt{4581472e}, \texttt{5881c4bb})$; $2P = (6, 3)$; point check prevents small-subgroup confinement on $E'$. (3) $\sigma_{\text{agg}} = \sum \sigma_i$ verified with 2 pairings; Pohlig--Hellman gives $x \equiv 3 \pmod 4,\ x \equiv 4 \pmod 7 \implies x = \mathbf{11}$. (4) Re-encrypting $c' = \mathsf{Enc}(m'; r')$ catches tampered $c$; aborts decouple $\mathbf{z}$ from $\mathbf{s}_1$; Schnorr extracts $x = (s_1-s_2)(c_1-c_2)^{-1} \bmod q$. (5) Lagrange coefficients $(14, 15, 6)$ yield $S = \mathbf{11}$; $(1+n)^m \equiv 1 + mn \pmod{n^2}$.
+
+% ==============================================================================
+\section{Honors Mock Examination D: Systems, Network \& Formal Security (Ch. 22--30, 100 Marks)}
+\label{app:mock_exam_d}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{[20 Marks] TLS 1.3, QUIC \& Blockchain:} (a) Draw the 1-RTT TLS 1.3 handshake and identify which messages are encrypted under Handshake vs. Application keys. (b) How does TLS 1.3 detect downgrade attacks to TLS 1.2? (c) Calculate the Merkle proof size for 1 transaction in a 65,536-tx block using SHA-256.
+    \item \textbf{[20 Marks] Side Channels \& Hardware:} (a) Write a constant-time C comparison loop for two 32-byte HMAC tags. (b) Explain how Correlation Power Analysis (CPA) extracts AES key bytes via Hamming-weight correlation. (c) Derive the mathematical backdoor in \texttt{Dual\_EC\_DRBG} when $P = eQ$.
+    \item \textbf{[20 Marks] OS Access Control \& Memory Safety:} (a) Contrast Bell--LaPadula and Biba formal rules. (b) Explain how an x86-64 ROP chain bypasses W$\oplus$X given an ASLR/canary leak, and compare Forward-Edge CFI vs. Hardware Shadow Stacks.
+    \item \textbf{[20 Marks] Internet \& Web Identity Crypto:} (a) Trace the DNSSEC verification chain from Root \texttt{.} down to \texttt{vnit.ac.in}. (b) Explain why PKCE \texttt{S256} blocks mobile OAuth code interception and why FIDO2 WebAuthn stops AiTM phishing proxies.
+    \item \textbf{[20 Marks] Formal Verification:} (a) Trace Lowe's 1995 concurrent-session MitM attack on Needham--Schroeder Public-Key and give the 1-field fix. (b) Apply BAN Logic Message-Meaning, Nonce-Verification, and Jurisdiction rules to prove key belief $B \mid\equiv A \xleftrightarrow{K_{AB}} B$.
+\end{enumerate}
+
+\textbf{Honors Exam D Compact Solutions:}
+(1) \texttt{ServerHello} is plaintext; \texttt{EncryptedExtensions}\allowbreak..\texttt{Finished} use Handshake keys; HTTP uses Application keys; downgrade canary sits in last 8 bytes of \texttt{ServerHello.\allowbreak Random}; Merkle proof $= 16 \times 32 = 512\text{ B}$. (2) Accumulate \texttt{diff |= a[i] \^{} b[i]}; CPA correlates $\mathrm{HW}(S[p\oplus k_g])$ across $N$ traces; \texttt{Dual\_EC\_DRBG} computes $s_{i+1} = x(e \cdot R)$ after guessing top 16 bits. (3) BLP: No Read Up / No Write Down; Biba: No Read Down / No Write Up; ROP chains \texttt{pop reg; ret} gadgets; Shadow Stack protects \texttt{ret}. (4) Root KSK $\to$ TLD DS $\to$ Leaf KSK $\to$ ZSK $\to$ RRSIG; PKCE hashes verifier $v$; WebAuthn signs browser-verified origin. (5) Relay $\{N_A, N_B\}_{K_A}$ across sessions; fix adds $B$: $\{N_A, N_B, B\}_{K_A}$.
+
+% ==============================================================================
+\section{Full Step-by-Step Solutions to Honors Mock Exams C \& D}
+\label{app:honors_solutions}
+% ==============================================================================
+
+\subsection*{Detailed Solutions for Honors Mock Exam C (Modern Cryptography)}
+\begin{enumerate}
+    \item \textbf{Provable Security \& AEAD:}
+    (a) In the IND-CPA game against deterministic $\mathsf{Enc}_{pk}(\cdot)$, $\mathcal{A}$ submits $m_0 \neq m_1$, receives $c^* = \mathsf{Enc}_{pk}(m_b)$, computes $c_0 = \mathsf{Enc}_{pk}(m_0)$ itself, and outputs $b' = 0$ iff $c^* = c_0$—winning with probability $1$ (advantage $1/2$).\\
+    (b) By Bellare--Namprempre, $\text{IND-CPA} \land \text{INT-CTXT} \implies \text{IND-CCA2}$ because INT-CTXT ensures any forged $c \neq c^*$ returns $\bot$ without leaking plaintext. TLS 1.2 CBC failed because MAC-then-Encrypt decrypted and unpadded before checking HMAC: valid padding shortened the HMAC input across a 64-byte SHA-256 block boundary, creating a $13\ \mu\text{s}$ timing oracle (Lucky 13).\\
+    (c) Reusing $(K, N)$ in AES-GCM cancels $E_K(J_0)$ in $T_1 \oplus T_2$, leaking $P_1 \oplus P_2$ AND exposing GHASH key $H$. AES-GCM-SIV computes $T = \mathrm{AES}(\mathrm{POLYVAL}(A,P)\oplus N)$ as the IV, leaking only exact equality $P_1 = P_2$.
+
+    \item \textbf{Stream Ciphers \& ECC:}
+    (a) $a = \texttt{0x11111111} + \texttt{0x01020304} = \texttt{0x12131415}$; $d = (\texttt{0x01234567} \oplus \texttt{0x12131415}) \lll 16 = \texttt{0x51721330}$; continuing through rotations $12, 8, 7$ yields (\texttt{0xea2a92f4}, \texttt{0xcb1cf8ce}, \texttt{0x4581472e}, \texttt{0x5881c4bb}).\\
+    (b) $\lambda = (3\cdot 25 + 2)(2\cdot 1)^{-1} \bmod 17 = 9 \cdot 9 \equiv 13$; $x_3 = 169 - 10 \equiv 6$, $y_3 = 13(5 - 6) - 1 \equiv 3 \implies 2P = \mathbf{(6, 3)}$.\\
+    (c) Montgomery $x$-only ladder executes identical operations for $k_t = 0$ and $1$ (constant-time SPA immunity); Weierstrass servers must check $y_B^2 \equiv x_B^3 + ax_B + b \pmod p$ so attackers cannot inject weak-curve points ($b' \neq b$) to extract $a \bmod r_i$.
+
+    \item \textbf{Pairings, Primality \& DLP:}
+    (a) $\sigma_{\text{agg}} = \sum_{i=1}^n \sigma_i \in G_1$ verifies via $e(\sigma_{\text{agg}}, g_2) = e(H(M), \sum pk_i)$. Without PoP, Mallory registers $pk_2 = \alpha g_2 - pk_1$ to cancel Alice's key and forge $\alpha H(M)$.\\
+    (b) Modulo $4$: $\gamma_2 = 2^{14} \equiv -1$, $18^{14} \equiv -1 \implies d_0=1$; $9^7 \equiv -1 \implies d_1=1 \implies x \equiv 3 \pmod 4$. Modulo $7$: $\gamma_7 = 2^4 = 16$, $18^4 \equiv 25 \equiv 16^4 \pmod{29} \implies x \equiv 4 \pmod 7$. CRT combines to $x = \mathbf{11}$.
+
+    \item \textbf{Post-Quantum \& ZKP:}
+    (a) Decapsulator decrypts $m'$, re-derives $(K', r') = G(m'\parallel H(pk))$, and re-encrypts $c' = \mathsf{Enc}(pk, m'; r')$; rejecting $c' \neq c$ via constant-time implicit rejection stops chosen-ciphertext probing.\\
+    (b) Without rejection sampling, $\mathbf{z} = \mathbf{y} + c\mathbf{s}_1$ would reveal statistical bias around $\mathbf{s}_1$'s bounds across signatures; aborting keeps $\mathbf{z}$ uniform.\\
+    (c) Special Soundness extracts $x = (s_1-s_2)(c_1-c_2)^{-1} \bmod q$; HVZK simulator picks $(c, s)$ uniformly and sets $t = g^s y^{-c}$.
+
+    \item \textbf{Threshold MPC \& FHE:}
+    (a) $\ell_1(0) = 14,\ \ell_2(0) = 15,\ \ell_4(0) = 6 \implies S = (6\cdot 14 + 15\cdot 15 + 7\cdot 6) \bmod 17 = 351 \bmod 17 = \mathbf{11}$.\\
+    (b) $(1+n)^{m_1+m_2} (r_1 r_2)^n \bmod n^2 \implies c_{\text{sum}}^\lambda \equiv 1 + \lambda(m_1+m_2)n \pmod{n^2} \implies L(\cdot)\mu \equiv m_1 + m_2 \pmod n$.
+\end{enumerate}
+
+\subsection*{Detailed Solutions for Honors Mock Exam D (Systems, Network \& Formal)}
+\begin{enumerate}
+    \item \textbf{TLS 1.3, QUIC \& Blockchain:} Client sends \texttt{ClientHello + key\_share}($g^x$); Server sends \texttt{ServerHello + key\_share}($g^y$) in plaintext, then encrypts \texttt{EncryptedExtensions}, \texttt{Certificate}, \texttt{CertificateVerify}, and \texttt{Finished} under Handshake Traffic Keys; Client verifies cert + transcript signature, sends \texttt{Finished} + encrypted HTTP under Application Traffic Keys (1-RTT). Downgrade canary occupies the last 8 bytes of \texttt{ServerHello.Random}. A $2^{16}$-tx block requires $\log_2(2^{16}) = 16$ sibling hashes $= 512\text{ B}$.
+    \item \textbf{Side Channels \& Hardware:} Constant-time C loop ORs \texttt{a[i] \^{} b[i]} across all 32 bytes without early return; CPA correlates $\mathrm{HW}(S[p_i \oplus k_g])$ across power traces; knowing $P = eQ$ lets attacker recover $s_{i+1} = x(e R)$ after guessing top 16 bits of $x(s_i Q)$.
+    \item \textbf{OS Access Control \& Memory Safety:} BLP enforces $L(O) \preceq L(S)$ for read and $L(S) \preceq L(O)$ for write; Biba reverses both inequalities for integrity. Format-string leaks expose canary + \texttt{libc} base, enabling a ROP chain of \texttt{pop rdi; ret} gadgets calling \texttt{execve}; Forward-Edge CFI checks indirect call targets whereas Hardware Shadow Stack protects \texttt{ret} targets in hardware.
+    \item \textbf{Internet \& Web Identity:} Root \texttt{KSK} signs \texttt{DS(.in)} $\to$ \texttt{DS(vnit.ac.in)} $\to$ \texttt{KSK(vnit.ac.in)} $\to$ \texttt{DNSKEY(ZSK)} $\to$ \texttt{RRSIG(A)}. PKCE commits to random $v$ via $c = \mathrm{SHA256}(v)$ so stolen authorization codes cannot be redeemed without $v$; WebAuthn binds origin inside \texttt{clientDataJSON} signed by hardware-isolated private key.
+    \item \textbf{Formal Verification:} Mallory relays $\{N_A, N_B\}_{K_A}$ from Bob back to Alice as Message 2 of Alice's session with Mallory, tricking Alice into decrypting $N_B$ for Mallory; adding explicit responder identity $B$ (\texttt{\{N\_A, N\_B, B\}\_\{K\_A\}}) lets Alice detect $B \neq M$ immediately.
+\end{enumerate}
+
+% ==============================================================================
+\section{Capstone Integration II: End-to-End Encrypted Messaging (Signal Protocol)}
+\label{app:signal_capstone}
+% ==============================================================================
+
+While TLS 1.3 secures synchronous client-server web sessions, modern asynchronous end-to-end encrypted messaging (Signal, WhatsApp) combines \textbf{X3DH} (Extended Triple Diffie--Hellman) and the \textbf{Double Ratchet} to achieve both offline asynchronous setup, Perfect Forward Secrecy, and \textbf{Post-Compromise Security (PCS)}!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkblue, minimum width=2.9cm] (x3dh) {\textbf{1. X3DH Key Bundle}\\4 DH pairs over X25519\\($IK_A, EK_A, IK_B, SPK_B, OPK_B$)\\Offline async setup!};
+    \node[blkamber, right=0.7cm of x3dh, minimum width=3.0cm] (dhrat) {\textbf{2. DH Ratchet Step}\\New ephemeral X25519 per reply\\Heals key compromise!\\(Post-Compromise Security)};
+    \node[blkpurple, right=0.7cm of dhrat, minimum width=2.9cm] (symrat) {\textbf{3. Symmetric KDF Chain}\\HMAC-SHA256 chain key\\Derives per-message key\\Zero backtracking!};
+    \node[blkgreen, right=0.7cm of symrat, minimum width=2.7cm] (aead) {\textbf{4. Message AEAD}\\AES-256-CBC + HMAC\\or AES-GCM / ChaCha\\Deletes old keys!};
+
+    \draw[arr] (x3dh)--(dhrat); \draw[arr] (dhrat)--(symrat); \draw[arr] (symrat)--(aead);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Signal Protocol Pipeline: Combining X3DH Asynchronous Handshake, DH Ratchet (PCS), and Symmetric KDF Ratchet (PFS).}
+\end{figure}
+
+% ==============================================================================
+\section{Honors Mock Examination E: PETs, STARKs, Wireless, Cloud \& Standards (Ch. 31--36, 100 Marks)}
+\label{app:mock_exam_e}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{[20 Marks] Privacy-Enhancing Technologies:} (a) Contrast $k$-anonymity, $\ell$-diversity, and $(\epsilon, \delta)$-differential privacy against auxiliary linkage attacks. (b) Derive the $\epsilon$-DP guarantee of the Laplace mechanism for query sensitivity $\Delta_1 f$. (c) Trace 2-server PIR over $\mathbf{DB} = [1, 0, 1, 1]$ for index $i = 2$.
+    \item \textbf{[20 Marks] Transparent ZKPs \& Folding:} (a) Explain how AIR transition constraints reduce trace correctness to low-degree quotient $Q(X) = C(X)/Z_H(X)$. (b) Trace one FRI split-and-fold step on $f(X) = f_{\text{even}}(X^2) + X f_{\text{odd}}(X^2)$. (c) Why does Nova folding cost dramatically less per IVC step than recursive SNARKs?
+    \item \textbf{[20 Marks] PQ Hash, Code \& Isogeny Crypto:} (a) Why is the Winternitz checksum mandatory in WOTS+? (b) Compare XMSS/LMS against SLH-DSA (SPHINCS+) under VM snapshot rollback. (c) Summarize why Classic McEliece resists quantum attacks and what broke SIDH/SIKE in 2022.
+    \item \textbf{[20 Marks] Wireless \& Cloud Hardware Security:} (a) Trace how 5G-AKA SUCI stops passive IMSI catchers and how WPA3-SAE Dragonfly blocks offline dictionary cracking. (b) Explain KMS Envelope Encryption (\texttt{KEK/DEK}) + \texttt{EncryptionContext} AAD. (c) Why must a Confidential AI verifier bind an HPKE public key inside hardware-signed \texttt{REPORTDATA}?
+    \item \textbf{[20 Marks] Randomness \& Threat Modeling:} (a) Contrast Shannon entropy vs. Min-Entropy (\texttt{SP 800-90B}) with a concrete numerical example. (b) Why is passing NIST SP 800-22 insufficient for cryptographic security? (c) Compare FIPS 140-3 Level 2 vs. Level 3 physical tamper responses and map STRIDE to cryptographic defenses.
+\end{enumerate}
+
+\subsection*{Detailed Solutions for Honors Mock Exam E}
+\begin{enumerate}
+    \item \textbf{PETs:} (a) $k$-anonymity and $\ell$-diversity protect syntactic table equivalence classes yet fail against background knowledge / differencing attacks; $(\epsilon, \delta)$-DP bounds log-likelihood ratio across neighboring databases regardless of auxiliary data. (b) Triangle inequality $|y - f(D')| - |y - f(D)| \le \|f(D)-f(D')\|_1 \le \Delta_1 f$ yields ratio $\le e^{\Delta_1 f / b} = e^{\epsilon}$ when $b = \Delta_1 f / \epsilon$. (c) Pick $\mathbf{q}_1 = [1, 0, 1, 0]$, $\mathbf{q}_2 = [1, 1, 1, 0]$; $a_1 = 0$, $a_2 = 0 \implies a_1 \oplus a_2 = \mathbf{0} = \mathbf{DB}[2]$.
+    \item \textbf{Transparent ZKPs:} (a) Valid transitions vanish at every $x \in H \setminus \{\omega^{N-1}\}$, making $C(X)$ divisible by $Z_H(X)$ with zero remainder. (b) Evaluate $f_{\text{even}}(x^2) = \frac{f(x)+f(-x)}{2}$ and $f_{\text{odd}}(x^2) = \frac{f(x)-f(-x)}{2x}$, then fold $f^{(1)}(x^2) = f_{\text{even}}(x^2) + \beta f_{\text{odd}}(x^2)$. (c) Nova merges two Relaxed R1CS instances using one cross-term $\mathbf{T}$ and 2 EC additions instead of verifying a full SNARK inside every step.
+    \item \textbf{PQ Signatures \& KEMs:} (a) Increasing any digit $m_i$ decreases checksum $C$, forcing forgers to invert one-way chains. (b) Reusing an XMSS/LMS leaf leaks secret chain values and enables forgery; SLH-DSA uses randomized stateless FORS + hypertrees. (c) McEliece relies on NP-hard Syndrome Decoding of hidden Goppa codes; SIDH exposed auxiliary torsion-point images exploited by Castryck--Decru via Kani's theorem.
+    \item \textbf{Wireless \& Cloud:} (a) 5G SUCI encrypts MSIN via ECIES under the Home Network public key; WPA3-SAE runs interactive balanced PAKE producing $r_A r_B \cdot PE$. (b) KMS HSM protects root KEK while local AES-GCM uses DEKs; AAD binds tenant metadata to defeat confused deputy attacks. (c) Prevents an attacker from relaying a legitimate enclave quote while substituting their own decryption public key.
+    \item \textbf{Randomness \& Standards:} (a) A source emitting \texttt{0x00} with prob $1/2$ and uniform rest has $H_1 \approx 4.5$ bits yet $H_\infty = -\log_2(0.5) = 1.0$ bit. (b) Fixed-key AES-CTR passes SP 800-22 despite zero secrecy. (c) Level 2 uses tamper-evident seals; Level 3 actively zeroizes plaintext CSPs on tamper. STRIDE maps to Auth (Spoofing), AEAD/Sig (Tampering), Signed Logs (Repudiation), Encryption (Disclosure), Rate Limits/SYN Cookies (DoS), RBAC/MAC (Elevation).
+\end{enumerate}

@@ -244,6 +244,29 @@ Query Engine & Hive-on-MR (high latency batch). & Catalyst Cost-Based Optimizer 
 \caption{Apache Spark Narrow vs. Wide Dependencies Determining Stage Boundaries.}
 \end{figure}
 
+\subsection{Spark Catalyst Optimizer, Tungsten \& Adaptive Query Execution (AQE)}
+Modern Spark SQL queries execute far faster than hand-coded RDD Java pipelines because of three internal subsystems:
+\begin{enumerate}
+    \item \textbf{Catalyst Optimizer:} Transforms an Unresolved Logical Plan $\to$ Analyzed Logical Plan (resolved against Hive/Iceberg catalog) $\to$ Optimized Logical Plan (rule-based constant folding, predicate pushdown into Parquet, projection pruning) $\to$ Cost-Based Physical Plan (choosing Broadcast Hash Join vs. Sort-Merge Join) $\to$ Whole-Stage Code Generation (compiling operator trees into tight JVM bytecode loops free of virtual dispatch!).
+    \item \textbf{Tungsten Off-Heap Execution:} Allocates row batches in compact binary \texttt{UnsafeRow} structures via \texttt{sun.misc.Unsafe} outside the JVM Garbage Collector, avoiding GC stop-the-world pauses on multi-terabyte shuffles and maximizing L1/L2 CPU cache hit rates.
+    \item \textbf{Adaptive Query Execution (AQE, Spark 3.x+):} Traditional static optimizers fail when intermediate join cardinalities are misestimated due to skewed keys or complex UDFs. AQE pauses at each Shuffle Stage barrier, inspects actual shuffle partition byte sizes, and dynamically (a) coalesces tiny shuffle partitions, (b) switches a planned Sort-Merge Join to a Broadcast Hash Join mid-flight if one side shrank below $10\text{ MB}$, and (c) splits skewed partitions into smaller sub-tasks!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blk, minimum width=2.1cm] (sql) {SQL / DataFrame};
+    \node[blkblue, right=0.55cm of sql, minimum width=2.3cm] (log) {Logical Plan\\(Analysis + Rules)};
+    \node[blkamber, right=0.55cm of log, minimum width=2.4cm] (phy) {Physical Plan\\(BHJ vs. SMJ)};
+    \node[blkpurple, right=0.55cm of phy, minimum width=2.4cm] (code) {Whole-Stage\\Codegen (JVM)};
+    \node[blkgreen, right=0.55cm of code, minimum width=2.4cm] (aqe) {AQE Runtime\\Re-optimize at Shuffle};
+    \draw[arr] (sql)--(log); \draw[arr] (log)--(phy); \draw[arr] (phy)--(code); \draw[arr] (code)--(aqe);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Apache Spark Catalyst Compilation and Adaptive Runtime Re-Optimization Pipeline.}
+\end{figure}
+
 \section*{Chapter 9 Practice Exercises}
 \begin{enumerate}
     \item Why does HDFS use 128\,MB blocks instead of 4\,KB OS blocks, and why can HDFS \emph{not} efficiently store 100 million 1\,KB files?

@@ -683,7 +683,44 @@ Lab 6 & Stale token requests or race between Rx \& Algo threads & Both Receiver 
 \subsection*{Essential Lab Viva Voce Questions \& Model Answers}
 \begin{enumerate}
     \item \textbf{Lab 1:} What change converts Variant I (Reader Priority) into Variant II (Writer Priority)? \textit{Ans:} Add a \texttt{read\_try} mutex acquired by waiting writers so new arriving readers queue behind any waiting writer instead of cutting ahead!
-    \item \textbf{Lab 2:} Prove what happens if a Producer swaps \texttt{sem\_wait(\&buf\_mutex)} and \texttt{sem\_wait(\&empty\_slots)} when the buffer is full. \textit{Ans:} Producer locks \texttt{buf\_mutex} and sleeps on full \texttt{empty\_slots = 0}; Consumer arrives to free a slot and immediately blocks on \texttt{buf\_mutex} $\implies$ permanent circular \textbf{deadlock}!
+    \item \textbf{Lab 2:} Prove what happens if a Producer swaps \texttt{sem\_wait} on \texttt{\&buf\_mutex} and \texttt{\&empty\_slots} when the buffer is full. \textit{Ans:} Producer locks \texttt{buf\_mutex} and sleeps on full \texttt{empty\_slots = 0}; Consumer arrives to free a slot and immediately blocks on \texttt{buf\_mutex} $\implies$ permanent circular \textbf{deadlock}!
     \item \textbf{Lab 3:} Why is passing \texttt{int cfd} address \texttt{\&cfd} directly from the main \texttt{accept()} loop into \texttt{pthread\_create()} a classic C bug? \textit{Ans:} The main loop overwrites stack variable \texttt{cfd} on the next connection before the spawned worker reads it (\textit{data race}); heap-allocating \texttt{malloc(sizeof(int))} per connection eliminates the race completely!
     \item \textbf{Lab 6:} Why must Receiver and Algorithm threads share a condition variable (\texttt{pthread\_cond\_wait}) instead of busy-waiting? \textit{Ans:} Busy-waiting spikes $100\%$ CPU starving the OS scheduler and burns spinlocks; kernel-assisted sleep/wakeup via \texttt{pthread\_cond\_signal(\&tok\_cv)} yields cleanly until token arrival!
 \end{enumerate}
+
+% ==============================================================================
+\section{Production POSIX C Systems Debugging \& Verification Toolkit}
+\label{sec:appB_debugging}
+% ==============================================================================
+
+Writing bug-free multi-process and multi-threaded distributed code in C requires systematic memory, race, and wire-level verification rather than guessing from \texttt{printf} interleavings.
+
+\begin{algobox}{Four-Tool Diagnostic Workflow for Distributed C Labs (Labs 1--8)}
+\begin{enumerate}
+    \item \textbf{Compile-Time Hardening \& Sanitizers:} Always compile during testing with AddressSanitizer and ThreadSanitizer to catch heap overflows, use-after-free socket descriptors, and unprotected shared-variable data races automatically:
+    \begin{itemize}
+        \item \texttt{gcc -Wall -Wextra -Werror -g -fsanitize=thread -pthread lab.c -o lab\_tsan}
+        \item \texttt{gcc -Wall -Wextra -g -fsanitize=address,undefined -pthread lab.c -o lab\_asan}
+    \end{itemize}
+    \item \textbf{Syscall \& Deadlock Inspection (\texttt{strace} / \texttt{gdb}):} Attach \texttt{strace -f -p <pid>} to see exact blocking syscalls (\texttt{futex}, \texttt{recvfrom}, \texttt{accept}). Under \texttt{gdb}, run \texttt{thread apply all bt} to pinpoint circular mutex waits instantly.
+    \item \textbf{Loopback Packet Capture (\texttt{tcpdump}):} Verify binary framing, TCP \texttt{RST} errors, and UDP packet drops on localhost with \texttt{sudo tcpdump -i lo -X port 9000}.
+    \item \textbf{Socket Resilience Best Practices:} Set \texttt{SO\_REUSEADDR} before \texttt{bind()} so rapid server restarts never fail with \texttt{EADDRINUSE}; check return values of \texttt{send()}/\texttt{recv()} inside loops because TCP streams may deliver partial reads (\texttt{n < expected}); ignore \texttt{SIGPIPE} via \texttt{signal(SIGPIPE, SIG\_IGN)} so abruptly disconnected clients return \texttt{EPIPE} rather than crashing the entire server process!
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{3.5cm} X}
+\toprule
+Failure Symptom & Underlying POSIX Root Cause & Immediate Fix in C Code \\
+\midrule
+\texttt{bind(): Address already in use} & Previous socket stuck in \texttt{TIME\_WAIT} & Call \texttt{setsockopt(fd, SOL\_SOCKET, SO\_REUSEADDR, \&yes, sizeof(yes))} \\
+Server exits silently on client \texttt{Ctrl+C} & Unhandled \texttt{SIGPIPE} writing to closed TCP socket & Add \texttt{signal(SIGPIPE, SIG\_IGN)} or pass \texttt{MSG\_NOSIGNAL} to \texttt{send()} \\
+Corrupted binary struct over TCP & Partial stream read or struct padding mismatch & Loop \texttt{readn()}/\texttt{writen()} over fixed byte counts with \texttt{\_\_attribute\_\_((packed))} or \texttt{htonl/ntohl} \\
+Random crash inside \texttt{pthread} worker & Passing stack address \texttt{\&cfd} across \texttt{accept()} loop & Allocate \texttt{int *p = malloc(sizeof(int))} per connection; worker \texttt{free(p)} \\
+\bottomrule
+\end{tabularx}
+\caption{Common POSIX Socket and Threading Failure Modes and Production Remedies.}
+\end{table}

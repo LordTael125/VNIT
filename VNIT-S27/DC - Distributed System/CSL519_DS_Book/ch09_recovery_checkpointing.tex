@@ -166,7 +166,7 @@ Processes $P_1, P_2$ track monotonic checkpoint counters $lc_1 = 2,\ lc_2 = 1$. 
 \end{examplebox}
 
 \begin{examplebox}{Undo vs.\ Redo Recovery Action Matrix on Crash}
-Suppose checkpoint \texttt{CHK(T1)} completes, then $T_1$ updates $A: 10 \to 20$ and commits, while $T_2$ updates $B: 50 \to 90$ and crashes *before* committing:
+Suppose checkpoint \texttt{CHK(T1)} completes, then $T_1$ updates $A: 10 \to 20$ and commits, while $T_2$ updates $B: 50 \to 90$ and crashes \textit{before} committing:
 \begin{itemize}
     \item \textbf{Combined Undo--Redo WAL:} Undo $T_2$ backward using \texttt{BeforeImage=50} ($B \leftarrow 50$); Redo $T_1$ forward using \texttt{AfterImage=20} ($A \leftarrow 20$). Final stable result: $A=20, B=50$.
 \end{itemize}
@@ -175,6 +175,58 @@ Suppose checkpoint \texttt{CHK(T1)} completes, then $T_1$ updates $A: 10 \to 20$
 \section{Garbage Collection of Obsolete Checkpoints \& Recovery Line Tracking}
 \label{sec:ckpt_gc}
 With bounded stable disk storage, old uncoordinated checkpoints cannot accumulate forever. Using a directed \textbf{Rollback-Dependency Graph} (or Chandy--Lamport Matrix Clock bound $t_{\min} = \min_{i,j} M_k[i][j]$), any checkpoint strictly preceding the \textbf{Maximum Recoverable Global Recovery Line} can never participate in a future consistent cut and is reclaimed autonomously in background threads. Under Koo--Toueg Coordinated Checkpointing, garbage collection is trivial: every permanent checkpoint immediately supersedes all earlier generations!
+
+% ==============================================================================
+\section{Juang--Venkatesan Asynchronous Checkpointing \& Rollback Recovery}
+\label{sec:juang_venkatesan}
+% ==============================================================================
+
+When processes take uncoordinated checkpoints without pessimistic message logging, how can they compute the exact minimum consistent recovery line after a crash without halting the entire cluster? The \textbf{Juang--Venkatesan (1991) Algorithm} tracks lightweight per-interval sent/received message counts and resolves dependencies asynchronously in $O(N)$ recovery rounds.
+
+\begin{algobox}{Juang--Venkatesan Asynchronous Rollback Protocol}
+Each process $P_i$ numbers its execution intervals between checkpoints $0, 1, 2, \dots$ and logs in volatile/event records for each checkpoint interval $c$:
+\begin{itemize}
+    \item \texttt{SENT\_i[j]}: total messages $P_i$ sent to $P_j$ up to that checkpoint;
+    \item \texttt{RECD\_i[j]}: total messages $P_i$ received from $P_j$ up to that checkpoint.
+\end{itemize}
+Upon crash and restart of $P_k$ to its latest checkpoint $c_k$:
+\begin{enumerate}
+    \item \textbf{Round 1:} Recovering node $P_k$ broadcasts \texttt{ROLLBACK(k, SENT\_k[j])} to all peers $P_j$ (telling each peer how many messages $P_k$ remembers sending to it).
+    \item \textbf{Round $r$ ($r = 1 \dots N$):} Each $P_i$ compares incoming \texttt{SENT\_j[i]} against its own current checkpoint's \texttt{RECD\_i[j]}. If $\texttt{RECD\_i[j]} > \texttt{SENT\_j[i]}$, then $P_i$ received an \textbf{orphan message} that $P_j$ has rolled back past! Therefore $P_i$ must roll back to the latest checkpoint whose $\texttt{RECD\_i[j]} \le \texttt{SENT\_j[i]}$, updating its own outgoing \texttt{SENT\_i[*]} counts and broadcasting new \texttt{ROLLBACK} messages.
+    \item \textbf{Convergence:} After at most $N$ rounds, no orphan condition remains anywhere, yielding the \textbf{Maximum Consistent Global Recovery Line}!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked Juang--Venkatesan Asynchronous Rollback Trace (3 Processes)}
+Suppose $P_1, P_2, P_3$ take independent checkpoints with initial counts $(0,0,0)$ and later record:
+\begin{itemize}
+    \item $P_1$ sends $m_1$ to $P_2$, takes $C_{1,1}$ (\texttt{SENT\_1[2]=1}), sends $m_2$ to $P_2$, and crashes before checkpointing again! So $P_1$ restarts at $C_{1,1}$ with \texttt{SENT\_1[2]=1}.
+    \item $P_2$ received $m_1$ and $m_2$, sent $m_3$ to $P_3$, and took $C_{2,1}$ (\texttt{RECD\_2[1]=2}, \texttt{SENT\_2[3]=1}). Earlier checkpoint $C_{2,0}$ had \texttt{RECD\_2[1]=1, SENT\_2[3]=0}.
+    \item $P_3$ received $m_3$ and took $C_{3,1}$ (\texttt{RECD\_3[2]=1}), while $C_{3,0}$ had \texttt{RECD\_3[2]=0}.
+\end{itemize}
+\textbf{Recovery Rounds:}
+\begin{enumerate}
+    \item \textbf{Round 1:} $P_1$ broadcasts \texttt{SENT\_1[2]=1}. $P_2$ checks $C_{2,1}$: $\texttt{RECD\_2[1]} = 2 > 1$ (orphan $m_2$!) $\implies P_2$ rolls back to $C_{2,0}$ (\texttt{SENT\_2[3]=0}).
+    \item \textbf{Round 2:} $P_2$ broadcasts \texttt{SENT\_2[3]=0}. $P_3$ checks $C_{3,1}$: $\texttt{RECD\_3[2]} = 1 > 0$ (orphan $m_3$!) $\implies P_3$ rolls back to $C_{3,0}$.
+    \item \textbf{Round 3:} All counts satisfy $\texttt{RECD\_i[j]} \le \texttt{SENT\_j[i]}$ across $\{C_{1,1}, C_{2,0}, C_{3,0}\}$ $\implies$ consistent recovery line reached!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} p{2.8cm} X}
+\toprule
+Logging Protocol & Log Blocking Timing & Rollback Extent on Crash & Key Trade-Off \\
+\midrule
+Pessimistic Logging & Synchronous disk flush \textit{before} delivery & Only crashed process rolls back & Zero orphan states; adds stable-storage write latency per message \\
+Optimistic Logging & Async buffered determinant flush & Unlogged receivers may roll back & Near-zero normal overhead; complex multi-node recovery line \\
+Causal Logging & Piggybacks causal determinants in headers & Only crashed process rolls back & Low latency without sync disk write; larger message headers \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Pessimistic, Optimistic, and Causal Message-Logging Rollback Protocols.}
+\end{table}
 
 % ==============================================================================
 \section*{End-of-Chapter Practice Exercises}

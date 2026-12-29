@@ -209,3 +209,67 @@ Commit \& Consensus & 2PC Uncertain lock blocking; Byzantine $3m+1$ & Add Quorum
 \end{tabularx}
 \caption{CSL519 Production Distributed Systems Verification Checklist.}
 \end{table}
+
+% ==============================================================================
+\section{Case Study 6: End-to-End Dynamo vs.\ Spanner vs.\ FoundationDB Synthesis}
+\label{sec:appD_dynamo_spanner_fdb}
+% ==============================================================================
+
+Production cloud infrastructure rarely picks one universal database; instead, architects match consistency guarantees, storage engines, and fault recovery mechanisms directly to workload invariants. Below we trace five flagship systems end-to-end across their entire distributed stack:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{2.7cm} p{2.9cm} p{2.6cm} X}
+\toprule
+System & Routing & Replication & Storage Engine & Consistency \& Fault Handling \\
+\midrule
+Amazon Dynamo & Consistent Hash + Vnodes & Leaderless Sloppy Quorum ($N,R,W$) & Pluggable BDB / MySQL & Vector Clocks + Sibling Merge + Merkle Trees \\
+Google Spanner & Range Splits + Directory & Paxos Groups + 2PC + TrueTime & Colossus + LSM Tablet & External Consistency ($2\epsilon$ Commit-Wait) \\
+Apache ZooKeeper & Full in-RAM tree & ZAB Primary-Order Broadcast & Snapshot + WAL + Watch & Ephemeral Sessions + Monotonic \texttt{zxid} Fencing \\
+Apache Kafka & \texttt{hash(key) \% P} & ISR + Leader Epochs & Segmented Append Log + \texttt{sendfile} & Idempotent PID/Seq + Txn Coordinator \\
+FoundationDB & Range Partitioning & Paxos Coordinators + TLogs & B-Tree / Redwood SSD & \textbf{Deterministic Simulation Testing (DST)} \\
+\bottomrule
+\end{tabularx}
+\caption{End-to-End Architectural Synthesis of Five Production Distributed Systems.}
+\end{table}
+
+\begin{corebox}{Deep Dive: FoundationDB's Unbundled Architecture \& Deterministic Simulation}
+Unlike monolithic databases where storage, consensus, and query execution are tangled inside one thread pool, \textbf{FoundationDB} separates four stateless/stateful roles:
+\begin{enumerate}
+    \item \textbf{Coordinators:} Tiny Paxos/disk-quorum cluster storing only the active cluster configuration and Transaction System leader election.
+    \item \textbf{Sequencer (Master):} Assigns monotonic 64-bit read/commit versions at $>1\text{M txns/sec}$ in RAM without touching disk!
+    \item \textbf{Resolvers:} Partitioned in-memory OCC conflict detectors checking read-set vs.\ write-set version intersections across concurrent transactions in microseconds!
+    \item \textbf{Transaction Logs (TLogs) \& Storage Servers:} TLogs durably flush serialized mutations across $k$ replicas before acknowledging commit; Storage Servers tail TLogs asynchronously to serve multi-version B-tree reads.
+\end{enumerate}
+Whenever any role crashes, the Coordinator spins up a brand-new generation (\textbf{Epoch Recovery}) in $< 2\text{ seconds}$, truncating uncommitted TLog tails and resuming cleanly --- an invariant continuously stress-tested via \textbf{Buggify} inside FDB's Deterministic Simulator!
+\end{corebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, text width=2.4cm] (cli) at (0, 1.4) {\textbf{FDB Client}\\Reads from SS\\Buffers writes};
+    \node[blkpurple, text width=2.6cm] (seq) at (3.6, 2.3) {\textbf{Sequencer}\\Assigns CommitVer};
+    \node[blkamber, text width=2.7cm] (res) at (3.6, 0.4) {\textbf{Resolvers (OCC)}\\Checks read/write conflicts};
+    \node[blkgreen, text width=2.8cm] (tlog) at (7.5, 1.4) {\textbf{TLogs (WAL)}\\Quorum flush to SSD};
+    \node[blkblue, text width=2.7cm] (ss) at (11.2, 1.4) {\textbf{Storage Servers}\\Tail TLogs $\to$ B-Tree};
+
+    \draw[arr] (cli) -- (seq);
+    \draw[arr] (cli) -- (res);
+    \draw[arr, dsAmber] (res) -- node[above, font=\scriptsize]{Conflict-free} (tlog);
+    \draw[darr, dsGreen] (tlog) -- node[above, font=\scriptsize]{Async tail} (ss);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{FoundationDB Unbundled Transaction Pipeline: Decoupling Version Assignment, OCC Resolution, WAL Logging, and Storage.}
+\end{figure}
+
+\begin{examplebox}{End-to-End Architectural Selection Exercise}
+Suppose an architect designs a global real-time payments ledger ($<50\text{ ms}$ local reads, strict zero double-spend across continents) paired with an asynchronous fraud-analytics pipeline:
+\begin{itemize}
+    \item \textbf{Core Ledger:} Select \textbf{Google Spanner} (or CockroachDB) for Serializable multi-shard ACID transfers and External Consistency via TrueTime $2\epsilon$ Commit-Wait.
+    \item \textbf{Event Pipeline:} Emit ledger updates via Transactional Outbox into \textbf{Apache Kafka} (\texttt{acks=all}, \texttt{min.insync.replicas=2}, Epoch-safe ISR), fanning out to Spark / Flink fraud detectors and OpenTelemetry tail-sampled traces!
+    \item \textbf{Session / Rate-Limit Cache:} Deploy \textbf{Dynamo/Cassandra} (or CRDT counters) at regional edge PoPs where $1\text{ ms}$ availability outranks strict global locking.
+\end{itemize}
+\end{examplebox}

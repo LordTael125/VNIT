@@ -158,6 +158,86 @@ A 10-node Cassandra cluster stores $100\text{M}$ partitions on a Consistent Hash
 \textbf{Solution:} Under Consistent Hashing, adding an 11th node only takes over $1/11$th of the hash space evenly across its $256$ virtual tokens: $\approx 100\text{M} / 11 \approx \mathbf{9.09\text{M}}$ partitions move, instead of $\sim 91\%$ under naive modulo hashing!
 \end{examplebox}
 
+\begin{examplebox}{Problem 21 (Ch. 12): Stratified Datalog Fixpoint Iterations}
+Given $\mathrm{Edge} = \{(1,2), (2,3), (3,4), (4,2)\}$, trace Semi-Naive evaluation of $\mathrm{Reach}(x,y)$.\\
+\textbf{Solution:} Iter 0: $\{(1,2),(2,3),(3,4),(4,2)\}$. Iter 1 ($\Delta^{(0)} \njoin \mathrm{Edge}$): $\{(1,3),(2,4),(3,2),(4,3)\}$. Iter 2: $\{(1,4),(2,2),(3,3),(4,4)\}$. Iter 3: $\Delta^{(2)} \njoin \mathrm{Edge}$ produces only already-known pairs, so $\Delta^{(3)} = \emptyset$ and evaluation terminates cleanly despite the $2 \to 3 \to 4 \to 2$ cycle!
+\end{examplebox}
+
+\begin{examplebox}{Problem 22 (Ch. 13): SQL Window Frame Divergence}
+Rows for \texttt{dept=10} ordered by \texttt{sal} are $(100, 100, 200)$. Compare \texttt{SUM(sal) OVER (ORDER BY sal ROWS UNBOUNDED PRECEDING)} vs. the default \texttt{RANGE} frame on the first row.\\
+\textbf{Solution:} \texttt{ROWS} outputs $100$ on Row 1 and $200$ on Row 2; default \texttt{RANGE} groups peers together, outputting $\mathbf{200}$ on \textit{both} Row 1 and Row 2!
+\end{examplebox}
+
+\begin{examplebox}{Problem 23 (Ch. 14): Bw-Tree Delta Consolidation Cost}
+A Bw-Tree page has a chain of 10 delta records over a 4\,KB base page. If an in-memory consolidation runs via \texttt{CAS}, what happens if another thread inserts an 11th delta concurrently during consolidation?\\
+\textbf{Solution:} The concurrent writer swaps \texttt{MappingTable[PID]} from \texttt{Addr(Delta10)} to \texttt{Addr(Delta11)}. When consolidation executes \texttt{CAS(\&MappingTable[PID], Addr(Delta10), Addr(NewBase))}, the \texttt{CAS} fails; the consolidation thread aborts its stale \texttt{NewBase} and retries from \texttt{Delta11} with zero lost updates!
+\end{examplebox}
+
+\begin{examplebox}{Problem 24 (Ch. 15): Cuckoo Filter vs. Bloom Filter Sizing ($p = 0.002$)}
+For $n = 20\text{M}$ keys at $p = 0.002$, compare Bloom Filter RAM vs. 4-way Cuckoo Filter ($\alpha = 0.95$).\\
+\textbf{Solution:} Bloom needs $1.44 \log_2(500) \approx 12.91\text{ bits/key} = \mathbf{30.78\text{ MB}}$ ($k=9$ probes). Cuckoo needs $f = \lceil \log_2(8/0.002) \rceil = 12\text{ bits}$, $12/0.95 = 12.63\text{ bits/key} = \mathbf{30.11\text{ MB}}$ with $\le 2$ cache probes and full \texttt{DELETE} support!
+\end{examplebox}
+
+\begin{examplebox}{Problem 25 (Ch. 16): Hybrid Hash Join Exact I/O Savings}
+Let $b_R = 1200,\ b_S = 4800,\ M = 1000,\ f_{\text{ovh}} = 1.0$, using $k=1$ spill partition ($P_1$). Compute Hybrid Hash Join I/Os.\\
+\textbf{Solution:} In-memory $P_0$ holds $M - 1 = 999$ pages of $R$; $P_1$ holds $1200 - 999 = 201$ pages ($q = 201/1200 = 0.1675$). Total I/Os $= (1 + 2(0.1675))(1200 + 4800) = 1.335 \times 6000 = \mathbf{8{,}010\text{ I/Os}}$ (saving $55.5\%$ vs. Grace's $18{,}000$!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 26 (Ch. 17): HyperLogLog Sketch Memory \& Error Trade-Off}
+How many registers $m$ and bytes (6 bits/register) are required so HLL achieves standard error $\sigma \le 0.8\%$?\\
+\textbf{Solution:} Solve $1.04 / \sqrt{m} \le 0.008 \implies \sqrt{m} \ge 130 \implies m \ge 16{,}900$. Next power of 2 is $m = 2^{15} = 32{,}768$ registers (Wait: $p=14$ gives $m=16{,}384, \sigma = 1.04/128 = 0.8125\%$; $p=15$ gives $\sigma = 0.57\%$ using $32768 \times 6 / 8 = \mathbf{24\text{ KB}}$!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 27 (Ch. 18): PostgreSQL HOT Update Eligibility}
+Table \texttt{Users(id PK, email UNIQUE, last\_seen)} has \texttt{fillfactor = 80}. Determine which updates qualify as HOT: (a) \texttt{UPDATE Users SET last\_seen = NOW()} when page has 400\,B free (tuple = 120\,B); (b) \texttt{UPDATE Users SET email = 'x@y.com'}.\\
+\textbf{Solution:} (a) Qualifies as HOT (non-indexed column + fits on same page); (b) Fails HOT because \texttt{email} is indexed—must insert new index pointer!
+\end{examplebox}
+
+\begin{examplebox}{Problem 28 (Ch. 19): Spanner TrueTime Commit Wait Calculation}
+If TrueTime reports $[1000.0\text{ ms}, 1008.0\text{ ms}]$ when transaction $T$ prepares, what commit timestamp $s$ is picked and until what \texttt{TT.now().earliest} must $T$ wait?\\
+\textbf{Solution:} Uncertainty $\varepsilon = 4.0\text{ ms}$. Coordinator sets $s = 1008.0\text{ ms}$ and sleeps until \texttt{TT.now().earliest} $> 1008.0\text{ ms}$ (at most $2\varepsilon = \mathbf{8.0\text{ ms}}$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 29 (Ch. 21): DuckDB Vectorized L1 Cache Working Set}
+A vectorized operator evaluates \texttt{a + b * c} over 3 \texttt{INT64} columns with vector size $N = 2048$. Compute the working set size.\\
+\textbf{Solution:} $3 \text{ input cols} + 1 \text{ output col} = 4 \times 2048 \times 8\text{ B} = \mathbf{64\text{ KB}}$ (+ 8\,KB SelectionVector), fitting inside modern per-core L1/L2 caches!
+\end{examplebox}
+
+\begin{examplebox}{Problem 30 (Ch. 22): Flink Watermark \& Window Firing}
+Events arrive at a 5-min tumbling window $[12{:}00, 12{:}05)$ with slack $\Delta = 1\text{ min}$: $(12{:}02), (12{:}04), (12{:}06), (12{:}03)$. When does $[12{:}00, 12{:}05)$ fire, and is $(12{:}03)$ late?\\
+\textbf{Solution:} After $(12{:}06)$, watermark $W = 12{:}06 - 1\text{ min} = \mathbf{12{:}05}$, which immediately fires $[12{:}00, 12{:}05)$! Subsequent event $(12{:}03) < W = 12{:}05$ is classified as \textbf{late} (dropped or routed to side output unless Allowed Lateness $> 0$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 31 (Ch. 23): WCOJ Triangle Bound vs. Binary Join}
+A graph has $E = 10^6$ edges (a central star of $10^5$ edges + dense cluster). Contrast intermediate tuples for $R(a,b) \njoin S(b,c) \njoin T(c,a)$.\\
+\textbf{Solution:} Binary join $R \njoin S$ materializes up to $\Theta(E^2) = 10^{12}$ 2-hop paths in the worst case; WCOJ intersects sorted lists directly in $\bigO(E^{3/2}) = \mathbf{10^9}$ operations maximum!
+\end{examplebox}
+
+\begin{examplebox}{Problem 32 (Ch. 24): HNSW + PQ Memory Comparison ($N = 10^7, d = 1536$)}
+Compare raw \texttt{fp32} HNSW ($M=16$) vs. IVF-PQ ($M_{\text{pq}} = 96$ 8-bit chunks) RAM.\\
+\textbf{Solution:} Raw HNSW: $10^7 \times (1536 \times 4 + 32 \times 4) = \mathbf{62.72\text{ GB}}$. IVF-PQ: $10^7 \times 96\text{ B} = \mathbf{0.96\text{ GB}}$ ($65\times$ smaller)!
+\end{examplebox}
+
+\begin{examplebox}{Problem 33 (Ch. 25): 2D Z-Order Morton Code Calculation}
+Compute the 6-bit Z-Order Morton code for $(x = 5 = \texttt{101}_2,\ y = 3 = \texttt{011}_2)$ interleaving $x_2 y_2 x_1 y_1 x_0 y_0$.\\
+\textbf{Solution:} $x_2=1, y_2=0, x_1=0, y_1=1, x_0=1, y_0=1 \implies \texttt{100111}_2 = \mathbf{39}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 34 (Ch. 27): Amazon Aurora Quorum Availability Check}
+In Aurora's 6-node 3-AZ storage group ($W=4, R=3$), AZ1 goes completely offline ($2$ nodes down) and 1 node in AZ2 fails ($3$ nodes down total). What happens to writes vs. reads?\\
+\textbf{Solution:} Only $3$ nodes remain alive! \textbf{Reads ($R=3$) continue}, whereas \textbf{Writes ($W=4$) pause/fail} until a 4th storage node recovers—demonstrating why Aurora tolerates AZ+1 ($2+1=3$ nodes? Wait: $6-3=3 < W=4$, so AZ+1 fails writes while full AZ ($2$ down, $4$ up) preserves both reads AND writes!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 35 (Ch. 28): Differential Privacy Sequential vs. Parallel Budgets}
+An analyst executes 3 queries with $\varepsilon = 0.4$ over disjoint age groups (\texttt{0-20}, \texttt{21-40}, \texttt{41+}), plus 2 queries with $\varepsilon = 0.5$ over the entire table. Total privacy budget spent?\\
+\textbf{Solution:} Disjoint group queries compose in parallel ($\max = 0.4$); full-table queries add sequentially ($0.5 + 0.5 = 1.0$). Total $\varepsilon_{\text{total}} = 0.4 + 1.0 = \mathbf{1.4}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 36 (Ch. 30): LSM-Tree WAF vs. RAF Trade-Off}
+A RocksDB instance has $L=4$ levels with size ratio $T=10$ and 10-bit/key Bloom filters ($p \approx 0.82\%$). Estimate point-miss I/Os under LCS vs. STCS.\\
+\textbf{Solution:} $\mathrm{RAF}_{\text{LCS}}^{\text{miss}} = 4 \times 0.0082 = \mathbf{0.0328}$ I/Os per miss; $\mathrm{RAF}_{\text{STCS}}^{\text{miss}} = 10 \times 4 \times 0.0082 = \mathbf{0.328}$ I/Os ($10\times$ more SSTable probes on misses!).
+\end{examplebox}
+
 % ==============================================================================
 \section{Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}
 \label{app:ex_key}
@@ -166,7 +246,7 @@ A 10-node Cassandra cluster stores $100\text{M}$ partitions on a Consistent Hash
 \subsection*{Chapter 1}
 \begin{enumerate}
     \item Logical DI: adding a new column or splitting a table without breaking existing views. Physical DI: adding a B+ Tree index or partitioning a table without modifying SQL queries.
-    \item \texttt{SELECT * FROM Emp e WHERE NOT EXISTS (SELECT 1 FROM Dept d WHERE d.did = e.did)}. \texttt{NOT IN} compares \texttt{e.did <> NULL} which yields \texttt{UNKNOWN}, making the \texttt{AND} never \texttt{TRUE}.
+    \item Use \texttt{NOT EXISTS}: \texttt{SELECT * FROM Emp e WHERE NOT EXISTS (SELECT 1 FROM Dept d WHERE d.did = e.did)}. By contrast, \texttt{NOT IN} evaluates \texttt{e.did <> NULL}, yielding \texttt{UNKNOWN} and filtering out all rows.
     \item \texttt{ROLLUP(a,b,c,d)}: $4 + 1 = \mathbf{5}$ grouping sets. \texttt{CUBE(a,b,c,d)}: $2^4 = \mathbf{16}$ grouping sets.
     \item \texttt{ROWS} counts exact physical row offsets; \texttt{RANGE} includes all peer rows tied on the \texttt{ORDER BY} expression within the numeric/interval distance.
 \end{enumerate}
@@ -189,7 +269,7 @@ A 10-node Cassandra cluster stores $100\text{M}$ partitions on a Consistent Hash
 
 \subsection*{Chapter 4}
 \begin{enumerate}
-    \item \texttt{IX} only indicates *some* rows will be $X$-locked while \texttt{IS} reads disjoint rows (\texttt{IS}/\texttt{IX} compatible; row-level conflicts resolve at row locks). Table-level \texttt{S} locks the *entire* table for reading, conflicting with any descendant $X$-write.
+    \item \texttt{IX} only indicates \textit{some} rows will be $X$-locked while \texttt{IS} reads disjoint rows (\texttt{IS}/\texttt{IX} compatible; row-level conflicts resolve at row locks). Table-level \texttt{S} locks the \textit{entire} table for reading, conflicting with any descendant $X$-write.
     \item $T_1 (TS=5)$ older, $T_2 (TS=12)$ younger: Wait-Die ($T_2$ requests $T_1$'s lock $\to T_2$ dies; $T_1$ requests $T_2$'s lock $\to T_1$ waits). Wound-Wait ($T_2$ requests $T_1$'s lock $\to T_2$ waits; $T_1$ requests $T_2$'s lock $\to T_1$ wounds/aborts $T_2$).
     \item Read Committed: $T_1$ reads $x=100$, $T_2$ reads $x=100$, $T_1$ writes $110$ and commits, $T_2$ writes $120$ and commits (losing $+10$). \texttt{SELECT ... FOR UPDATE} acquires $X$-lock on read, serializing $T_2$ after $T_1$.
     \item SI allows disjoint writes from a shared snapshot; SSI detects dangerous \texttt{rw}-antidependency pairs (\texttt{SIREAD} locks) and aborts one transaction.
@@ -337,3 +417,149 @@ A 10-node Cassandra cluster stores $100\text{M}$ partitions on a Consistent Hash
     \item \textbf{Fragmentation:} Six disjoint minterm fragments crossing \texttt{region IN \{'North','South','West'\}} with \texttt{total <= 50000} vs. \texttt{total > 50000}; their union reconstructs \texttt{Orders} completely with zero overlap.
     \item \textbf{NoSQL Compaction:} Use \textbf{STCS} for the append-heavy IoT audit log (minimizing write amplification) and \textbf{Leveled Compaction} for the read-heavy user profile store (bounding reads to $\le 1$ SSTable per level). For $n = 20\text{M}, p = 0.01$, Bloom filter RAM $= 9.59 \times 20\text{M bits} \approx \mathbf{22.86\text{ MB}}$ with $k = 7$ hashes.
 \end{enumerate}
+
+% ==============================================================================
+\section{Answer Key to Practice Exercises (Chapters 12--35)}
+\label{app:ex_key_modern}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Ch. 12:} (1) Double \texttt{NOT EXISTS} on \texttt{Part(color='Red')} and \texttt{Catalog}; (2) Add positive domain guard $t \in \mathrm{Emp}$ or restrict universe; (3) $\Delta$-tuples stop growing once all reachable pairs are in $\mathrm{Reach}$; (4) Positive cycle inside Stratum 0 (\texttt{Path}), negative edge $\xrightarrow{-}$ to Stratum 1 (\texttt{Disconnected}) $\implies$ stratifiable!
+    \item \textbf{Ch. 13:} (1) Group streaks when \texttt{login\_dt - LAG(login\_dt) <= 2 days} using cumulative \texttt{SUM} over \texttt{is\_new\_island}; (2) \texttt{PATTERN (A DOWN+ UP+ DOWN2+ UP2+)} with \texttt{MIN(DOWN.price) <= 0.95 * A.price}; (3) Equality, range, or \texttt{ORDER BY} on a single scalar JSON key; (4) Legal salary audit as of past transaction time vs. effective contract date.
+    \item \textbf{Ch. 14:} (1) Fragmented free holes; compact live tuples upward and update Slot Array only; (2) Chain \texttt{Del(12) -> Ins(45) -> Base[10,12,50]}; (3) Active readers may still traverse old pointer; wait until global epoch advances; (4) Unswizzling needs only one parent link update; Cooling guards against thrashing.
+    \item \textbf{Ch. 15:} (1) $i_2 = 3 \oplus 5 = 6$; deleting one copy erases fingerprint for duplicate unless counted; (2) Ribbon saves $\sim 30\%$ RAM at higher build CPU; (3) Uniform random UUIDs form a straight line with zero local structural curvature; (4) Swapping higher-PSL keys bounds max probe distance to $\bigO(\log \log n)$.
+    \item \textbf{Ch. 16:} (1) Run 1: $[9, 14, 18, 22, 25]$, Run 2: $[3, 5, 11]$; (2) $P_0=1498$, $P_1, P_2$ hold $1002$ pages ($q=0.4008$), Cost $= 1.8016 \times 12500 = \mathbf{22{,}520}$ vs. Grace $37{,}500$; (3) $2^{12}=4096$ cache/TLB lines thrash TLB; 2 passes of $64$ fit in L1/TLB; (4) Broadcast hot keys, round-robin split probe.
+    \item \textbf{Ch. 17:} (1) Cascades evaluates bushy trees via Memo Groups and injects Sort/Shuffle enforcers top-down; (2) Harmonic mean suppresses lucky long leading-zero outliers; (3) $1.04/\sqrt{m} \le 0.005 \implies m = 65{,}536$ ($p=16$), $48\text{ KB}$; (4) Skewed hot values exact in MCV, uniform buckets for tail; correlated predicates need multivariate stats.
+    \item \textbf{Ch. 18:} (1) Append-only: $O(1)$ abort, index bloat; Undo: zero non-key index churn, slow rollbacks; (2) No indexed column changed + fits on same page; \texttt{fillfactor=80} reserves 20\% space; (3) Pins \texttt{OldestXmin}, blocking dead-tuple pruning; (4) 32-bit \texttt{xid} wraps at $2^{31}$; \texttt{FREEZE} sets permanent visibility.
+    \item \textbf{Ch. 19:} (1) Prevents split-brain and guarantees all committed entries survive on the new Leader; (2) Raft followers replace crashed Leader immediately with prepared log intact; (3) Larger $\varepsilon$ lengthens $2\varepsilon$ sleep; (4) MVCC timestamps read historical committed state lock-free.
+    \item \textbf{Ch. 20:} (1) Updates $(l, c) = \max(l_{\text{local}}, l_{\text{msg}}, pt)$; (2) Writes \texttt{STAGING} record + intents in one Raft RTT; (3) Requires read/write sets before locking; (4) Reader inspects Primary Lock status; if committed, cleans secondary intent forward.
+    \item \textbf{Ch. 21:} (1) Intersects precomputed dimension bitmaps over Fact RIDs via bitwise \texttt{AND}; (2) Fits in L1/L2 cache while amortizing virtual calls $2048\times$; (3) Array of passing indices avoiding data movement; (4) Dynamic work stealing eliminates straggler threads.
+    \item \textbf{Ch. 22:} (1) Global watermark $=\min$ of inputs, so idle input pins it at $-\infty$; (2) Fires at $(12{:}06)$? Wait: fires at $(10{:}07)$ ($W=10{:}05$); $(10{:}02)$ arrived earlier so included; (3) Local snapshot at aligned barrier epoch without global cluster stop; (4) ABS streams record-by-record ($<10\text{ ms}$); micro-batch groups intervals.
+    \item \textbf{Ch. 23:} (1) Materializing 2-hop star pairs hits $\Theta(E^2)$; WCOJ stays $\bigO(E^{3/2})$; (2) \texttt{V\_off=[0,2,3,5]}, \texttt{E\_dst=[1,3,2,0,3]}; (3) Vertex-cut splits celebrity edges across machines; (4) Aggregates PageRank messages per partition before network send.
+    \item \textbf{Ch. 24:} (1) Distance concentration in 1536 dims forces MBRs to overlap all boxes; (2) IVF-PQ: $3.2\text{ GB}$ vs. HNSW: $214\text{ GB}$; (3) Post-filter returns empty on rare predicates, pre-filter drops HNSW speed; (4) \texttt{efConstruction} controls index graph quality; \texttt{efSearch} trades query QPS for Recall.
+    \item \textbf{Ch. 25:} (1) $[100,110]$ header + $D=0$ (1b), $D=-8$ (9b), $D=+8$ (9b); (2) $x=\texttt{01}_2, y=\texttt{10}_2 \implies \texttt{0110}_2 = 6$; $x=\texttt{10}_2, y=\texttt{01}_2 \implies \texttt{1001}_2 = 9$; (3) Minimizes overlap/perimeter + forced reinsertion; (4) Clusters 2D points into nearby Parquet Row Groups for Zone Map pruning.
+    \item \textbf{Ch. 26:} (1) Pipelines fuse across operators until blocking Build/Sort; (2) Compile time ($50\text{ ms}$) exceeds $0.5\text{ ms}$ OLTP runtime; (3) \texttt{res[cnt] = i; cnt += (x[i]>=100 \& x[i]<=200);}; beats branching around $10\%\text{--}90\%$ selectivity; (4) Buffers cache-sized vectors between JIT SIMD stages.
+    \item \textbf{Ch. 27:} (1) $6 - 2 - 1 = 3 \ge R$ reads, wait: $3 < W=4$! Wait: AZ outage ($2$ down) leaves $4 \ge W$ (survives full AZ outage!); (2) Metadata copy pointing to immutable S3 micro-partitions; (3) Iceberg snapshots give atomic isolation; raw S3 exposes partial files; (4) Eliminates thousands of tiny files and metadata bloat.
+    \item \textbf{Ch. 28:} (1) Re-encrypts only 32\,B DEK under new KEK; (2) Frequency/order match against public census distributions; (3) Cryptographic proof of enclave code hash before releasing keys; (4) Sequential sums $\varepsilon_i$, parallel takes $\max \varepsilon_i$; unbounded user contributions make $\Delta f = \infty$.
+    \item \textbf{Ch. 29:} (1) Row layout avoids 10 scattered column I/Os; column layout enables SIMD scans; (2) Co-located shares L3 cache; decoupled Raft Learner isolates OLTP CPU; (3) Waits for local Raft apply index $\ge$ Leader \texttt{ReadIndex}; (4) Cost model compares selectivity and column count.
+    \item \textbf{Ch. 30:} (1) LSM absorbs 50\% writes sequentially; B+ Tree/ART excels at 100\% reads; (2) B+ Tree (R,M), STCS (U,M), LCS (R,M tuned); (3) Per-process RAM + snapshot lock contention; PgBouncer multiplexes onto small pool; (4) THP defrag stalls CPU; swap destroys buffer-pool latency.
+    \item \textbf{Ch. 31:} (1) Decouples read versioning, RAM OCC resolution, and sequential TLog fsync scaling cleanly without per-shard Raft locks; (2) Hash-map iteration order depends on memory addresses, breaking seed-for-seed replay; (3) Resolvers \& Storage Servers retain only a 5\,s MVCC conflict/history window; (4) Marks index \texttt{WRITE\_ONLY} while backfilling via short $<5\text{ s}$ continuation-key transactions.
+    \item \textbf{Ch. 32:} (1) PAX groups $\sim 1\text{M}$ rows together so Spark/DuckDB workers scan one Row Group locally without cross-object joins; (2) Order 1: $(R=0,D=2,v=10), (R=1,D=2,v=20)$; Order 2: $(R=0,D=1,\text{null})$; (3) Conditional object-store \texttt{PutIfAbsent} (or lock table) on sequential JSON commit IDs; (4) Bit-interleaving creates compact 2D bounding boxes per Row Group, skipping irrelevant files on either axis.
+    \item \textbf{Ch. 33:} (1) Models approximate empirical CDFs with bounded error, so local search verifies exact key presence/position; (2) ALEX places CDF-guided gaps inside leaf arrays for $O(1)$ shifted inserts and expands/splits only on density thresholds; (3) Shuffle boundaries materialize exact partition sizes/skews; SQL Server tracks historical spills in the Plan Cache across runs; (4) Random UUIDs or adversarial skewed bursts where CDF structure disappears.
+    \item \textbf{Ch. 34:} (1) Deleting one duplicate tuple leaves others behind, requiring reference counts $c(t)$ to decide whether $t$ survives; (2) Over-deletes $\mathrm{Reach}(1,3)$ and $\mathrm{Reach}(2,3)$, re-derives $\mathrm{Reach}(1,3)$ via $(1,4)\to(4,3)$, keeps $\mathrm{Reach}(2,3)$ deleted; (3) Predicate filtering acts row-wise without cross-tuple interaction, so $\sigma_P(A+B)=\sigma_P(A)+\sigma_P(B)$ ($L^\Delta=L$); (4) Appends event to \texttt{Outbox} inside the exact ACID OLTP transaction; Debezium streams it reliably from WAL.
+    \item \textbf{Ch. 35:} (1) Safekeepers commit synchronous Paxos WAL in $<1\text{ ms}$, avoiding S3 PUT latency on transactions while feeding Pageservers; (2) Reads \texttt{dev} Delta Layers for $\text{LSN}>500$ and falls back to \texttt{main} Image/Delta Layers at $\text{LSN}\le 500$; (3) CPU loads/stores address CXL RAM directly as coherent byte-addressable cache pages at $\sim 200\text{ ns}$; (4) Cold uncompressed host-to-GPU PCIe transfer dominates HBM3 compute unless data is dictionary-compressed, GPUDirect-streamed, or cached in HBM3.
+\end{itemize}
+
+% ==============================================================================
+\section{Honors Mock Examination Sets C \& D (Chapters 12--30 Coverage)}
+\label{app:mock_exams_cd}
+% ==============================================================================
+
+\begin{corebox}{Honors Mock Exam Set C (Architecture, Optimization \& Distributed Systems $\mid$ 60 Marks)}
+\begin{enumerate}
+    \item \textbf{[12 Marks]} Explain Safe TRC vs. Stratified Datalog. Trace Semi-Naive evaluation on $\mathrm{Edge}=\{(1,2),(2,3),(3,1)\}$ and prove why adding \texttt{Isolated(x) :- Node(x), NOT Reach(x,y)} is valid in Stratum 1.
+    \item \textbf{[12 Marks]} Compare Bw-Trees, Optimistic Lock Coupling (OLC), and LeanStore Pointer Swizzling for a 64-core NVMe database server.
+    \item \textbf{[12 Marks]} Compute Hybrid Hash Join I/Os for $b_R = 2000, b_S = 8000, M = 1500$ ($k=2$ spill partitions, $f_{\text{ovh}}=1.0$) and contrast Cascades top-down Enforcers against System R DP.
+    \item \textbf{[12 Marks]} Prove how Google Spanner's $2\varepsilon$ Commit Wait guarantees External Consistency and contrast it with CockroachDB's HLC + Parallel Commits.
+    \item \textbf{[12 Marks]} Explain PostgreSQL HOT Updates, Visibility Maps, and why an \texttt{IDLE IN TRANSACTION} connection causes table bloat and risks XID wraparound.
+\end{enumerate}
+\end{corebox}
+
+\textbf{Set C Concise Solutions:} (1) Ch.~12 Semi-Naive stops after 3 rounds when $\Delta=\emptyset$; negative edge only crosses from Stratum 0 to Stratum 1; (2) Ch.~14 Bw-Tree CAS deltas vs. OLC version counters vs. LeanStore cooling/swizzling; (3) Ch.~16 $P_0 = 1498$, spill $q = 502/2000 = 0.251 \implies (1+0.502)\times 10000 = \mathbf{15{,}020}$ I/Os vs. Grace $30{,}000$; (4) Ch.~19--20 inequality $s_1 < t_{\text{commit}}(T_1) < t_{\text{start}}(T_2) \le s_2$ vs. CockroachDB 1-RTT staging + Read Refresh; (5) Ch.~18 HOT avoids secondary index churn; pinned \texttt{OldestXmin} blocks \texttt{AUTOVACUUM}.
+
+\begin{corebox}{Honors Mock Exam Set D (OLAP, Streaming, Vector, Cloud \& Security $\mid$ 60 Marks)}
+\begin{enumerate}
+    \item \textbf{[12 Marks]} Contrast Volcano tuple-at-a-time, DuckDB 2048-row Vectorized Morsel execution, and HyPer LLVM JIT Produce/Consume compilation.
+    \item \textbf{[12 Marks]} Explain Event-Time Watermarks, Allowed Lateness, and Chandy--Lamport Asynchronous Barrier Snapshotting in Apache Flink.
+    \item \textbf{[12 Marks]} Why do binary joins hit $\Theta(E^2)$ on triangle queries while WCOJ meets the $\bigO(E^{3/2})$ AGM bound? Also size an HNSW (\texttt{fp32}, $M=16$) vs. IVF-PQ ($M_{\text{pq}}=64$) index for $20\text{M}$ 768-dim vectors.
+    \item \textbf{[12 Marks]} Compare Amazon Aurora's log-only 6-node storage quorum ($W=4, R=3$) with Apache Iceberg's Manifest Snapshot Tree on S3.
+    \item \textbf{[12 Marks]} Explain CryptDB Onion leakage (DET/OPE), Intel SGX/AMD SEV-SNP Enclaves, Differential Privacy Sequential Composition, and the RUM Conjecture.
+\end{enumerate}
+\end{corebox}
+
+\textbf{Set D Concise Solutions:} (1) Ch.~21 \& 26 virtual call vs. L1-resident vectors vs. register-resident fused loops; (2) Ch.~22 Watermark propagation $\min(W_i)$, ABS channel alignment; (3) Ch.~23--24 AGM bound + HNSW $20\text{M} \times (3072 + 128) = \mathbf{64\text{ GB}}$ vs. IVF-PQ $20\text{M} \times 64 = \mathbf{1.28\text{ GB}}$; (4) Ch.~27 WAL materialization vs. S3 Iceberg atomic CAS snapshots; (5) Ch.~28 \& 30 frequency/order inference vs. TEE isolation vs. $\sum \varepsilon_i$ vs. R--U--M triangle.
+
+% ==============================================================================
+\section{Extended Advanced Problem Bank (Problems 37--48: Systems \& Scale)}
+\label{app:prob_bank_ext}
+% ==============================================================================
+
+\begin{examplebox}{Problem 37 (Ch. 14): Epoch-Based Reclamation Safe Free Point}
+Three Bw-Tree reader threads enter at global epoch $E = 10$. Consolidation retires old delta chain $C_{\text{old}}$ into $\mathrm{Retire}[10 \bmod 3] = \mathrm{Retire}[1]$. When can $C_{\text{old}}$ be freed?\\
+\textbf{Solution:} Only after all active threads confirm observing $E \ge 11$ (advancing $E \to 11$) and then $E \ge 12$ (advancing $E \to 12$), guaranteeing zero pointers to $C_{\text{old}}$ remain before freeing $\mathrm{Retire}[(12-2)\bmod 3] = \mathrm{Retire}[1]$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 38 (Ch. 15): Ribbon Filter vs. Bloom Filter RAM Savings}
+A $200\text{M}$-key SSTable at $L_{\max}$ needs $p = 1\%$ ($9.59$ bits/key in Bloom vs. $7.1$ bits/key in Ribbon). Compute RAM saved.\\
+\textbf{Solution:} Bloom $= 200\text{M} \times 9.59 / 8 = \mathbf{239.75\text{ MB}}$; Ribbon $= 200\text{M} \times 7.1 / 8 = \mathbf{177.5\text{ MB}}$ ($\mathbf{62.25\text{ MB}}$ saved!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 39 (Ch. 16): Sideways Information Passing (Bloom Pushdown) Savings}
+Fact table $S$ ($10\text{M}$ rows, $100\text{ B}$/row) joins selective Dimension $R$ ($50{,}000$ keys). A blocked Bloom filter ($1\%$ FP) on $R$ filters $S$ before network shuffle. Estimate bytes shuffled.\\
+\textbf{Solution:} Without SIP: $10^7 \times 100\text{ B} = \mathbf{1\text{ GB}}$ shuffled. With SIP ($50{,}000$ true matches + $1\% \times 9.95\text{M} \approx 99{,}500$ FPs): $\approx 149{,}500 \times 100\text{ B} = \mathbf{14.95\text{ MB}}$ shuffled ($98.5\%$ reduction!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 40 (Ch. 17): Count-Min Sketch Dimensions for $\varepsilon=0.001, \delta=0.01$}
+Compute width $w$, depth $d$, and RAM (4-byte counters) for a Count-Min Sketch.\\
+\textbf{Solution:} $w = \lceil e / 0.001 \rceil = \mathbf{2{,}719}$, $d = \lceil \ln(1/0.01) \rceil = \mathbf{5}$ rows $\implies 2719 \times 5 \times 4\text{ B} \approx \mathbf{54.4\text{ KB}}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 41 (Ch. 18): Visibility Map Size vs. Heap Table Size}
+How large is PostgreSQL's \texttt{\_vm} file (2 bits per 8\,KB heap page) for a $1\text{ TB}$ ($2^{40}$ B) table?\\
+\textbf{Solution:} Number of 8\,KB pages $= 2^{40} / 2^{13} = 2^{27} = 134{,}217{,}728$ pages. Bytes needed $= 134{,}217{,}728 \times 2 / 8 = \mathbf{32\text{ MB}}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 42 (Ch. 20): Avoiding Sequential PK Hotspots in CockroachDB / TiKV}
+A sensor table inserts $100{,}000\text{ rows/sec}$ with \texttt{PRIMARY KEY (id)} where \texttt{id} is monotonic \texttt{1, 2, 3, ...}. Why does throughput stall on 1 node, and how do you fix it?\\
+\textbf{Solution:} Monotonic keys always append to the single rightmost $64\text{ MB}$ Range Leaseholder. Fix: use \texttt{UUIDv4}, \texttt{gen\_random\_uuid()}, or \texttt{PRIMARY KEY (id) USING HASH WITH BUCKET\_COUNT = 16} to distribute writes evenly across all cluster nodes!
+\end{examplebox}
+
+\begin{examplebox}{Problem 43 (Ch. 22): Flink Key Group Re-Scaling Distribution}
+A job runs with $M_{\max} = 128$ Key Groups across $P = 4$ slots, then rescales to $P = 8$ slots. How many Key Groups move?\\
+\textbf{Solution:} Each of the 4 old slots held $32$ Key Groups; after rescaling, each of the 8 slots owns $16$ contiguous Key Groups ($50\%$ of state transfers cleanly as whole RocksDB range slices from S3!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 44 (Ch. 24): Binary Quantization Compression Factor}
+Compute RAM for $100\text{M}$ 1536-dim vectors stored as (a) \texttt{fp32} vs. (b) Binary Quantized (1 bit/dim).\\
+\textbf{Solution:} (a) $100\text{M} \times 6144\text{ B} = \mathbf{614.4\text{ GB}}$; (b) $100\text{M} \times 192\text{ B} = \mathbf{19.2\text{ GB}}$ ($32\times$ reduction!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 45 (Ch. 25): Filter-and-Refine Spatial Speedup}
+A city map has $500{,}000$ complex building polygons ($200\,\mu\text{s}$ exact polygon intersection test each). An R*-Tree MBR filter takes $0.5\text{ ms}$ and yields 20 candidates. Compute total query time vs. naive scan.\\
+\textbf{Solution:} Naive: $500{,}000 \times 200\,\mu\text{s} = \mathbf{100\text{ s}}$. Filter-and-Refine: $0.5\text{ ms} + 20 \times 200\,\mu\text{s} = \mathbf{4.5\text{ ms}}$ ($22{,}222\times$ faster!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 46 (Ch. 27): Iceberg Copy-on-Write vs. Merge-on-Read CDC Cost}
+A $10\text{ TB}$ Iceberg table stores $40{,}000$ Parquet files ($256\text{ MB}$ each). A 5-minute CDC stream updates 1 row inside $1{,}000$ distinct files. Compare CoW vs. MoR write amplification.\\
+\textbf{Solution:} CoW rewrites $1{,}000 \times 256\text{ MB} = \mathbf{256\text{ GB}}$ per 5-min micro-batch! MoR writes only $1{,}000$ updated rows + $1{,}000$ tiny Position Delete entries ($< \mathbf{1\text{ MB}}$ total!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 47 (Ch. 28): Cryptographic Erasure vs. Physical Deletion}
+Why does Crypto-Shredding delete user PII across 30 days of immutable S3 backups in $O(1)$ time?\\
+\textbf{Solution:} Destroying the user's wrapped DEK in KMS renders every historical AES-256 ciphertext block across all snapshots mathematically unrecoverable without modifying immutable S3 objects!
+\end{examplebox}
+
+\begin{examplebox}{Problem 48 (Ch. 30): Little's Law Connection Pool Sizing}
+An OLTP service handles $\lambda = 8{,}000\text{ queries/sec}$ with mean DB service time $W = 2.5\text{ ms}$. What optimal PgBouncer backend pool size saturates CPU without lock-convoy queuing?\\
+\textbf{Solution:} By Little's Law, average active concurrency $L = \lambda W = 8000 \times 0.0025 = \mathbf{20}$ concurrent workers. Sizing the pool to $24\text{--}32$ connections sustains $8{,}000\text{ QPS}$ cleanly while avoiding 500-thread context-switch collapse!
+\end{examplebox}
+
+\begin{examplebox}{Problem 49 (Ch. 31): FoundationDB Resolver Read-Write Conflict Window}
+A FoundationDB cluster runs $4$ Resolvers partitioned by key hash. Transaction $T_1$ acquires $V_R = 2{,}000{,}000$, reads key \texttt{user/99}, and submits commit at $V_C = 2{,}450{,}000$. Meanwhile, $T_2$ committed an update to \texttt{user/99} at $V = 2{,}100{,}000$. What happens and why?\\
+\textbf{Solution:} Commit Proxy routes $T_1$'s conflict range \texttt{[user/99, user/99\textbackslash0)} to the owning Resolver. Since $2{,}100{,}000 \in (2{,}000{,}000,\, 2{,}450{,}000)$, the Resolver detects a Read-Write conflict and aborts $T_1$ in RAM without acquiring any distributed locks!
+\end{examplebox}
+
+\begin{examplebox}{Problem 50 (Ch. 32): Parquet Page-Index vs. Row-Group S3 Read Savings}
+A $512\text{ MB}$ Parquet file has $4$ Row Groups ($128\text{ MB}$ each), each containing $128$ Data Pages ($1\text{ MB}$ each) sorted by \texttt{event\_ts}. A point query filters \texttt{event\_ts = '2026-08-14 10:05:00'}. Compare bytes fetched via (a) Row-Group Zone Maps only vs. (b) Parquet Column/Offset Page Index.\\
+\textbf{Solution:} (a) Row-Group Zone Maps prune 3 of 4 Row Groups, fetching the entire matching $128\text{ MB}$ Row Group (or its $\sim 32\text{ MB}$ target column chunk). (b) The Page Index pinpoints the single $1\text{ MB}$ Data Page containing that timestamp, cutting S3 \texttt{GET} bandwidth by $32\times\text{--}128\times$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 51 (Ch. 33): ALEX Gapped Array vs. Dense RMI Update Cost}
+A sorted index holds $10^6$ keys in a single $1\text{M}$-slot dense array (RMI) versus $1{,}000$ ALEX leaf nodes with $70\%$ fill factor ($1{,}428$ slots per node, $\sim 428$ gaps). Estimate elements shifted for one random insert.\\
+\textbf{Solution:} Dense RMI requires shifting $\approx 500{,}000$ elements ($\bigO(N)$) and retraining slopes! ALEX's CDF prediction lands directly near a local gap inside a $1{,}428$-slot node, shifting at most $\bigO(1)$ adjacent keys ($\le 3$ slots on average) in nanoseconds!
+\end{examplebox}
+
+\begin{examplebox}{Problem 52 (Ch. 34 \& 35): DBSP Incremental Delta Cost vs. GPU PCIe Budget}
+(a) In DBSP, a streaming \texttt{SELECT dept, SUM(sal)} query updates $500$ rows out of $50\text{M}$ employees. How many tuples are processed? (b) A GPU holds $16\text{ GB}$ of dictionary-encoded fact keys in HBM3 ($3{,}000\text{ GB/s}$); how fast does a 3-pass radix hash join complete vs. cold PCIe 4.0 transfer ($25\text{ GB/s}$)?\\
+\textbf{Solution:} (a) Because \texttt{SUM} is linear ($L^\Delta = L$), DBSP processes only the $500$ delta tuples ($\mathbf{100{,}000\times}$ less work than full recompute!). (b) HBM3-resident join takes $\frac{3 \times 16\text{ GB}}{3000\text{ GB/s}} = \mathbf{16\text{ ms}}$, whereas cold PCIe transfer alone would add $\frac{16\text{ GB}}{25\text{ GB/s}} = \mathbf{640\text{ ms}}$ ($40\times$ slower!).
+\end{examplebox}

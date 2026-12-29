@@ -1,0 +1,187 @@
+% ==============================================================================
+% ch21_in_network_computing.tex
+% ==============================================================================
+\chapter[In-Network Computing: NetCache \& SwitchML]{In-Network Computing Case Studies: NetCache, SwitchML \& Security}
+\label{ch:ch21}
+
+\begin{objbox}{CO4 --- Pushing Computation into Programmable Switch ASICs}
+\begin{itemize}
+    \item Identify when offloading distributed-systems primitives onto Tbps switch silicon yields orders-of-magnitude gains.
+    \item Analyze \textbf{NetCache} (SOSP 2017): Top-of-Rack key-value caching using multi-stage stateful P4 register arrays.
+    \item Analyze \textbf{SwitchML} (NSDI 2021): in-network gradient \texttt{AllReduce} aggregation accelerating distributed ML training.
+    \item Formulate \textbf{NOPaxos} (in-network consensus ordering) and line-rate P4 SYN-flood proxy mitigation.
+\end{itemize}
+\end{objbox}
+
+\section{Why Compute Inside the Network?}
+\label{sec:ch21_motivation}
+
+A modern dual-socket x86 server processes roughly $20\text{--}100\text{ Mpps}$ with $5\text{--}50\,\mu\text{s}$ PCIe/kernel/cache latency. By contrast, a single Top-of-Rack (ToR) programmable switch ASIC processes \textbf{2--10 billion packets per second} at \textbf{$< 1\,\mu\text{s}$} per hop and already sits along the physical path of every rack packet! Moving skewed, bandwidth-amplified, or coordination-heavy primitives into P4 MAUs eliminates server CPU bottlenecks and cuts rack-to-rack network traffic dramatically.
+
+\section{Case Study 1: NetCache (In-Network Key-Value Cache)}
+\label{sec:ch21_netcache}
+
+Distributed storage clusters (Memcached/Redis) suffer extreme \textbf{load imbalance} under Zipfian key popularity: a handful of ``hot'' keys ($< 1\%$ of keys) attract $> 50\%$ of queries, saturating the single storage server owning that shard even when $99$ other servers sit idle.
+
+\textbf{NetCache} (Jin et al., SOSP 2017) caches the hottest $10{,}000\text{--}64{,}000$ small key-value items directly inside the \textbf{ToR switch's stateful SRAM registers}:
+\begin{itemize}
+    \item \textbf{Read Path (\texttt{GET k}):} If key $k$ matches the switch's exact-match \texttt{cache\_lookup} table, the switch reads the value from its multi-stage register arrays (splitting e.g.\ a 128-byte value across 8 MAU stages of 16B registers), swaps \texttt{Src/Dst} IP and MAC, and replies to the client in \textbf{$< 1\,\mu\text{s}$}---never touching the storage server!
+    \item \textbf{Cache Coherence on Writes (\texttt{SET / DELETE k}):} Write requests pass through the ToR switch, which atomically invalidates the cached key bit (\texttt{valid = 0}) in the data plane before forwarding the write to the authoritative backend server, guaranteeing strict linearizability.
+    \item \textbf{Hot-Key Tracking:} A compact Count-Min Sketch + Bloom filter in the P4 pipeline notifies the switch CPU controller of newly hot keys to promote.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.3cm]
+    \node[hst, minimum size=1.0cm] (cli) {Clients};
+    \node[sw, right=1.8cm of cli, minimum width=3.4cm, minimum height=1.3cm] (tor) {\textbf{NetCache ToR (P4)}\\Lookup Table + Value Regs\\+ Hot-Key CMS Sketch};
+    \node[blkamber, right=1.8cm of tor, minimum width=2.8cm] (srv) {\textbf{KV Servers}\\(Cold Keys + Writes)};
+
+    \draw[arr, color=netGreen] (cli.north east) to[bend left=18] node[above, font=\scriptsize] {\texttt{GET hot\_key} (Hit: $2\text{ Bpps}$)} (tor.north west);
+    \draw[arr, color=netGreen] (tor.south west) to[bend left=18] node[below, font=\scriptsize] {Direct Reply ($< 1\,\mu\text{s}$)} (cli.south east);
+    \draw[arr] (tor) -- node[above, font=\scriptsize] {Miss / \texttt{PUT} Invalidate} (srv);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NetCache ToR Switch Intercepting Zipfian Hot-Key Reads at Multi-Billion Queries/Sec.}
+\label{fig:ch21_netcache}
+\end{figure}
+
+\section{Case Study 2: SwitchML (In-Network AllReduce for Distributed ML)}
+\label{ch21_switchml}
+
+Distributed Deep Neural Network (DNN) training across $N$ GPU workers requires summing massive gradient vectors $\mathbf{g}_1 + \mathbf{g}_2 + \dots + \mathbf{g}_N$ every iteration (\textbf{AllReduce}). Using a parameter server creates an $N:1$ incast bottleneck, while Ring-AllReduce incurs $2(N-1)$ sequential hops of latency.
+
+\textbf{SwitchML} (Sapio et al., NSDI 2021) turns the ToR/Spine P4 switch into an \textbf{in-network streaming vector adder}:
+\begin{enumerate}
+    \item Each worker splits its gradient tensor into small UDP chunks (e.g., $64$ 32-bit fixed-point integers per packet) tagged with a Pool Slot Index \texttt{slot\_id}.
+    \item As worker packets arrive at the switch, P4 stateful ALUs accumulate \texttt{pool[slot\_id] += pkt.grad[i]} and set worker $w$'s bit in a bitmask \texttt{seen[slot\_id]}.
+    \item When the $N$-th (final) worker arrives (\texttt{count == N}), the switch writes the summed gradient back into the packet and \textbf{multicasts} it simultaneously to all $N$ workers---cutting AllReduce network traffic by $\sim 50\%$ and shrinking aggregation latency to 1 switch RTT!
+    \item Packet loss is recovered seamlessly via shadow-pool sliding slots (\texttt{slot\_id mod 2}) without storing giant tensors on the switch.
+\end{enumerate}
+
+\section{Case Study 3: NOPaxos \& Line-Rate SYN-Flood Mitigation}
+\label{sec:ch21_security}
+
+\begin{itemize}
+    \item \textbf{NOPaxos (Network-Ordered Paxos, OSDI 2016):} Classic Paxos requires $2$ RTTs of inter-replica coordination to agree on request order. NOPaxos places an \textbf{Ordered Unreliable Multicast (OUM)} sequencer inside a P4 switch (an atomic sequence-number increment register \texttt{seq += 1} stamped into every multicast command), allowing replicas to execute in \textbf{1 RTT} with zero leader bottleneck when no packets drop!
+    \item \textbf{Line-Rate SYN-Flood Proxy (SYN Cookies in P4):} During a $100\text{ Mpps}$ spoofed TCP SYN flood, backend servers exhaust socket tables (\texttt{SYN backlog}). A P4 ToR switch intercepts incoming \texttt{TCP SYN} packets, computes a SipHash/CRC cryptographic \textbf{SYN Cookie} \texttt{seq = H(srcIP, dstIP, srcPort, dstPort, secret)} inside the ASIC, swaps \texttt{Src/Dst} and replies \texttt{SYN+ACK} directly! Spoofers never send the valid \texttt{ACK} (\texttt{ack == seq + 1}), so only legitimate clients ever reach the backend servers.
+\end{itemize}
+
+\begin{pitfallbox}{Fundamental Limits of In-Network Computing}
+ASICs are \textbf{not} general-purpose CPUs:
+\begin{enumerate}
+    \item \textbf{No Floating-Point ALUs:} SwitchML must quantize IEEE-754 FP32 gradients into fixed-point integers with block exponents.
+    \item \textbf{Tiny On-Chip SRAM ($\sim 10\text{--}100\text{ MB}$):} Switches can cache hot keys (NetCache) or active gradient slots (SwitchML), never terabyte datasets.
+    \item \textbf{End-to-End Principle Tension:} Encryption (TLS 1.3 / QUIC) hides L4/L7 payloads from transit switches unless endpoints explicitly terminate or expose plaintext metadata to the ToR switch.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{SwitchML Quantization \& NetCache Multi-Stage Register Splitting}
+\label{sec:ch21_quant_split}
+
+Because Tofino-class switch ALUs support only 32-bit integer arithmetic (no IEEE-754 floating point), \textbf{SwitchML} applies \textbf{block floating-point quantization} on workers before sending gradient packets:
+\begin{enumerate}
+    \item Each worker takes a block of $64$ FP32 gradients $\mathbf{g} \in \mathbb{R}^{64}$, computes a shared block max-exponent $e = \max_i |\log_2 |g_i||$, converts every element into a scaled 32-bit fixed-point integer $\tilde{g}_i = \lfloor g_i \cdot 2^{s - e} \rfloor$, and transmits \texttt{(exponent, int32[64])}.
+    \item The P4 switch aligns exponents if needed (or uses a global scale factor calibrated per training iteration) and sums integer entries in 1 clock cycle across 64 parallel MAU registers!
+\end{enumerate}
+
+Similarly, because a single MAU stage limits register width to $128\text{ bits}$, \textbf{NetCache} stores a $1024\text{-bit}$ cached value by striping $128\text{-bit}$ slices across $8$ consecutive MAU stages! A single \texttt{cache\_lookup} index computed in Stage 0 travels via PHV metadata down Stages 1--8, reading all $1024$ value bits in one zero-stall pipeline pass.
+
+\begin{netbox}{Seminal Paper Spotlight: NetCache (SOSP 2017) \& SwitchML (NSDI 2021)}
+Both systems prove a golden rule of in-network computing: switches should never replace server memory or CPUs wholesale; instead, targeting high-skew hotspots (Zipfian reads in NetCache) or symmetric $N:N$ traffic amplification (AllReduce gradients in SwitchML) yields $3\text{--}10\times$ cluster speedups using only megabytes of switch SRAM.
+\end{netbox}
+
+\section{Design Matrix: Offloading Primitives to P4 Switch ASICs}
+\label{sec:ch21_matrix}
+
+Table~\ref{tab:ch21_design_matrix} summarizes when in-network P4 acceleration outperforms server-side software stacks:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.7cm} p{2.7cm} p{2.8cm} X}
+\toprule
+System & Bottleneck Solved & Switch State Used & Hardware Constraint Workaround \\
+\midrule
+NetCache & Zipfian KV Read Skew & Multi-stage SRAM Regs & Invalidates cache bit on \texttt{PUT} writes for linearizability. \\
+SwitchML & $N:1$ Gradient Incast & Integer Pool Arrays & Block FP32$\to$INT32 quantization + dual shadow slots. \\
+NOPaxos & Leader 2-RTT Ordering & Single 64b Sequence Reg & Gap detection triggers view-change recovery on drops. \\
+P4 SYN-Proxy & 100M/s SYN Floods & Zero Per-Flow State & Stateless SipHash/CRC SYN cookies computed in MAU ALUs. \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Trade-Offs Across Flagship In-Network Computing Systems.}
+\label{tab:ch21_design_matrix}
+\end{table}
+
+\section{In-Network Lock Management \& Heavy-Hitter Telemetry Offload}
+\label{sec:ch21_netlock}
+
+Beyond key-value caching and ML gradients, \textbf{NetLock} (Yu et al., SIGCOMM 2020) offloads distributed microservice lock tables directly onto a ToR switch ASIC! Because lock grants/releases occur in $< 2\,\mu\text{s}$ across switch SRAM queues without server OS context switches, NetLock processes $100\times$ higher lock-acquisition throughput than ZooKeeper/Redis while failing over seamlessly to a backup host server when SRAM queues saturate.
+
+\begin{tracebox}{Worked NetCache Multi-Stage Register Latency \& Hit-Rate Impact}
+A Memcached cluster serves $10\text{ M}$ queries/s following a Zipf-0.99 distribution where $10{,}000$ hot keys attract $62\%$ of all reads; a single backend server handles $1\text{ M}$ reads/s.
+\begin{itemize}
+    \item \textbf{Without NetCache:} The single server holding the hottest shard receives $> 3\text{ M}$ queries/s ($3\times$ overloaded!) while 9 other shards sit at $30\%$ CPU!
+    \item \textbf{With NetCache ToR:} All $6.2\text{ M/s}$ hot-key reads complete in switch ASIC SRAM at $< 1\,\mu\text{s}$; backend servers see uniform $380\text{ K/s}$ per shard---converting a $3\times$ bottleneck into $62\%$ spare cluster capacity!
+\end{itemize}
+\end{tracebox}
+
+\section{SwitchML Synchronization, Packet Loss \& Bitmask Design}
+\label{sec:ch21_switchml_loss}
+
+Inside SwitchML, each gradient slot \texttt{pool[slot\_id]} maintains an $N$-bit worker bitmask \texttt{seen[slot\_id]} (\texttt{bit<32>} for 32 GPU racks). When worker $w \in \{0,\dots,N-1\}$ sends packet $p$ for \texttt{slot\_id}:
+\begin{enumerate}
+    \item Switch checks \texttt{if ((seen[slot\_id] \& (1 << w)) == 0)} to guarantee \textbf{idempotency} (preventing duplicate worker retransmissions from double-adding gradients!).
+    \item Switch atomically sets bit $w$, increments \texttt{worker\_cnt[slot\_id]}, and adds \texttt{pool[slot\_id] += p.grad}.
+    \item Only when \texttt{worker\_cnt[slot\_id] == N} does the switch write the summed gradient vector back into the packet, reset \texttt{seen[slot\_id] = 0}, and trigger Traffic-Manager multicast replication back to all $N$ GPU workers!
+\end{enumerate}
+
+\begin{pitfallbox}{Deployment Constraints of Stateful In-Network Switches}
+\begin{enumerate}
+    \item \textbf{Single-Pipe Locality:} Because P4 stateful registers live inside individual ASIC pipes, multi-pipe racks require deterministic port-to-pipe pinning or hash symmetry.
+    \item \textbf{Fail-Safe Control Fallback:} If SwitchML drops a gradient multicast or NetCache exhausts its 64K hot-key table, traffic must degrade gracefully to normal server-side processing without stalling applications.
+\end{enumerate}
+\end{pitfallbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    \node[hst, minimum size=0.85cm] (w1) {$W_1$};
+    \node[hst, below=0.4cm of w1, minimum size=0.85cm] (w2) {$W_2$};
+    \node[sw, right=2.0cm of w1, yshift=-0.5cm, minimum width=3.4cm, minimum height=1.5cm] (sw) {\textbf{SwitchML P4 ToR}\\Slot Pool + Bitmask \texttt{seen}\\Sum when \texttt{cnt == N}};
+    \node[blkgreen, right=1.8cm of sw, minimum width=2.7cm] (mc) {\textbf{Multicast Back}\\Summed Gradient $\sum \mathbf{g}_i$\\to All $N$ GPUs};
+
+    \draw[arr] (w1.east) -- node[above, font=\tiny] {$\mathbf{g}_1$ (slot $s$)} (sw.north west);
+    \draw[arr] (w2.east) -- node[below, font=\tiny] {$\mathbf{g}_2$ (slot $s$)} (sw.south west);
+    \draw[arr, color=netGreen] (sw) -- (mc);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SwitchML In-Network Gradient Aggregation Reducing AllReduce Volume by $\sim 50\%$.}
+\label{fig:ch21_switchml}
+\end{figure}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch21_exercises}
+
+In-network computing harnesses multi-Tbps P4 stateful ALUs to eliminate server skew (NetCache), halve distributed AI training communication (SwitchML), accelerate consensus (NOPaxos), and absorb volumetric SYN floods at line rate, subject to fixed-point ALU and SRAM constraints.
+
+\begin{enumerate}
+    \item Why does NetCache require writes (\texttt{PUT}/\texttt{DELETE}) to traverse the ToR switch and invalidate the cached slot rather than updating the P4 register directly?
+    \item For $N = 32$ GPU workers training a $400\text{ MB}$ model over $100\text{ Gbps}$ NICs, calculate the total data sent across the ToR switch per AllReduce step under (a) a naive Parameter Server, (b) Ring-AllReduce, and (c) SwitchML.
+    \item Why does SwitchML maintain two alternating shadow slot pools (\texttt{pool A} and \texttt{pool B}) for every pipelined gradient chunk?
+    \item Trace the exact packet exchange of a P4 SYN-Cookie proxy during both a spoofed SYN flood and a legitimate client handshake. How does the proxy avoid storing per-SYN state?
+    \item Explain why TLS encryption on application payloads blocks NetCache from operating over untrusted public WANs, yet works inside controlled data-center racks.
+    \item How does \textbf{NetLock} exploit P4 switch SRAM queues to accelerate distributed lock acquisition by $100\times$ over server-based lock managers?
+    \item Calculate the number of 128-bit MAU stages required by NetCache to store 512-byte key-value payloads, and explain why values exceeding $1\text{ KB}$ are better cached on servers.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: NetCache, SwitchML \& SYN-Proxy Offloads}
+Contrast NetCache (hot Zipfian read registers + write invalidation) against SwitchML (block-FP32 quantization + worker bitmask + Traffic-Manager multicast) and stateless P4 SYN-cookie defense.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 21)}
+\textbf{Seminal Papers:} Jin et al.\ (SOSP 2017), \textit{NetCache: Balancing Key-Value Stores with Fast In-Network Caching}; Sapio et al.\ (NSDI 2021), \textit{Scaling Distributed Machine Learning with In-Network Aggregation} (SwitchML); Li et al.\ (OSDI 2016), \textit{NOPaxos}; Yu et al.\ (SIGCOMM 2020), \textit{NetLock}.
+\end{netbox}
+\clearpage

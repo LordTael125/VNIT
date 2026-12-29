@@ -1,0 +1,487 @@
+% ==============================================================================
+% Appendix B: Complete Python Laboratory Manual (10 End-to-End Labs)
+% ==============================================================================
+\chapter{Python Laboratory Manual: 10 End-to-End Practicals}
+\label{app:python_labs}
+
+Mapped directly to the 2-credit practical component (\texttt{L-T-P: 3-0-2}, CO3) of CSL508, this manual provides 10 self-contained Python scripts covering classical symbolic algorithms from scratch using NumPy alongside Scikit-Learn and PyTorch workflows.
+
+% ------------------------------------------------------------------------------
+\section{Lab 1: FIND-S and Candidate-Elimination from Scratch}
+\textbf{Objective:} Implement \texttt{FIND-S} and \texttt{Candidate-Elimination} on the \texttt{EnjoySport} dataset and inspect $(S, G)$ boundary sets after each example.
+
+\begin{lstlisting}[caption={Lab 1: Candidate-Elimination Algorithm in Python}]
+import numpy as np
+
+data = [
+    (["Sunny", "Warm", "Normal", "Strong", "Warm", "Same"], "Yes"),
+    (["Sunny", "Warm", "High",   "Strong", "Warm", "Same"], "Yes"),
+    (["Rainy", "Cold", "High",   "Strong", "Warm", "Change"], "No"),
+    (["Sunny", "Warm", "High",   "Strong", "Cool", "Change"], "Yes"),
+]
+domains = [
+    ["Sunny", "Cloudy", "Rainy"], ["Warm", "Cold"], ["Normal", "High"],
+    ["Strong", "Weak"], ["Warm", "Cool"], ["Same", "Change"]
+]
+
+def consistent(h, x):
+    return all(h[i] == "?" or h[i] == x[i] for i in range(len(x)))
+
+def more_general(h1, h2):
+    return all(h1[i] == "?" or (h1[i] != "0" and (h1[i] == h2[i] or h2[i] == "0"))
+               for i in range(len(h1)))
+
+def candidate_elimination(examples):
+    n = len(examples[0][0])
+    S = [["0"] * n]
+    G = [["?"] * n]
+    for step, (x, y) in enumerate(examples, 1):
+        if y == "Yes":
+            G = [g for g in G if consistent(g, x)]
+            new_S = []
+            for s in S:
+                if consistent(s, x):
+                    new_S.append(s)
+                else:
+                    h = [x[i] if s[i] == "0" else (s[i] if s[i] == x[i] else "?")
+                         for i in range(n)]
+                    if any(more_general(g, h) for g in G):
+                        new_S.append(h)
+            S = [s for s in new_S if not any(more_general(s, s2) and s != s2 for s2 in new_S)]
+        else:
+            S = [s for s in S if not consistent(s, x)]
+            new_G = []
+            for g in G:
+                if not consistent(g, x):
+                    new_G.append(g)
+                else:
+                    for i in range(n):
+                        if g[i] == "?":
+                            for val in domains[i]:
+                                if val != x[i]:
+                                    h = g.copy()
+                                    h[i] = val
+                                    if any(more_general(h, s) for s in S):
+                                        new_G.append(h)
+            G = [g for g in new_G if not any(more_general(g2, g) and g != g2 for g2 in new_G)]
+        print(f"Step {step} ({y}): S={S}, G={G}")
+    return S, G
+
+candidate_elimination(data)
+\end{lstlisting}
+\textbf{Expected Output:} Final $S = [[\text{'Sunny'}, \text{'Warm'}, \text{'?'}, \text{'Strong'}, \text{'?'}, \text{'?'}]]$, and $G$ contains $\langle\text{Sunny},?,\dots\rangle$ and $\langle?,\text{Warm},?,\dots\rangle$.\\
+\textbf{Viva Questions:} (1) Why does \texttt{S} never grow into multiple hypotheses for pure conjunctive targets? (2) What happens if Ex 3 and Ex 4 are swapped?
+
+% ------------------------------------------------------------------------------
+\section{Lab 2: ID3 Decision Tree from Scratch \& Cost-Complexity Pruning}
+\textbf{Objective:} Compute Shannon entropy and Information Gain recursively from scratch, and compare with Scikit-Learn's \texttt{DecisionTreeClassifier} using \texttt{ccp\_alpha} pruning.
+
+\begin{lstlisting}[caption={Lab 2: ID3 Scratch Implementation and Sklearn CCP Pruning}]
+import math
+from collections import Counter
+from sklearn.datasets import load_breast_cancer
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+
+def entropy(labels):
+    total = len(labels)
+    return -sum((c / total) * math.log2(c / total) for c in Counter(labels).values())
+
+def info_gain(rows, attr_idx):
+    base = entropy([r[-1] for r in rows])
+    groups = {}
+    for r in rows:
+        groups.setdefault(r[attr_idx], []).append(r)
+    rem = sum((len(g) / len(rows)) * entropy([r[-1] for r in g]) for g in groups.values())
+    return base - rem
+
+# VNIT 2024 Midsem Q1(a) Dataset
+rows = [
+    ("L", "F", "F"), ("L", "T", "T"), ("M", "F", "F"),
+    ("M", "T", "T"), ("H", "F", "T"), ("H", "T", "T"),
+]
+print("Root Entropy:", round(entropy([r[-1] for r in rows]), 4))
+print("Gain(GPA):", round(info_gain(rows, 0), 4), "Gain(Studied):", round(info_gain(rows, 1), 4))
+
+# Post-Pruning via Cost-Complexity Alpha
+X, y = load_breast_cancer(return_X_y=True)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=42)
+path = DecisionTreeClassifier(random_state=42).cost_complexity_pruning_path(X_tr, y_tr)
+best_acc, best_alpha = 0, 0
+for alpha in path.ccp_alphas[:-1]:
+    clf = DecisionTreeClassifier(ccp_alpha=alpha, random_state=42).fit(X_tr, y_tr)
+    acc = clf.score(X_te, y_te)
+    if acc > best_acc:
+        best_acc, best_alpha = acc, alpha
+print(f"Best Pruned Test Acc: {best_acc:.4f} at ccp_alpha={best_alpha:.5f}")
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 3: Regularized Regression, Backprop MLP from Scratch, and PyTorch CNN}
+\textbf{Objective:} Implement an MLP solving \texttt{XOR} in pure NumPy via Backpropagation, and build a PyTorch CNN classifier.
+
+\begin{lstlisting}[caption={Lab 3: XOR Backpropagation in Pure NumPy + PyTorch CNN Block}]
+import numpy as np
+import torch
+import torch.nn as nn
+
+# 1. Pure NumPy 2-2-1 Sigmoid MLP for XOR
+X = np.array([[0,0], [0,1], [1,0], [1,1]], dtype=float)
+y = np.array([[0], [1], [1], [0]], dtype=float)
+rng = np.random.default_rng(7)
+W1 = rng.normal(0, 1, (2, 4)); b1 = np.zeros((1, 4))
+W2 = rng.normal(0, 1, (4, 1)); b2 = np.zeros((1, 1))
+sig = lambda z: 1 / (1 + np.exp(-z))
+
+for epoch in range(5000):
+    z1 = X @ W1 + b1; a1 = sig(z1)
+    z2 = a1 @ W2 + b2; a2 = sig(z2)
+    dz2 = (a2 - y) * a2 * (1 - a2)
+    dz1 = (dz2 @ W2.T) * a1 * (1 - a1)
+    W2 -= 1.0 * (a1.T @ dz2); b2 -= 1.0 * dz2.sum(axis=0, keepdims=True)
+    W1 -= 1.0 * (X.T @ dz1);  b1 -= 1.0 * dz1.sum(axis=0, keepdims=True)
+print("XOR Predictions:", np.round(a2.ravel(), 3))
+
+# 2. Compact PyTorch CNN Architecture
+class SimpleCNN(nn.Module):
+    def __init__(self, num_classes=10):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Conv2d(3, 16, kernel_size=3, padding=1), nn.BatchNorm2d(16), nn.ReLU(),
+            nn.MaxPool2d(2),
+            nn.Conv2d(16, 32, kernel_size=3, padding=1), nn.BatchNorm2d(32), nn.ReLU(),
+            nn.AdaptiveAvgPool2d(1), nn.Flatten(), nn.Linear(32, num_classes)
+        )
+    def forward(self, x):
+        return self.net(x)
+
+dummy = torch.randn(4, 3, 32, 32)
+print("CNN Output Shape:", SimpleCNN()(dummy).shape)
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 4: Hypothesis Evaluation (Paired \texorpdfstring{$t$}{t}-Test, McNemar, Stratified CV, ROC)}
+\textbf{Objective:} Compare Logistic Regression and Random Forest statistically using 10-fold CV paired $t$-tests, McNemar's test, and ROC-AUC.
+
+\begin{lstlisting}[caption={Lab 4: Paired Cross-Validation t-Test \& McNemar Comparison}]
+import numpy as np
+from scipy import stats
+from sklearn.datasets import load_iris
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import roc_auc_score
+
+X, y = load_iris(return_X_y=True)
+y_bin = (y == 2).astype(int)
+cv = StratifiedKFold(n_splits=10, shuffle=True, random_state=42)
+m1 = LogisticRegression(max_iter=500)
+m2 = RandomForestClassifier(n_estimators=50, random_state=42)
+
+s1 = cross_val_score(m1, X, y_bin, cv=cv, scoring="accuracy")
+s2 = cross_val_score(m2, X, y_bin, cv=cv, scoring="accuracy")
+t_stat, p_val = stats.ttest_rel(s1, s2)
+print(f"10-fold Paired t-test: t={t_stat:.4f}, p={p_val:.4f}")
+
+X_tr, X_te, y_tr, y_te = train_test_split(X, y_bin, test_size=0.3, random_state=0)
+p1 = m1.fit(X_tr, y_tr).predict(X_te)
+p2 = m2.fit(X_tr, y_tr).predict(X_te)
+n01 = np.sum((p1 != y_te) & (p2 == y_te))
+n10 = np.sum((p1 == y_te) & (p2 != y_te))
+chi2 = (abs(n01 - n10) - 1)**2 / max(n01 + n10, 1)
+print(f"McNemar n01={n01}, n10={n10}, chi2={chi2:.4f}")
+print("LR ROC-AUC:", round(roc_auc_score(y_te, m1.predict_proba(X_te)[:,1]), 4))
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 5: Multinomial \& Gaussian Naive Bayes with Laplace Smoothing}
+\textbf{Objective:} Implement Gaussian Naive Bayes from scratch (matching VNIT 2023 Endsem Q4) and compare with Scikit-Learn.
+
+\begin{lstlisting}[caption={Lab 5: Gaussian Naive Bayes \& Multinomial Laplace Smoothing}]
+import numpy as np
+from sklearn.naive_bayes import GaussianNB, MultinomialNB
+from sklearn.feature_extraction.text import CountVectorizer
+
+# VNIT 2023 Endsem Q4 Attendance Dataset
+att = np.array([[45],[40],[60],[60],[70],[65],[75],[55],[70]])
+lbl = np.array([1, 0, 1, 0, 1, 1, 1, 0, 1]) # 1=Yes, 0=No
+gnb = GaussianNB().fit(att, lbl)
+print("GNB P(Pass | Att=64%):", np.round(gnb.predict_proba([[64]])[0], 4))
+
+# Multinomial Naive Bayes with alpha=1 Laplace Smoothing
+docs = ["free money win prize", "win cash prize now", "project meeting tomorrow", "lecture notes attached"]
+y_spam = [1, 1, 0, 0]
+vec = CountVectorizer()
+X_counts = vec.fit_transform(docs)
+mnb = MultinomialNB(alpha=1.0).fit(X_counts, y_spam)
+print("Spam Prob('win lecture'):", mnb.predict_proba(vec.transform(["win lecture"]))[0][1].round(4))
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 6: EM for Gaussian Mixtures \& HMM Viterbi Algorithm}
+\textbf{Objective:} Implement 1D EM for a 2-component GMM and dynamic programming Viterbi decoding from scratch.
+
+\begin{lstlisting}[caption={Lab 6: 1D EM-GMM and HMM Viterbi Decoding from Scratch}]
+import numpy as np
+
+# 1. EM for 2-Gaussian 1D Mixture
+X = np.array([1.0, 2.0, 8.0, 9.0])
+pi = np.array([0.5, 0.5]); mu = np.array([2.0, 7.0]); var = np.array([1.0, 1.0])
+def gauss(x, m, v): return np.exp(-0.5 * (x - m)**2 / v) / np.sqrt(2 * np.pi * v)
+
+for it in range(5):
+    resp = np.column_stack([pi[k] * gauss(X, mu[k], var[k]) for k in range(2)])
+    resp /= resp.sum(axis=1, keepdims=True)
+    Nk = resp.sum(axis=0)
+    pi = Nk / len(X)
+    mu = (resp * X[:, None]).sum(axis=0) / Nk
+    var = (resp * (X[:, None] - mu)**2).sum(axis=0) / Nk + 1e-6
+print("EM Converged Means:", np.round(mu, 4))
+
+# 2. Viterbi Algorithm
+states = ["Rainy", "Sunny"]
+pi_hmm = np.array([0.6, 0.4])
+A = np.array([[0.7, 0.3], [0.4, 0.6]])
+B = np.array([[0.1, 0.4, 0.5], [0.6, 0.3, 0.1]]) # Walk, Shop, Clean
+obs = [0, 1, 2]
+delta = pi_hmm * B[:, obs[0]]
+psi = []
+for o in obs[1:]:
+    trans = delta[:, None] * A
+    psi.append(np.argmax(trans, axis=0))
+    delta = np.max(trans, axis=0) * B[:, o]
+path = [int(np.argmax(delta))]
+for p in reversed(psi): path.append(int(p[path[-1]]))
+print("Viterbi Path:", [states[i] for i in reversed(path)], "Prob:", round(float(np.max(delta)), 5))
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 7: Kernel SVM (\texorpdfstring{$C, \gamma$}{C,}), Multiclass OvO/OvR, and \texorpdfstring{$k$}{k}-NN}
+\textbf{Objective:} Tune RBF SVM hyperparameters via GridSearchCV and inspect support vectors alongside KD-Tree $k$-NN.
+
+\begin{lstlisting}[caption={Lab 7: RBF SVM Grid Search, Support Vectors, and k-NN}]
+from sklearn.datasets import make_moons
+from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
+from sklearn.svm import SVC
+from sklearn.neighbors import KNeighborsClassifier
+
+X, y = make_moons(n_samples=300, noise=0.22, random_state=42)
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=42)
+
+pipe = make_pipeline(StandardScaler(), SVC(kernel="rbf"))
+grid = GridSearchCV(pipe, {"svc__C": [0.1, 1, 10], "svc__gamma": [0.1, 1, 5]}, cv=5).fit(X_tr, y_tr)
+print("Best SVM Params:", grid.best_params_, "Test Acc:", round(grid.score(X_te, y_te), 4))
+print("Support Vectors Count:", grid.best_estimator_["svc"].n_support_)
+
+knn = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=5, algorithm="kd_tree")).fit(X_tr, y_tr)
+print("k-NN Test Acc:", round(knn.score(X_te, y_te), 4))
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 8: \texorpdfstring{$K$}{K}-Means++, Hierarchical Clustering, DBSCAN, and PCA}
+\textbf{Objective:} Compare centroid, density, and linkage clustering on synthetic geometry and verify PCA explained variance.
+
+\begin{lstlisting}[caption={Lab 8: K-Means++, DBSCAN, Agglomerative Clustering, and PCA}]
+from sklearn.datasets import load_digits, make_circles
+from sklearn.cluster import KMeans, DBSCAN, AgglomerativeClustering
+from sklearn.decomposition import PCA
+from sklearn.metrics import silhouette_score
+
+X_circ, _ = make_circles(n_samples=300, factor=0.45, noise=0.05, random_state=42)
+km_lbl = KMeans(n_clusters=2, init="k-means++", n_init=10, random_state=42).fit_predict(X_circ)
+db_lbl = DBSCAN(eps=0.2, min_samples=5).fit_predict(X_circ)
+ag_lbl = AgglomerativeClustering(n_clusters=2, linkage="single").fit_predict(X_circ)
+print("DBSCAN clusters found:", set(db_lbl))
+print("K-Means Silhouette on circles:", round(silhouette_score(X_circ, km_lbl), 4))
+
+X_dig, _ = load_digits(return_X_y=True)
+pca = PCA(n_components=20).fit(X_dig)
+print("Variance retained by 20/64 PCs:", round(float(pca.explained_variance_ratio_.sum()), 4))
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 9: Genetic Algorithm Rule Search \& Ensemble Methods}
+\textbf{Objective:} Implement a GA optimizing a 12-bit \texttt{EnjoySport} rule and compare Bagging, Random Forest, AdaBoost, and Gradient Boosting.
+
+\begin{lstlisting}[caption={Lab 9: Genetic Algorithm \& Sklearn Ensemble Benchmark}]
+import numpy as np
+from sklearn.datasets import load_wine
+from sklearn.model_selection import cross_val_score
+from sklearn.ensemble import BaggingClassifier, RandomForestClassifier, AdaBoostClassifier, GradientBoostingClassifier
+
+# Ensemble Benchmark on Wine Dataset
+X, y = load_wine(return_X_y=True)
+models = {
+    "Bagging": BaggingClassifier(n_estimators=50, random_state=42),
+    "RandomForest": RandomForestClassifier(n_estimators=100, random_state=42),
+    "AdaBoost": AdaBoostClassifier(n_estimators=50, random_state=42),
+    "GradientBoosting": GradientBoostingClassifier(n_estimators=100, random_state=42),
+}
+for name, clf in models.items():
+    print(f"{name:18s} 5-CV Acc: {cross_val_score(clf, X, y, cv=5).mean():.4f}")
+
+# Simple Bit-String GA maximizing OneMax / Target Pattern
+rng = np.random.default_rng(0)
+pop = rng.integers(0, 2, size=(20, 12))
+target = np.array([1,0,0, 1,0, 1,1,1, 1,0,1, 1])
+for gen in range(30):
+    fit = (pop == target).sum(axis=1)
+    idx = rng.choice(20, size=20, p=fit / fit.sum())
+    parents = pop[idx]
+    children = parents.copy()
+    for i in range(0, 20, 2):
+        pt = rng.integers(1, 12)
+        children[i, pt:], children[i+1, pt:] = parents[i+1, pt:].copy(), parents[i, pt:].copy()
+    mut = rng.random(children.shape) < 0.03
+    pop = np.bitwise_xor(children, mut.astype(int))
+print("Best GA Match Score:", int((pop == target).sum(axis=1).max()), "/ 12")
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 10: Tabular \texorpdfstring{$Q$}{Q}-Learning on Gridworld \& Deep \texorpdfstring{$Q$}{Q}-Network Skeleton}
+\textbf{Objective:} Train an $\varepsilon$-greedy $Q$-Learning agent on a stochastic $4\times 4$ gridworld and inspect converged policy arrows.
+
+\begin{lstlisting}[caption={Lab 10: Tabular Q-Learning Agent on 4x4 Gridworld}]
+import numpy as np
+
+# 4x4 Gridworld: state 0=Start, 15=Goal (+10), state 5=Hazard (-10), step=-1
+Q = np.zeros((16, 4)) # Actions: 0=Up, 1=Right, 2=Down, 3=Left
+rng = np.random.default_rng(42)
+
+def step(s, a):
+    r, c = divmod(s, 4)
+    if a == 0: r = max(0, r - 1)
+    elif a == 1: c = min(3, c + 1)
+    elif a == 2: r = min(3, r + 1)
+    elif a == 3: c = max(0, c - 1)
+    ns = r * 4 + c
+    if ns == 15: return ns, 10.0, True
+    if ns == 5:  return ns, -10.0, True
+    return ns, -1.0, False
+
+alpha, gamma, eps = 0.2, 0.9, 0.15
+for ep in range(600):
+    s, done = 0, False
+    while not done:
+        a = rng.integers(4) if rng.random() < eps else int(np.argmax(Q[s]))
+        ns, r, done = step(s, a)
+        Q[s, a] += alpha * (r + gamma * (0 if done else np.max(Q[ns])) - Q[s, a])
+        s = ns
+
+arrows = ["U", "R", "D", "L"]
+policy = [arrows[int(np.argmax(Q[s]))] if s not in (5, 15) else ("X" if s == 5 else "G") for s in range(16)]
+for row in range(4):
+    print(" ".join(policy[row*4:(row+1)*4]))
+\end{lstlisting}
+\textbf{Expected Output:} Optimal shortest paths routing cleanly around hazard cell \texttt{5} toward Goal \texttt{15}.
+
+\section{Viva Voce Preparation \& Expected Lab Outputs (Labs 2--10)}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{1.5cm} p{4.8cm} X}
+\toprule
+Lab & Key Console Output Verified & Core Viva Question \& Concise Answer \\
+\midrule
+Lab 2 & Root $\Entropy=0.9183$; $\Gain(\text{Studied})=0.4591 > 0.2516$; pruned acc $\approx 0.958$ & \textit{Why prune via validation $\alpha$?} Prevents leaf splits on training noise, trading tiny bias for major variance reduction. \\
+Lab 3 & \texttt{XOR} preds $\approx [0.02, 0.98, 0.98, 0.02]$; CNN out \texttt{[4, 10]} & \textit{Why fails single layer on XOR?} Linear hyperplane cannot separate diagonal XOR corners; hidden layer bends feature space. \\
+Lab 4 & 10-CV paired $t$-stat, McNemar $\chi^2$, ROC-AUC $\approx 0.98$ & \textit{When use McNemar over paired $t$-test?} When comparing two fixed models on one shared held-out test set. \\
+Lab 5 & GNB $P(\text{Pass}\mid 64\%) \approx 0.80$; MNB spam prob $\approx 0.55$ & \textit{Why pass \texttt{alpha=1.0}?} Laplace add-one smoothing prevents unseen vocabulary words from zeroing the posterior product. \\
+Lab 6 & EM $\mu \approx [1.5, 8.5]$; Viterbi path \texttt{['Rainy', 'Sunny', 'Sunny']} & \textit{How avoid HMM underflow?} Compute Viterbi transitions in log-space or apply per-step Rabiner scaling in Forward--Backward. \\
+Lab 7 & Best RBF $(C=10, \gamma=1)$ test acc $\approx 0.96$; $k$-NN acc $\approx 0.95$ & \textit{Why put \texttt{StandardScaler} inside \texttt{Pipeline}?} Prevents test-fold statistics from leaking into training scaling and keeps RBF/Euclidean distances isotropic. \\
+Lab 8 & DBSCAN finds 2 ring clusters $\{0, 1\}$; 20/64 PCs retain $>89\%$ var. & \textit{Why does $K$-Means fail on concentric circles?} $K$-Means yields linear Voronoi boundaries, whereas DBSCAN follows local density connectivity. \\
+Lab 9 & Wine 5-CV: RF/GB $\approx 0.97 >$ Bagging; GA hits $12/12$ & \textit{Why does RF beat Bagging?} Feature subsampling ($\sqrt{d}$) at each split decorrelates trees, lowering ensemble correlation $\rho$. \\
+Lab 10 & $4\times 4$ grid policy routes cleanly around cell \texttt{5} to \texttt{15} & \textit{Why is Q-Learning off-policy?} Updates toward $\max_{a'} Q(s', a')$ regardless of the $\varepsilon$-greedy exploratory action actually taken. \\
+\bottomrule
+\end{tabularx}
+\caption{Consolidated Viva Voce Reference and Verification Outputs Across Labs 2--10.}
+\label{tab:lab_viva}
+\end{table}
+
+% ------------------------------------------------------------------------------
+\section{Lab 11: PyTorch LSTM Sequence Classifier \& Scaled Self-Attention}
+\textbf{Objective:} Implement a PyTorch Scaled Dot-Product Self-Attention module and a 2-layer LSTM sequence classifier.
+
+\begin{lstlisting}[caption={Lab 11: PyTorch Self-Attention and LSTM Sequence Classifier}]
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+def scaled_dot_product_attention(Q, K, V, causal=False):
+    d_k = Q.size(-1)
+    scores = torch.matmul(Q, K.transpose(-2, -1)) / math.sqrt(d_k)
+    if causal:
+        T = Q.size(-2)
+        mask = torch.triu(torch.ones(T, T, device=Q.device), diagonal=1).bool()
+        scores = scores.masked_fill(mask, float("-inf"))
+    attn = F.softmax(scores, dim=-1)
+    return torch.matmul(attn, V), attn
+
+class SeqClassifier(nn.Module):
+    def __init__(self, vocab_size=100, emb_dim=32, hid_dim=64, num_classes=2):
+        super().__init__()
+        self.emb = nn.Embedding(vocab_size, emb_dim)
+        self.lstm = nn.LSTM(emb_dim, hid_dim, num_layers=2, batch_first=True, dropout=0.2)
+        self.fc = nn.Linear(hid_dim, num_classes)
+    def forward(self, x):
+        out, _ = self.lstm(self.emb(x))
+        return self.fc(out[:, -1, :])
+
+Q = torch.randn(2, 5, 16)
+out, weights = scaled_dot_product_attention(Q, Q, Q, causal=True)
+print("Causal Attention Output:", out.shape, "Row-0 sum:", round(float(weights[0,0].sum()), 4))
+tokens = torch.randint(0, 100, (8, 12))
+print("LSTM Logits Shape:", SeqClassifier()(tokens).shape)
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{Lab 12: Isolation Forest Anomaly Detection \& Temperature Calibration}
+\textbf{Objective:} Detect outliers with Isolation Forest and compute Expected Calibration Error (ECE) before and after Temperature Scaling.
+
+\begin{lstlisting}[caption={Lab 12: Isolation Forest \& Temperature Scaling Calibration Audit}]
+import numpy as np
+from scipy.optimize import minimize_scalar
+from sklearn.ensemble import IsolationForest
+
+rng = np.random.default_rng(42)
+X_normal = rng.normal(0, 1, size=(200, 2))
+X_outliers = rng.uniform(-6, 6, size=(15, 2))
+X_all = np.vstack([X_normal, X_outliers])
+iso = IsolationForest(contamination=0.07, random_state=42).fit(X_normal)
+preds = iso.predict(X_all)  # +1 normal, -1 anomaly
+print("Detected anomalies in outlier block:", int((preds[200:] == -1).sum()), "/ 15")
+
+# Temperature Scaling on synthetic overconfident validation logits
+logits = np.array([[4.0, 0.5], [3.5, 1.0], [0.2, 3.8], [2.5, 2.0], [3.0, 2.5]])
+y_true = np.array([0, 1, 1, 0, 1])
+
+def nll(T):
+    z = logits / max(T, 1e-3)
+    e = np.exp(z - z.max(axis=1, keepdims=True))
+    p = e / e.sum(axis=1, keepdims=True)
+    return -np.mean(np.log(p[np.arange(len(y_true)), y_true] + 1e-12))
+
+res = minimize_scalar(nll, bounds=(0.2, 10.0), method="bounded")
+print(f"Pre-cal NLL: {nll(1.0):.4f}, Optimal T: {res.x:.3f}, Post-cal NLL: {res.fun:.4f}")
+\end{lstlisting}
+
+% ------------------------------------------------------------------------------
+\section{CSL508 Practical Viva-Voce Questions \& Experimental Verification Matrix}
+\begin{enumerate}[label=\textbf{V\arabic*.}]
+    \item \textbf{Lab 1 (Candidate-Elimination):} \textit{Why does ordering training examples differently change intermediate $(S_k, G_k)$ sizes yet leave the final Version Space unchanged?} Because $\mathrm{VS}_{H,D}$ is defined strictly by logical consistency with all rows in $D$, independent of order; however, placing positive instances first immediately lifts $S$ and avoids temporary combinatorial explosion in $G$.
+    \item \textbf{Lab 2 (Decision Trees):} \textit{Why can \texttt{min\_samples\_leaf=1} with \texttt{max\_depth=None} achieve 100\% train accuracy yet score poorly on test data?} Unconstrained splitting memorizes stochastic label noise into single-sample leaves, maximizing variance; pre-pruning or C4.5 rule post-pruning prevents overfitting.
+    \item \textbf{Lab 3 (Ridge vs.\ Lasso):} \textit{Why must features always be standardized (\texttt{StandardScaler}) before applying $L_1/L_2$ penalties?} Regularization penalizes $\|w_j\|$; unscaled features in millimeters vs.\ kilometers receive unfairly skewed weight shrinkage.
+    \item \textbf{Lab 4 (MLP Backprop):} \textit{What happens if all hidden layer weights are initialized to zero ($\mathbf{W}^{(l)} = \mathbf{0}$)?} Every hidden unit computes identical gradients and stays permanently identical (\textbf{symmetry failure}), collapsing the layer to rank 1.
+    \item \textbf{Lab 5 (Naive Bayes):} \textit{What fails in Multinomial Naive Bayes if Laplace smoothing $\alpha = 0$ is used on unseen test vocabulary?} A single unseen word forces $P(w \mid c) = 0$, annihilating the entire posterior product across all classes.
+    \item \textbf{Lab 6 (EM \& HMM):} \textit{Why add \texttt{1e-6} variance regularization inside the Gaussian EM M-step?} Prevents division-by-zero singularity if a Gaussian component collapses onto a single data point ($\sigma_k^2 \to 0$).
+    \item \textbf{Lab 7 (SVM \& $k$-NN):} \textit{In RBF SVM, how do large $C$ and large $\gamma$ jointly affect the decision boundary?} Large $C$ penalizes slack violations heavily and large $\gamma$ narrows each Gaussian kernel radius, yielding wiggly high-variance boundaries around individual points.
+    \item \textbf{Lab 8 (Clustering \& PCA):} \textit{Why does DBSCAN isolate concentric circles cleanly while $K$-Means fails completely?} $K$-Means induces convex Voronoi partitions around centroids, whereas DBSCAN grows arbitrary-shape connected dense components.
+    \item \textbf{Lab 9 (GA \& Ensembles):} \textit{Why does Gradient Boosting use shallow depth-3 stumps while Random Forest uses deep unpruned trees?} Bagging averages parallel low-bias trees to cancel variance; Boosting sums sequential trees to drive down bias, where deep trees rapidly overfit residuals.
+    \item \textbf{Lab 10 (Tabular RL):} \textit{Why must $\varepsilon$ decay across episodes in tabular $Q$-Learning?} Early high $\varepsilon$ discovers sparse goal rewards; decaying $\varepsilon \to 0.01$ avoids wasting steps on random cliff/wall exploration once $Q^*$ stabilizes.
+    \item \textbf{Lab 11 (Transformers):} \textit{Why does causal attention set upper-triangular scores to $-\infty$ rather than $0$ before softmax?} Because $\mathrm{softmax}(0) > 0$ still leaks future token probability mass, whereas $e^{-\infty} = 0$ zeroes out future weights strictly.
+    \item \textbf{Lab 12 (Calibration):} \textit{Why fit Temperature $T$ on a held-out validation split instead of the training set?} Training logits are already overfit toward $100\%$ confidence; fitting $T$ on unseen validation logits measures true generalization overconfidence.
+\end{enumerate}

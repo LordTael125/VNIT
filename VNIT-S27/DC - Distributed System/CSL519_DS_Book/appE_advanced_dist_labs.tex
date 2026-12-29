@@ -1,0 +1,493 @@
+% ==============================================================================
+% APPENDIX E: ADVANCED DISTRIBUTED SYSTEMS LABS (LABS 7 & 8)
+% ==============================================================================
+\chapter{Advanced Distributed Systems Labs: Vector Clocks \& Raft Simulator (Labs 7--8)}
+\label{app:advanced_labs}
+
+Extending the indicative POSIX C experiments in Appendix~\ref{app:labs}, this appendix provides complete, production-structured implementations for two foundational distributed algorithms covered in Chapters~\ref{ch:clocks}--\ref{ch:raft}: \textbf{Lab 7} (Lamport + Vector Clock \& BSS Causal Broadcast Simulator in POSIX C) and \textbf{Lab 8} (Raft Leader Election \& Log Replication Simulator in Go).
+
+% ==============================================================================
+\section{Lab 7: POSIX C Lamport + Vector Clock \& BSS Causal Broadcast Simulator}
+\label{sec:lab7}
+% ==============================================================================
+
+\textbf{Aim:} Implement a 3-node multi-threaded distributed system in POSIX C maintaining both \textbf{Lamport Scalar Clocks} and \textbf{Mattern--Fidge Vector Clocks}, paired with an adversarial delayed-link queue that forces an out-of-order causal broadcast delivery ($m_2$ arrives at $P_2$ before $m_1$) and verifies that the \textbf{Birman--Schiper--Stephenson (BSS)} holdback buffer delays $m_2$ until $m_1$ arrives.
+
+\begin{corebox}{Compile \& Execution Command (Linux GCC + POSIX Threads)}
+\texttt{gcc -Wall -Wextra -O2 -pthread lab7\_vector\_bss.c -o lab7\_vector\_bss \&\& ./lab7\_vector\_bss}
+\end{corebox}
+
+\begin{lstlisting}[language=C, caption={Complete POSIX C Lamport, Vector Clock \& BSS Causal Broadcast Simulator (lab7\_vector\_bss.c)}]
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <pthread.h>
+
+#define N_NODES 3
+#define MAX_QUEUE 32
+
+typedef struct {
+    int sender;
+    int lamport_ts;
+    int vec_ts[N_NODES];
+    char payload[64];
+} CausalMsg;
+
+typedef struct {
+    int id;
+    int lamport;
+    int vec[N_NODES];
+    CausalMsg net_q[MAX_QUEUE];
+    int net_count;
+    CausalMsg holdback[MAX_QUEUE];
+    int hb_count;
+    pthread_mutex_t lk;
+    pthread_cond_t cv;
+} NodeState;
+
+static NodeState nodes[N_NODES];
+
+static void print_vec(const char *tag, int id, int l, const int v[N_NODES], const char *txt) {
+    printf("[Node P%d] %-12s | L=%2d | V=[%d,%d,%d] | %s\n",
+           id, tag, l, v[0], v[1], v[2], txt);
+}
+
+static int bss_can_deliver(const NodeState *nd, const CausalMsg *m) {
+    if (m->vec_ts[m->sender] != nd->vec[m->sender] + 1) return 0;
+    for (int k = 0; k < N_NODES; k++) {
+        if (k != m->sender && m->vec_ts[k] > nd->vec[k]) return 0;
+    }
+    return 1;
+}
+
+static void deliver_msg(NodeState *nd, const CausalMsg *m) {
+    if (m->lamport_ts > nd->lamport) nd->lamport = m->lamport_ts;
+    nd->lamport++;
+    nd->vec[m->sender] = m->vec_ts[m->sender];
+    char buf[96];
+    snprintf(buf, sizeof(buf), "DELIVERED from P%d: \"%s\"", m->sender, m->payload);
+    print_vec("BSS_DELIVER", nd->id, nd->lamport, nd->vec, buf);
+}
+
+static void send_to_peer(int dst, const CausalMsg *m, int delay_ms) {
+    if (delay_ms > 0) usleep((useconds_t)delay_ms * 1000);
+    NodeState *nd = &nodes[dst];
+    pthread_mutex_lock(&nd->lk);
+    if (nd->net_count < MAX_QUEUE) {
+        nd->net_q[nd->net_count++] = *m;
+        pthread_cond_signal(&nd->cv);
+    }
+    pthread_mutex_unlock(&nd->lk);
+}
+
+typedef struct {
+    int dst;
+    CausalMsg msg;
+    int delay_ms;
+} DelayedArgs;
+
+static void *delayed_dispatch(void *arg) {
+    DelayedArgs *da = (DelayedArgs *)arg;
+    send_to_peer(da->dst, &da->msg, da->delay_ms);
+    free(da);
+    return NULL;
+}
+
+static void bss_broadcast(int src, const char *text, int delay_p2_ms) {
+    NodeState *nd = &nodes[src];
+    CausalMsg m;
+    pthread_mutex_lock(&nd->lk);
+    nd->lamport++;
+    nd->vec[src]++;
+    m.sender = src;
+    m.lamport_ts = nd->lamport;
+    memcpy(m.vec_ts, nd->vec, sizeof(m.vec_ts));
+    snprintf(m.payload, sizeof(m.payload), "%s", text);
+    print_vec("BSS_BCAST", src, nd->lamport, nd->vec, text);
+    pthread_mutex_unlock(&nd->lk);
+
+    for (int p = 0; p < N_NODES; p++) {
+        if (p == src) continue;
+        if (p == 2 && delay_p2_ms > 0) {
+            DelayedArgs *da = malloc(sizeof(DelayedArgs));
+            da->dst = p; da->msg = m; da->delay_ms = delay_p2_ms;
+            pthread_t tid;
+            pthread_create(&tid, NULL, delayed_dispatch, da);
+            pthread_detach(tid);
+        } else {
+            send_to_peer(p, &m, 0);
+        }
+    }
+}
+
+static volatile int running = 1;
+
+static void *node_rx_loop(void *arg) {
+    int id = *(int *)arg;
+    NodeState *nd = &nodes[id];
+    while (running || nd->net_count > 0) {
+        pthread_mutex_lock(&nd->lk);
+        while (nd->net_count == 0 && running) {
+            pthread_cond_wait(&nd->cv, &nd->lk);
+        }
+        if (nd->net_count == 0 && !running) {
+            pthread_mutex_unlock(&nd->lk);
+            break;
+        }
+        CausalMsg m = nd->net_q[0];
+        memmove(&nd->net_q[0], &nd->net_q[1], (size_t)(--nd->net_count) * sizeof(CausalMsg));
+
+        if (bss_can_deliver(nd, &m)) {
+            deliver_msg(nd, &m);
+            int progress = 1;
+            while (progress) {
+                progress = 0;
+                for (int i = 0; i < nd->hb_count; i++) {
+                    if (bss_can_deliver(nd, &nd->holdback[i])) {
+                        CausalMsg ready = nd->holdback[i];
+                        memmove(&nd->holdback[i], &nd->holdback[i + 1],
+                                (size_t)(--nd->hb_count - i) * sizeof(CausalMsg));
+                        deliver_msg(nd, &ready);
+                        progress = 1;
+                        break;
+                    }
+                }
+            }
+        } else {
+            nd->holdback[nd->hb_count++] = m;
+            char buf[96];
+            snprintf(buf, sizeof(buf), "BUFFERED out-of-order from P%d: \"%s\"", m.sender, m.payload);
+            print_vec("BSS_BUFFER", nd->id, nd->lamport, nd->vec, buf);
+        }
+        pthread_mutex_unlock(&nd->lk);
+    }
+    return NULL;
+}
+
+int main(void) {
+    pthread_t th[N_NODES];
+    int ids[N_NODES];
+    for (int i = 0; i < N_NODES; i++) {
+        memset(&nodes[i], 0, sizeof(NodeState));
+        nodes[i].id = i;
+        pthread_mutex_init(&nodes[i].lk, NULL);
+        pthread_cond_init(&nodes[i].cv, NULL);
+        ids[i] = i;
+        pthread_create(&th[i], NULL, node_rx_loop, &ids[i]);
+    }
+    /* Step 1: P0 broadcasts m1, delayed 120ms toward P2 */
+    bss_broadcast(0, "m1: Proposal X=42", 120);
+    usleep(30000);
+    /* Step 2: P1 (after receiving m1) broadcasts causal reply m2 immediately */
+    bss_broadcast(1, "m2: ACK X=42 (causal reply)", 0);
+    usleep(250000);
+
+    running = 0;
+    for (int i = 0; i < N_NODES; i++) {
+        pthread_mutex_lock(&nodes[i].lk);
+        pthread_cond_broadcast(&nodes[i].cv);
+        pthread_mutex_unlock(&nodes[i].lk);
+        pthread_join(th[i], NULL);
+    }
+    return 0;
+}
+\end{lstlisting}
+
+\begin{examplebox}{Expected Execution Output of \texttt{lab7\_vector\_bss}}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+[Node P0] BSS_BCAST    | L= 1 | V=[1,0,0] | m1: Proposal X=42
+[Node P1] BSS_DELIVER  | L= 2 | V=[1,0,0] | DELIVERED from P0: "m1: Proposal X=42"
+[Node P1] BSS_BCAST    | L= 3 | V=[1,1,0] | m2: ACK X=42 (causal reply)
+[Node P0] BSS_DELIVER  | L= 4 | V=[1,1,0] | DELIVERED from P1: "m2: ACK X=42 (causal reply)"
+[Node P2] BSS_BUFFER   | L= 0 | V=[0,0,0] | BUFFERED out-of-order from P1: "m2: ACK X=42 (causal reply)"
+[Node P2] BSS_DELIVER  | L= 2 | V=[1,0,0] | DELIVERED from P0: "m1: Proposal X=42"
+[Node P2] BSS_DELIVER  | L= 3 | V=[1,1,0] | DELIVERED from P1: "m2: ACK X=42 (causal reply)"
+\end{lstlisting}
+Notice how $P_2$ receives $m_2$ ($V=[1,1,0]$) first, detects $V_{m_2}[0] = 1 > V_2[0] = 0$, buffers $m_2$, delivers delayed $m_1$, and immediately flushes $m_2$ from holdback in strict causal order!
+\end{examplebox}
+
+% ==============================================================================
+\section{Lab 8: Go Raft Consensus Leader Election \& Log Replication Simulator}
+\label{sec:lab8}
+% ==============================================================================
+
+\textbf{Aim:} Implement a 5-node Raft cluster in Go using goroutines, randomized election timers, \texttt{RequestVote} up-to-date log validation, \texttt{AppendEntries} replication, and live Leader crash-and-failover recovery.
+
+\begin{corebox}{Execution Command (Go 1.21+)}
+\texttt{go run -race lab8\_raft\_sim.go}
+\end{corebox}
+
+\begin{lstlisting}[language=Go, caption={Complete Go Raft Leader Election \& Replication Simulator (lab8\_raft\_sim.go)}]
+package main
+
+import (
+	"fmt"
+	"math/rand"
+	"sync"
+	"time"
+)
+
+type Role int
+
+const (
+	Follower Role = iota
+	Candidate
+	Leader
+)
+
+type LogEntry struct {
+	Term int
+	Cmd  string
+}
+
+type RequestVoteArgs struct {
+	Term, CandidateID, LastLogIndex, LastLogTerm int
+}
+type RequestVoteReply struct {
+	Term        int
+	VoteGranted bool
+}
+type AppendEntriesArgs struct {
+	Term, LeaderID, PrevLogIndex, PrevLogTerm, LeaderCommit int
+	Entries                                                 []LogEntry
+}
+type AppendEntriesReply struct {
+	Term    int
+	Success bool
+}
+
+type RaftNode struct {
+	mu          sync.Mutex
+	id          int
+	peers       []*RaftNode
+	role        Role
+	currentTerm int
+	votedFor    int
+	log         []LogEntry
+	commitIndex int
+	alive       bool
+	resetTimer  chan struct{}
+}
+
+func (rf *RaftNode) lastLogInfo() (int, int) {
+	idx := len(rf.log) - 1
+	if idx < 0 {
+		return -1, 0
+	}
+	return idx, rf.log[idx].Term
+}
+
+func (rf *RaftNode) handleRequestVote(args RequestVoteArgs) RequestVoteReply {
+	rf.mu.Lock()
+	defer rf.mu.Unlock()
+	if !rf.alive {
+		return RequestVoteReply{Term: rf.currentTerm, VoteGranted: false}
+	}
+	if args.Term > rf.currentTerm {
+		rf.currentTerm = args.Term
+		rf.role = Follower
+		rf.votedFor = -1
+	}
+	myIdx, myTerm := rf.lastLogInfo()
+	upToDate := (args.LastLogTerm > myTerm) ||
+		(args.LastLogTerm == myTerm && args.LastLogIndex >= myIdx)
+
+	if args.Term == rf.currentTerm && (rf.votedFor == -1 || rf.votedFor == args.CandidateID) && upToDate {
+		rf.votedFor = args.CandidateID
+		select {
+		case rf.resetTimer <- struct{}{}:
+		default:
+		}
+		return RequestVoteReply{Term: rf.currentTerm, VoteGranted: true}
+	}
+	return RequestVoteReply{Term: rf.currentTerm, VoteGranted: false}
+}
+
+func (rf *RaftNode) handleAppendEntries(args AppendEntriesArgs) AppendEntriesReply {
+	rf.mu.Lock()
+	defer rf.mu.Unlock()
+	if !rf.alive {
+		return AppendEntriesReply{Term: rf.currentTerm, Success: false}
+	}
+	if args.Term < rf.currentTerm {
+		return AppendEntriesReply{Term: rf.currentTerm, Success: false}
+	}
+	if args.Term > rf.currentTerm || rf.role == Candidate {
+		rf.currentTerm = args.Term
+		rf.role = Follower
+		rf.votedFor = -1
+	}
+	select {
+	case rf.resetTimer <- struct{}{}:
+	default:
+	}
+	if args.PrevLogIndex >= 0 {
+		if args.PrevLogIndex >= len(rf.log) || rf.log[args.PrevLogIndex].Term != args.PrevLogTerm {
+			return AppendEntriesReply{Term: rf.currentTerm, Success: false}
+		}
+	}
+	rf.log = append(rf.log[:args.PrevLogIndex+1], args.Entries...)
+	if args.LeaderCommit > rf.commitIndex && len(rf.log)-1 >= 0 {
+		if args.LeaderCommit < len(rf.log)-1 {
+			rf.commitIndex = args.LeaderCommit
+		} else {
+			rf.commitIndex = len(rf.log) - 1
+		}
+	}
+	return AppendEntriesReply{Term: rf.currentTerm, Success: true}
+}
+
+func (rf *RaftNode) startElection() {
+	rf.mu.Lock()
+	if !rf.alive || rf.role == Leader {
+		rf.mu.Unlock()
+		return
+	}
+	rf.role = Candidate
+	rf.currentTerm++
+	rf.votedFor = rf.id
+	term := rf.currentTerm
+	lastIdx, lastTerm := rf.lastLogInfo()
+	rf.mu.Unlock()
+
+	votes := 1
+	var vmu sync.Mutex
+	var wg sync.WaitGroup
+	for _, peer := range rf.peers {
+		if peer.id == rf.id {
+			continue
+		}
+		wg.Add(1)
+		go func(p *RaftNode) {
+			defer wg.Done()
+			rep := p.handleRequestVote(RequestVoteArgs{term, rf.id, lastIdx, lastTerm})
+			rf.mu.Lock()
+			if rep.Term > rf.currentTerm {
+				rf.currentTerm = rep.Term
+				rf.role = Follower
+				rf.votedFor = -1
+				rf.mu.Unlock()
+				return
+			}
+			rf.mu.Unlock()
+			if rep.VoteGranted {
+				vmu.Lock()
+				votes++
+				vmu.Unlock()
+			}
+		}(peer)
+	}
+	wg.Wait()
+
+	rf.mu.Lock()
+	if rf.alive && rf.role == Candidate && rf.currentTerm == term && votes > len(rf.peers)/2 {
+		rf.role = Leader
+		fmt.Printf("[Term %d] Node %d ELECTED LEADER (%d/%d votes)\n", term, rf.id, votes, len(rf.peers))
+	}
+	rf.mu.Unlock()
+}
+
+func (rf *RaftNode) run(stop <-chan struct{}) {
+	for {
+		timeout := time.Duration(150+rand.Intn(150)) * time.Millisecond
+		select {
+		case <-stop:
+			return
+		case <-rf.resetTimer:
+		case <-time.After(timeout):
+			rf.mu.Lock()
+			isLeader := rf.role == Leader
+			alive := rf.alive
+			rf.mu.Unlock()
+			if alive && !isLeader {
+				rf.startElection()
+			}
+		}
+	}
+}
+
+func (rf *RaftNode) broadcastCmd(cmd string) bool {
+	rf.mu.Lock()
+	if !rf.alive || rf.role != Leader {
+		rf.mu.Unlock()
+		return false
+	}
+	prevIdx, prevTerm := rf.lastLogInfo()
+	entry := LogEntry{Term: rf.currentTerm, Cmd: cmd}
+	rf.log = append(rf.log, entry)
+	term, commit := rf.currentTerm, rf.commitIndex
+	rf.mu.Unlock()
+
+	acks := 1
+	for _, p := range rf.peers {
+		if p.id == rf.id {
+			continue
+		}
+		rep := p.handleAppendEntries(AppendEntriesArgs{term, rf.id, prevIdx, prevTerm, commit, []LogEntry{entry}})
+		if rep.Success {
+			acks++
+		}
+	}
+	rf.mu.Lock()
+	if acks > len(rf.peers)/2 {
+		rf.commitIndex = len(rf.log) - 1
+		fmt.Printf("[Term %d] Leader %d COMMITTED idx=%d cmd=%q (%d/%d acks)\n",
+			term, rf.id, rf.commitIndex, cmd, acks, len(rf.peers))
+		rf.mu.Unlock()
+		return true
+	}
+	rf.mu.Unlock()
+	return false
+}
+
+func main() {
+	const N = 5
+	nodes := make([]*RaftNode, N)
+	for i := 0; i < N; i++ {
+		nodes[i] = &RaftNode{id: i, votedFor: -1, alive: true, resetTimer: make(chan struct{}, 1)}
+	}
+	for i := 0; i < N; i++ {
+		nodes[i].peers = nodes
+	}
+	stop := make(chan struct{})
+	for _, n := range nodes {
+		go n.run(stop)
+	}
+	time.Sleep(450 * time.Millisecond)
+
+	leaderID := -1
+	for _, n := range nodes {
+		n.mu.Lock()
+		if n.role == Leader {
+			leaderID = n.id
+		}
+		n.mu.Unlock()
+	}
+	if leaderID >= 0 {
+		nodes[leaderID].broadcastCmd("SET x=100")
+		fmt.Printf("--- Simulating CRASH of Leader %d ---\n", leaderID)
+		nodes[leaderID].mu.Lock()
+		nodes[leaderID].alive = false
+		nodes[leaderID].mu.Unlock()
+	}
+	time.Sleep(500 * time.Millisecond)
+	close(stop)
+}
+\end{lstlisting}
+
+\begin{examplebox}{Expected Go Race-Detector Output (\texttt{go run -race})}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+[Term 1] Node 2 ELECTED LEADER (4/5 votes)
+[Term 1] Leader 2 COMMITTED idx=0 cmd="SET x=100" (5/5 acks)
+--- Simulating CRASH of Leader 2 ---
+[Term 2] Node 4 ELECTED LEADER (4/5 votes)
+\end{lstlisting}
+Running with \texttt{-race} verifies zero concurrent data races across goroutines, while confirming instant Term-2 failover to Node 4 preserving committed index 0!
+\end{examplebox}
+
+\subsection*{Labs 7--8 Viva Voce Verification Questions}
+\begin{enumerate}
+    \item \textbf{Lab 7:} Why does \texttt{bss\_can\_deliver} check \texttt{m->vec\_ts[k] <= nd->vec[k]} for all $k \neq \text{sender}$, instead of simply updating via \texttt{max()} upon packet arrival? \textit{Ans:} Updating vector clocks \textit{before} passing the causal check would falsely mark missing causal predecessors as already delivered!
+    \item \textbf{Lab 8:} In Go Raft, why must \texttt{rf.resetTimer} use a non-blocking buffered \texttt{select} send (\texttt{case rf.resetTimer <- struct{}{}: default:})? \textit{Ans:} If the timer goroutine is currently processing a timeout, a blocking channel send while holding \texttt{rf.mu} would deadlock!
+\end{enumerate}

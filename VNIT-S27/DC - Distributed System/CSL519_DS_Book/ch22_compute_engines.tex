@@ -1,0 +1,151 @@
+% ==============================================================================
+% CHAPTER 22: DISTRIBUTED COMPUTE ENGINES (MAPREDUCE, SPARK, RAY)
+% ==============================================================================
+\chapter{Distributed Compute Engines: MapReduce, Spark DAGs \& Ray Actors}
+\label{ch:compute_engines}
+
+Processing petabytes across thousands of commodity servers requires hiding data partitioning, network shuffles, straggler mitigation, and deterministic fault recovery behind declarative or actor-based compute abstractions. This chapter traces the evolution from disk-heavy \textbf{MapReduce} to in-memory \textbf{Apache Spark RDDs} and fine-grained \textbf{Ray} task/actor graphs.
+
+% ==============================================================================
+\section{MapReduce Architecture, Shuffle Sort \& Straggler Mitigation}
+\label{sec:mapreduce}
+% ==============================================================================
+
+Google's \textbf{MapReduce} (Dean \& Ghemawat, 2004) processes massive datasets via two pure functions:
+\begin{itemize}
+    \item \textbf{Map Phase:} Moves computation to data! Each Mapper reads a local HDFS $128\text{ MB}$ split, emits $(k, v)$ pairs, partitions them by $\text{hash}(k) \bmod R$, runs optional local \textbf{Combiner} pre-aggregation, and sorts/spills partitions to local disk.
+    \item \textbf{Shuffle \& Sort Phase:} Reducers fetch their assigned partition slice via HTTP from all $M$ Mappers ($M \times R$ all-to-all network transfer) and perform an external merge-sort grouping identical keys.
+    \item \textbf{Reduce Phase:} Invokes $\texttt{reduce}(k, \text{list}[v])$ and writes durable output back to HDFS.
+    \item \textbf{Backup Tasks for Stragglers:} Near the end of a phase, slow ``straggler'' nodes (degraded disks, thermal throttling) delay the global barrier. The Master launches duplicate \textbf{Speculative Backup Tasks} on idle workers for the remaining slow tasks, taking whichever finishes first and slashing tail job latency by up to $44\%$.
+\end{itemize}
+
+% ==============================================================================
+\section{Apache Spark: RDD Lineage DAGs vs.\ Narrow \& Wide Shuffles}
+\label{sec:spark}
+% ==============================================================================
+
+MapReduce forces full HDFS disk materialization + $3\times$ network replication between \textit{every} stage in iterative ML or multi-join SQL queries. \textbf{Apache Spark} (Zaharia et al., 2012) introduces \textbf{Resilient Distributed Datasets (RDDs)} --- immutable, partitioned collections kept in RAM and recovered lazily via \textbf{Lineage Graphs}:
+
+\begin{corebox}{Narrow vs.\ Wide Dependencies (Stage Boundaries)}
+\begin{itemize}
+    \item \textbf{Narrow Dependency (\texttt{map}, \texttt{filter}, \texttt{union}):} Each parent partition feeds \textit{at most one} child partition. Spark pipelines consecutive narrow transforms in a single CPU task with zero network I/O, and if a partition dies, only that single lost partition recomputes from its parent!
+    \item \textbf{Wide Dependency (\texttt{groupByKey}, \texttt{reduceByKey}, \texttt{join}):} Multiple child partitions depend on each parent partition, forcing a network \textbf{Shuffle} and defining a Spark \textbf{Stage Boundary}. Spark writes shuffle files to local disk buffers so failed downstream tasks do not re-trigger upstream stages!
+\end{itemize}
+\end{corebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.3cm] (s1) at (0, 1.4) {\textbf{Stage 1 (Narrow)}\\HDFS $\to$ \texttt{map} $\to$ \texttt{filter}};
+    \node[blkamber, text width=2.4cm] (sh) at (3.9, 1.4) {\textbf{Wide Shuffle}\\Hash Partition + Disk Spill};
+    \node[blkgreen, text width=2.5cm] (s2) at (7.9, 1.4) {\textbf{Stage 2 (\texttt{reduceByKey})}\\Pipelined Agg + Output};
+    \draw[arr] (s1) -- (sh);
+    \draw[arr, dsAccent] (sh) -- (s2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Spark Catalyst/DAG Scheduler Cutting Jobs at Wide-Dependency Shuffle Boundaries.}
+\end{figure}
+
+% ==============================================================================
+\section{Ray: Stateful Actors, Dynamic Task Graphs \& Plasma Object Store}
+\label{sec:ray}
+% ==============================================================================
+
+While Spark excels at bulk-synchronous data-parallel batch SQL, Reinforcement Learning and LLM serving demand sub-millisecond dynamic task graphs and stateful mutable workers (e.g.\ GPU parameter servers). \textbf{Ray} (Moritz et al., 2018) provides two primitives:
+\begin{itemize}
+    \item \textbf{Stateless Tasks (\texttt{@ray.remote def f}) \& Stateful Actors (\texttt{@ray.remote class C}):} Futures (\texttt{ObjectRef}) allow asynchronous pipelined task chaining without central driver bottlenecks via bottom-up distributed scheduling.
+    \item \textbf{Plasma Shared-Memory Object Store:} Each worker node runs an in-memory immutable object store (\texttt{mmap}'d shared RAM). Co-located workers read multi-GB tensors via \textbf{zero-copy pointer sharing} without serialization; cross-node dependencies transfer lazily via the Global Control Store (GCS) object directory.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.7cm} p{3.0cm} X}
+\toprule
+Engine & Execution Model & Fault Recovery & Optimal Workload \\
+\midrule
+MapReduce & Rigid 2-stage disk BSP & Re-run task on another node & Single-pass petabyte ETL / batch sorting \\
+Apache Spark & Static/Adaptive DAG of RDDs & Lineage recomputation (+ checkpoints) & Iterative SQL, joins, bulk feature pipelines \\
+Ray & Dynamic task + actor futures & Lineage reconstruction + actor restart & Distributed RL, hyperparameter tuning, LLM serving \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Comparison of MapReduce, Apache Spark, and Ray Compute Engines.}
+\end{table}
+
+\begin{examplebox}{Why \texttt{reduceByKey} Outperforms \texttt{groupByKey} by $10\times$ in Spark}
+Suppose $10^9$ word-count pairs $(\text{word}, 1)$ span $100$ executors with only $10{,}000$ distinct words:
+\begin{itemize}
+    \item \texttt{groupByKey()} shuffles \textbf{all $10^9$ raw tuples} ($\sim 16\text{ GB}$) over the network before summing!
+    \item \texttt{reduceByKey(+)} executes a map-side local combine first, reducing each partition to at most $10{,}000$ partial sums ($\sim 16\text{ MB}$ total shuffled) --- cutting network traffic by $1{,}000\times$!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Spark Lineage Fault Recovery, Checkpointing \& Adaptive Query Execution}
+\label{sec:spark_aqe}
+% ==============================================================================
+
+When an executor node crashes mid-job in Apache Spark, how does Spark avoid recomputing an entire 200-stage iterative ML pipeline from scratch?
+\begin{itemize}
+    \item \textbf{Lineage Backtracking:} Every RDD partition records its parent partition IDs and deterministic transformation function. When partition $P_3$ of \texttt{Stage 2} dies, Spark checks if \texttt{Stage 1} shuffle files still exist on surviving executors. If yes, only $P_3$ re-fetches and recomputes! Only if an upstream Stage-1 executor also died must that single upstream partition recompute!
+    \item \textbf{Explicit Checkpointing (\texttt{rdd.checkpoint()}):} For long iterative loops (e.g.\ PageRank $100$ iterations), lineage DAGs grow deep and slow to plan. Saving every $k$-th iteration durably to HDFS/S3 truncates the lineage graph cleanly!
+    \item \textbf{Adaptive Query Execution (AQE):} Skewed join keys (e.g.\ \texttt{user\_id = NULL} holding $80\%$ of rows) cause one reducer task to OOM while $199$ reducers finish in $1\text{ s}$. Spark AQE inspects runtime shuffle-file byte sizes between stages, dynamically splits skewed partitions into smaller sub-tasks, and switches Sort-Merge Joins to Broadcast Hash Joins when tables shrink post-filter!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.5cm] (d1) at (0, 1.4) {\textbf{Driver / GCS}\\Job DAG + Global Control};
+    \node[blkgreen, text width=2.9cm] (w1) at (4.8, 2.2) {\textbf{Worker Node 1}\\Raylet + \textbf{Plasma Store} (\texttt{mmap} Zero-Copy)};
+    \node[blkamber, text width=2.9cm] (w2) at (4.8, 0.5) {\textbf{Worker Node 2}\\Raylet + \textbf{Plasma Store} (\texttt{mmap} Zero-Copy)};
+    \node[blkpurple, text width=2.8cm] (act) at (9.6, 1.4) {\textbf{Stateful Actors}\\GPU Model Shards + Async Futures};
+
+    \draw[arr] (d1) -- (w1);
+    \draw[arr] (d1) -- (w2);
+    \draw[biarr, dsSecondary] (w1) -- node[right, font=\scriptsize]{gRPC Object Transfer} (w2);
+    \draw[arr, dsGreen] (w1) -- (act);
+    \draw[arr, dsAmber] (w2) -- (act);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Ray Bottom-Up Distributed Scheduling and Zero-Copy Plasma Shared-Memory Object Store Across Worker Nodes.}
+\end{figure}
+
+\begin{faultbox}{Data Skew Straggler Trap in MapReduce and Spark Joins}
+Even with speculative backup tasks enabled, if a single key (\texttt{country="IN"}) accounts for $60\%$ of dataset volume, launching a backup copy of that single reducer runs equally slowly on the exact same skewed partition! Always apply \textbf{Two-Phase Salting} (append random salt $0..k-1$ to hot keys for local pre-aggregation, then strip the salt in a tiny second round) or enable Spark AQE skew-join splitting.
+\end{faultbox}
+
+% ==============================================================================
+\section{Spark Memory Management, Shuffle Push Service \& Ray GCS Failover}
+\label{sec:spark_memory_ray_gcs}
+% ==============================================================================
+
+When Spark runs complex multi-stage joins alongside cached RDDs, executors split JVM heap (Unified Memory Management) dynamically between \textbf{Execution Memory} (shuffle sort buffers, hash join tables) and \textbf{Storage Memory} (cached RDDs/broadcast variables):
+\begin{itemize}
+    \item Execution tasks may borrow idle Storage memory, and evict cached RDD blocks when Execution pressure spikes (causing recomputation via lineage on next access!). Conversely, Storage cannot evict active Execution buffers, preventing OOM crashes during massive shuffles!
+    \item \textbf{External Shuffle Service / Push-Based Shuffle:} Storing intermediate shuffle files inside executor processes ties shuffle availability to executor lifetimes. Using an external node-level daemon (or Magnet push-based shuffle merging small random reads into sequential disk blocks) survives executor OOMs without recomputing Stage 1!
+\end{itemize}
+
+\begin{examplebox}{Two-Phase Key Salting Calculation for Skewed Join}
+Suppose Table $A$ has $10^8$ rows with $80\%$ having key \texttt{k="HOT"}, joined with small Table $B$ ($1{,}000$ rows):
+\begin{enumerate}
+    \item \textbf{Without Salting:} $1$ reducer receives $8 \times 10^7$ rows while $199$ reducers finish in $0.5\text{ s}$ (massive OOM/straggler!).
+    \item \textbf{With Salt $S = 100$:} Expand $B$'s \texttt{"HOT"} row $100\times$ with tags $(\text{"HOT"}, 0) \dots (\text{"HOT"}, 99)$, and tag each $A$ row randomly with $(\text{"HOT"}, \text{rand}() \bmod 100)$. Now all $100$ reducers process $8 \times 10^5$ rows each in parallel --- achieving \textbf{$100\times$ speedup} with zero OOM!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Ray Global Control Store (GCS) \& Lineage Reconstruction}
+Unlike Spark's driver holding every object metadata lock in one JVM, \textbf{Ray} separates scheduling (local Raylets doing bottom-up locality-aware dispatch) from the \textbf{GCS} (storing actor registration and cluster heartbeats backed by Redis/RocksDB). If a worker dies mid-execution, losing an immutable object inside Plasma RAM triggers automatic \textbf{Lineage Reconstruction} of the exact missing task subgraph without checkpointing intermediate arrays!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can MapReduce \textit{only} attach a Combiner if the reduce function is associative and commutative (e.g.\ \texttt{sum}, \texttt{max}), and why does attaching a naive Combiner to \texttt{average} silently produce wrong answers?
+    \item Given a Spark DAG \texttt{rdd.map().filter().join(other).map().saveAsTextFile()}, identify the exact number of Stages and explain what happens if Partition 7 fails during Stage 2.
+    \item Contrast Spark's centralized Driver scheduler against Ray's hierarchical Bottom-Up Distributed Scheduler for workloads spawning $100{,}000$ micro-tasks per second.
+    \item How does Ray's Plasma Object Store avoid Python \texttt{pickle} deserialization overhead when sharing NumPy arrays across processes on the same physical host?
+\end{enumerate}

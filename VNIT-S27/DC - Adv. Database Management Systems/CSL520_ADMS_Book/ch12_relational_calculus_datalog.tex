@@ -1,0 +1,247 @@
+% ==============================================================================
+% CHAPTER 12: RELATIONAL CALCULUS, SAFETY & STRATIFIED DATALOG
+% ==============================================================================
+\chapter{Relational Calculus, Safety \& Stratified Datalog}
+\label{ch:rel_calc_datalog}
+
+While Relational Algebra is \emph{procedural}—specifying a sequence of operators ($\sel, \proj, \njoin$) to construct a result—\textbf{Relational Calculus} is \emph{declarative}, specifying \emph{what} properties output tuples must satisfy using first-order predicate logic. Extending declarative logic with recursion yields \textbf{Datalog}, the formal foundation behind SQL recursive CTEs, deductive databases, static program analysis, and knowledge-graph reasoning.
+
+\section{Tuple Relational Calculus (TRC) \& Domain Relational Calculus (DRC)}
+
+\begin{corebox}{Declarative Logic vs. Procedural Algebra (Codd's Completeness Theorem)}
+Codd's Theorem proves that three formal query languages have \emph{identical expressive power} over finite relational instances:
+\[
+\begin{aligned}
+    \text{Relational Algebra} \;&\equiv\; \text{Safe Tuple Relational Calculus (TRC)} \\
+    &\equiv\; \text{Safe Domain Relational Calculus (DRC)}.
+\end{aligned}
+\]
+Every non-recursive SQL \texttt{SELECT ... FROM ... WHERE} query without aggregation or duplicates compiles directly into a safe TRC expression and thence into a relational algebra operator tree.
+\end{corebox}
+
+\subsection{Tuple Relational Calculus (TRC)}
+A TRC query has the form $\{ t \mid P(t) \}$, where $t$ is a \textbf{tuple variable} ranging over schema attributes and $P(t)$ is a first-order logic formula built from:
+\begin{itemize}
+    \item \textbf{Atomic predicates:} $t \in R$ (range membership), $t[A]\ \theta\ s[B]$, or $t[A]\ \theta\ c$ where $\theta \in \{=, \neq, <, \le, >, \ge\}$ and $c$ is a constant.
+    \item \textbf{Boolean connectives:} $\neg P$, $P_1 \land P_2$, $P_1 \lor P_2$, and implication $P_1 \Rightarrow P_2 \equiv (\neg P_1 \lor P_2)$.
+    \item \textbf{Quantifiers:} $\exists s \in R\,(Q(s))$ and $\forall s \in R\,(Q(s)) \equiv \neg \exists s \in R\,(\neg Q(s))$.
+\end{itemize}
+
+\begin{examplebox}{Expressing Universal Division ($\div$) in TRC and SQL}
+Find students $s \in \mathrm{Student}$ who have passed \emph{every} core course $c \in \mathrm{Course}$ where $c[\text{type}] = \text{'CORE'}$ (recorded in $\mathrm{Enrolled}(sid, cid, grade)$):
+\[
+\begin{aligned}
+    \big\{ t \;\big|\; \exists s \in \mathrm{Student}\big(& t[\text{sid}] = s[\text{sid}] \land t[\text{sname}] = s[\text{sname}] \\
+    &\land \forall c \in \mathrm{Course}\big( c[\text{type}] = \text{'CORE'} \\
+    &\quad \Rightarrow \exists e \in \mathrm{Enrolled}(e[\text{sid}] = s[\text{sid}] \land e[\text{cid}] = c[\text{cid}]) \big) \big) \big\}.
+\end{aligned}
+\]
+Because SQL lacks a direct $\forall$ quantifier, SQL engines compile universal quantification via double negation ($\neg \exists c \text{ such that } \neg \exists e$):
+\begin{lstlisting}[language=SQL]
+SELECT s.sid, s.sname FROM Student s
+WHERE NOT EXISTS (
+    SELECT 1 FROM Course c WHERE c.type = 'CORE'
+      AND NOT EXISTS (
+          SELECT 1 FROM Enrolled e
+          WHERE e.sid = s.sid AND e.cid = c.cid
+      )
+);
+\end{lstlisting}
+\end{examplebox}
+
+\subsection{Domain Relational Calculus (DRC) \& QBE}
+Instead of tuple variables, DRC binds \textbf{domain variables} to individual scalar column values:
+\[
+    \{ \langle x_1, x_2, \dots, x_k \rangle \mid P(x_1, \dots, x_k) \}.
+\]
+For example, finding names of CSE faculty earning over $100{,}000$ in $\mathrm{Faculty}(fid, fname, dept, sal)$ is written:
+\[
+    \{ \langle n \rangle \mid \exists f, d, s\big( \langle f, n, d, s \rangle \in \mathrm{Faculty} \land d = \text{'CSE'} \land s > 100000 \big) \}.
+\]
+Zloof's \textit{Query-by-Example (QBE)} graphical language maps directly onto DRC variables entered inside tabular column templates.
+
+\section{Safety of Expressions \& Domain Independence}
+
+An unrestricted calculus expression such as $\{ t \mid \neg(t \in \mathrm{Student}) \}$ denotes all tuples \emph{not} in \texttt{Student}—an \textbf{infinite} set depending on the underlying universe of strings and integers! Such queries violate \textbf{Domain Independence}.
+
+\begin{theorybox}{Formal Definition of Safe TRC Expressions}
+Let $\mathrm{dom}(P)$ denote the \textbf{Active Domain} of formula $P$: the finite set of all constants appearing explicitly in $P$ plus all constants present in relations referenced by $P$. A TRC expression $\{ t \mid P(t) \}$ is \textbf{Safe} if:
+\begin{enumerate}
+    \item Every tuple $t$ satisfying $P(t)$ draws all of its attribute values exclusively from $\mathrm{dom}(P)$ (making the answer finite and domain-independent).
+    \item For every existential subformula $\exists u\,(Q(u))$, every $u$ making $Q(u)$ true has components in $\mathrm{dom}(Q)$.
+    \item For every universal subformula $\forall u\,(Q(u))$, any $u$ containing an element outside $\mathrm{dom}(Q)$ must satisfy $Q(u)$ (equivalently, $\forall u \in R\,(Q(u))$ guards $u$ to a finite relation $R$).
+\end{enumerate}
+\end{theorybox}
+
+\section{Datalog: Horn Clauses, Recursion \& Semi-Naive Evaluation}
+
+Standard Relational Algebra and Safe TRC are restricted to \textbf{First-Order Logic (FO)} and therefore \emph{cannot express graph reachability (Transitive Closure)} in a single query of fixed size. \textbf{Datalog} bridges this gap by combining Horn-clause rules with fixpoint recursion.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (edb) {\textbf{EDB (Base Tables)}\\Facts: \texttt{Edge(u,v)}\\Stored in Catalog};
+    \node[blkamber, right=0.9cm of edb, minimum width=3.1cm] (strat) {\textbf{Dependency Graph}\\Topological Sort into\\Strata $S_0 < S_1 < \dots$};
+    \node[blkpurple, right=0.9cm of strat, minimum width=3.2cm] (eval) {\textbf{Semi-Naive Fixpoint}\\Iterate $\Delta R^{(i+1)}$ Only\\Until $\Delta = \emptyset$};
+    \node[blkgreen, right=0.9cm of eval, minimum width=2.5cm] (idb) {\textbf{IDB Output}\\Materialized Relation\\\texttt{Reach(x,y)}};
+    \draw[arr] (edb)--(strat); \draw[arr] (strat)--(eval); \draw[arr] (eval)--(idb);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Stratified Datalog Compilation and Semi-Naive Fixpoint Evaluation Pipeline.}
+\label{fig:ch12_datalog}
+\end{figure}
+
+A Datalog program consists of rules of the form:
+\[
+    \underbrace{H(x_1, \dots, x_k)}_{\text{Head (IDB predicate)}} \;:-\; \underbrace{B_1(\dots),\, B_2(\dots),\, \dots,\, B_m(\dots)}_{\text{Body (EDB or IDB subgoals + arithmetic comparisons)}}.
+\]
+Base stored tables are \textbf{Extensional Database (EDB)} predicates, while derived rule heads are \textbf{Intensional Database (IDB)} predicates.
+
+\begin{algobox}{Naive vs. Semi-Naive Fixpoint Evaluation}
+Consider transitive closure:
+\[
+    r_1:\; \mathrm{Reach}(x, y) \;:-\; \mathrm{Edge}(x, y). \qquad
+    r_2:\; \mathrm{Reach}(x, y) \;:-\; \mathrm{Reach}(x, z),\, \mathrm{Edge}(z, y).
+\]
+\begin{itemize}
+    \item \textbf{Naive Evaluation:} Starts with $\mathrm{Reach}^{(0)} = \emptyset$, and in round $i+1$ recomputes the entire join $\mathrm{Reach}^{(i)} \njoin \mathrm{Edge}$, redundantly re-deriving every path discovered in rounds $1 \dots i$ ($\bigO(k \cdot |V|^3)$ wasted work).
+    \item \textbf{Semi-Naive Evaluation:} Tracks only \emph{newly discovered} tuples $\Delta \mathrm{Reach}^{(i)} = \mathrm{Reach}^{(i)} \setminus \mathrm{Reach}^{(i-1)}$ and computes:
+    \[
+        \Delta \mathrm{Reach}^{(i+1)} = \big(\Delta \mathrm{Reach}^{(i)} \njoin \mathrm{Edge}\big) \setminus \mathrm{Reach}^{(i)}, \qquad \mathrm{Reach}^{(i+1)} = \mathrm{Reach}^{(i)} \cup \Delta \mathrm{Reach}^{(i+1)},
+    \]
+    stopping cleanly when $\Delta \mathrm{Reach}^{(i+1)} = \emptyset$. Each edge joins with each reachable pair at most once!
+\end{itemize}
+\end{algobox}
+
+\begin{examplebox}{Step-by-Step Semi-Naive Trace on Directed Path $1 \to 2 \to 3 \to 4$}
+Let $\mathrm{Edge} = \{(1,2), (2,3), (3,4)\}$.
+\begin{center}
+\small
+\begin{tabular}{cll}
+\toprule
+\textbf{Iteration} & \textbf{$\Delta \mathrm{Reach}^{(i)}$ Discovered} & \textbf{Cumulative $\mathrm{Reach}^{(i)}$} \\
+\midrule
+0 (Base $r_1$) & $\{(1,2), (2,3), (3,4)\}$ & $\{(1,2), (2,3), (3,4)\}$ \\
+1 ($\Delta^{(0)} \njoin \mathrm{Edge}$) & $\{(1,3), (2,4)\}$ & $\{(1,2), (2,3), (3,4), (1,3), (2,4)\}$ \\
+2 ($\Delta^{(1)} \njoin \mathrm{Edge}$) & $\{(1,4)\}$ & $\{(1,2), (2,3), (3,4), (1,3), (2,4), (1,4)\}$ \\
+3 ($\Delta^{(2)} \njoin \mathrm{Edge}$) & $\emptyset$ (\textbf{Fixpoint reached!}) & Terminates in 3 iterations! \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{examplebox}
+
+\section{Negation in Recursion: Stratified Datalog \& Fixpoint Semantics}
+
+Adding negation ($\neg$) to positive Datalog rules introduces non-monotonicity: adding an EDB fact can \emph{remove} an IDB fact, potentially destroying unique minimal models! For example, the unstratified rule $p(x) \mathbin{:-} \neg p(x)$ has \emph{zero} consistent truth assignments.
+
+\begin{theorybox}{Stratification Condition \& Minimal Model Existence}
+Construct a directed \textbf{Predicate Dependency Graph} $G = (V, E)$ where nodes are IDB predicates:
+\begin{itemize}
+    \item Draw a positive edge $Q \xrightarrow{+} P$ if $P$ appears as a head and $Q$ appears positively in its body.
+    \item Draw a negative edge $Q \xrightarrow{-} P$ if $P$ appears as a head and $\neg Q$ appears negated in its body.
+\end{itemize}
+A Datalog program is \textbf{Stratifiable} if and only if $G$ contains \emph{no cycle containing a negative edge} ($\xrightarrow{-}$). Every stratifiable program partitions into ordered strata $S_0 < S_1 < \dots < S_k$ so that whenever $\neg Q$ appears in $P$'s rule, $Q$ is completely evaluated in a strictly lower stratum ($S(Q) < S(P)$), guaranteeing a \textbf{unique, finite, minimal Herbrand model}!
+\end{theorybox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Feature & Safe TRC / SQL-92 & Stratified Datalog / SQL \texttt{WITH RECURSIVE} \\
+\midrule
+Expressive Power & First-Order Logic ($\mathrm{AC}^0$ data complexity). & $\mathrm{FO}(\mathrm{LFP})$ — captures PTIME over ordered domains. \\
+Transitive Closure & Impossible in fixed-size query. & Native via 2-line linear recursion + Semi-Naive evaluation. \\
+Negation Handling & Boolean $\neg$ on finite relations. & Allowed across strata; forbidden inside same recursive cycle. \\
+Modern Engines & PostgreSQL, Oracle, MySQL, DuckDB. & Souffl\'e, Datomic, LogicBlox, SQL:1999 CTEs. \\
+\bottomrule
+\end{tabularx}
+\caption{Expressive Power and Evaluation Comparison: Relational Calculus vs. Stratified Datalog.}
+\label{tab:ch12_compare}
+\end{table}
+
+\begin{pitfallbox}{Unstratified Negation \& Unsafe Range Variables in Datalog}
+Two common bugs break Datalog compilation: (1) writing \texttt{Unreachable(x) :- Node(x), NOT Reach(x)} inside the same recursive stratum as \texttt{Reach} (fix: isolate \texttt{Reach} in Stratum 0 and \texttt{Unreachable} in Stratum 1); and (2) writing \texttt{Bad(x) :- NOT Edge(x, y)} where $x$ is \emph{range-restricted} nowhere positively—making \texttt{Bad} infinite unless guarded by a positive domain predicate \texttt{Node(x)}.
+\end{pitfallbox}
+
+\section{Magic Sets Rewriting: Goal-Directed Top-Down Filtering in Datalog}
+
+Bottom-up Semi-Naive evaluation computes \emph{all} reachable pairs $\mathrm{Reach}(x, y)$ across an entire 10M-node graph even when the user only queried \texttt{?- Reach('Nagpur', y)}! \textbf{Magic Sets Rewriting (Bancilhon et al., 1986)} combines top-down query goal propagation with bottom-up set-oriented execution by introducing a guard predicate $\mathrm{Magic\_Reach}(x)$:
+
+\begin{algobox}{Magic Sets Transformation for Single-Source Reachability}
+\begin{enumerate}
+    \item \textbf{Seed Magic Predicate:} Add fact $\mathrm{Magic\_Reach}(\text{'Nagpur'}).$
+    \item \textbf{Propagate Magic Demand:} Whenever $\mathrm{Magic\_Reach}(x)$ holds and $\mathrm{Edge}(x, z)$ exists, propagate demand to $z$:
+    \[
+        \mathrm{Magic\_Reach}(z) \;:-\; \mathrm{Magic\_Reach}(x),\, \mathrm{Edge}(x, z).
+    \]
+    \item \textbf{Guard Original Rules:} Restrict recursive rules so only magic-reachable nodes participate:
+    \begin{align*}
+        \mathrm{Reach}(x, y) \;&:-\; \mathrm{Magic\_Reach}(x),\, \mathrm{Edge}(x, y). \\
+        \mathrm{Reach}(x, y) \;&:-\; \mathrm{Magic\_Reach}(x),\, \mathrm{Edge}(x, z),\, \mathrm{Reach}(z, y).
+    \end{align*}
+\end{enumerate}
+Semi-Naive evaluation over the transformed rules touches \emph{only} the connected component reachable from \texttt{'Nagpur'}—often cutting runtime by $1000\times$!
+\end{algobox}
+
+\begin{examplebox}{Worked TRC-to-Relational Algebra Translation}
+Translate the safe TRC query ``Find names of departments whose budget exceeds 4M and that employ at least one Ph.D. researcher'':
+\[
+\begin{aligned}
+    \big\{ t[\text{dname}] \;\big|\; \exists d \in \mathrm{Dept}\big(& t[\text{dname}] = d[\text{dname}] \land d[\text{budget}] > 4000000 \\
+    &\land \exists e \in \mathrm{Emp}(e[\text{did}] = d[\text{did}] \land e[\text{deg}] = \text{'PhD'}) \big) \big\}.
+\end{aligned}
+\]
+Step-by-step compilation into Relational Algebra:
+\begin{enumerate}
+    \item Range predicates become base relations: $\mathrm{Dept}$ and $\mathrm{Emp}$.
+    \item Inner existential $\exists e$ with join condition $e.\text{did} = d.\text{did}$ becomes a Semi-Join (or projected Equi-Join): $\mathrm{Dept} \semijoin_{\text{Dept.did}=\text{Emp.did}} \big(\sel_{\text{deg}=\text{'PhD'}}(\mathrm{Emp})\big)$.
+    \item Apply outer filter and final projection:
+    \[
+        \proj_{\text{dname}}\Big(\sel_{\text{budget}>4000000}(\mathrm{Dept}) \;\semijoin\; \sel_{\text{deg}=\text{'PhD'}}(\mathrm{Emp})\Big).
+    \]
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Expressive Limits: Why Datalog Needs Aggregation or Parity Extensions}
+Pure positive Datalog runs in Polynomial Time ($\mathrm{PTIME}$) in data size, yet cannot express simple counting parity (``does the graph have an even number of edges?'') without ordering or stratified aggregates (\texttt{COUNT}, \texttt{MIN}). Modern engines like \textbf{Souffl\'e} compile Stratified Datalog with lattice aggregates directly into parallel C++ OpenMP programs, powering industrial static security analyzers (Doop, Securify) over millions of program facts.
+
+\section{Datalog with Negation: Well-Founded vs. Stable Model Semantics}
+
+When recursion and negation coexist in the \emph{same} cycle (violating stratification—such as computing Winning Positions in a two-player game: $\mathrm{Win}(x) \mathbin{:-} \mathrm{Move}(x, y), \neg \mathrm{Win}(y)$), two non-stratified semantics resolve truth values:
+\begin{itemize}
+    \item \textbf{Well-Founded Semantics (Van Gelder et al., 1991):} Assigns a unique \emph{three-valued} model (\texttt{True}, \texttt{False}, \texttt{Undefined}) in polynomial time $\bigO(N^2)$ via alternating fixpoint iteration—marking positions on odd cycles as \texttt{Undefined} (draws) while deciding acyclic winning/losing nodes cleanly!
+    \item \textbf{Stable Model / Answer Set Programming (ASP):} Finds maximal consistent two-valued worlds (\textit{Answer Sets}) satisfying the Gelfond--Lifschitz reduct; expressive up to $\mathrm{NP}$, powering combinatorial constraint solvers (Clingo).
+\end{itemize}
+
+\begin{examplebox}{Worked Game-Graph Evaluation Under Well-Founded Semantics}
+Consider directed game moves $\mathrm{Move} = \{(A, B), (B, C), (C, D)\}$ (where $D$ has no outgoing moves) plus an isolated 2-cycle $\{(X, Y), (Y, X)\}$:
+\begin{enumerate}
+    \item Node $D$ has no moves $\implies \mathrm{Win}(D) = \mathbf{False}$.
+    \item Node $C$ can move to losing $D \implies \mathrm{Win}(C) = \mathbf{True}$.
+    \item Node $B$'s sole move goes to winning $C \implies \mathrm{Win}(B) = \mathbf{False}$.
+    \item Node $A$ can move to losing $B \implies \mathrm{Win}(A) = \mathbf{True}$.
+    \item Cycle $X \leftrightarrow Y$ can never reach a base terminal node $\implies \mathrm{Win}(X) = \mathrm{Win}(Y) = \mathbf{Undefined}$ (draw!).
+\end{enumerate}
+\end{examplebox}
+
+\subsection{SQL:1999 Linear Recursion vs. Non-Linear Datalog}
+SQL:1999 \texttt{WITH RECURSIVE} intentionally restricts recursive CTEs to \textbf{Linear Recursion} (the recursive table name may appear at most \textit{once} in the recursive term's \texttt{FROM} clause) and forbids \texttt{NOT EXISTS} / aggregation inside the recursive step. This syntactic restriction guarantees single-pass stratified evaluation and simplifies query termination checks inside PostgreSQL, DuckDB, and Oracle.
+
+\section*{Chapter 12 Practice Exercises}
+\begin{enumerate}
+    \item Write a Safe TRC and an equivalent SQL query to retrieve suppliers who supply \emph{all} red parts.
+    \item Explain why $\{ t \mid \neg(t \in \mathrm{Emp}) \lor t[\text{sal}] > 50000 \}$ is unsafe, and modify it to make it domain-independent.
+    \item Trace Semi-Naive Datalog evaluation on $\mathrm{Edge} = \{(A,B),(B,C),(C,A),(B,D)\}$ and show why it terminates despite the graph cycle!
+    \item Draw the Predicate Dependency Graph for \texttt{Path(x,y) :- Edge(x,y); Path(x,y) :- Path(x,z), Edge(z,y); Disconnected(x,y) :- Node(x), Node(y), NOT Path(x,y)} and verify stratification.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 12 Key Takeaways}
+\begin{itemize}
+    \item Safe TRC, Safe DRC, and Relational Algebra share identical First-Order expressive power (Codd's Theorem).
+    \item Safety guarantees finite, domain-independent answers bounded by the Active Domain $\mathrm{dom}(P)$.
+    \item Stratified Datalog extends relational queries with recursion, executing efficiently via Semi-Naive $\Delta$-fixpoint evaluation as long as negation never traverses a dependency cycle.
+\end{itemize}
+\end{summarybox}

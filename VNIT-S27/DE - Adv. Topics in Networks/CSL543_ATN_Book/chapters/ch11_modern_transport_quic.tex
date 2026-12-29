@@ -1,0 +1,203 @@
+% ==============================================================================
+% ch11_modern_transport_quic.tex
+% ==============================================================================
+\chapter{Modern Transport Stacks: QUIC, HTTP/3 \& Multipath TCP}
+\label{ch:ch11}
+
+\begin{objbox}{CO1, CO2 --- Encrypted Transport, Stream Multiplexing \& Path Mobility}
+\begin{itemize}
+    \item Diagnose TCP+TLS latency overhead and inter-stream Head-of-Line (HoL) blocking in HTTP/2.
+    \item Architect \textbf{QUIC (RFC 9000)} over UDP: integrated TLS 1.3 handshake (\texttt{1-RTT} and \texttt{0-RTT}), encrypted headers, and independent multiplexed streams.
+    \item Explain QUIC \textbf{Connection IDs (CIDs)} for seamless Wi-Fi-to-5G IP mobility and NAT rebinding survival.
+    \item Formulate \textbf{Multipath TCP (MPTCP, RFC 8684)} coupled congestion control (LIA/OLIA) across heterogeneous subflows.
+\end{itemize}
+\end{objbox}
+
+\section{Why Replace TCP? Ossification, Handshake Latency \& HoL Blocking}
+\label{sec:ch11_motivation}
+
+While HTTP/2 introduced multiplexed streams over a single TCP connection, two structural flaws remained:
+\begin{enumerate}
+    \item \textbf{Multi-RTT Handshake Penalty:} Establishing HTTPS over TCP+TLS 1.3 requires $1\text{ RTT}$ for the TCP 3-way handshake (\texttt{SYN/SYN-ACK/ACK}) followed by $1$--$2\text{ RTT}$ for TLS key negotiation before any HTTP payload flows.
+    \item \textbf{Transport-Layer Head-of-Line (HoL) Blocking:} TCP exposes a single ordered byte stream. If a single packet carrying bytes for HTTP/2 Stream 1 is lost, the receiver's kernel TCP buffer stalls delivery of \textit{all} independent streams (Streams 2, 3, 4) until Stream 1's packet is retransmitted!
+    \item \textbf{Kernel Ossification:} Modifying TCP congestion control or adding new TCP options takes a decade to propagate through OS kernels and middleboxes.
+\end{enumerate}
+
+\section{QUIC \& HTTP/3 Architecture (RFC 9000 / RFC 9114)}
+\label{sec:ch11_quic}
+
+\textbf{QUIC} runs in user space atop \textbf{UDP} (port 443), bundling transport reliability, stream multiplexing, congestion control, and \textbf{TLS 1.3 encryption} into a unified protocol:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    % Left stack: HTTP/2
+    \node[font=\small\sffamily\bfseries\color{netAccent}] at (2.0, 3.6) {Legacy Stack (HTTP/2)};
+    \node[pkt, minimum width=3.8cm] (h2) at (2.0, 3.0) {HTTP/2 Framing (Streams)};
+    \node[pkt, fill=netAmber!15, minimum width=3.8cm, below=0.1cm of h2] (tls) {TLS 1.3 Security};
+    \node[pkt, fill=netAccent!12, minimum width=3.8cm, below=0.1cm of tls] (tcp) {TCP (Kernel, Unencrypted Hdr)};
+    \node[pkt, minimum width=3.8cm, below=0.1cm of tcp] (ip1) {IP (IPv4 / IPv6)};
+
+    % Right stack: HTTP/3 + QUIC
+    \node[font=\small\sffamily\bfseries\color{netGreen}] at (8.5, 3.6) {Modern Stack (HTTP/3 over QUIC)};
+    \node[pkt, minimum width=4.4cm] (h3) at (8.5, 3.0) {HTTP/3 (QPACK + Stream Mapping)};
+    \node[pkt, fill=netGreen!15, minimum width=4.4cm, minimum height=1.35cm, below=0.1cm of h3] (quic) {\textbf{QUIC (User-Space)}\\Integrated TLS 1.3 + Loss Recovery\\Independent Streams + Encrypted Header};
+    \node[pkt, fill=netSecondary!15, minimum width=4.4cm, below=0.1cm of quic] (udp) {UDP (Port 443, Middlebox Traversal)};
+    \node[pkt, minimum width=4.4cm, below=0.1cm of udp] (ip2) {IP (IPv4 / IPv6)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Protocol Stack Comparison: HTTP/2 over TLS+TCP vs.\ HTTP/3 over Encrypted User-Space QUIC.}
+\label{fig:ch11_stack}
+\end{figure}
+
+\subsection{1-RTT Initial Setup and 0-RTT Resumption}
+By embedding TLS 1.3 \texttt{ClientHello} inside the initial QUIC packet, a fresh connection establishes encrypted data transport in \textbf{1 RTT} (saving a full RTT over TCP+TLS). For returning clients holding a cached session ticket, QUIC sends encrypted HTTP/3 requests in the very first flight (\textbf{0-RTT}), subject to replay-protection rules (only idempotent \texttt{GET} requests).
+
+\subsection{Elimination of Inter-Stream HoL Blocking}
+Inside a QUIC packet, independent \texttt{STREAM} frames carry explicit Stream IDs and per-stream byte offsets. When a packet containing Stream 1 is lost, Stream 2 and Stream 3 frames arriving in subsequent packets are delivered immediately to HTTP/3 without waiting for Stream 1's retransmission. Furthermore, QUIC encrypts packet numbers and ACK frames (leaving only a tiny 1-byte public header + Connection ID visible), preventing middlebox ossification and passive TCP-ACK spoofing.
+
+\subsection{Connection ID (CID) Migration}
+Traditional TCP identifies connections by the 4-tuple $(\text{SrcIP}, \text{SrcPort}, \text{DstIP}, \text{DstPort})$. When a smartphone walks out of Wi-Fi onto 5G cellular, its source IP changes, instantly breaking all open TCP sockets. QUIC decouples connection identity from network addresses via an explicit \textbf{64--160 bit Connection ID (CID)}. Upon IP change, the client simply transmits authenticated packets carrying the same CID (validated via a \texttt{PATH\_CHALLENGE}/\texttt{PATH\_RESPONSE} probe to prevent amplification spoofing), surviving mobility and NAT rebinding with zero dropped connections.
+
+\section{Multipath TCP (MPTCP, RFC 8684)}
+\label{sec:ch11_mptcp}
+
+Whereas QUIC CIDs enable \textit{sequential} handover or multipath QUIC extensions, \textbf{MPTCP} exposes a single standard socket API while striping traffic simultaneously across multiple physical paths (e.g., Wi-Fi + LTE, or dual NICs in data centers) using distinct \textbf{subflows}.
+\begin{itemize}
+    \item \textbf{Dual Sequence Space:} Each subflow maintains its own 32-bit TCP sequence number for middlebox compatibility, while a 64-bit \textbf{Data Sequence Number (DSN)} reassembles bytes cleanly across subflows at the receiver.
+    \item \textbf{Coupled Congestion Control (LIA / OLIA):} If two MPTCP subflows ran independent Reno loops over a shared bottleneck, the MPTCP host would unfairly grab $2\times$ the bandwidth of a single-path TCP competitor. Linked Increases Algorithm (\textbf{LIA}) couples window growth so an MPTCP flow takes no more aggregate throughput at a shared bottleneck than a single TCP flow on the best path, while dynamically shifting traffic onto the less-congested path!
+\end{itemize}
+
+\begin{tracebox}{Worked QUIC vs.\ TCP+TLS Handshake Timeline}
+On a mobile network with $\mathrm{RTT} = 80\text{ ms}$:
+\begin{itemize}
+    \item \textbf{TCP + TLS 1.2:} $1\text{ RTT (TCP)} + 2\text{ RTT (TLS)} = 240\text{ ms}$ before first HTTP byte ($320\text{ ms}$ to first response).
+    \item \textbf{TCP + TLS 1.3:} $1\text{ RTT (TCP)} + 1\text{ RTT (TLS)} = 160\text{ ms}$ before HTTP request ($240\text{ ms}$ to response).
+    \item \textbf{QUIC (Cold 1-RTT):} $1\text{ RTT} = 80\text{ ms}$ before encrypted HTTP/3 request ($160\text{ ms}$ to response).
+    \item \textbf{QUIC (Warm 0-RTT):} $0\text{ ms}$ wait; HTTP/3 request departs at $t=0$ ($80\text{ ms}$ to first response!).
+\end{itemize}
+\end{tracebox}
+
+\section{QUIC Packet Formats \& MPTCP Subflow Handshake}
+\label{sec:ch11_wire}
+
+QUIC separates packets into two distinct wire layouts (Figure~\ref{fig:ch11_pkts}):
+\begin{itemize}
+    \item \textbf{Long Header (Used During Handshake / 0-RTT):} Carries 32-bit Version, variable-length Destination and Source CIDs, Token, and Packet Number so middleboxes and load balancers can route initial handshake flights cleanly.
+    \item \textbf{Short Header (Used for 1-RTT Steady-State Data):} Minimizes overhead to just 1 flag byte (Spin Bit + Key Phase) + Destination CID + encrypted Packet Number + AEAD-encrypted frames (\texttt{STREAM}, \texttt{ACK}, \texttt{MAX\_DATA}), exposing almost nothing to passive middleboxes.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (5.0, 2.3) {QUIC Long Header (Handshake) vs.\ Short Header (1-RTT Data)};
+    \node[pkt, fill=netAmber!15, minimum width=1.6cm] (lh1) at (0.8, 1.7) {Hdr=1 (8b)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm, right=of lh1] (lh2) {Version (32b)};
+    \node[pkt, fill=netSecondary!15, minimum width=2.2cm, right=of lh2] (lh3) {DCID + SCID (Var)};
+    \node[pkt, fill=netGreen!15, minimum width=4.2cm, right=of lh3] (lh4) {Encrypted Payload (CRYPTO / 0-RTT STREAM)};
+
+    \node[pkt, fill=netSecondary!12, minimum width=1.8cm, below=0.55cm of lh1.south west, anchor=north west] (sh1) {Hdr=0 + Spin (8b)};
+    \node[pkt, fill=netSecondary!15, minimum width=2.4cm, right=of sh1] (sh2) {Dest CID (0--20B)};
+    \node[pkt, fill=netPurple!12, minimum width=1.8cm, right=of sh2] (sh3) {Pkt Num (1--4B)};
+    \node[pkt, fill=netGreen!15, minimum width=4.0cm, right=of sh3] (sh4) {AEAD Encrypted Frames (STREAM / ACK)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{QUIC Long Header (Top) vs.\ Compact Encrypted Short Header (Bottom, RFC 9000).}
+\label{fig:ch11_pkts}
+\end{figure}
+
+In \textbf{Multipath TCP (MPTCP)}, the primary subflow negotiates multipath support inside TCP SYN options using \texttt{MP\_CAPABLE} (exchanging 64-bit random keys). Secondary interfaces (e.g., 5G cellular joining Wi-Fi) subsequently join the existing connection via \texttt{MP\_JOIN} carrying a cryptographic HMAC token proving ownership of the primary session, preventing malicious subflow hijacking.
+
+\section{QUIC Spin Bit, Loss Recovery \& HTTP/3 QPACK}
+\label{sec:ch11_qpack}
+
+Encrypting QUIC packet numbers deprived network operators of passive TCP RTT diagnostics (which matched \texttt{SEQ} against \texttt{ACK} timestamps). RFC 9000 added an optional \textbf{Latency Spin Bit} in the 1-byte Short Header: client and server flip the single bit once per RTT, letting passive probes measure end-to-end RTT without reading encrypted payloads!
+
+At the application layer, HTTP/2's HPACK header compression relied on a single ordered FIFO stream, risking inter-stream HoL stalls if deployed unmodified over QUIC. \textbf{HTTP/3 (RFC 9114)} replaces HPACK with \textbf{QPACK (RFC 9204)}, decoupling static/dynamic header-table encoder updates onto dedicated unidirectional control streams so independent HTTP/3 request streams never block one another on loss.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{3.1cm} p{3.1cm} X}
+\toprule
+Feature & HTTP/1.1 + TLS & HTTP/2 + TLS + TCP & HTTP/3 + QUIC (UDP) \\
+\midrule
+Handshake RTT & $2\text{--}3$ RTT & $2\text{--}3$ RTT & $0\text{--}1$ RTT \\
+Stream Multiplexing & 6 parallel TCP sockets & Single TCP (HoL blocked) & Independent QUIC streams (Zero HoL) \\
+Header Compression & None (verbose ASCII) & HPACK (ordered) & QPACK (out-of-order safe) \\
+IP Mobility & Drops connection & Drops (unless MPTCP) & Survives via Connection ID (CID) \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution Across HTTP/1.1, HTTP/2, and HTTP/3 Over QUIC.}
+\label{tab:ch11_http_evo}
+\end{table}
+
+\section{QUIC Loss Recovery, Flow Control \& NAT Rebinding}
+\label{sec:ch11_loss_fc}
+
+Unlike TCP's cumulative sequence-number ACKs (which limit SACK to 3--4 selective blocks inside 40-byte TCP options), QUIC uses monotonically increasing \textbf{Packet Numbers} (never reused on retransmission!) and arbitrary-length \textbf{ACK Ranges}:
+\begin{itemize}
+    \item \textbf{Zero Retransmission Ambiguity:} If Packet \#42 drops, its frames are retransmitted inside Packet \#57; the ACK unambiguously tells the RTT estimator whether the original or retransmitted copy arrived (solving Karn's Algorithm ambiguity cleanly).
+    \item \textbf{Two-Level Credit Flow Control:} QUIC enforces per-stream \texttt{MAX\_STREAM\_DATA} limits (preventing one slow browser tab from hogging all receive buffer) alongside connection-wide \texttt{MAX\_DATA} limits.
+    \item \textbf{NAT Rebinding Survival:} Residential carrier-grade NATs frequently expire UDP port mappings after $30\text{ s}$ of idle silence. When a QUIC packet arrives from a newly allocated source NAT port carrying an authenticated CID, the server runs \texttt{PATH\_CHALLENGE}/\texttt{PATH\_RESPONSE} validation and seamlessly migrates the connection!
+\end{itemize}
+
+\section{QUIC Deployment Challenges: UDP Blocking \& GSO Offload}
+\label{sec:ch11_gso}
+
+Because QUIC executes encryption and packet framing in user-space libraries (\texttt{quiche}, \texttt{msquic}, \texttt{ngtcp2}) over UDP rather than inside kernel TCP NIC offloads (TSO/LRO), early QUIC deployments burned $2\text{--}3\times$ more server CPU per Gbps than kernel TLS+TCP! Modern servers close this CPU gap via:
+\begin{enumerate}
+    \item \textbf{UDP GSO (Generic Segmentation Offload) \& GRO:} Allows user space to write a single $64\text{ KB}$ batch buffer into \texttt{sendmsg()}, letting the Linux kernel and NIC split it into $1200\text{-B}$ UDP datagrams in hardware.
+    \item \textbf{Enterprise UDP/443 Blocking Fallbacks:} Roughly $3\text{--}5\%$ of corporate firewalls block outbound UDP/443 entirely; browsers implement \textbf{Happy Eyeballs HTTP/3 racing}, seamlessly falling back to HTTP/2 over TCP/443 within $50\text{ ms}$.
+\end{enumerate}
+
+\begin{tracebox}{Worked MPTCP Coupled LIA Throughput Allocation}
+Suppose two users share a $100\text{ Mbps}$ Wi-Fi bottleneck link: User 1 runs single-path TCP Reno, while User 2 runs MPTCP with Subflow A on Wi-Fi and Subflow B on an idle $20\text{ Mbps}$ LTE link.
+\begin{itemize}
+    \item \textbf{Naive Uncoupled MPTCP:} Subflow A grabs $50\text{ Mbps}$ on Wi-Fi ($50\%$ share) + Subflow B grabs $20\text{ Mbps}$ on LTE; if both subflows crossed Wi-Fi, User 2 would steal $66.7\text{ Mbps}$!
+    \item \textbf{Coupled LIA MPTCP:} Caps aggregate increase over the Wi-Fi bottleneck at single-TCP equivalence ($50\text{ Mbps}$ on Wi-Fi) while utilizing $20\text{ Mbps}$ on LTE ($70\text{ Mbps}$ total without harming User 1!).
+\end{itemize}
+\end{tracebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.6cm]
+    \node[blkblue, minimum width=2.4cm] (c) {\textbf{Client}\\(IP $X_1 \to X_2$)};
+    \node[blkgreen, right=3.8cm of c, minimum width=2.6cm] (s) {\textbf{QUIC Server}\\(Tracks CID \texttt{0xA4F9})};
+
+    \draw[arr] (c.north east) -- node[above, font=\tiny] {1. 1-RTT Data from Wi-Fi ($X_1$, CID=\texttt{0xA4F9})} (s.north west);
+    \draw[arr, color=netAmber] (c.east) -- node[above, font=\tiny] {2. Roam to 5G ($X_2$): Send CID=\texttt{0xA4F9} + \texttt{PATH\_CHALLENGE}} (s.west);
+    \draw[arr, color=netGreen] (s.south west) -- node[below, font=\tiny] {3. \texttt{PATH\_RESPONSE} to $X_2$ $\to$ Zero-Drop Migration!} (c.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{QUIC Connection ID Migration Across Wi-Fi-to-5G IP Changes With Zero Socket Reset.}
+\label{fig:ch11_cid_mig}
+\end{figure}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch11_exercises}
+
+QUIC over UDP eliminates transport HoL blocking, shrinks handshake latency to 0--1 RTT, encrypts transport metadata against middlebox ossification, and preserves sessions across IP changes via Connection IDs, while MPTCP aggregates concurrent interfaces with coupled LIA congestion fairness.
+
+\begin{enumerate}
+    \item Explain why HTTP/2 over TCP still suffers from Head-of-Line blocking at $1\%$ packet loss whereas HTTP/3 over QUIC isolates loss to the affected stream.
+    \item Why does QUIC enforce a minimum $1200\text{-byte}$ UDP padding requirement on client \texttt{Initial} packets, and why must a server never send more than $3\times$ the bytes received from an unverified client address?
+    \item What security risk arises with QUIC \texttt{0-RTT} data, and why are non-idempotent HTTP \texttt{POST} transactions typically barred from 0-RTT?
+    \item Explain why running uncoupled TCP Reno independently on two MPTCP subflows violates TCP fairness when both subflows traverse the same residential ISP bottleneck.
+    \item Why did Apple and Linux deploy MPTCP specifically for Siri voice requests and multi-homed 5G smartphones?
+    \item How do monotonically increasing QUIC Packet Numbers (never reused on retransmission) eliminate TCP's Karn's Algorithm RTT-sampling ambiguity?
+    \item Explain the two-level flow-control frames (\texttt{MAX\_STREAM\_DATA} and \texttt{MAX\_DATA}) in QUIC and why both are required to prevent single-stream receiver buffer deadlock.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: QUIC 0-RTT, HoL \& Connection Migration}
+Contrast HTTP/2's single-TCP transport Head-of-Line blocking against QUIC's independent encrypted streams, explain why Connection IDs survive Wi-Fi-to-5G IP changes via \texttt{PATH\_CHALLENGE}, and note the $3\times$ unverified-address amplification rule.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 11)}
+\textbf{Core Standards:} Iyengar \& Thomson (RFC 9000, QUIC Transport); Bishop (RFC 9114, HTTP/3); Ford et al.\ (RFC 8684, MPTCP v1).\\
+\textbf{Seminal Papers:} Langley et al.\ (SIGCOMM 2017), \textit{The QUIC Transport Protocol: Design and Internet-Scale Deployment}; Wischik et al.\ (NSDI 2011), \textit{Design, Implementation and Evaluation of Congestion Control for Multipath TCP}.
+\end{netbox}
+\clearpage

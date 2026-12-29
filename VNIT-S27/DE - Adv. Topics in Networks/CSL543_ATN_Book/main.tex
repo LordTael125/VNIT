@@ -1,0 +1,72 @@
+% ==============================================================================
+% main.tex - Master Driver for CSL543: Advanced Topics in Networks Textbook
+% ==============================================================================
+\documentclass[11pt,a4paper,twoside,openany]{book}
+
+\input{preamble}
+
+\begin{document}
+
+\frontmatter
+\input{frontmatter}
+
+\mainmatter
+
+% --- PART I: IP ARCHITECTURE, INTRA/INTER-DOMAIN ROUTING & BGP SECURITY ---
+\part{IP Architecture, Routing, BGP Security \& Internet Economics}
+\include{chapters/ch01_ip_architecture_lpm}
+\include{chapters/ch02_intradomain_routing}
+\include{chapters/ch03_bgp_architecture}
+\include{chapters/ch04_bgp_policies_gao_rexford}
+\include{chapters/ch05_bgp_security_threats}
+\include{chapters/ch06_rpki_bgpsec}
+\include{chapters/ch07_ipv6_segment_routing}
+\include{chapters/ch08_ixps_internet_topology}
+
+% --- PART II: QOS, TRANSPORT EVOLUTION, VERIFICATION & TELEMETRY ---
+\part{QoS, Network Calculus, Congestion Control \& Verification}
+\include{chapters/ch09_qos_network_calculus}
+\include{chapters/ch10_congestion_control}
+\include{chapters/ch11_modern_transport_quic}
+\include{chapters/ch12_network_verification}
+\include{chapters/ch13_measurement_telemetry}
+
+% --- PART III: SOFTWARE-DEFINED NETWORKING & WIDE-AREA TRAFFIC ENGINEERING ---
+\part{Software-Defined Networking, Virtual Switching \& SD-WAN}
+\include{chapters/ch14_sdn_foundations}
+\include{chapters/ch15_openflow_pipelines}
+\include{chapters/ch16_ovs_virtual_switching}
+\include{chapters/ch17_sdn_routing_consistent_updates}
+\include{chapters/ch18_sdwan_b4_swan}
+
+% --- PART IV: PROGRAMMABLE DATA PLANES, P4, NFV & KERNEL BYPASS ---
+\part{Programmable Data Planes (P4), In-Network Computing \& NFV}
+\include{chapters/ch19_programmable_asics_pisa}
+\include{chapters/ch20_p4_language_deep_dive}
+\include{chapters/ch21_in_network_computing}
+\include{chapters/ch22_nfv_service_chaining}
+\include{chapters/ch23_kernel_bypass_dpdk_xdp}
+
+% --- PART V: DATA CENTERS, CDNS, FUTURE ARCHITECTURES & NETAI ---
+\part{Data Centers, CDNs, Future Internet Architectures \& NetAI}
+\include{chapters/ch24_dcn_topologies}
+\include{chapters/ch25_cdn_architecture}
+\include{chapters/ch26_icn_ndn}
+\include{chapters/ch27_intent_based_networking}
+\include{chapters/ch28_netai_traffic_security}
+\include{chapters/ch29_netai_control_rl}
+\include{chapters/ch30_optical_leo_5g}
+\include{chapters/ch31_zero_trust_sase}
+\include{chapters/ch32_ptp_tsn_detnet}
+
+% --- APPENDICES A--F ---
+\appendix
+\part{Appendices: Reference Sheets, Labs, Problem Bank, PYQs \& Proofs}
+\include{appendices/appA_reference_sheets}
+\include{appendices/appB_sdn_p4_lab_manual}
+\include{appendices/appC_worked_problems_exercises}
+\include{appendices/appD_vnit_pyqs_mock_exams}
+\include{appendices/appE_formal_proofs_theorems}
+\include{appendices/appF_case_studies_glossary}
+
+\end{document}

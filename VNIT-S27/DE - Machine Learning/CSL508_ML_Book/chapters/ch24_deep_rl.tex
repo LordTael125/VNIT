@@ -1,0 +1,147 @@
+% ==============================================================================
+% Chapter 24: Deep Reinforcement Learning (DQN, Policy Gradients, PPO, RLHF)
+% ==============================================================================
+\chapter{Deep Reinforcement Learning: DQN, Policy Gradients, PPO, and RLHF}
+\label{ch:deep_rl}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 6 Extension | CO1, CO4, CO5)}
+\textbf{Topics Covered:} Curse of tabular RL and Function Approximation; The \textbf{Deadly Triad} (Function Approximation + Bootstrapping + Off-Policy); \textbf{Deep $Q$-Network (\texttt{DQN})} (Experience Replay \& Target Networks); \textbf{Policy Gradient Theorem} \& \texttt{REINFORCE} with baseline; \textbf{Actor--Critic (\texttt{A2C / GAE})}; \textbf{Proximal Policy Optimization (\texttt{PPO})} Clipped Surrogate Objective; \textbf{\texttt{RLHF}} alignment pipeline for LLMs.\\
+\textbf{Learning Outcomes:} Explain why naive neural $Q$-learning diverges, derive the \texttt{REINFORCE} gradient log-derivative trick, write the \texttt{PPO} clipped objective, and trace the 3-stage \texttt{RLHF} LLM alignment pipeline.
+\end{notebox}
+
+\section{Scaling RL Beyond Tabular Lookups \& The Deadly Triad}
+
+Tabular $Q(s, a)$ fails in Atari ($84\times 84\times 4$ pixels $\implies >10^{1000}$ states) or continuous robotics. Replacing the table with a parameterized neural network $Q_\theta(s, a)$ introduces generalization across states, but naive semi-gradient TD updates suffer severe instability known as \textbf{Sutton's Deadly Triad}: combining \textbf{(1) Function Approximation}, \textbf{(2) Bootstrapping} (updating toward own estimates), and \textbf{(3) Off-Policy Training} can cause weights $\theta$ to diverge to infinity!
+
+\section{Deep Q-Networks (DQN)}
+
+Mnih et al.\ (2015) stabilized deep $Q$-learning on Atari 2600 games using two architectural innovations:
+\begin{enumerate}
+    \item \textbf{Experience Replay Buffer $\mathcal{D}$:} Stores transitions $(s_t, a_t, r_t, s_{t+1}, d_t)$ and trains on uniformly sampled mini-batches, breaking strong temporal correlations between consecutive frames and reusing rare transitions.
+    \item \textbf{Target Network $Q_{\theta^-}$:} Freezes a separate copy of parameters $\theta^-$ (updated every $C$ steps or via Polyak averaging $\theta^- \leftarrow \tau \theta + (1-\tau)\theta^-$) to compute stationary TD targets:
+    \[
+    y_i = r_i + \gamma (1 - d_i) \max_{a'} Q_{\theta^-}(s'_i, a'), \qquad
+    \calL_{\text{DQN}}(\theta) = \E_{(s,a,r,s') \sim \mathcal{D}}\Bigl[\bigl(y_i - Q_\theta(s_i, a_i)\bigr)^2\Bigr].
+    \]
+\end{enumerate}
+\textbf{Key Upgrades:} \textbf{Double DQN} decouples action selection from evaluation using target $y_i = r_i + \gamma Q_{\theta^-}(s'_i, \argmax_{a'} Q_\theta(s'_i, a'))$ to eliminate overestimation bias. \textbf{Dueling DQN} decomposes value and advantage via $Q(s,a) = V(s) + A(s,a) - \frac{1}{|\mathcal{A}|}\sum_{a'} A(s,a')$.
+
+\section{Policy Gradients and the REINFORCE Algorithm}
+
+Value-based methods struggle in high-dimensional *continuous* action spaces (where $\max_a Q(s, a)$ is an intractable optimization) and cannot learn explicitly stochastic policies (crucial in imperfect-information games). \textbf{Policy Gradient} methods directly parameterize $\pi_\theta(a \mid s)$ and perform gradient ascent on expected return $J(\theta) = \E_{\tau \sim \pi_\theta}[R(\tau)]$.
+
+\begin{thmbox}{Policy Gradient Theorem (Log-Derivative Trick)}
+For trajectory $\tau = (s_0, a_0, \dots, s_T)$ with probability $P(\tau \mid \theta) = \rho_0(s_0)\prod_{t=0}^{T-1} \pi_\theta(a_t\mid s_t) P(s_{t+1}\mid s_t, a_t)$, note that $\nabla_\theta P(\tau \mid \theta) = P(\tau \mid \theta) \nabla_\theta \ln P(\tau \mid \theta)$, and the unknown environment dynamics $P(s_{t+1}\mid s_t, a_t)$ drop out completely! Thus:
+\[
+\nabla_\theta J(\theta) = \E_{\tau \sim \pi_\theta}\left[\sum_{t=0}^{T-1} \nabla_\theta \ln \pi_\theta(a_t \mid s_t)\, \bigl(G_t - b(s_t)\bigr)\right].
+\]
+Subtracting any state-dependent \textbf{baseline} $b(s_t)$ (typically learned value $V_\phi(s_t)$) leaves expectation unchanged ($\E[\nabla_\theta \ln \pi_\theta \cdot b(s)] = 0$) while dramatically reducing gradient variance!
+\end{thmbox}
+
+\section{Actor--Critic (A2C) and Proximal Policy Optimization (PPO)}
+
+Replacing Monte Carlo return $G_t - V_\phi(s_t)$ with the low-variance TD \textbf{Advantage} estimate $\hat{A}_t = r_{t+1} + \gamma V_\phi(s_{t+1}) - V_\phi(s_t)$ (or Generalized Advantage Estimation, GAE) yields \textbf{Advantage Actor--Critic (A2C)}: the \textbf{Actor} updates policy $\pi_\theta$ using $\hat{A}_t$, while the \textbf{Critic} updates $V_\phi$ by MSE regression.
+
+In standard policy gradients, a single overly large step collapses the policy irreversibly because bad actions generate bad future trajectories. \textbf{PPO} (Schulman et al., 2017) restricts policy updates using the probability ratio $r_t(\theta) = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_{\text{old}}}(a_t \mid s_t)}$ inside a \textbf{Clipped Surrogate Objective}:
+\[
+\calL^{\text{CLIP}}(\theta) = \E_t \Bigl[ \min\bigl( r_t(\theta)\hat{A}_t,\; \mathrm{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t \bigr) \Bigr], \qquad (\epsilon \approx 0.2).
+\]
+
+\section{RLHF: Aligning Large Language Models}
+
+Modern foundation models (ChatGPT, Gemini, Claude) rely on \textbf{Reinforcement Learning from Human Feedback (RLHF)} to align next-token predictors with human helpfulness and safety:
+\begin{enumerate}
+    \item \textbf{Stage 1 (SFT):} Supervised Fine-Tuning on curated prompt--response demonstrations.
+    \item \textbf{Stage 2 (Reward Model):} Train $r_\psi(x, y)$ on human pairwise preferences $(y_w \succ y_l)$ using the Bradley--Terry loss $-\ln \sigma\bigl(r_\psi(x, y_w) - r_\psi(x, y_l)\bigr)$.
+    \item \textbf{Stage 3 (PPO / RL Optimization):} Optimize policy $\pi_\theta(y\mid x)$ to maximize reward with a KL penalty anchoring $\pi_\theta$ near the SFT reference $\pi_{\text{ref}}$ (preventing reward hacking):
+    \[
+    \max_\theta \;\; \E_{x, y \sim \pi_\theta}\bigl[r_\psi(x, y)\bigr] - \beta \, \KL\bigl(\pi_\theta(\cdot \mid x) \,\|\, \pi_{\text{ref}}(\cdot \mid x)\bigr).
+    \]
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blk, minimum width=2.4cm] (pre) {Pretrained LLM};
+    \node[blkblue, right=0.8cm of pre, minimum width=2.6cm] (sft) {Stage 1: SFT\\$\pi_{\text{ref}}$};
+    \node[blkamber, right=0.8cm of sft, minimum width=2.8cm] (rm) {Stage 2: Reward Model\\$r_\psi(x, y_w) > r_\psi(x, y_l)$};
+    \node[blkgreen, right=0.8cm of rm, minimum width=3.0cm] (ppo) {Stage 3: PPO Alignment\\$\max r_\psi - \beta\KL(\pi_\theta\|\pi_{\text{ref}})$};
+    \draw[arr] (pre) -- (sft);
+    \draw[arr] (sft) -- (rm);
+    \draw[arr] (rm) -- (ppo);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Stage RLHF Alignment Pipeline for Large Language Models.}
+\label{fig:rlhf_pipeline}
+\end{figure}
+
+\section{Worked Trace: PPO Clipped Surrogate \& REINFORCE Gradient}
+
+\begin{exbox}{Hand Calculation: PPO Clipped Objective Across Advantage Signs}
+Let $\epsilon = 0.2$ (clip interval $[0.8, 1.2]$) and probability ratio $r_t(\theta) = \frac{\pi_\theta(a_t\mid s_t)}{\pi_{\theta_{\text{old}}}(a_t\mid s_t)}$:
+\begin{itemize}
+    \item \textbf{Case 1 (Good action, $\hat{A}_t = +2.0$):} Suppose update raises $r_t = 1.40$. Unclipped $= 1.40(2.0) = 2.80$; clipped $= 1.20(2.0) = 2.40$. $\min(2.80, 2.40) = \mathbf{2.40}$---the objective flattens above $r_t = 1.2$, removing gradient incentive to push $\pi_\theta$ too far!
+    \item \textbf{Case 2 (Bad action, $\hat{A}_t = -2.0$):} Suppose update drops $r_t = 0.50$. Unclipped $= 0.50(-2.0) = -1.00$; clipped $= 0.80(-2.0) = -1.60$. $\min(-1.00, -1.60) = \mathbf{-1.60}$---flattening below $r_t = 0.8$, preventing overly aggressive probability collapse!
+\end{itemize}
+\end{exbox}
+
+\begin{exbox}{Hand Calculation: DQN Bellman Target vs.\ Double DQN Target}
+Suppose a transition $(s, a, r=2.0, s')$ is sampled from Replay Buffer with $\gamma = 0.9$. Let the online network $Q_\theta(s, a) = 4.0$ and $Q_\theta(s', \cdot) = [3.0, 5.0]$ (argmax $a^* = 2$), while the frozen target network evaluates $Q_{\theta^-}(s', \cdot) = [4.5, 4.1]$:
+\begin{enumerate}
+    \item \textbf{Standard DQN Target:} Selects and evaluates using the \textit{same} target network $Q_{\theta^-}$: $\max_{a'} Q_{\theta^-}(s', a') = 4.5 \implies y_{\text{DQN}} = 2.0 + 0.9(4.5) = \mathbf{6.05}$, giving MSE gradient step proportional to $6.05 - 4.0 = +2.05$.
+    \item \textbf{Double DQN Target:} Selects greedy action using online $Q_\theta$ ($a^* = 2$), then evaluates it using frozen $Q_{\theta^-}(s', 2) = 4.1$:
+    \[
+    y_{\text{DDQN}} = 2.0 + 0.9(4.1) = \mathbf{5.69},
+    \]
+    mitigating positive maximization bias from noisy $Q_{\theta^-}$ estimates!
+\end{enumerate}
+\end{exbox}
+
+\section{Python Implementation: DQN Target Loss \& PPO Clipped Objective}
+
+\begin{lstlisting}[caption={Chapter 24: PyTorch PPO Clipped Surrogate Objective}]
+import torch
+
+def ppo_clipped_loss(logp_new, logp_old, adv, eps=0.2):
+    ratio = torch.exp(logp_new - logp_old)
+    unclipped = ratio * adv
+    clipped = torch.clamp(ratio, 1.0 - eps, 1.0 + eps) * adv
+    return -torch.min(unclipped, clipped).mean()
+
+lp_old = torch.tensor([-1.0, -1.0])
+lp_new = torch.log(torch.tensor([1.4, 0.5]) * torch.exp(lp_old))
+adv = torch.tensor([2.0, -2.0])
+print("PPO Surrogate Value:", round(float(-ppo_clipped_loss(lp_new, lp_old, adv)), 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 24 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{Deadly Triad:} Function Approximation + Bootstrapping + Off-Policy learning risks divergence; \textbf{DQN} stabilizes it via \textbf{Experience Replay} and \textbf{Target Networks}.
+    \item \textbf{Policy Gradient Theorem:} $\nabla_\theta J(\theta) = \E[\sum_t \nabla_\theta \ln \pi_\theta(a_t\mid s_t)(G_t - b(s_t))]$, eliminating dynamics $P(s'\mid s,a)$ via the log-derivative trick.
+    \item \textbf{PPO} clips ratio $r_t(\theta) \in [1-\epsilon, 1+\epsilon]$ to enforce safe trust-region updates without expensive second-order Hessian inversions.
+    \item \textbf{RLHF} aligns LLMs across 3 stages: SFT $\to$ Bradley--Terry Reward Model $\to$ KL-anchored PPO.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Continuous Control (SAC/TD3) and Offline RL}
+
+\begin{enumerate}
+    \item \textbf{Maximum-Entropy RL (Soft Actor--Critic, SAC):} Standard PPO can collapse prematurely to deterministic suboptimal policies in sparse-reward robotics. \textbf{SAC} augments expected return with policy entropy $\mathcal{H}(\pi(\cdot\mid s_t))$:
+    \[
+    J(\pi) = \sum_{t=0}^T \E_{(s_t,a_t)\sim \rho_\pi}\bigl[r(s_t, a_t) + \alpha \mathcal{H}(\pi(\cdot \mid s_t))\bigr],
+    \]
+    encouraging broad exploration and robust multi-modal motor skills, paired with clipped Twin-Q critics (\textbf{TD3} trick) to eliminate value overestimation.
+    \item \textbf{Offline (Batch) RL \& Distribution Shift:} When live environment interaction is unsafe (e.g., clinical ventilation or autonomous highway steering), agents must learn solely from a fixed historical dataset $\calD$. Standard off-policy $Q$-learning catastrophically overestimates out-of-distribution (OOD) actions absent from $\calD$; \textbf{Conservative Q-Learning (CQL)} explicitly penalizes $Q$-values of unseen actions while pushing up dataset actions.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{24.\arabic*}]
+    \item Explain the roles of Experience Replay and Target Networks in stabilizing DQN against the Deadly Triad.
+    \item Prove that subtracting a state-only baseline $b(s)$ from $G_t$ in $\E[\nabla_\theta \ln \pi_\theta(a\mid s)(G_t - b(s))]$ introduces zero bias.
+    \item Sketch $\calL^{\text{CLIP}}(\theta)$ as a function of $r_t(\theta)$ separately for $\hat{A}_t > 0$ and $\hat{A}_t < 0$.
+    \item Explain why the $\beta\,\KL(\pi_\theta \,\|\, \pi_{\text{ref}})$ penalty is vital during RLHF training.
+    \item Contrast DQN vs.\ PPO for controlling a 7-DOF continuous robotic manipulator.
+    \item Explain \textbf{Direct Preference Optimization (DPO)} and how it eliminates the separate explicit Reward Model and PPO loop in LLM alignment.
+    \item Explain \textbf{Prioritized Experience Replay (PER)} and why importance-sampling weights $w_i$ are required to keep TD updates unbiased.
+\end{enumerate}

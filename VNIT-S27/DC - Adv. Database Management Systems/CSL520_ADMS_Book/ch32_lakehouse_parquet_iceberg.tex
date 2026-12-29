@@ -1,0 +1,180 @@
+% ==============================================================================
+% CHAPTER 32: LAKEHOUSE INTERNALS: PARQUET ENCODING, DELTA LOG & ICEBERG
+% ==============================================================================
+\chapter{Lakehouse Storage Internals: Parquet Encoding, Delta Log \& Iceberg}
+\label{ch:lakehouse_parquet_iceberg}
+
+Open Data Lakehouses combine the elasticity of cloud object storage (S3, GCS, Azure Blob) with data-warehouse ACID transactions and sub-second columnar pruning. Achieving high scan speed over immutable object files requires two deeply engineered layers: (1) \textbf{Apache Parquet's PAX Hybrid Columnar File Layout} with nested Dremel encoding, and (2) \textbf{Transactional Table Formats} (\textbf{Delta Lake} and \textbf{Apache Iceberg}) that turn S3 directories into atomic, Z-Order-clustered tables.
+
+\section{Apache Parquet Physical Layout: Row Groups, Column Chunks \& Pages}
+
+Pure row files waste I/O reading unwanted columns, whereas pure single-column files across an entire $1\text{ TB}$ table scatter columns across unrelated object keys. Parquet adopts the \textbf{PAX (Partition Attributes Across)} layout:
+\begin{itemize}
+    \item \textbf{Row Groups ($128\text{--}512\text{ MB}$):} Horizontally partition the table into self-contained blocks of $\sim 1\text{M}$ rows so distributed engines (Spark, DuckDB, Trino) assign one Row Group per CPU task/thread.
+    \item \textbf{Column Chunks \& Data Pages ($1\text{ MB}$):} Inside each Row Group, all values of one column sit contiguously as a Column Chunk, further sliced into independently compressed/encoded $1\text{ MB}$ \textbf{Data Pages} (with optional \textbf{Dictionary Pages} preceding them).
+    \item \textbf{Footer \& Page Index:} The file footer stores schemas, byte offsets, and per-Row-Group \texttt{(min, max, null\_count)} statistics, while the modern \textbf{Column Index / Offset Index} stores per-\emph{page} min/max bounds—allowing engines to skip irrelevant $1\text{ MB}$ pages inside a single Row Group via S3 byte-range \texttt{GET} requests!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.65cm]
+    \node[blkblue, minimum width=2.5cm, minimum height=1.5cm] (rg0) {\textbf{Row Group 0}\\($128\text{ MB}$)\\Col A $\mid$ Col B $\mid$ Col C};
+    \node[blkblue, right=0.65cm of rg0, minimum width=2.5cm, minimum height=1.5cm] (rg1) {\textbf{Row Group 1}\\($128\text{ MB}$)\\Col A $\mid$ Col B $\mid$ Col C};
+    \node[blkamber, right=0.65cm of rg1, minimum width=3.2cm, minimum height=1.5cm] (ftr) {\textbf{Parquet Footer}\\Schema + RowGroup Stats\\Column \& Offset Indexes};
+    \node[blkgreen, below=0.95cm of rg1, minimum width=8.6cm, align=center] (page) {\textbf{Data Page Anatomy:} Header + \textbf{Repetition Levels ($R$)} + \textbf{Definition Levels ($D$)}\\+ \textbf{Hybrid RLE / Dictionary / Bit-Packed Values}};
+    \draw[arr] (rg0.south) -- ++(0,-0.35) -| ([xshift=-2.4cm]page.north);
+    \draw[darr] (ftr.south) -- ++(0,-0.35) -| ([xshift=2.4cm]page.north) node[pos=0.25, above, font=\scriptsize] {Byte-Range Seek};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Apache Parquet PAX Physical Hierarchy Showing Row Groups, Column Chunks, Data Pages, and Footer Indexes.}
+\label{fig:ch32_parquet}
+\end{figure}
+
+\section{Dremel Repetition/Definition Levels \& Columnar Encodings}
+
+To store deeply nested JSON/Protobuf structures (e.g., \texttt{Order -> items[] -> price}) inside flat columnar arrays without duplicating parent columns or losing array boundaries, Parquet uses Google Dremel's two compact integer streams alongside values:
+\begin{itemize}
+    \item \textbf{Repetition Level ($R$):} Records at which repeated field depth in the schema tree a new value begins ($R=0$ starts a brand-new root record; $R=1$ appends another item to the current order's \texttt{items[]} list).
+    \item \textbf{Definition Level ($D$):} Records how many optional/repeated fields along the schema path are actually defined (non-null). Only when $D$ equals the maximum schema definition depth $D_{\max}$ is a concrete value stored in the value stream—saving huge space on sparse/null fields!
+\end{itemize}
+
+\begin{theorybox}{Parquet Columnar Compression Encodings}
+\begin{enumerate}
+    \item \textbf{Dictionary + Hybrid RLE/Bit-Packing:} Maps repeated strings (e.g., \texttt{country}, \texttt{status}) to dense $k$-bit integer IDs ($k = \lceil \log_2 |\text{dict}| \rceil$). Runs of $\ge 8$ identical IDs use Run-Length Encoding; mixed runs pack $8$ integers at a time using $k$ bits per integer!
+    \item \textbf{Delta Binary Packing (\texttt{DELTA\_BINARY\_PACKED}):} Stores monotonic timestamps or auto-increment IDs as base value + zigzag-encoded differences between blocks of $128$ values, achieving $4\times\text{--}10\times$ smaller sizes than raw 64-bit integers.
+    \item \textbf{Byte Stream Split (\texttt{BYTE\_STREAM\_SPLIT}):} Transposes IEEE-754 \texttt{fp32}/\texttt{fp64} values by byte position (grouping all sign+exponent bytes together, then high mantissa bytes, then noisy low mantissa bytes), boosting downstream Zstd/LZ4 compression ratios on scientific and ML embedding columns!
+\end{enumerate}
+\end{theorybox}
+
+\section{Transactional Lakehouse Logs: Delta Lake vs. Apache Iceberg}
+
+Because object stores lack multi-file atomic renames, lakehouses maintain an authoritative transactional log alongside immutable Parquet files:
+
+\begin{algobox}{Delta Lake Log Checkpointing \& Optimistic Concurrency}
+\begin{enumerate}
+    \item \textbf{JSON Commit Log (\texttt{\_delta\_log/000042.json}):} Each ACID commit writes a sequentially numbered JSON file containing \texttt{add} (new Parquet paths + per-file min/max JSON stats) and \texttt{remove} (tombstoned Parquet paths) actions, relying on object-store conditional \texttt{PutIfAbsent} (or DynamoDB lock) for mutual exclusion.
+    \item \textbf{Parquet Checkpoints:} Every $10$ commits, Delta compacts JSON logs \texttt{0..N} into a single Parquet checkpoint file (\texttt{000040.checkpoint.parquet}) so readers reconstruct table state in milliseconds without parsing $100{,}000$ small JSONs!
+    \item \textbf{Apache Iceberg Contrast:} Iceberg decouples commit atomicity via a Catalog CAS pointer to \texttt{metadata.json} $\to$ \texttt{Manifest List} $\to$ \texttt{Manifest Files} (Avro), naturally supporting hidden partition evolution and engine-agnostic Position Delete files.
+\end{enumerate}
+\end{algobox}
+
+\section{Multi-Dimensional Skipping: Zone Maps, Bloom Filters \& Z-Ordering}
+
+Single-column directory partitioning (\texttt{/date=2026-05-01/}) fails when analysts filter on \emph{other} columns (\texttt{WHERE tenant\_id = 9182 AND region = 'APAC'}), forcing a full scan of every file in that day. Lakehouses resolve this via \textbf{Multi-Dimensional Data Skipping}:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkred, minimum width=4.3cm, minimum height=2.2cm] (lin) {\textbf{Naive Sort on \texttt{tenant\_id}}\\File 1: \texttt{ts=[Jan..Dec]}\\File 2: \texttt{ts=[Jan..Dec]}\\Query on \texttt{ts=May} scans\\ \textbf{ALL} files (0\% skipping!)};
+    \node[blkgreen, right=2.3cm of lin, minimum width=4.8cm, minimum height=2.2cm] (zord) {\textbf{Z-Order(\texttt{tenant\_id, ts})}\\Interleaves bits of both keys!\\Each File covers compact 2D box\\Query on \texttt{(tenant, May)}\\skips \textbf{92\%--98\%} of Row Groups!};
+    \draw[arr] (lin.east) -- (zord.west) node[midway, above, align=center, font=\scriptsize] {\texttt{OPTIMIZE}\\\texttt{ZORDER}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Z-Order Space-Filling Clustering Co-Locating Multi-Dimensional Ranges into Tight Per-File Zone Maps.}
+\label{fig:ch32_zorder}
+\end{figure}
+
+\subsection{Worked Dremel $(R, D)$ Encoding Trace for Nested Repeated Records}
+Consider a schema \texttt{Order(id: req, items: repeated \{ price: opt \})} where \texttt{items} is at repeated depth $R_{\max}=1$ and \texttt{price} has optional/repeated definition depth $D_{\max}=2$:
+\begin{itemize}
+    \item \textbf{Order 1} (\texttt{id=101, items=[\{price: 50\}, \{price: NULL\}, \{price: 80\}]}):
+    \begin{itemize}
+        \item Item 1 (\texttt{50}): $R=0$ (new order), $D=2$ (both \texttt{items} and \texttt{price} present) $\to$ stores \texttt{50}.
+        \item Item 2 (\texttt{NULL}): $R=1$ (same order, repeated item), $D=1$ (\texttt{items} present, \texttt{price} omitted) $\to$ \textbf{zero value stored}!
+        \item Item 3 (\texttt{80}): $R=1$, $D=2 \to$ stores \texttt{80}.
+    \end{itemize}
+    \item \textbf{Order 2} (\texttt{id=102, items=[]}): emits single marker $(R=0, D=0)$—distinguishing an empty list from a missing element without wasting bytes in the value stream!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Parquet / Lake Feature & Pruning Granularity & Best Workload Use Case \\
+\midrule
+Row Group Zone Maps & $128\text{ MB}$ Row Group & Sorted/Z-Ordered range filters (\texttt{ts >= ...}, \texttt{price < 50}). \\
+Parquet Page Index & $1\text{ MB}$ Data Page & Highly selective point/range filters inside large Row Groups. \\
+Parquet Bloom Filter & Column Chunk (Split-Block) & High-cardinality unsorted equality (\texttt{WHERE trace\_id = '...'}). \\
+Deletion Vectors / MoR & Individual Row Offsets & Streaming CDC updates/deletes without rewriting 256\,MB files. \\
+\bottomrule
+\end{tabularx}
+\caption{Multi-Layer Data Skipping Granularity Across Modern Parquet and Lakehouse Engines.}
+\label{tab:ch32_skipping}
+\end{table}
+
+\begin{examplebox}{Worked Parquet Dictionary + Bit-Packing Storage Calculation}
+Consider $1{,}000{,}000$ rows storing a string column \texttt{country\_code} across $195$ distinct countries (average $10\text{ B}$ string + $4\text{ B}$ length prefix $= 14\text{ B}$ raw):
+\begin{itemize}
+    \item \textbf{Uncompressed Plain Storage:} $10^6 \times 14\text{ B} = \mathbf{14.0\text{ MB}}$.
+    \item \textbf{Dictionary + Bit-Packing:} Dictionary stores $195 \times 14\text{ B} \approx \mathbf{2.73\text{ KB}}$. Encoding $195$ dictionary IDs requires $k = \lceil \log_2(195) \rceil = \mathbf{8\text{ bits}}$ ($1\text{ B}$) per row $\implies 10^6 \times 1\text{ B} = \mathbf{1.0\text{ MB}}$ total (a \textbf{14$\times$ reduction} even \emph{before} Zstd compression or RLE run collapsing!).
+\end{itemize}
+\end{examplebox}
+
+\begin{pitfallbox}{Dictionary Fallback Explosion \& Over-Partitioning}
+If a Data Page contains high-cardinality UUIDs exceeding Parquet's dictionary size cap (default $1\text{ MB}$), Parquet silently falls back to \textbf{PLAIN} encoding for remaining pages—destroying compression and vectorized dictionary-pushdown speed! Similarly, Hive-partitioning by \texttt{user\_id} creates millions of $4\text{ KB}$ S3 files where listing metadata takes longer than scanning the data; prefer coarse time partitions combined with \texttt{ZORDER BY (user\_id)} or Iceberg \texttt{bucket(64, user\_id)} transforms.
+\end{pitfallbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} X X X}
+\toprule
+Format & Commit Metadata Layer & Deletion / Update Mechanism & Catalog Dependency \\
+\midrule
+Delta Lake & Sequential \texttt{\_delta\_log/*.json} + Parquet checkpoints & Deletion Vectors (Roaring bitmaps) or CoW rewrite & Object-store CAS / Unity Catalog \\
+Apache Iceberg & \texttt{metadata.json} $\to$ Manifest List $\to$ Manifests & Position Deletes + Equality Deletes (MoR) & REST / Hive / Nessie / Glue CAS \\
+Apache Hudi & Timeline (\texttt{.hoodie}) + Indexing metadata & Log Delta files + Async Compactor & Embedded Timeline / HMS \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Open Lakehouse Table Formats Over Apache Parquet.}
+\label{tab:ch32_formats}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={2D Query Filter Selectivity on (\texttt{tenant\_id}, \texttt{event\_date})},
+    ylabel={Scanned (\%)},
+    xmin=1, xmax=20, ymin=0, ymax=105,
+    grid=major,
+    legend style={at={(0.03,0.72)}, anchor=west, font=\scriptsize}
+]
+\addplot[ultra thick, color=dbAccent, mark=triangle*] coordinates {(1,100) (5,100) (10,100) (20,100)};
+\addlegendentry{Unsorted Ingestion (0\% Pruning)}
+\addplot[ultra thick, color=dbAmber, mark=square*] coordinates {(1,42) (5,55) (10,68) (20,82)};
+\addlegendentry{Lexicographic Sort on \texttt{tenant\_id}}
+\addplot[ultra thick, color=dbGreen, mark=*] coordinates {(1,3) (5,9) (10,17) (20,31)};
+\addlegendentry{Z-Order(\texttt{tenant\_id, event\_date})}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Measured Percentage of Parquet Row Groups Scanned Under Multi-Column Filters.}
+\label{fig:ch32_skip_curve}
+\end{figure}
+
+\subsection{Delta Lake Deletion Vectors (Roaring Bitmaps)}
+Early Delta Lake used pure Copy-on-Write, forcing a $256\text{ MB}$ Parquet rewrite whenever a single GDPR deletion occurred. Modern Delta Lake attaches tiny compressed \textbf{Roaring Bitmap Deletion Vectors} (\texttt{deletion\_vector\_*.bin}) pointing to deleted row ordinals inside immutable Parquet files—delivering Iceberg-style Merge-on-Read write speed while deferring physical file rewrites to scheduled \texttt{OPTIMIZE} runs.
+
+\section*{Chapter 32 Practice Exercises}
+\begin{enumerate}
+    \item Why does Parquet use hybrid PAX Row Groups ($128\text{--}512\text{ MB}$) rather than storing each column in a separate global S3 object?
+    \item Trace the Dremel Repetition ($R$) and Definition ($D$) levels for two orders: Order 1 has \texttt{items = [10, 20]} and Order 2 has \texttt{items = []}.
+    \item How does Delta Lake prevent two concurrent Spark jobs from overwriting each other's commits on S3 without a centralized database lock server?
+    \item Why does \texttt{ZORDER BY (colA, colB)} yield much higher Row-Group skipping for predicates filtering on \emph{either} \texttt{colA} or \texttt{colB} compared to lexicographical \texttt{ORDER BY (colA, colB)}?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 32 Key Takeaways}
+\begin{itemize}
+    \item Apache Parquet pairs PAX Row Groups with Dremel $(R, D)$ levels, Dictionary Bit-Packing, Delta encoding, and Page Indexes for fast S3 byte-range pruning.
+    \item Delta Lake and Apache Iceberg bring ACID snapshot isolation, deletion vectors, and time travel to immutable Parquet object storage.
+    \item Z-Order space-filling clustering aligns multi-column query predicates with tight per-file Zone Maps, eliminating up to $95\%$ of unnecessary object reads.
+\end{itemize}
+\end{summarybox}

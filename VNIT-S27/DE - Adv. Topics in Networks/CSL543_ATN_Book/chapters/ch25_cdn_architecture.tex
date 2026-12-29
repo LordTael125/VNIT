@@ -1,0 +1,161 @@
+% ==============================================================================
+% ch25_cdn_architecture.tex
+% ==============================================================================
+\chapter{Content Delivery Networks (CDNs): Steering, Caching \& ABR}
+\label{ch:ch25}
+
+\begin{objbox}{CO3 --- Netflix Open Connect, Akamai, Consistent Hashing \& DASH/ABR}
+\begin{itemize}
+    \item Contrast two global request-routing architectures: \textbf{DNS-based steering (Akamai)} vs.\ \textbf{Anycast + HTTP Redirect (Netflix/Cloudflare)}.
+    \item Formulate \textbf{Consistent Hashing} rings (Ketama) and Google \textbf{Maglev} lookup tables for minimal cache disruption on node failures.
+    \item Compare cache eviction policies (\textbf{LRU}, \textbf{LRU-K}, \textbf{TinyLFU}, and \textbf{S3-FIFO}) under heavy-tailed Zipfian workloads.
+    \item Analyze \textbf{DASH/HLS Adaptive Bitrate (ABR)} control loops and \textbf{ISP-Embedded Open Connect Appliances (OCAs)}.
+\end{itemize}
+\end{objbox}
+
+\section{CDN Request Steering: DNS vs.\ Anycast + SDN}
+\label{sec:ch25_steering}
+
+Over $75\%$ of residential Internet bandwidth carries CDN-delivered video, gaming downloads, and web objects. Rather than serving every user from a distant origin cloud, CDNs place thousands of edge cache servers inside IXPs and ISP access networks, steering clients via two dominant mechanisms:
+\begin{enumerate}
+    \item \textbf{Authoritative DNS Steering (Akamai):} When a client queries \texttt{video.example.com}, the CDN's authoritative DNS server inspects the client's resolver IP (or \textbf{EDNS Client Subnet, RFC 7871} \texttt{/24} prefix) alongside real-time BGP/probe latency maps and returns the IP of the optimal edge PoP with a short TTL ($20\text{--}60\text{ s}$).
+    \item \textbf{BGP Anycast + Application Steering (Cloudflare / Netflix):} Anycast routes clients automatically to the topologically closest PoP (for static/control APIs). For multi-gigabyte video chunks, Netflix's centralized control plane (\textbf{Open Connect}) pairs BGP community/flow telemetry with SDN-informed \textbf{HTTP Manifest Steering}, handing each client an explicit URL pointing to the least-loaded, highest-cache-hit ISP-embedded appliance!
+\end{enumerate}
+
+\section{Consistent Hashing (Ketama) \& Maglev Load Balancing}
+\label{sec:ch25_hashing}
+
+Inside a PoP cluster of $N$ cache servers, naive modulo sharding (\texttt{server = hash(url) \% N}) fails catastrophically when one server crashes ($N \to N-1$): nearly \textbf{$100\%$ of URLs remap} to different servers, causing an origin cache-miss stampede!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+    \draw[thick, color=netPrimary] (0,0) circle (2.2cm);
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (0,0) {Hash Ring $[0, 2^{32}-1]$};
+
+    \foreach \ang/\lbl/\col in {90/$S_1$ (vnodes)/netGreen, 210/$S_2$ (vnodes)/netSecondary, 330/$S_3$ (vnodes)/netAmber} {
+        \fill[\col] (\ang:2.2cm) circle (4pt);
+        \node[font=\scriptsize\sffamily\bfseries, color=\col] at (\ang:2.75cm) {\lbl};
+    }
+    \fill[netAccent] (45:2.2cm) circle (3pt);
+    \node[font=\scriptsize\sffamily, color=netAccent] at (45:2.85cm) {Object $k_1$};
+    \draw[arr, color=netAccent] (45:2.3cm) arc (45:88:2.3cm);
+    \node[font=\tiny\sffamily] at (66:2.65cm) {CW Walk};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Consistent Hashing Ring Mapping Objects Clockwise to Nearest Virtual Server Node.}
+\label{fig:ch25_ring}
+\end{figure}
+
+\textbf{Consistent Hashing} (Karger et al., STOC 1997) places both servers (using $V \approx 100\text{--}200$ \textit{virtual nodes} per physical box to balance variance) and object keys onto a circular ring $[0, 2^{32}-1]$, assigning object $k$ to the first server encountered clockwise. When one of $N$ servers fails, only $\approx \mathbf{1/N}$ of keys move! \textbf{Google Maglev} improves upon rings with a fixed $M$-entry permutation table ($M = 65537$, prime) guaranteeing $O(1)$ array-index lookup and $< 1\%$ load variance across backends.
+
+\section{Cache Replacement Policies \& DASH/ABR Streaming}
+\label{sec:ch25_caching_abr}
+
+CDN caches face \textbf{scan resistance} hazards: a single sequential crawl or cold long-tail burst under standard \textbf{LRU} evicts popular hot items! Production caches deploy:
+\begin{itemize}
+    \item \textbf{LRU-K / 2Q / W-TinyLFU:} Admits new objects into a small probation window and promotes only items seen at least twice (frequency sketch admission filter), achieving $+10\text{--}20\%$ higher byte hit ratio than LRU.
+    \item \textbf{S3-FIFO (Yang et al., SOSP 2023):} Uses three simple FIFO queues (Small, Main, Ghost) achieving higher hit ratios than LRU with lock-free scalability and zero pointer-chasing overhead.
+\end{itemize}
+
+For video delivery, \textbf{MPEG-DASH / HLS} splits video into $2\text{--}6\text{ s}$ immutable HTTP segments encoded at multiple bitrates ($0.5\text{ Mbps}$ to $15\text{ Mbps}$ 4K). The client's \textbf{ABR (Adaptive Bitrate)} player monitors download throughput and playout buffer occupancy every chunk, dynamically switching quality tiers to prevent rebuffering stalls (further optimized via neural RL in Chapter~\ref{ch:ch29}).
+
+\section{Case Study: Netflix Open Connect Embedded Caching}
+\label{sec:ch25_netflix}
+
+Netflix delivers $> 15\%$ of global downstream Internet traffic without paying transit fees to Tier-1 carriers by giving ISPs free \textbf{Open Connect Appliances (OCAs)} (high-density flash/HDD servers) installed directly inside ISP regional aggregation PoPs:
+\begin{itemize}
+    \item During off-peak hours (2 AM--6 AM), Netflix proactively pushes predicted next-day top titles via BGP-steered fill traffic onto ISP OCAs (\textbf{proactive pre-positioning}).
+    \item At peak evening hours, $> 95\%$ of Netflix video bytes originate inside the ISP's own metro network---cutting the ISP's upstream transit bill while giving subscribers ultra-low RTT and zero congestion!
+\end{itemize}
+
+\begin{tracebox}{Worked Consistent Hashing vs.\ Modulo Disruption Calculation}
+A CDN PoP caches $1{,}000{,}000$ video chunks across $N = 10$ servers; Server \#4 reboots ($N=9$).
+\begin{itemize}
+    \item \textbf{Modulo Hashing (\texttt{hash(key) \% N}):} Every key where $\lfloor \mathrm{hash}(k)/10 \rfloor \neq \lfloor \mathrm{hash}(k)/9 \rfloor$ moves $\Rightarrow$ $\approx 90\%$ ($900{,}000$ objects) miss and flood the origin!
+    \item \textbf{Consistent Hashing:} Only keys previously mapped to Server \#4 relocate to their next clockwise neighbor $\Rightarrow$ exactly $\approx 1/10 = \mathbf{10\%}$ ($100{,}000$ objects) miss!
+\end{itemize}
+\end{tracebox}
+
+\section{Maglev Consistent Lookup Table Algorithm}
+\label{sec:ch25_maglev}
+
+Unlike hash rings that need $O(\log(NV))$ binary search and exhibit uneven load variance unless $V \ge 200$ vnodes/server are used, \textbf{Google Maglev} (Eisenbud et al., NSDI 2016) pre-computes a flat lookup table \texttt{entry[0 .. M-1]} ($M = 65537$, prime) guaranteeing both \textbf{$O(1)$ packet lookup} and \textbf{$\le 1\%$ load imbalance}:
+\begin{enumerate}
+    \item Each backend cache server $i \in \{0, \dots, N-1\}$ generates an independent random permutation of $\{0, \dots, M-1\}$ via $\mathrm{perm}_i[j] = (\mathrm{offset}_i + j \cdot \mathrm{skip}_i) \bmod M$.
+    \item Servers take round-robin turns claiming their highest-ranked unclaimed slot in \texttt{entry[]} until all $M$ slots are filled.
+    \item \textbf{Minimal Disruption Proof Intuition:} Because every server picks greedily from its fixed permutation, removing server $i$ affects almost exclusively slots owned by $i$ ($\approx 1/N$ of $M$), while incoming packets hash in a single memory read \texttt{entry[hash(5tuple) \% M]}.
+\end{enumerate}
+
+\begin{netbox}{Seminal Paper Spotlight: Maglev (NSDI 2016) \& S3-FIFO (SOSP 2023)}
+Maglev replaced specialized hardware load balancers at Google edge PoPs with software DPDK servers achieving $10+\text{ Mpps/node}$ and consistent $O(1)$ backend hashing. More recently, S3-FIFO proved that three lock-free FIFO queues match or beat complex LRU-K/TinyLFU eviction under modern CDN Zipfian traces at multi-core scale.
+\end{netbox}
+
+\section{Zipfian Cache Modeling \& S3-FIFO Eviction Architecture}
+\label{sec:ch25_s3fifo}
+
+Web and video object request popularity strictly obeys a \textbf{Zipf-Mandelbrot} power law: the probability of requesting the $r$-th most popular object among $M$ items scales as $p_r \propto (r + q)^{-\alpha}$ (typically $\alpha \approx 0.8\text{--}1.0$). Under Zipfian skewness, caching just the top $1\%$ of objects satisfies $40\text{--}60\%$ of requests, while the remaining tail consists largely of \textbf{1-hit wonders} (objects requested once and never again!).
+
+\textbf{S3-FIFO} (Yang et al., SOSP 2023) achieves higher hit ratios than complex LRU variants using three plain FIFO queues:
+\begin{enumerate}
+    \item \textbf{Small Queue ($S$, $10\%$ cache RAM):} Newly arriving objects enter $S$ with frequency counter \texttt{freq = 0}. On eviction from $S$: if \texttt{freq > 0}, promote to $M$; otherwise evict and record only the object's tiny hash in $G$ (\textbf{filtering out 1-hit wonders}!).
+    \item \textbf{Main Queue ($M$, $90\%$ cache RAM):} Evicts with Clock/Second-Chance (\texttt{if freq > 0: freq -= 1, reinsert}), keeping hot items resident with zero pointer locking.
+    \item \textbf{Ghost Queue ($G$):} Tracks recently evicted keys from $S$; a repeat hit inside $G$ bypasses $S$ straight into $M$.
+\end{enumerate}
+
+\section{Origin Shielding, Cache Stampedes \& Negative Caching}
+\label{sec:ch25_shielding}
+
+When a breaking viral news video or newly released OS patch expires from CDN edge TTL simultaneously across $200$ global PoPs, thousands of edge caches miss and slam the customer's origin server at the exact same millisecond (\textbf{Thundering Herd / Cache Stampede})! Production CDNs prevent origin meltdowns using three mechanisms:
+\begin{enumerate}
+    \item \textbf{Request Coalescing (Collapsed Forwarding):} When 500 concurrent clients request the same uncached URL at one PoP, the cache forwards \textit{only 1} request upstream and fans the single origin stream out to all 500 waiting sockets.
+    \item \textbf{Origin Shield Tier:} Inserts an intermediate regional mid-tier cache layer in front of the origin so 200 edge PoPs collapse into just 3--5 shield requests.
+    \item \textbf{Stale-While-Revalidate (RFC 5861):} Serves slightly expired objects immediately at 0 ms while refreshing asynchronously in the background.
+\end{enumerate}
+
+\section{SDN-Steered Video Delivery \& Multi-CDN Broker Selection}
+\label{sec:ch25_multicdn}
+
+Large streaming platforms (Disney+, Hotstar, DAZN) rarely depend on a single CDN during live 50M-viewer sports events; they operate \textbf{Multi-CDN Steering Brokers} combining Akamai, CloudFront, Fastly, and private Open Connect appliances. Real-time client QoE beacons (CMCD/CMSD headers, RFC 9040) report rebuffer rates and throughput per ISP ASN back to a central control plane, which dynamically re-weights DNS or HTTP manifest URLs every $30\text{ seconds}$ to route viewers away from congested peering links!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.7cm} p{2.8cm} X}
+\toprule
+Cache Policy & Metadata Overhead & Scan Resistance & Production Adoption \\
+\midrule
+LRU & High (doubly linked list) & Poor (1-hit pollutes) & Legacy web caches; simple single-thread. \\
+W-TinyLFU & Low (CM Sketch + SLRU) & Strong (freq filter) & Caffeine (Java), CDN edge proxies. \\
+S3-FIFO & Minimal (3 FIFO queues) & Very Strong (Ghost $G$) & Modern lock-free multi-core SSD/RAM caches. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Modern CDN Object Cache Replacement Algorithms.}
+\label{tab:ch25_cache_algo}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch25_exercises}
+
+CDNs combine DNS/EDNS0 or BGP Anycast/SDN manifest steering, virtual-node Consistent Hashing/Maglev sharding, scan-resistant caches (W-TinyLFU, S3-FIFO), client DASH/ABR loops, and ISP-embedded appliances (Netflix Open Connect) to serve global video at multi-Tbps scale.
+
+\begin{enumerate}
+    \item Why did traditional DNS steering fail when users switched to public resolvers like Google Public DNS (\texttt{8.8.8.8}), and how did \textbf{EDNS Client Subnet (ECS)} resolve it (and what privacy trade-off did ECS introduce)?
+    \item Suppose 3 physical servers $A, B, C$ share a $[0, 99]$ consistent hash ring with 1 node each at positions $A=10, B=45, C=80$. Map keys at hashes $5, 22, 45, 70, 95$. Then remove $B$ and compute the fraction of keys displaced.
+    \item Explain why simple LRU suffers catastrophic cache pollution during a burst of 1-hit-wonder long-tail requests, and how W-TinyLFU's Count-Min frequency filter blocks admission of 1-hit wonders.
+    \item In MPEG-DASH, why is a buffer-based ABR algorithm (BOLA / BBA) more stable than pure throughput-based rate estimation on variable 5G wireless links?
+    \item Quantify the upstream ISP peering savings when a regional ISP serving $200\text{ Gbps}$ of peak Netflix demand deploys embedded Open Connect Appliances achieving a $96\%$ byte hit ratio.
+    \item Explain how \textbf{Request Coalescing (Collapsed Forwarding)} and an \textbf{Origin Shield} protect a media origin server from a simultaneous TTL-expiration stampede across 200 edge PoPs.
+    \item Trace how S3-FIFO prevents 1-hit-wonder objects from polluting the Main $90\%$ cache queue compared to standard LRU.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Consistent Hashing \& Netflix Open Connect}
+Be ready to trace key remapping on a Consistent Hashing ring when 1 of $N$ servers joins or leaves ($1/N$ disruption vs.\ $(N-1)/N$ under modulo hashing), and explain how ISP-embedded OCAs eliminate Tier-1 transit fees.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 25)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 2.6 \& Ch.\ 7.4 (CDNs \& DASH Streaming).\\
+\textbf{Seminal Papers:} Karger et al.\ (STOC 1997), \textit{Consistent Hashing}; Eisenbud et al.\ (NSDI 2016), \textit{Maglev}; Yang et al.\ (SOSP 2023), \textit{FIFO Queues are All You Need for Cache Eviction} (S3-FIFO); Netflix Open Connect Architecture Whitepaper.
+\end{netbox}
+\clearpage

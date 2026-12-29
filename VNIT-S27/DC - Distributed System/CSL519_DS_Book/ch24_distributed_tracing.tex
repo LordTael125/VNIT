@@ -1,0 +1,155 @@
+% ==============================================================================
+% CHAPTER 24: DISTRIBUTED TRACING & OBSERVABILITY
+% ==============================================================================
+\chapter{Distributed Tracing \& Observability: Causal Spans \& Tail Sampling}
+\label{ch:tracing}
+
+When a single user checkout triggers 40 asynchronous RPCs across 18 microservices, local \texttt{printf} logs on isolated servers cannot explain why p99 tail latency spiked from $40\text{ ms}$ to $2.4\text{ s}$. \textbf{Distributed Tracing} --- pioneered by Google \textbf{Dapper} (Sigelman et al., 2010) and standardized in \textbf{OpenTelemetry (OTel)} --- reconstructs the complete causal execution DAG across process boundaries.
+
+% ==============================================================================
+\section{Traces, Causal Spans \& W3C Context Propagation}
+\label{sec:spans_w3c}
+% ==============================================================================
+
+\begin{definition}[Trace and Span Model]
+\begin{itemize}
+    \item \textbf{Trace:} A directed acyclic graph (DAG) representing the end-to-end journey of one external request, identified by a globally unique 128-bit \texttt{TraceId}.
+    \item \textbf{Span:} A single timed operation (RPC call, DB query, queue consumer) carrying \texttt{SpanId} (64-bit), \texttt{ParentSpanId}, start timestamp, duration, structured tags/attributes, and causal links.
+\end{itemize}
+\end{definition}
+
+To stitch spans emitted on independent machines without shared memory, every outgoing HTTP/2 or gRPC header propagates the \textbf{W3C \texttt{traceparent}} context header:
+\[
+    \texttt{traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01}
+\]
+Encoding \texttt{version (00)}, 128-bit \texttt{TraceId}, caller 64-bit \texttt{SpanId} (becoming the callee's \texttt{ParentSpanId}), and \texttt{trace-flags} (\texttt{01 = sampled}). Optional \textbf{Baggage} headers propagate user-defined key-value metadata (e.g.\ \texttt{tenant\_id=gold}) across hops for downstream routing or metrics attribution.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \node[font=\footnotesize\bfseries, left] at (0, 2.4) {API Gateway ($S_1$)};
+    \filldraw[dsPrimary!25, draw=dsPrimary, thick] (0.2, 2.2) rectangle (10.6, 2.6);
+    \node[font=\scriptsize] at (5.4, 2.4) {\texttt{TraceId=T1, Span=S1, Parent=null} ($0\text{--}100\text{ ms}$)};
+
+    \node[font=\footnotesize\bfseries, left] at (0, 1.5) {Auth Svc ($S_2$)};
+    \filldraw[dsSecondary!25, draw=dsSecondary, thick] (0.8, 1.3) rectangle (3.5, 1.7);
+    \node[font=\scriptsize] at (2.15, 1.5) {\texttt{S2 (Parent=S1)}};
+
+    \node[font=\footnotesize\bfseries, left] at (0, 0.6) {Order Svc ($S_3$)};
+    \filldraw[dsGreen!25, draw=dsGreen, thick] (3.8, 0.4) rectangle (10.0, 0.8);
+    \node[font=\scriptsize] at (6.9, 0.6) {\texttt{S3 (Parent=S1)}};
+
+    \node[font=\footnotesize\bfseries, left] at (0, -0.3) {Postgres DB ($S_4$)};
+    \filldraw[dsAccent!25, draw=dsAccent, thick] (4.4, -0.5) rectangle (9.3, -0.1);
+    \node[font=\scriptsize] at (6.85, -0.3) {\texttt{S4 (Parent=S3)} --- \textbf{Slow Lock Wait ($49\text{ ms}$)!}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Distributed Trace Waterfall View Isolating Critical-Path Bottleneck ($S_4$ DB Lock) via Causal Span Nesting.}
+\end{figure}
+
+% ==============================================================================
+\section{Clock-Skew Correction \& Head vs.\ Tail-Based Sampling}
+\label{sec:sampling}
+% ==============================================================================
+
+Because NTP offsets on distinct VMs can differ by $5\text{--}30\text{ ms}$, a child server span $S_{\text{server}}$ may report a start timestamp earlier than its parent client span $S_{\text{client}}$! Tracing UIs enforce \textbf{causal sanity bounds}: a child RPC span cannot begin before its parent's send timestamp or end after its parent's receive timestamp, clamping skewed timestamps symmetrically using half the measured RTT!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{2.9cm} X}
+\toprule
+Sampling Policy & Decision Point & RAM/Network Cost & Error / Outlier Capture Rate \\
+\midrule
+Head-Based (Random $1\%$) & Root ingress gateway & Minimal ($O(1)$ stateless) & Captures only $1\%$ of rare errors/outliers! \\
+Rate-Limiting Head & Per-service token bucket & Low & Protects collector from burst; misses tail spikes \\
+\textbf{Tail-Based Sampling} & Stateful Trace Collector after trace finishes & High (buffers all spans for $T_{\text{trace}}$) & \textbf{Captures $100\%$ of 5xx errors and $>p99$ slow traces!} \\
+\bottomrule
+\end{tabularx}
+\caption{Trade-Offs Between Head-Based and Tail-Based Distributed Trace Sampling.}
+\end{table}
+
+\begin{algobox}{Consistent Hash Routing for Tail-Based Sampling Collectors}
+Because spans belonging to the same \texttt{TraceId} are emitted across dozens of microservices, a single Tail-Sampling Collector cannot decide whether to retain or drop a trace until \textit{every} span of that trace arrives!
+\begin{enumerate}
+    \item Edge OpenTelemetry Agents forward raw spans to a stateless Load-Balancing Exporter.
+    \item The Exporter hashes \texttt{hash(TraceId) mod K} so \textbf{100\% of spans sharing the same \texttt{TraceId}} land on the exact same Tail-Sampling Collector instance!
+    \item The Collector buffers spans in RAM for a wait window (e.g.\ $15\text{ s}$), evaluates policy rules (\texttt{status == ERROR OR duration > 500ms OR random(1\%)}), and flushes matching complete traces to ClickHouse / Tempo while discarding healthy fast traces.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Trace Storage Bandwidth Math ($100{,}000\text{ RPS}$ Cluster)}
+Assume an average request generates $25$ spans at $800\text{ B}$ per span ($20\text{ KB}$ per trace):
+\begin{itemize}
+    \item \textbf{Un-sampled (100\%):} $10^5 \times 20\text{ KB/s} = \mathbf{2.0\text{ GB/s}} \approx \mathbf{172\text{ TB/day}}$ --- prohibitively expensive to store!
+    \item \textbf{Tail-Sampled ($1\%$ healthy + $100\%$ of $0.2\%$ errors):} Total retained $= 1.2\% \implies \mathbf{24\text{ MB/s}}$ ($\sim 2.0\text{ TB/day}$), retaining \textbf{every single failing request} at $83\times$ lower storage cost!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Critical-Path Analysis, Span Links \& eBPF Zero-Instrumentation Tracing}
+\label{sec:critical_path_ebpf}
+% ==============================================================================
+
+When a parent span $S_1$ fires three parallel RPCs ($S_2, S_3, S_4$) and joins on all three, optimizing $S_2$ ($5\text{ ms}$) yields zero end-to-end speedup if $S_4$ ($120\text{ ms}$) lies on the \textbf{Critical Path}. Distributed trace analyzers compute the Critical Path automatically by walking backward from the root span's end timestamp along whichever child/local segment executed right up to each barrier!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkblue, text width=2.5cm] (app) at (0, 1.4) {\textbf{Microservices}\\Emits OTel Spans};
+    \node[blkamber, text width=2.7cm] (lb) at (3.9, 1.4) {\textbf{OTel LB Exporter}\\Hashes \texttt{TraceId \% K}};
+    \node[blkpurple, text width=2.9cm] (col) at (8.0, 1.4) {\textbf{Tail Collector $j$}\\Buffers 15s RAM Window};
+    \node[blkgreen, text width=2.5cm] (db) at (11.7, 1.4) {\textbf{Tempo / ClickHouse}\\Errors + Slow Traces};
+
+    \draw[arr] (app) -- (lb);
+    \draw[arr, dsSecondary] (lb) -- node[above, font=\scriptsize]{Affinity} (col);
+    \draw[arr, dsGreen] (col) -- (db);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Stateful Tail-Based Sampling Pipeline Routing All Spans of Each \texttt{TraceId} to One Collector Instance.}
+\end{figure}
+
+\subsection{Zero-Code Kernel Context Tracing via eBPF}
+Instrumenting legacy C++ binaries or closed-source databases with OpenTelemetry SDKs is invasive. Modern observability agents (Pixie, Grafana Beyla) attach \textbf{eBPF uprobes/kprobes} to Linux kernel socket (\texttt{tcp\_sendmsg}, \texttt{tcp\_cleanup\_rbuf}) and TLS (\texttt{SSL\_write}) functions, automatically synthesizing RED metrics (Rate, Errors, Duration) and L7 HTTP/gRPC spans without recompiling application code --- though kernel-space eBPF still cannot link incoming requests to outgoing worker threads inside asynchronous event loops without user-space context propagation!
+
+\begin{notebox}{Exam Check: Clock-Skew Adjustment Formula}
+If client span records $[C_{\text{start}}, C_{\text{end}}] = [100, 120]\text{ ms}$ (RTT $= 20\text{ ms}$) and server span records $[S_{\text{start}}, S_{\text{end}}] = [50, 56]\text{ ms}$ (duration $6\text{ ms}$), one-way network latency is $\delta \approx (20 - 6)/2 = 7\text{ ms}$. Aligning server start to $100 + 7 = 107\text{ ms}$ places the server span cleanly at $[107, 113]\text{ ms}$ inside $[100, 120]\text{ ms}$!
+\end{notebox}
+
+% ==============================================================================
+\section{High-Cardinality Telemetry, Exemplars \& Async Queue Span Linking}
+\label{sec:otel_exemplars_links}
+% ==============================================================================
+
+Storing full distributed traces for every request is cost-prohibitive, whereas aggregated Prometheus histograms (e.g.\ \texttt{http\_request\_duration\_seconds\_bucket}) discard which specific request caused a $3.2\text{ s}$ p99 spike! OpenTelemetry bridges metrics and traces via \textbf{Exemplars}:
+\begin{itemize}
+    \item Each Prometheus metric histogram bucket attaches one lightweight \textbf{Exemplar} sampling a recent \texttt{(trace\_id, span\_id, exact\_latency)} tuple that landed in that bucket! Clicking a p99 spike on a Grafana dashboard jumps straight to the exact culprit trace!
+    \item \textbf{Span Links for Batch Consumers:} When a Kafka consumer reads a batch of $100$ records produced by $100$ independent upstream web traces, a single span can only have $1$ \texttt{ParentSpanId}. OpenTelemetry attaches $100$ \textbf{Span Links} pointing back to every producer's \texttt{traceparent}, preserving complete end-to-end lineage across fan-in batching!
+\end{itemize}
+
+\begin{examplebox}{Critical-Path Latency Attribution Trace}
+Suppose Root Gateway Span $S_0$ ($[0, 120]\text{ ms}$) runs:
+\begin{enumerate}
+    \item Sequential Cache lookup $S_1$ ($[2, 7]\text{ ms}$) --- $5\text{ ms}$ on critical path;
+    \item Parallel fan-out: Fraud Check $S_2$ ($[10, 45]\text{ ms}$) and Inventory Check $S_3$ ($[10, 105]\text{ ms}$);
+    \item Final local serialize ($[105, 120]\text{ ms}$).
+\end{enumerate}
+Even though $S_2$ took $35\text{ ms}$, it finished $60\text{ ms}$ before $S_3$; therefore optimizing $S_2 \to 0\text{ ms}$ saves \textbf{$0\text{ ms}$} end-to-end! Critical-path analysis assigns $100\%$ of the parallel window $[10, 105]\text{ ms}$ exclusively to $S_3$!
+\end{examplebox}
+
+\subsection{Sampling Bias \& Cardinality Explosion in Observability Backends}
+A pervasive operational pitfall in Prometheus and OpenTelemetry metrics is \textbf{Unbounded Label Cardinality}: attaching \texttt{user\_id} or \texttt{request\_uuid} as a metric label creates millions of distinct time series that crash TSDB RAM indexes! Always restrict metric labels to low-cardinality dimensions (\texttt{service}, \texttt{method}, \texttt{status\_code}), while placing high-cardinality identifiers (\texttt{user\_id}, \texttt{order\_id}) exclusively inside tail-sampled \textbf{Trace Span Attributes} and structured logs!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item In OpenTelemetry, explain how a caller's \texttt{SpanId} passed in \texttt{traceparent} links async message-queue producers and consumers (e.g.\ Kafka) using \textbf{Span Links} instead of strict parent-child nesting when a batch consumer processes 100 messages together.
+    \item Suppose client $C$ records \texttt{send = 100.0 ms, recv = 112.0 ms} for an RPC, while server $S$ (whose clock lags by $15\text{ ms}$) records \texttt{start = 88.0 ms, end = 94.0 ms}. Compute the symmetric clock-skew-corrected server window aligned inside $[100.0, 112.0]$.
+    \item Why does Tail-Based Sampling fail if spans are sent through a round-robin Layer-4 load balancer to a pool of 10 collectors instead of hashing by \texttt{TraceId}?
+    \item Identify two latency and security hazards of storing large unbounded keys inside OpenTelemetry \textbf{Baggage} headers across public-facing microservices.
+\end{enumerate}

@@ -1,0 +1,249 @@
+% ==============================================================================
+% Chapter 8: Sequential Deep Learning - RNNs, BPTT, LSTMs & GRUs
+% ==============================================================================
+\chapter{Sequential Deep Learning: RNNs, BPTT, LSTMs, and GRUs}
+\label{ch:rnn_lstm}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 3 | CO1, CO3, CO5)}
+\textbf{Topics Covered:} Sequence modeling topologies (many-to-one, many-to-many, seq2seq); Vanilla Recurrent Neural Networks (\texttt{RNNs}); Backpropagation Through Time (\texttt{BPTT}); Vanishing and exploding gradient analysis via Jacobian products; \textbf{Long Short-Term Memory (\texttt{LSTM})} forget/input/output gate equations and cell-state highway; \textbf{Gated Recurrent Unit (\texttt{GRU})}; Bidirectional and Deep RNNs.\\
+\textbf{Learning Outcomes:} Unroll an RNN through time, derive why vanilla RNN gradients decay exponentially, trace the four \texttt{LSTM} gate equations, and choose between \texttt{LSTM} and \texttt{GRU} for sequence tasks.
+\end{notebox}
+
+\section{Sequential Modeling and Vanilla RNNs}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blk, minimum width=1.2cm] (h0) {$\mathbf{h}_0$};
+    \node[blkblue, right=0.8cm of h0, minimum width=1.7cm] (r1) {RNN Cell\\$\mathbf{h}_1$};
+    \node[blkblue, right=1.0cm of r1, minimum width=1.7cm] (r2) {RNN Cell\\$\mathbf{h}_2$};
+    \node[blkblue, right=1.0cm of r2, minimum width=1.7cm] (r3) {RNN Cell\\$\mathbf{h}_T$};
+    \node[blk, below=0.8cm of r1, minimum width=1.2cm] (x1) {$\vx_1$};
+    \node[blk, below=0.8cm of r2, minimum width=1.2cm] (x2) {$\vx_2$};
+    \node[blk, below=0.8cm of r3, minimum width=1.2cm] (x3) {$\vx_T$};
+    \node[blkgreen, above=0.8cm of r1, minimum width=1.2cm] (y1) {$\hat{\vy}_1$};
+    \node[blkgreen, above=0.8cm of r2, minimum width=1.2cm] (y2) {$\hat{\vy}_2$};
+    \node[blkgreen, above=0.8cm of r3, minimum width=1.2cm] (y3) {$\hat{\vy}_T$};
+    \draw[arr] (h0) -- (r1);
+    \draw[arr] (r1) -- node[above, font=\tiny] {$\mW_{hh}$} (r2);
+    \draw[darr] (r2) -- node[above, font=\tiny] {$\mW_{hh}$} (r3);
+    \draw[arr] (x1) -- node[right, font=\tiny] {$\mW_{xh}$} (r1);
+    \draw[arr] (x2) -- (r2);
+    \draw[arr] (x3) -- (r3);
+    \draw[arr] (r1) -- node[right, font=\tiny] {$\mW_{hy}$} (y1);
+    \draw[arr] (r2) -- (y2);
+    \draw[arr] (r3) -- (y3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Unrolled Recurrent Neural Network Sharing Weights $(\mW_{xh}, \mW_{hh}, \mW_{hy})$ Across Time Steps.}
+\label{fig:rnn_unrolled}
+\end{figure}
+
+Feedforward MLPs and CNNs assume fixed-size inputs and independence across samples. Sequential data---text tokens, speech waveforms, ECG signals, stock time-series---exhibits variable length and strong temporal dependencies. A \textbf{Recurrent Neural Network (RNN)} maintains a persistent hidden state vector $\mathbf{h}_t \in \R^H$ that summarizes history up to step $t$:
+\[
+\mathbf{h}_t = \tanh\bigl(\mW_{hh} \mathbf{h}_{t-1} + \mW_{xh} \vx_t + \mathbf{b}_h\bigr), \qquad
+\hat{\vy}_t = \softmax(\mW_{hy} \mathbf{h}_t + \mathbf{b}_y).
+\]
+Critically, the weight matrices $(\mW_{hh}, \mW_{xh}, \mW_{hy})$ are \textbf{shared across all time steps} $t = 1, \dots, T$, allowing the network to generalize across arbitrary sequence lengths.
+
+\subsection{Sequence Processing Topologies}
+\begin{itemize}
+    \item \textbf{One-to-Many:} Image captioning (image feature $\to$ word sequence).
+    \item \textbf{Many-to-One:} Sentiment classification or DNA pathogenicity prediction (sequence $\to$ final state $\mathbf{h}_T \to$ label).
+    \item \textbf{Many-to-Many (Synced):} Part-of-speech tagging or frame-level video labeling ($\vx_t \to \hat{\vy}_t$ at each $t$).
+    \item \textbf{Many-to-Many (Encoder--Decoder / Seq2Seq):} Machine translation (read entire source into context $\mathbf{h}_T$, then decode target sequence).
+\end{itemize}
+
+\section{Backpropagation Through Time (BPTT) and Gradient Instability}
+
+Unrolling the RNN across $T$ steps converts the cyclic graph into a directed acyclic graph of depth $T$. Total loss is $\calL = \sum_{t=1}^T \calL_t(\hat{\vy}_t, \vy_t)$. Differentiating $\calL_T$ with respect to $\mW_{hh}$ sums contributions through all intermediate states $k \le T$:
+\[
+\frac{\partial \calL_T}{\partial \mW_{hh}} = \sum_{k=1}^{T} \frac{\partial \calL_T}{\partial \mathbf{h}_T} \left(\prod_{j=k+1}^{T} \frac{\partial \mathbf{h}_j}{\partial \mathbf{h}_{j-1}}\right) \frac{\partial^+ \mathbf{h}_k}{\partial \mW_{hh}}.
+\]
+
+\begin{thmbox}{Vanishing and Exploding Gradients in Vanilla RNNs}
+The step-to-step Jacobian is $\frac{\partial \mathbf{h}_j}{\partial \mathbf{h}_{j-1}} = \diag\bigl(1 - \mathbf{h}_j^2\bigr) \mW_{hh}$. Across horizon $\Delta = T - k$:
+\[
+\left\| \prod_{j=k+1}^{T} \frac{\partial \mathbf{h}_j}{\partial \mathbf{h}_{j-1}} \right\| \le \bigl(\gamma \, \|\mW_{hh}\|_2\bigr)^{\Delta},
+\]
+where $\gamma \le 1$ bounds the $\tanh'$ derivative.
+\begin{itemize}
+    \item \textbf{Exploding Gradients:} If the largest singular value $\sigma_{\max}(\mW_{hh}) > 1/\gamma$, gradients grow exponentially ($\to \text{NaN}$). Fix: \textbf{Gradient Clipping} ($\mathbf{g} \leftarrow \frac{\tau}{\|\mathbf{g}\|}\mathbf{g}$ whenever $\|\mathbf{g}\| > \tau$).
+    \item \textbf{Vanishing Gradients:} If $\sigma_{\max}(\mW_{hh}) < 1$, gradients decay exponentially ($\to 0$), preventing the RNN from learning dependencies spanning more than $\sim 10\text{--}15$ time steps!
+\end{itemize}
+\end{thmbox}
+
+\section{Long Short-Term Memory (LSTM)}
+
+\textbf{LSTM} (Hochreiter \& Schmidhuber, 1997) solves vanishing gradients by introducing a dedicated \textbf{cell state} $\mathbf{c}_t \in \R^H$ that acts as a linear conveyor belt (Constant Error Carousel) regulated by three multiplicative sigmoid gates:
+
+\begin{defbox}{Exact LSTM Gate and State Update Equations}
+Given input $\vx_t$, previous hidden state $\mathbf{h}_{t-1}$, and previous cell state $\mathbf{c}_{t-1}$:
+\begin{align*}
+\mathbf{f}_t &= \sigma\bigl(\mW_f [\mathbf{h}_{t-1}, \vx_t] + \mathbf{b}_f\bigr) && \text{(Forget Gate: what fraction of $\mathbf{c}_{t-1}$ to retain)} \\
+\mathbf{i}_t &= \sigma\bigl(\mW_i [\mathbf{h}_{t-1}, \vx_t] + \mathbf{b}_i\bigr) && \text{(Input Gate: what new info to write)} \\
+\tilde{\mathbf{c}}_t &= \tanh\bigl(\mW_c [\mathbf{h}_{t-1}, \vx_t] + \mathbf{b}_c\bigr) && \text{(Candidate Cell Content)} \\
+\mathbf{c}_t &= \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{c}}_t && \text{(Additive Cell State Update)} \\
+\mathbf{o}_t &= \sigma\bigl(\mW_o [\mathbf{h}_{t-1}, \vx_t] + \mathbf{b}_o\bigr) && \text{(Output Gate: what fraction of cell to expose)} \\
+\mathbf{h}_t &= \mathbf{o}_t \odot \tanh(\mathbf{c}_t) && \text{(Hidden State Output)}
+\end{align*}
+\end{defbox}
+
+\textbf{Why LSTM Preserves Long-Range Gradients:} Notice the cell-state recursion $\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \dots$ involves an \textit{additive} update rather than a repeated matrix multiplication + $\tanh$. Thus $\frac{\partial \mathbf{c}_t}{\partial \mathbf{c}_{t-1}} \approx \diag(\mathbf{f}_t)$: whenever the forget gate stays near $\mathbf{f}_t \approx \mathbf{1}$, error gradients flow backward over hundreds of steps unimpeded.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 0.9cm]
+    % Cell state line top
+    \node[blk, minimum width=1.2cm] (cm1) {$\mathbf{c}_{t-1}$};
+    \node[circle, draw=mlPrimary, fill=mlAccent!15, thick, right=1.8cm of cm1, minimum size=0.6cm] (mul1) {$\times$};
+    \node[circle, draw=mlPrimary, fill=mlGreen!15, thick, right=2.0cm of mul1, minimum size=0.6cm] (add1) {$+$};
+    \node[blk, right=2.8cm of add1, minimum width=1.2cm] (ct) {$\mathbf{c}_t$};
+
+    \draw[arr, ultra thick, mlPrimary] (cm1) -- (mul1);
+    \draw[arr, ultra thick, mlPrimary] (mul1) -- (add1);
+    \draw[arr, ultra thick, mlPrimary] (add1) -- (ct);
+
+    % Gates below
+    \node[blk, below=2.3cm of cm1, minimum width=1.2cm] (hm1) {$\mathbf{h}_{t-1}$};
+    \node[blkamber, below=1.4cm of mul1, minimum width=1.0cm] (fg) {$\sigma_f$};
+    \node[blkblue, right=0.5cm of fg, minimum width=1.0cm] (ig) {$\sigma_i$};
+    \node[blkgreen, right=0.4cm of ig, minimum width=1.1cm] (cg) {$\tanh$};
+    \node[circle, draw=mlPrimary, fill=mlSecondary!15, thick, above=0.55cm of $(ig)!0.5!(cg)$, minimum size=0.55cm] (mul2) {$\times$};
+    \node[blkpurple, right=0.6cm of cg, minimum width=1.0cm] (og) {$\sigma_o$};
+    \node[circle, draw=mlPrimary, fill=mlPurple!15, thick, above=0.6cm of og, minimum size=0.55cm] (mul3) {$\times$};
+    \node[blk, above=0.25cm of mul3, minimum width=1.1cm] (tanhc) {$\tanh$};
+    \node[blk, right=1.0cm of mul3, minimum width=1.2cm] (ht) {$\mathbf{h}_t$};
+
+    \node[blk, below=0.8cm of fg, minimum width=1.2cm] (xt) {$\vx_t$};
+
+    \draw[arr] (hm1.east) -- (fg.south west);
+    \draw[arr] (xt.north) -- (fg.south);
+    \draw[arr] (xt.north east) -- (ig.south);
+    \draw[arr] (xt.east) -| (cg.south);
+    \draw[arr] (xt.east) -| (og.south);
+
+    \draw[arr] (fg) -- node[left, font=\tiny] {$\mathbf{f}_t$} (mul1);
+    \draw[arr] (ig) -- (mul2);
+    \draw[arr] (cg) -- (mul2);
+    \draw[arr] (mul2) |- (add1);
+    \draw[arr] ($(add1)!0.5!(ct)$) -| (tanhc);
+    \draw[arr] (tanhc) -- (mul3);
+    \draw[arr] (og) -- node[right, font=\tiny] {$\mathbf{o}_t$} (mul3);
+    \draw[arr] (mul3) -- (ht);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Internal Architecture of an LSTM Cell Highlighting the Additive Cell-State Highway $\mathbf{c}_{t-1} \to \mathbf{c}_t$.}
+\label{fig:lstm_cell}
+\end{figure}
+
+\begin{exbox}{Numerical Trace of One LSTM Step (Scalar $H=1, D=1$)}
+Let $c_{t-1}=0.5$, $h_{t-1}=0.4$, $x_t=1.0$, and assume pre-computed gate values $f_t = \sigma(1.2) = 0.7685$, $i_t = \sigma(0.8) = 0.6900$, $\tilde{c}_t = \tanh(0.6) = 0.5370$, and $o_t = \sigma(0.5) = 0.6225$:
+\begin{align*}
+c_t &= f_t \cdot c_{t-1} + i_t \cdot \tilde{c}_t = (0.7685)(0.5) + (0.6900)(0.5370) = 0.3843 + 0.3705 = \mathbf{0.7548}, \\
+h_t &= o_t \cdot \tanh(c_t) = (0.6225) \cdot \tanh(0.7548) = (0.6225)(0.6380) = \mathbf{0.3972}.
+\end{align*}
+\end{exbox}
+
+\section{Gated Recurrent Unit (GRU) and Parameter Counts}
+
+Cho et al.\ (2014) simplified the LSTM into the \textbf{GRU}, merging cell and hidden states into a single vector $\mathbf{h}_t$ and coupling the forget and input operations via an \textbf{update gate} $\mathbf{z}_t$ and \textbf{reset gate} $\mathbf{r}_t$:
+\begin{align*}
+\mathbf{z}_t &= \sigma\bigl(\mW_z [\mathbf{h}_{t-1}, \vx_t]\bigr), \\
+\mathbf{r}_t &= \sigma\bigl(\mW_r [\mathbf{h}_{t-1}, \vx_t]\bigr), \\
+\tilde{\mathbf{h}}_t &= \tanh\bigl(\mW [\mathbf{r}_t \odot \mathbf{h}_{t-1}, \vx_t]\bigr), \\
+\mathbf{h}_t &= (1 - \mathbf{z}_t) \odot \mathbf{h}_{t-1} + \mathbf{z}_t \odot \tilde{\mathbf{h}}_t.
+\end{align*}
+For input dimension $D$ and hidden dimension $H$:
+\begin{itemize}
+    \item \textbf{Vanilla RNN:} $(D + H + 1) H$ parameters ($1$ matrix transformation).
+    \item \textbf{GRU:} $3 (D + H + 1) H$ parameters ($25\%$ fewer than LSTM).
+    \item \textbf{LSTM:} $4 (D + H + 1) H$ parameters (4 gate transforms: $f, i, c, o$).
+\end{itemize}
+
+\section{Bidirectional and Stacked Deep RNNs}
+\begin{itemize}
+    \item \textbf{Bidirectional RNN/LSTM (BiLSTM):} Runs one forward pass $\overrightarrow{\mathbf{h}}_t$ ($1 \to T$) and one backward pass $\overleftarrow{\mathbf{h}}_t$ ($T \to 1$), concatenating $\mathbf{h}_t = [\overrightarrow{\mathbf{h}}_t; \overleftarrow{\mathbf{h}}_t] \in \R^{2H}$. Essential when full context is available (e.g., named-entity recognition), inapplicable to causal streaming generation.
+    \item \textbf{Stacked RNNs:} Layer $l$ takes $\mathbf{h}_t^{(l-1)}$ as input, capturing multi-timescale abstractions (typically $2\text{--}4$ layers with Dropout applied between layers rather than along recurrent connections).
+\end{itemize}
+
+\section{Worked GRU Trace \& Architecture Selection}
+
+\begin{exbox}{Numerical Trace: One Step of a Scalar GRU Cell}
+Let $h_{t-1} = 0.6$, $x_t = 1.0$, and suppose gate activations evaluate to update gate $z_t = \sigma(0.9) = 0.7109$, reset gate $r_t = \sigma(-0.5) = 0.3775$, and candidate state $\tilde{h}_t = \tanh(0.8 \cdot r_t h_{t-1} + 0.5 x_t) = \tanh(0.8(0.3775)(0.6) + 0.5) = \tanh(0.6812) = 0.5923$:
+\[
+h_t = (1 - z_t) h_{t-1} + z_t \tilde{h}_t = (0.2891)(0.6) + (0.7109)(0.5923) = 0.1735 + 0.4211 = \mathbf{0.5946}.
+\]
+Notice how $z_t$ smoothly interpolates between carrying over $h_{t-1}$ and adopting $\tilde{h}_t$, without needing a separate cell state $\mathbf{c}_t$!
+\end{exbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.4cm} c p{3.6cm} X}
+\toprule
+Cell Type & Params $(D, H)$ & Gradient Highway & Typical Use Case \\
+\midrule
+Vanilla RNN & $1(D+H+1)H$ & Multiplicative $\mW_{hh}$ (decays) & Very short horizons ($T \le 10$); simple baseline. \\
+GRU & $3(D+H+1)H$ & Additive interpolation via $\mathbf{z}_t$ & Small/medium sequence datasets; faster per-step execution. \\
+LSTM & $4(D+H+1)H$ & Dedicated cell state $\mathbf{c}_t$ & Long-horizon modeling, speech/time-series where extra memory capacity helps. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Recurrent Cell Families.}
+\label{tab:rnn_comparison}
+\end{table}
+
+\section{Python Implementation: Vanilla RNN vs.\ BiLSTM Shapes}
+
+\begin{lstlisting}[caption={Chapter 8: PyTorch BiLSTM and Gradient Clipping Workflow}]
+import torch
+import torch.nn as nn
+
+bilstm = nn.LSTM(input_size=128, hidden_size=256, num_layers=2,
+                 bidirectional=True, batch_first=True)
+total_params = sum(p.numel() for p in bilstm.parameters())
+x = torch.randn(4, 20, 128)  # (batch=4, seq_len=20, D=128)
+out, (h_n, c_n) = bilstm(x)
+print("BiLSTM Output:", out.shape, "Total Params:", total_params)
+
+# Exploding-gradient protection during BPTT
+loss = out.pow(2).mean()
+loss.backward()
+nn.utils.clip_grad_norm_(bilstm.parameters(), max_norm=1.0)
+\end{lstlisting}
+
+\begin{notebox}{Chapter 8 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Vanilla RNN BPTT multiplies $\mW_{hh}$ Jacobians across $T$ steps: $\sigma_{\max}(\mW_{hh}) > 1$ causes exploding gradients (fixed by \textbf{gradient clipping}); $\sigma_{\max} < 1$ causes vanishing gradients (fixed by \textbf{LSTM/GRU}).
+    \item \textbf{LSTM} maintains an additive cell-state highway $\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{c}}_t$ requiring $4(D+H+1)H$ parameters.
+    \item \textbf{GRU} merges cell and hidden state using update ($\mathbf{z}_t$) and reset ($\mathbf{r}_t$) gates with $3(D+H+1)H$ parameters ($25\%$ lighter than LSTM).
+    \item Bidirectional RNNs concatenate forward and backward passes ($\R^{2H}$), unsuitable for strictly causal autoregressive generation.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Padding, Packing, and Decoding Strategies}
+
+\begin{enumerate}
+    \item \textbf{Variable-Length Batching (\texttt{pack\_padded\_sequence}):} Mini-batches of sentences have uneven lengths and are padded with \texttt{<PAD>} tokens. Without masking or packing, an RNN runs step updates through trailing \texttt{<PAD>} tokens, corrupting the final hidden state $\mathbf{h}_T$! Always pass actual sequence lengths or mask padded steps from both loss and hidden state updates.
+    \item \textbf{Decoding Strategies in Sequence Generation:}
+    \begin{itemize}
+        \item \textbf{Greedy Search:} Picks $\argmax_w P(w \mid \mathbf{y}_{<t})$ at every step; fast, but can miss higher-probability full sentences.
+        \item \textbf{Beam Search (width $B$):} Tracks the top-$B$ partial hypotheses scored by length-normalized log-probability $\frac{1}{T^\alpha}\sum_t \ln P(y_t \mid \mathbf{y}_{<t})$.
+        \item \textbf{Top-$k$ / Nucleus (Top-$p$) Sampling:} Samples stochastically from the smallest token set summing to probability $p$ (e.g., $p=0.9$), balancing fluency and diversity.
+    \end{itemize}
+    \item \textbf{Why BatchNorm Fails Inside RNNs:} Sequence lengths vary across batches and statistics change sharply per time step $t$, breaking BatchNorm; \textbf{LayerNorm} (normalizing across the $H$ hidden units per time step) works seamlessly inside recurrent cells.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{8.\arabic*}]
+    \item Calculate exact parameter counts for a 2-layer Bidirectional LSTM with input size $D=128$ and hidden size $H=256$ per direction.
+    \item Explain why initializing the LSTM forget-gate bias $\mathbf{b}_f = \mathbf{1}$ (Jozefowicz et al., 2015) dramatically improves early training convergence.
+    \item Show how the GRU equation $\mathbf{h}_t = (1-\mathbf{z}_t)\odot \mathbf{h}_{t-1} + \mathbf{z}_t \odot \tilde{\mathbf{h}}_t$ implements both retention ($\mathbf{z}_t \to 0$) and overwriting ($\mathbf{z}_t \to 1$).
+    \item Contrast Truncated BPTT with full BPTT in terms of memory footprint and long-range credit assignment.
+    \item Explain why gradient clipping fixes exploding gradients but cannot fix vanishing gradients.
+    \item Explain why \textbf{teacher forcing} accelerates Seq2Seq training and describe \textbf{exposure bias} at inference time.
+    \item Compare standard Dropout on recurrent connections vs.\ Variational Dropout (Gal \& Ghahramani) in RNNs.
+\end{enumerate}

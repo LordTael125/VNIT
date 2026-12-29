@@ -1,0 +1,177 @@
+% ==============================================================================
+% CHAPTER 34: INCREMENTAL IVM (DRED), DBSP CIRCUITS & WAL CDC (DEBEZIUM)
+% ==============================================================================
+\chapter{Incremental View Maintenance (DRed), DBSP Circuits \& WAL CDC}
+\label{ch:ivm_dbsp_cdc}
+
+Recomputing complex dashboards, feature tables, or recursive fraud graphs from scratch every time 100 rows change wastes $99.9\%$ of cluster CPU. Modern streaming databases and lakehouse pipelines compute live results incrementally using three foundational pillars: classical \textbf{Incremental View Maintenance (Counting \& DRed)}, the algebraic \textbf{DBSP Incremental Circuit Theory} (Feldera), and non-intrusive \textbf{WAL Change Data Capture (Debezium)}.
+
+\section{Classical IVM: Delta Rules, Counting \& DRed for Recursion}
+
+Suppose materialized view $V = R \njoin S$ receives small change batches $\Delta R$ and $\Delta S$. Expanding $(R \cup \Delta R) \njoin (S \cup \Delta S)$ yields the classic bilinear delta rule:
+\[
+    \Delta(R \njoin S) \;=\; (\Delta R \njoin S_{\text{old}}) \;\cup\; (R_{\text{old}} \njoin \Delta S) \;\cup\; (\Delta R \njoin \Delta S).
+\]
+However, projections ($\proj_A$) and recursive Datalog views break naive delta propagation on \textbf{deletions}: if tuple $(x, y)$ disappears from a cyclic graph, $y$ might still remain reachable via an alternative cycle!
+\begin{itemize}
+    \item \textbf{Counting Algorithm (Non-Recursive Bag Views):} Tracks an integer multiplicity count $c(t)$ per output tuple $t$. An insert increments $c(t)$ by $+1$ (emitting $t$ only when $0 \to 1$); a delete decrements $c(t)$ by $-1$ (removing $t$ only when $1 \to 0$).
+    \item \textbf{DRed (Delete and Rederive, Gupta et al., SIGMOD 1993):} Handles recursive views in three phases: (1) \emph{Over-delete} every derived tuple reachable from deleted base facts; (2) \emph{Re-derive} any over-deleted tuples still supported by remaining non-deleted base facts/cycles; (3) \emph{Insert} new tuples from $\Delta^+$.
+\end{itemize}
+
+\section{DBSP: Automatic Incremental View Maintenance via $\mathbb{Z}$-Sets}
+
+Classical IVM relies on brittle ad-hoc rules per SQL operator and struggles with nested subqueries, \texttt{GROUP BY}, and window functions. \textbf{DBSP (Budiu et al., VLDB 2023)} unifies all of relational algebra, aggregation, and recursion into a clean algebraic ring over \textbf{$\mathbb{Z}$-Sets}:
+
+\begin{theorybox}{$\mathbb{Z}$-Sets \& The DBSP Differentiation/Integration Theorem}
+\begin{itemize}
+    \item \textbf{$\mathbb{Z}$-Set Representation:} A table or stream batch is a finite map $A : \mathcal{U} \to \mathbb{Z}$ assigning every tuple an integer weight ($+1$ = insert, $-1$ = delete, $+k$ = $k$ bag duplicates). Set union becomes pointwise addition $(A + B)[t] = A[t] + B[t]$ (an Abelian group!).
+    \item \textbf{Stream Operators ($z^{-1}, I, D$):} Let $z^{-1}$ be the unit-delay operator ($z^{-1}(s)[t] = s[t-1]$). Define \textbf{Integration} $I(s)[t] = \sum_{i \le t} s[i]$ (accumulating deltas into full snapshot) and its exact inverse \textbf{Differentiation} $D(s)[t] = s[t] - s[t-1]$!
+    \item \textbf{Incrementalization Theorem:} For \emph{any} query $Q$, its incremental version is $Q^{\Delta} = D \circ Q \circ I$. By the Chain Rule:
+    \begin{itemize}
+        \item \textbf{Linear Operators ($\sigma, \pi, \mathrm{UNION ALL}, \mathrm{SUM}$):} $L^{\Delta} = L$! Filtering or summing a delta stream directly yields the exact output delta with \textbf{zero state}!
+        \item \textbf{Bilinear Joins ($\njoin$):} $(A \njoin B)^{\Delta} = (\Delta A \njoin z^{-1}(I(B))) + (z^{-1}(I(A)) \njoin \Delta B) + (\Delta A \njoin \Delta B)$—maintaining only indexed state $I(A), I(B)$!
+    \end{itemize}
+\end{itemize}
+\end{theorybox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=2.2cm] (da) {$\Delta A_t$};
+    \node[blkblue, below=1.1cm of da, minimum width=2.2cm] (db) {$\Delta B_t$};
+    \node[blkamber, right=0.85cm of da, minimum width=2.5cm] (ia) {\textbf{Integrate + $z^{-1}$}\\Indexed State $A_{t-1}$};
+    \node[blkamber, right=0.85cm of db, minimum width=2.5cm] (ib) {\textbf{Integrate + $z^{-1}$}\\Indexed State $B_{t-1}$};
+    \node[blkpurple, right=1.0cm of ia, yshift=-0.55cm, minimum width=3.2cm] (j) {\textbf{Bilinear Join Circuit}\\$\Delta A \njoin B_{t-1} + A_{t-1} \njoin \Delta B$\\$+ \Delta A \njoin \Delta B$};
+    \node[blkgreen, right=0.85cm of j, minimum width=2.3cm] (out) {$\Delta(A \njoin B)_t$\\Emits $\pm$ Deltas};
+    \draw[arr] (da)--(ia); \draw[arr] (db)--(ib);
+    \draw[arr] (ia.east) -- (j.north west); \draw[arr] (ib.east) -- (j.south west);
+    \draw[arr] (da.north) -- ++(0,0.45) -| (j.north);
+    \draw[arr] (db.south) -- ++(0,-0.45) -| (j.south);
+    \draw[arr] (j)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{DBSP Incremental Bilinear Join Circuit Transforming Delta Streams Using Delay-Indexed State ($z^{-1} \circ I$).}
+\label{fig:ch34_dbsp}
+\end{figure}
+
+\section{Change Data Capture (CDC): WAL Logical Decoding \& Outbox Pattern}
+
+Feeding incremental engines (Flink, DBSP, Materialize, Iceberg) requires capturing every committed OLTP mutation reliably:
+\begin{itemize}
+    \item \textbf{Why Polling \& Triggers Fail:} Querying \texttt{WHERE updated\_at > :last\_ts} misses hard \texttt{DELETE}s, skips uncommitted in-flight transactions with older timestamps, and hammers OLTP indexes. Database triggers double OLTP write latency inside user transactions.
+    \item \textbf{Log-Based WAL CDC (Debezium):} Connects as a streaming replica to PostgreSQL's WAL (\texttt{pgoutput} logical decoding slot) or MySQL's row-based binlog. Debezium reads sequential WAL files with near-zero OLTP CPU impact, emits ordered \texttt{(before, after, op, lsn)} envelopes per committed transaction, and persists its processed LSN offset in Kafka!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.75cm]
+    \node[blkblue, minimum width=2.7cm] (oltp) {\textbf{OLTP Txn (ACID)}\\Updates \texttt{Orders} +\\Inserts \texttt{Outbox} Row};
+    \node[blkamber, right=0.75cm of oltp, minimum width=2.4cm] (wal) {\textbf{PostgreSQL WAL}\\Replication Slot\\\texttt{pgoutput} Stream};
+    \node[blkpurple, right=0.75cm of wal, minimum width=2.6cm] (deb) {\textbf{Debezium Engine}\\Consistent Snapshot\\+ Ordered LSN Cutover};
+    \node[blkgreen, right=0.75cm of deb, minimum width=2.8cm] (sink) {\textbf{Kafka / DBSP / Iceberg}\\Zero-Dual-Write\\Exact Event Delivery};
+    \draw[arr] (oltp)--(wal); \draw[arr] (wal)--(deb); \draw[arr] (deb)--(sink);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Transactional Outbox + Debezium WAL Logical Decoding Pipeline Eliminating Dual-Write Anomalies.}
+\label{fig:ch34_cdc}
+\end{figure}
+
+\begin{algobox}{Watermark-Based Snapshot + WAL Cutover (DBLog Algorithm)}
+When Debezium initializes on a $5\text{ TB}$ live table without holding global \texttt{ACCESS EXCLUSIVE} locks:
+\begin{enumerate}
+    \item Open a Replication Slot at initial WAL LSN $L_0$ and read chunks of primary-key ranges via \texttt{SELECT} snapshots.
+    \item Before and after each snapshot chunk, write a \textbf{Watermark Signal Row} into a tiny signaling table inside the OLTP database.
+    \item Because the WAL stream records those watermark signals in exact commit order alongside concurrent mutations, Debezium buffers WAL changes occurring \emph{between} the open and close watermarks of a chunk and cleanly deduplicates snapshot rows against live WAL overrides—zero table locks and zero lost updates!
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{Orphaned Replication Slots \& Tombstone Compaction Hazards}
+If a Debezium connector crashes and stays offline for 3 days, PostgreSQL's pinned \textbf{Replication Slot} refuses to recycle old WAL segments—filling the primary OLTP root disk to $100\%$ and crashing production! Always configure \texttt{max\_slot\_wal\_keep\_size} alerts. Additionally, downstream Kafka topics compacted by primary key require Debezium's \texttt{NULL}-payload \textbf{Tombstone Events} after every \texttt{DELETE}; stripping tombstones early resurrects deleted rows upon consumer restart!
+\end{pitfallbox}
+
+\subsection{Worked DRed 3-Phase Trace on a Cyclic Directed Graph}
+Suppose base relation $\mathrm{Edge} = \{(1,2), (2,3), (3,1), (1,4), (4,3)\}$ materializes recursive transitive closure $\mathrm{Reach}(x,y)$. Now a transaction deletes edge $(2,3)$:
+\begin{enumerate}
+    \item \textbf{Phase 1 (Over-Delete):} Any path depending on $(2,3)$ is tentatively deleted—removing $\mathrm{Reach}(2,3), \mathrm{Reach}(1,3), \mathrm{Reach}(3,3), \mathrm{Reach}(2,1), \mathrm{Reach}(2,4)$ from the view.
+    \item \textbf{Phase 2 (Re-Derive):} DRed probes remaining non-deleted edges to check whether any over-deleted tuple still has a valid derivation! Tuple $\mathrm{Reach}(1,3)$ is immediately re-derived via $(1,4) \to (4,3)$, and subsequently $\mathrm{Reach}(3,3)$ via $(3,1) \to (1,3)$! Meanwhile, $\mathrm{Reach}(2,3)$ has no alternate path and stays permanently deleted!
+    \item \textbf{Phase 3 (Insert):} Apply any newly inserted edges $\Delta^+$ and propagate semi-naively to fixpoint.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} X X X}
+\toprule
+IVM Strategy & Supported Queries & Delete Handling & State Overhead \\
+\midrule
+Full Recompute & Arbitrary SQL / UDFs & Implicit & Zero incremental state; $\bigO(N)$ CPU! \\
+Counting IVM & SPJ + Bag Aggregates & Reference count $c(t)$ & Stores exact tuple multiplicities. \\
+DRed & Recursive Datalog / Cycles & Over-delete + Rederive & High re-derivation work on dense cycles. \\
+DBSP Circuits & Arbitrary Nested SQL + Rec. & Unified $\mathbb{Z}$-Set $-1$ weights & Linear-time $\bigO(|\Delta|)$ via $z^{-1}$ indices. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Incremental View Maintenance Frameworks.}
+\label{tab:ch34_ivm}
+\end{table}
+
+\begin{examplebox}{Worked $\mathbb{Z}$-Set Trace for Incremental Join + Group-By Sum}
+Consider view $V = \texttt{SELECT dept, SUM(sal) FROM Emp JOIN Dept USING(did) GROUP BY dept}$.
+Initially, $E_0 = \{ (\text{Ali}, d_1, 100) \mapsto +1 \}$ and $D_0 = \{ (d_1, \text{'AI'}) \mapsto +1 \}$, so $V_0 = \{ \text{'AI'} \mapsto 100 \}$.
+Now batch $t=1$ fires: Ali's salary updates $100 \to 140$ and Bob joins at $80$:
+\[
+    \Delta E_1 = \{ (\text{Ali}, d_1, 100) \mapsto -1,\; (\text{Ali}, d_1, 140) \mapsto +1,\; (\text{Bob}, d_1, 80) \mapsto +1 \},\quad \Delta D_1 = \emptyset.
+\]
+\begin{enumerate}
+    \item Join delta $\Delta(E \njoin D)_1 = \Delta E_1 \njoin D_0$ probes only 3 delta rows against indexed $D_0$: emits $\{(\text{'AI'}, -100), (\text{'AI'}, +140), (\text{'AI'}, +80)\}$.
+    \item Because \texttt{SUM} is a \textbf{linear} $\mathbb{Z}$-Set operator ($L^{\Delta} = L$), applying weights directly gives $\Delta V_1[\text{'AI'}] = -100 + 140 + 80 = \mathbf{+120}$.
+    \item Integrating $V_1 = V_0 + \Delta V_1 = 100 + 120 = \mathbf{220}$ in $\bigO(|\Delta E_1|)$ time without re-scanning millions of unchanged employees!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+CDC Approach & Captures Deletes? & OLTP Production Impact \\
+\midrule
+Timestamp Polling & No (unless soft-deleted) & High index/CPU scan overhead every few seconds. \\
+SQL Triggers & Yes & Doubles write latency inside OLTP commit path. \\
+WAL Logical Decoding & Yes (via LSN stream) & Sequential async read; minimal latency, watch slot disk! \\
+\bottomrule
+\end{tabularx}
+\caption{Trade-Offs Between Polling, Trigger-Based, and Log-Based CDC Pipelines.}
+\label{tab:ch34_cdc}
+\end{table}
+
+\subsection{Transactional Outbox Schema \& Debezium WAL Envelope}
+To avoid dual-write anomalies where a service commits to PostgreSQL but crashes before publishing to Kafka, applications insert domain events into an \texttt{outbox} table inside the exact same ACID transaction:
+\begin{lstlisting}[language=SQL]
+BEGIN;
+  UPDATE Orders SET status = 'PAID' WHERE oid = 9041;
+  INSERT INTO cdc_outbox(event_id, aggregate_id, payload)
+  VALUES ('e-771', '9041', '{"oid":9041,"status":"PAID","amt":450}');
+COMMIT;
+-- Debezium tails pgoutput WAL sequentially; periodic partition drop prunes outbox!
+\end{lstlisting}
+In DBSP, rolling time-window aggregates (\texttt{SUM(amt) OVER (RANGE INTERVAL '1' HOUR PRECEDING)}) use the \textbf{Retractable Window Operator}: incoming tuples add $+v$ at timestamp $t$ and schedule a corresponding $-v$ negative weight in a time-ordered priority buffer at $t + 1\text{ hr}$, keeping incremental window updates $\bigO(\log |\Delta|)$ regardless of window size!
+
+\section*{Chapter 34 Practice Exercises}
+\begin{enumerate}
+    \item Why can an ordinary projection $\pi_{A}(R)$ not be maintained incrementally upon deletions using only $\Delta R^-$ without storing multiplicity counts?
+    \item Trace DRed's 3 phases when deleting edge $(2,3)$ from $\mathrm{Edge}=\{(1,2),(2,3),(1,4),(4,3)\}$ in recursive view $\mathrm{Reach}(x,y)$.
+    \item Prove using DBSP's linearity property why $\sigma_P(A + B) = \sigma_P(A) + \sigma_P(B)$ allows stateless filtering of $\mathbb{Z}$-Set delta streams.
+    \item Explain how the \textbf{Transactional Outbox Pattern} paired with Debezium prevents dual-write inconsistency between PostgreSQL and Apache Kafka.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 34 Key Takeaways}
+\begin{itemize}
+    \item Counting maintains non-recursive bag views on deletions, while DRed handles recursive Datalog views via over-delete and re-derivation.
+    \item DBSP models tables as $\mathbb{Z}$-Sets and incrementalizes arbitrary SQL queries systematically using $Q^{\Delta} = D \circ Q \circ I$.
+    \item Log-based CDC (Debezium + WAL Replication Slots + Transactional Outbox) captures ordered mutations with minimal OLTP overhead.
+\end{itemize}
+\end{summarybox}

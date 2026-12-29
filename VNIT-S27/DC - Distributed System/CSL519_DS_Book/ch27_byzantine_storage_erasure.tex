@@ -1,0 +1,150 @@
+% ==============================================================================
+% CHAPTER 27: CONTENT-ADDRESSED STORAGE, BYZANTINE QUORUMS & ERASURE REPAIR
+% ==============================================================================
+\chapter{Content-Addressed Storage, Byzantine Quorums \& Erasure Repair}
+\label{ch:byzantine_storage}
+
+Decentralized storage networks (IPFS, Filecoin, Tahoe-LAFS) and hyperscale cloud object stores (Azure Storage, S3) must verify integrity against untrusted peers without central authorities and minimize cross-rack network repair traffic when drives fail.
+
+% ==============================================================================
+\section{Byzantine Quorum Systems: Masking vs.\ Dissemination}
+\label{sec:byz_quorums}
+% ==============================================================================
+
+Malkhi and Reiter (1998) classified read/write quorum thresholds over $N$ servers tolerating up to $f$ Byzantine storage nodes (which may return arbitrary corrupted data unless cryptographically signed):
+\begin{itemize}
+    \item \textbf{Dissemination Quorum (Self-Verifying / Signed Data):} Requires $|Q_1 \cap Q_2| \ge f + 1$ so at least $1$ honest server testifies to the latest authentic signed value, and liveness requires $|Q| \le N - f \implies \mathbf{N \ge 3f + 1}$ ($|Q| = 2f + 1$).
+    \item \textbf{Masking Quorum (Unauthenticated / Unsigned Data):} Without cryptographic signatures, a reader cannot tell whether a single honest server or a Byzantine server returned the true data! Therefore the intersection must contain \textit{more} honest servers than Byzantine servers ($|Q_1 \cap Q_2| \ge 2f + 1$), requiring $2|Q| - N \ge 2f+1$ with $|Q| \le N - f \implies \mathbf{N \ge 4f + 1}$ ($|Q| = 3f + 1$)!
+\end{itemize}
+
+% ==============================================================================
+\section{Content-Addressed Storage: IPFS CIDs \& Merkle DAGs}
+\label{sec:ipfs_cid}
+% ==============================================================================
+
+Location-addressed URLs (\texttt{https://host/file.bin}) couple identity to a mutable host and permit silent tampering. \textbf{IPFS} identifies immutable data blocks exclusively by their cryptographic hash --- a self-verifying \textbf{Content Identifier (CID)}:
+\begin{itemize}
+    \item \textbf{CID Anatomy:} Self-describing \texttt{multibase} $+$ \texttt{cid-version} $+$ \texttt{multicodec} $+$ \texttt{multihash(\allowbreak SHA-256(\allowbreak block))}. Any peer downloading a block verifies \texttt{H(bytes) == CID} locally in $O(1)$, turning \textbf{Masking ($4f+1$)} back into simple self-verifying \textbf{1-honest-peer retrieval}!
+    \item \textbf{Merkle DAGs (UnixFS):} Large files split into $256\text{ KB}$ leaf chunks linked by internal DAG nodes whose CIDs hash their children's CIDs --- giving deduplication across identical chunks, parallel BitSwap block fetching, and instant integrity proofs!
+\end{itemize}
+
+% ==============================================================================
+\section{Erasure Coding Repair Traffic: Reed--Solomon vs.\ LRC}
+\label{sec:lrc}
+% ==============================================================================
+
+Classical $\text{RS}(k, m)$ Reed--Solomon cuts disk overhead dramatically (Chapter~\ref{ch:dfs}), yet suffers high \textbf{Reconstruction (Repair) Amplification}: recovering \textbf{1} lost block requires reading \textbf{all $k$} surviving blocks across top-of-rack switches!
+\textbf{Locally Repairable Codes (LRC)} (Huang et al., Microsoft Azure Storage) partition the $k$ data blocks into $l$ local parity groups plus $r$ global parities:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.35cm and 0.3cm]
+    \node[blkblue, minimum width=1.1cm] (d1) at (0, 1.5) {$D_1$};
+    \node[blkblue, minimum width=1.1cm] (d2) at (1.3, 1.5) {$D_2$};
+    \node[blkblue, minimum width=1.1cm] (d3) at (2.6, 1.5) {$D_3$};
+    \node[blkgreen, minimum width=1.2cm] (p1) at (3.9, 1.5) {$L_1 = \bigoplus$};
+
+    \node[blkblue, minimum width=1.1cm] (d4) at (5.6, 1.5) {$D_4$};
+    \node[blkblue, minimum width=1.1cm] (d5) at (6.9, 1.5) {$D_5$};
+    \node[blkblue, minimum width=1.1cm] (d6) at (8.2, 1.5) {$D_6$};
+    \node[blkgreen, minimum width=1.2cm] (p2) at (9.5, 1.5) {$L_2 = \bigoplus$};
+
+    \node[blkpurple, minimum width=1.3cm] (g1) at (4.0, 0.2) {$G_1$ (Global)};
+    \node[blkpurple, minimum width=1.3cm] (g2) at (5.6, 0.2) {$G_2$ (Global)};
+
+    \draw[arr, dsGreen] (d1.north) to[bend left=18] (p1.north);
+    \draw[arr, dsAccent] (p1.south) -- node[below, font=\scriptsize]{1-disk fail reads only 3 blocks!} (d2.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Azure LRC$(6, 2, 2)$ Stripe: Single-Block Failure Repairs From 3 Local Peers Instead of All 6 Global Blocks.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c c X}
+\toprule
+Coding Scheme & Storage Overhead & Single-Fail Repair I/O & Max Tolerated Failures & Practical Trade-Off \\
+\midrule
+$3\times$ Replication & $3.00\times$ & $1$ block & $2$ & Fastest repair; expensive disk footprint \\
+$\text{RS}(12, 4)$ & $1.33\times$ & $12$ blocks & $4$ & Lowest storage; $12\times$ network repair tax \\
+$\text{LRC}(12, 2, 2)$ & $\mathbf{1.33\times}$ & $\mathbf{6}$ blocks ($2\times$ less!) & $3$--$4$ & Halves repair bandwidth at identical $1.33\times$ cost! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of $3\times$ Replication, Classic Reed--Solomon, and Locally Repairable Codes (LRC).}
+\end{table}
+
+\begin{examplebox}{LRC Reconstruction Cost vs.\ RS(10,4) Over 100-Rack Cluster}
+Consider $10\text{ TB}$ of cold blob data striped via $\text{RS}(10,4)$ ($14$ blocks total, $1.4\times$) vs.\ Azure $\text{LRC}(12,2,2)$ ($16$ blocks, $1.33\times$):
+\begin{itemize}
+    \item On a single drive failure ($>98\%$ of real datacenter repair events!), $\text{RS}(10,4)$ must pull $10$ full blocks across spine switches to rebuild $1$ lost block ($10\times$ repair amplification).
+    \item $\text{LRC}(12,2,2)$ divides the $12$ data fragments into two local XOR groups of $6$ + $2$ global Reed--Solomon parities. Rebuilding a lost data block reads only \textbf{$6$ local blocks} (kept within closer rack domains!), cutting cross-rack repair traffic by $40\%$ while tolerating up to $4$ simultaneous failures (any $3$ arbitrary, plus most $4$-failure patterns)!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Byzantine Atomic Register Construction \& IPFS BitSwap Verification}
+\label{sec:byz_register_bitswap}
+% ==============================================================================
+
+How do clients read and write mutable values safely over $N \ge 4f + 1$ unsigned (or $N \ge 3f + 1$ signed) Byzantine storage servers without consensus?
+\begin{algobox}{ABD-Style Byzantine Safe Read/Write Register ($N \ge 3f + 1$ Signed)}
+Every written value $v$ is tagged with monotonic timestamp $t$ and client signature $\sigma = \text{Sign}_{\text{client}}(t, v)$:
+\begin{enumerate}
+    \item \textbf{Write$(v)$:} Writer queries $2f + 1$ servers for their highest timestamp $t_{\max}$, sets $t_{\text{new}} = t_{\max} + 1$, signs $(t_{\text{new}}, v)$, and broadcasts to all servers until $2f + 1$ ACK.
+    \item \textbf{Read$()$ (Two-Phase with Write-Back):} Reader queries $2f + 1$ servers, verifies cryptographic signatures on returned $(t_i, v_i)$, picks $(t^*, v^*)$ with the highest valid timestamp, and \textbf{writes back} $(t^*, v^*)$ to $2f + 1$ servers before returning $v^*$ (guaranteeing linearizability even if a prior writer crashed mid-write!).
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkpurple, text width=3.0cm] (root) at (0, 2.2) {\textbf{Root CID \texttt{QmRoot}}\\Hashes $[C_1, C_2]$};
+    \node[blkblue, text width=2.8cm] (c1) at (-2.4, 0.7) {\textbf{Chunk $C_1$ (256 KB)}\\SHA-256 verified};
+    \node[blkgreen, text width=2.8cm] (c2) at (2.4, 0.7) {\textbf{Chunk $C_2$ (256 KB)}\\Shared across versions!};
+    \draw[arr] (root) -- (c1);
+    \draw[arr] (root) -- (c2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{IPFS Merkle DAG: Modifying Only $C_1$ Creates a New Root CID While Zero-Copy Sharing Unchanged $C_2$.}
+\end{figure}
+
+\begin{notebox}{Exam Check: Why Unsigned Byzantine Registers Need $4f+1$ Instead of $3f+1$}
+Suppose $N = 4, f = 1$ (only $3f+1$) with \textit{unsigned} data, and a reader queries a quorum of size $3$: $2$ honest servers return old $v_0$ and $1$ Byzantine server returns fake $v_{\text{bad}}$ (or $1$ honest + $1$ Byzantine return $v_1$ vs.\ $1$ honest returning $v_0$). With $3$ replies, $1$ Byzantine server cannot be outvoted strictly inside a quorum intersection of size $2$: raising to $N = 4f+1 = 5$, $|Q| = 3f+1 = 4$ ensures $|Q_1 \cap Q_2| \ge 2f + 1 = 3$, where at most $f=1$ server is Byzantine and at least $f+1 = 2$ honest witnesses always outvote it!
+\end{notebox}
+
+% ==============================================================================
+\section{BitSwap Peer Exchange, Rateless Erasure (Fountain Codes) \& Scrubbing}
+\label{sec:bitswap_scrubbing}
+% ==============================================================================
+
+How does IPFS retrieve a $1\text{ GB}$ dataset decomposed into $4{,}096$ Merkle DAG blocks across untrusted peers without wasting bandwidth on duplicate sends?
+\begin{itemize}
+    \item \textbf{BitSwap Protocol:} Each peer broadcasts a compact \texttt{want-have} list of needed CIDs to connected swarm peers and tracks per-peer credit/debt ledger ratios (prioritizing generous peers over free-riders via Tit-for-Tat reciprocity!). Upon receiving chunk bytes, the client checks $\text{SHA-256}(\text{chunk}) == \text{CID}$ immediately, blacklisting any peer serving corrupt bytes.
+    \item \textbf{Silent Bit-Rot \& Background Scrubbing:} Hard drives suffer uncorrectable read errors and silent bit flips roughly once per $10^{14}\text{--}10^{15}$ bits read. Storage systems store per-chunk CRC32C / SHA-256 checksums separately from data and run periodic low-priority \textbf{Disk Scrubbers} to detect silent corruption early and trigger LRC reconstruction before multiple replicas decay!
+\end{itemize}
+
+\begin{examplebox}{Worked LRC$(6, 2, 2)$ Algebraic Reconstruction Equations}
+Let data chunks be $D_1..D_6$, local XOR parities $L_1 = D_1 \oplus D_2 \oplus D_3$ and $L_2 = D_4 \oplus D_5 \oplus D_6$, and global Reed--Solomon parities $G_1 = \sum \alpha_i D_i$, $G_2 = \sum \beta_i D_i$ over $\text{GF}(2^8)$:
+\begin{itemize}
+    \item \textbf{1-Block Loss ($D_2$ dies):} Reconstruct directly via $D_2 = L_1 \oplus D_1 \oplus D_3$ --- reading only \textbf{$3$ local blocks} ($0$ Reed--Solomon math!).
+    \item \textbf{3-Block Arbitrary Loss ($\{D_1, D_2, D_5\}$ die):} Recover $D_5 = L_2 \oplus D_4 \oplus D_6$ locally first; then solve the $2 \times 2$ linear system $(G_1, G_2)$ over $\text{GF}(2^8)$ for $\{D_1, D_2\}$!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Decentralized Mutability: IPNS \& Verifiable Filecoin Proofs}
+Because IPFS CIDs change on every edit, decentralized publishing requires mutable naming via \textbf{IPNS}: a peer signs a record mapping its public-key hash \texttt{PeerID} $\to$ latest target CID + monotonic sequence number, gossiped over Kademlia DHT! Meanwhile, incentive-backed decentralized storage (\textbf{Filecoin}) prevents nodes from deleting stored customer blocks via periodic zero-knowledge \textbf{Proof-of-Spacetime (PoSt)} challenges verifying continuous physical sector possession.
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Prove why an unauthenticated Masking Byzantine Quorum requires $N \ge 4f + 1$ nodes and $|Q| = 3f + 1$ to survive $f$ arbitrary faulty servers.
+    \item Explain how IPFS Merkle DAGs enable instant zero-copy \textbf{deduplication} when two users upload two $100\text{ MB}$ VM images differing by only $1$ modified $256\text{ KB}$ chunk.
+    \item Verify mathematically why $\text{LRC}(6, 2, 2)$ shown in Figure~\ref{ch:byzantine_storage} (2 local XOR parities $L_1, L_2$ + 2 global parities $G_1, G_2$) can survive \textit{any} 3 simultaneous block losses, yet fails if all 4 blocks $\{D_1, D_2, D_3, L_1\}$ of Group 1 vanish simultaneously!
+    \item Why does content addressing via cryptographic hashes make mutable pointers (like IPNS or DNSLink) necessary for hosting updatable websites on IPFS?
+\end{enumerate}

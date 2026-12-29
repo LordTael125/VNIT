@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Arch Linux) (preloaded format=pdflatex 2026.11.24)  26 DEC 2026 22:33
+This is pdfTeX, Version 3.141592653-2.6-1.40.29 (TeX Live 2026/Arch Linux) (preloaded format=pdflatex 2026.11.24)  28 DEC 2026 18:45
 entering extended mode
  restricted \write18 enabled.
  file:line:error style messages enabled.
@@ -1355,77 +1355,140 @@ Package microtype Info: Loading generic protrusion settings for font family
 (microtype)             For optimal results, create family-specific settings.
 (microtype)             See the microtype manual for details.
 
-Underfull \hbox (badness 10000) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) Introduction & SQL
+Underfull \hbox (badness 10000) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) Introduction & SQL
  []
 
 
-Underfull \hbox (badness 2302) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) Strict 2PL, In-ten-tion/Predicate locks,
+Underfull \hbox (badness 10000) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) Relational model, Joins, \T1/lmtt/m/n/9 IN\T1/lmr/m/n/9 
+(+20) /\T1/lmtt/m/n/9 EXISTS\T1/lmr/m/n/9 (+20) , Win-
  []
 
 
-Underfull \hbox (badness 4205) in paragraph at lines 115--115
-\T1/lmr/m/n/10 (+20) Dead-locks, Times-tamp/OCC, MVCC,
+Underfull \hbox (badness 3557) in paragraph at lines 116--116
+\T1/lmr/m/n/9 (+20) dow/Statistical func-tions, \T1/lmtt/m/n/9 ROLLUP\T1/lmr/m/
+n/9 (+20) /\T1/lmtt/m/n/9 CUBE\T1/lmr/m/n/9 (+20) , SQL
  []
 
 
-Underfull \hbox (badness 1325) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) Tablespaces/Segments/Extents, Slot-ted
+Underfull \hbox (badness 10000) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) Process mod-els, SGA/Shared Buffers, Li-
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) DAC/MAC/RBAC, Bell--LaPadula,
+Underfull \hbox (badness 1377) in paragraph at lines 116--116
+\T1/lmr/m/n/9 (+20) brary/Dictionary Cache, Clock/LRU-K buffer
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) HDFS (Na-meN-ode/DataNode/Rack
+Underfull \hbox (badness 2452) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) Tablespaces/Segments/Extents, Slot-ted Pages,
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 115--115
-\T1/lmr/m/n/10 (+20) pipeline), MapRe-duce Shuf-fle/Sort,
+Underfull \hbox (badness 5133) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) HDFS (Na-meN-ode/DataNode/Rack pipeline),
  []
 
 
-Underfull \hbox (badness 3333) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) Document, Colum-nar &
+Underfull \hbox (badness 1609) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) Document, Colum-nar &
  []
 
 
-Underfull \hbox (badness 2393) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) Master for-mu-las, com-plete Labs 1--6
- []
-
-
-Underfull \hbox (badness 10000) in paragraph at lines 115--115
-[]|\T1/lmr/m/n/10 (+20) End-to-end Bank-ing OLTP, Poly-
- []
-
-
-Underfull \hbox (badness 3557) in paragraph at lines 115--115
-\T1/lmr/m/n/10 (+20) glot E-Commerce, 3-Site Dis-tributed
+Underfull \hbox (badness 3769) in paragraph at lines 116--116
+[]|\T1/lmr/m/n/9 (+20) Case Stud-ies, Plans &
  []
 
 [2
 
 {/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-ts1.enc}]
-Overfull \hbox (7.98293pt too wide) in paragraph at lines 138--138
+Underfull \hbox (badness 10000) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) Stratified Dat-a-log, \T1/lmtt/m/n/10 MATCH_RECOGNIZE\T
+1/lmr/m/n/10 (+20) ,
+ []
+
+
+Underfull \hbox (badness 5548) in paragraph at lines 138--138
+\T1/lmr/m/n/10 (+20) Cas-cades, HLL, Post-gres HOT/\T1/lmtt/m/n/10 VACUUM\T1/lm
+r/m/n/10 (+20) ,
+ []
+
+
+Underfull \hbox (badness 3861) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) Vectorized Morsel OLAP, Flink Wa-ter-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 138--138
+\T1/lmr/m/n/10 (+20) marks/ABS, Cypher/WCOJ/Pregel/CSR,
+ []
+
+
+Underfull \hbox (badness 2237) in paragraph at lines 138--138
+\T1/lmr/m/n/10 (+20) HNSW/IVF-PQ/RAG, Go-rilla, R*-Trees,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) JIT, Cloud, En-claves,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) LLVM Pro-duce/Consume JIT, Au-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 138--138
+\T1/lmr/m/n/10 (+20) rora/Snowflake/Iceberg, En-ve-lope
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 138--138
+\T1/lmr/m/n/10 (+20) TDE/CryptDB/SGX/DP, HTAP Raft
+ []
+
+
+Underfull \hbox (badness 1024) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) FoundationDB & Sim-u-la-
+ []
+
+
+Underfull \hbox (badness 1527) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) Unbundled GRV/Commit Prox-ies, RAM
+ []
+
+
+Underfull \hbox (badness 2980) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) PAX Row Groups, Dremel $\OT1/lmr/m/n/10 (+20) (\OML/lmm
+/m/it/10 R; D\OT1/lmr/m/n/10 (+20) )$ \T1/lmr/m/n/10 (+20) lev-
+ []
+
+
+Underfull \hbox (badness 2809) in paragraph at lines 138--138
+[]|\T1/lmr/m/n/10 (+20) IVM, DBSP Cir-cuits &
+ []
+
+[3] [4{/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}{/usr/share/texmf-dis
+t/fonts/enc/dvips/lm/lm-mathit.enc}]
+Overfull \hbox (7.98293pt too wide) in paragraph at lines 162--162
 []|$[]\OML/lmm/m/it/10 ;  [];  []$| 
  []
 
-) [3] [4] [5{/usr/share/texmf-dist/fonts/enc/dvips/lm/lm-mathit.enc}{/usr/share
-/texmf-dist/fonts/enc/dvips/lm/lm-rm.enc}] (./main.toc [6
+) [5] (./main.toc [6
 
 
-] [7] [8] [9])
+] [7] [8] [9]
+LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10.95> not available
+(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 147.
+ [10] [11] [12] [13] [14] [15])
 \tf@toc=\write5
 \openout5 = `main.toc'.
 
-
-[10] (./ch01_dbms_sql_overview.tex
+ [16]
+(./ch01_dbms_sql_overview.tex
 Chapter 1.
 [1
 
@@ -1516,19 +1579,17 @@ lmr/m/n/10.95 (-20) ), \T1/lmtt/m/n/10.95 DENSE_RANK()
  []
 
 
-Overfull \hbox (19.75844pt too wide) in paragraph at lines 242--243
-[]\T1/lmr/bx/n/10.95 (-20) Value / Nav-i-ga-tion Func-tions: \T1/lmtt/m/n/10.95
- LAG(col, offset, default) \T1/lmr/m/n/10.95 (-20) and \T1/lmtt/m/n/10.95 LEAD(
-col, offset, default)
+Overfull \hbox (2.1334pt too wide) in paragraph at lines 242--243
+[]\T1/lmr/bx/n/10.95 (-20) Navigation Func-tions: \T1/lmtt/m/n/10.95 LAG(col, o
+ffset, default) \T1/lmr/m/n/10.95 (-20) and \T1/lmtt/m/n/10.95 LEAD(col, offset
+, default) \T1/lmr/m/n/10.95 (-20) read
  []
 
-LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <10.95> not available
-(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 243.
 [5]
-Overfull \hbox (15.5649pt too wide) in paragraph at lines 274--275
-[]\T1/lmr/bx/n/10.95 (-20) Bivariate Cor-re-la-tion & Re-gres-sion: \T1/lmtt/m/
-n/10.95 CORR(y, x) \T1/lmr/m/n/10.95 (-20) (Pear-son cor-re-la-tion co-ef-fi-ci
-ent), \T1/lmtt/m/n/10.95 COVAR_POP(y,
+Overfull \hbox (12.48685pt too wide) in paragraph at lines 274--275
+[]\T1/lmr/bx/n/10.95 (-20) Correlation & Re-gres-sion: \T1/lmtt/m/n/10.95 CORR(
+y, x) \T1/lmr/m/n/10.95 (-20) (Pear-son cor-re-la-tion), \T1/lmtt/m/n/10.95 COV
+AR_POP(y, x)\T1/lmr/m/n/10.95 (-20) , \T1/lmtt/m/n/10.95 REGR_SLOPE(y,
  []
 
 
@@ -1544,14 +1605,14 @@ Underfull \hbox (badness 3930) in paragraph at lines 339--339
 []|\T1/lmr/m/n/10 (+20) Preventing division-by-zero: \T1/lmtt/m/n/10 rev /
  []
 
-[6]
-Overfull \hbox (8.6988pt too wide) in paragraph at lines 348--349
+[6] [7]
+Overfull \hbox (8.6988pt too wide) in paragraph at lines 396--397
 []\T1/lmr/m/n/10.95 (-20) Contrast \T1/lmtt/m/n/10.95 ROWS BETWEEN 1 PRECEDING 
 AND CURRENT ROW \T1/lmr/m/n/10.95 (-20) with \T1/lmtt/m/n/10.95 RANGE BETWEEN 1
  PRECEDING AND
  []
 
-) (./ch02_dbms_anatomy.tex [7]
+) (./ch02_dbms_anatomy.tex [8]
 Chapter 2.
 
 Package hyperref Warning: Difference (2) between bookmark levels is greater 
@@ -1592,9 +1653,9 @@ Underfull \hbox (badness 10000) in paragraph at lines 94--94
 []|\T1/lmr/bx/n/10 (+20) Dispatcher /
  []
 
-[8
+[9
 
-] [9] [10]
+] [10] [11]
 Underfull \hbox (badness 10000) in paragraph at lines 183--183
 []|\T1/lmr/m/n/10 (+20) Entire trans-ac-tion (un-til
  []
@@ -1618,8 +1679,8 @@ Missing character: There is no ) in font nullfont!
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [11]
-[12]
+ [12]
+[13]
 Underfull \hbox (badness 2426) in paragraph at lines 254--254
 []|\T1/lmr/bx/n/10 (+20) Undo / Roll-back
  []
@@ -1627,10 +1688,10 @@ Underfull \hbox (badness 2426) in paragraph at lines 254--254
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [13])
-(./ch03_acid_aries_recovery.tex [14]
+ [14]
+[15]) (./ch03_acid_aries_recovery.tex [16]
 Chapter 3.
-[15
+[17
 
 ]
 Underfull \hbox (badness 7133) in paragraph at lines 92--92
@@ -1667,7 +1728,7 @@ Underfull \hbox (badness 1189) in paragraph at lines 92--92
 []|\T1/lmr/bx/n/10 (+20) Optimal (Or-a-cle,
  []
 
-[16]
+[18]
 Underfull \hbox (badness 10000) in paragraph at lines 123--123
 []|\T1/lmr/bx/n/10 (+20) Log Record
  []
@@ -1678,17 +1739,21 @@ Underfull \hbox (badness 10000) in paragraph at lines 123--123
 Image) \T1/lmr/m/n/10 (+20) ---
  []
 
-LaTeX Font Info:    External font `lmex10' loaded for size
-(Font)              <9> on input line 137.
-[17]
+[19]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [18]
-[19]) (./ch04_concurrency_isolation.tex [20]
-Chapter 4.
-[21
+ [20]
+[21]
+Underfull \hbox (badness 7558) in paragraph at lines 299--301
+[]\T1/lmr/bx/n/10.95 (+20) Claim: \T1/lmr/m/n/10.95 (+20) Dur-ing ARIES Re-cov-
+ery, start-ing the Redo phase at $[] \OT1/lmr/m/n/10.95 (+20) =
+ []
 
-] [22] [23]
+[22]) (./ch04_concurrency_isolation.tex [23]
+Chapter 4.
+[24
+
+] [25] [26]
 Underfull \hbox (badness 4279) in paragraph at lines 195--195
 []|\T1/lmr/m/n/8 (+20) No read locks (Post-
  []
@@ -1720,7 +1785,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 195--195
 \T1/lmr/m/n/8 (+20) or Tx-level Snap-shot
  []
 
-[24]
+[27]
 Underfull \hbox (badness 3449) in paragraph at lines 234--234
 []|\T1/lmr/bx/n/10 (+20) Deadlock Strat-
  []
@@ -1730,7 +1795,7 @@ Underfull \hbox (badness 1122) in paragraph at lines 234--234
 []|\T1/lmr/bx/n/10 (+20) Wait-For De-tec-
  []
 
-[25]) (./ch05_storage_indexing_partitioning.tex [26]
+[28] [29]) (./ch05_storage_indexing_partitioning.tex [30]
 Chapter 5.
 
 Underfull \hbox (badness 10000) in paragraph at lines 75--75
@@ -1796,15 +1861,15 @@ Underfull \hbox (badness 10000) in paragraph at lines 75--75
 
 Underfull \vbox (badness 5878) has occurred while \output is active []
 
- [27
+ [31
 
 ]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [28]
+ [32]
 Underfull \vbox (badness 1127) has occurred while \output is active []
 
- [29]
+ [33]
 Underfull \hbox (badness 10000) in paragraph at lines 205--205
 []|\T1/lmr/bx/n/10 (+20) Partitioning
  []
@@ -1829,10 +1894,10 @@ Underfull \hbox (badness 10000) in paragraph at lines 205--205
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [30]
-[31]) (./ch06_query_optimization.tex [32]
+ [34]
+[35] [36]) (./ch06_query_optimization.tex [37]
 Chapter 6.
-[33
+[38
 
 ]
 Underfull \hbox (badness 10000) in paragraph at lines 141--141
@@ -1861,7 +1926,7 @@ mm/m/it/10 b[]\OT1/lmr/m/n/10 (+20) )$ \T1/lmr/m/n/10 (+20) (if $\OML/lmm/m/it/
 10 M >
  []
 
-[34] [35]
+[39] [40]
 Underfull \hbox (badness 2376) in paragraph at lines 212--212
 []|\T1/lmr/bx/n/10 (+20) Physical Op-er-a-
  []
@@ -1896,13 +1961,17 @@ Underfull \hbox (badness 10000) in paragraph at lines 212--212
 []|\T1/lmr/m/n/10 (+20) Blocking (Both
  []
 
-[36]
+[41]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [37])
-(./ch07_security_auditing.tex [38]
+ [42]
+Underfull \hbox (badness 10000) in paragraph at lines 277--277
+[]|\T1/lmr/bx/n/9 (+20) Candidate Plans
+ []
+
+[43]) (./ch07_security_auditing.tex [44]
 Chapter 7.
-[39
+[45
 
 ]
 Underfull \hbox (badness 10000) in paragraph at lines 105--105
@@ -1927,7 +1996,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 105--105
 
 Underfull \vbox (badness 3343) has occurred while \output is active []
 
- [40]
+ [46]
 Overfull \hbox (18.39725pt too wide) in paragraph at lines 127--128
 []\T1/lmr/bx/n/10.95 (-20) Validation Pro-grams (Lab 3): \T1/lmr/m/n/10.95 (-20
 ) En-forced via declar-a-tive \T1/lmtt/m/n/10.95 CHECK \T1/lmr/m/n/10.95 (-20) 
@@ -1954,8 +2023,29 @@ n/10.95 (-20) Logs DDL changes, failed lo-gins, and \T1/lmtt/m/n/10.95 GRANT\T1
 
 Underfull \vbox (badness 5817) has occurred while \output is active []
 
- [41]
-[42]) (./ch08_materialized_views_distributed.tex [43]
+ [47]
+[48]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 247.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 247.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 247.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `\varepsilon' on input line 247.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 247.
+
+[49]) (./ch08_materialized_views_distributed.tex [50]
 Chapter 8.
 
 Underfull \hbox (badness 1852) in paragraph at lines 43--43
@@ -1998,7 +2088,7 @@ Underfull \hbox (badness 5862) in paragraph at lines 43--43
 \T1/lmr/m/n/10 (+20) rowids/PKs and scales
  []
 
-[44
+[51
 
 ]
 Overfull \hbox (8.71367pt too wide) in paragraph at lines 97--97
@@ -2006,11 +2096,11 @@ Overfull \hbox (8.71367pt too wide) in paragraph at lines 97--97
 om-mit (2PC/3PC)| 
  []
 
-[45]
+[52]
 Underfull \vbox (badness 1509) has occurred while \output is active []
 
- [46]
-[47]
+ [53]
+[54]
 Underfull \hbox (badness 10000) in paragraph at lines 244--244
 []|\T1/lmr/bx/n/10 (+20) Linearizability
  []
@@ -2040,9 +2130,9 @@ Underfull \hbox (badness 10000) in paragraph at lines 244--244
 []|\T1/lmr/bx/n/10 (+20) Eventual Con-sis-
  []
 
-[48]) (./ch09_hadoop_bigdata.tex [49]
+[55]) (./ch09_hadoop_bigdata.tex [56]
 Chapter 9.
-[50
+[57
 
 ]
 Underfull \hbox (badness 10000) in paragraph at lines 82--82
@@ -2059,7 +2149,7 @@ Underfull \hbox (badness 2941) in paragraph at lines 82--82
 \T1/lmr/m/n/10 (+20) dead; Na-meN-ode trig-gers block re-
  []
 
-[51] [52]
+[58] [59]
 Underfull \hbox (badness 1762) in paragraph at lines 225--225
 \T1/lmr/m/n/10 (+20) with multi-stage pipelin-ing and nar-
  []
@@ -2071,7 +2161,7 @@ Underfull \hbox (badness 4060) in paragraph at lines 225--225
 (+20) slower for it-er-a-tive
  []
 
-[53]) (./ch10_document_columnar_imdb.tex [54]
+[60]) (./ch10_document_columnar_imdb.tex [61]
 Chapter 10.
 
 Underfull \hbox (badness 7558) in paragraph at lines 31--31
@@ -2101,7 +2191,7 @@ Underfull \hbox (badness 3302) in paragraph at lines 31--31
 
 Underfull \vbox (badness 1701) has occurred while \output is active []
 
- [55
+ [62
 
 ]
 Underfull \hbox (badness 5908) in paragraph at lines 99--99
@@ -2129,14 +2219,14 @@ Overfull \hbox (16.24432pt too wide) in paragraph at lines 104--104
 -iza-tion & WOS/ROS| 
  []
 
-[56]
+[63]
 Overfull \hbox (6.72798pt too wide) in paragraph at lines 134--135
 []\T1/lmr/bx/n/10.95 (-20) Run-Length En-cod-ing (RLE): \T1/lmr/m/n/10.95 (-20)
  Com-presses con-tigu-ous iden-ti-cal val-ues into \T1/lmtt/m/n/10.95 (value, s
 tart_pos,
  []
 
-[57]
+[64]
 Underfull \hbox (badness 4479) in paragraph at lines 220--220
 \T1/lmr/m/n/10 (+20) fast read scans; slower
  []
@@ -2163,14 +2253,18 @@ Underfull \hbox (badness 10000) in paragraph at lines 220--220
 or
  []
 
-[58] [59]) (./ch11_nosql_storage_tuning.tex [60]
+[65]
+Underfull \vbox (badness 6758) has occurred while \output is active []
+
+ [66])
+(./ch11_nosql_storage_tuning.tex [67]
 Chapter 11.
-[61
+[68
 
 ]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [62]
+ [69]
 Underfull \hbox (badness 10000) in paragraph at lines 134--134
 []|\T1/lmr/bx/n/10 (+20) Compaction
  []
@@ -2301,12 +2395,1278 @@ Underfull \hbox (badness 3333) in paragraph at lines 206--206
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [63]
-[64]
+ [70]
+[71]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [65])
-(./appA_reference_sheets.tex [66]
+ [72]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [73])
+(./ch12_relational_calculus_datalog.tex [74]
+Chapter 12.
+[75
+
+] [76]
+Underfull \hbox (badness 10000) in paragraph at lines 160--160
+[]|\T1/lmr/m/n/10 (+20) Stratified Dat-a-log / SQL \T1/lmtt/m/n/10 WITH
+ []
+
+[77]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [78]
+[79]
+Overfull \hbox (9.04947pt too wide) in paragraph at lines 238--239
+[]\T1/lmr/m/n/10.95 (-20) Draw the Pred-i-cate De-pen-dency Graph for \T1/lmtt/
+m/n/10.95 Path(x,y) :- Edge(x,y); Path(x,y) :- Path(x,z),
+ []
+
+) (./ch13_advanced_sql_analytics_cte.tex [80]
+Chapter 13.
+LaTeX Font Info:    Font shape `T1/lmtt/bx/n' in size <20.74> not available
+(Font)              Font shape `T1/lmtt/b/n' tried instead on input line 4.
+
+Underfull \hbox (badness 1466) in paragraph at lines 20--21
+[]\T1/lmr/m/n/10.95 (+20) Suppose user lo-gin dates for \T1/lmtt/m/n/10.95 uid=
+7 \T1/lmr/m/n/10.95 (+20) are \T1/lmtt/m/n/10.95 2026-05-01, 02, 03, 07, 08\T1/
+lmr/m/n/10.95 (+20) . Sub-tract-ing
+ []
+
+[81
+
+]
+Underfull \hbox (badness 7291) in paragraph at lines 108--108
+[]|\T1/lmtt/b/n/10 JSONB \T1/lmr/bx/n/10 (+20) + De-fault
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 108--108
+[]|\T1/lmtt/b/n/10 JSONB \T1/lmr/bx/n/10 (+20) +
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 108--108
+[]|\T1/lmr/bx/n/10 (+20) Expression B+
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 108--108
+[]|\T1/lmr/m/n/10 (+20) Tiny single-field in-dex:
+ []
+
+[82] [83] [84]
+Overfull \hbox (13.67686pt too wide) in paragraph at lines 225--226
+[]\T1/lmr/m/n/10.95 (-20) Explain when an ex-pres-sion B+ Tree in-dex on \T1/lm
+tt/m/n/10.95 (payload->>'tenant_id') \T1/lmr/m/n/10.95 (-20) out-per-forms \T1/
+lmtt/m/n/10.95 GIN(payload)\T1/lmr/m/n/10.95 (-20) . 
+ []
+
+) (./ch14_buffer_pool_bwtrees.tex [85]
+Chapter 14.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [86
+
+]
+Underfull \vbox (badness 3118) has occurred while \output is active []
+
+ [87]
+Underfull \hbox (badness 10000) in paragraph at lines 78--78
+[]|\T1/lmr/bx/n/10 (+20) Classic Buffer
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 78--78
+\T1/lmr/bx/n/10 (+20) Pool + 2PL
+ []
+
+
+Underfull \hbox (badness 1028) in paragraph at lines 78--78
+[]|\T1/lmr/m/n/10 (+20) Evicts cold frames via Clock-Sweep;
+ []
+
+
+Underfull \hbox (badness 1490) in paragraph at lines 78--78
+[]|\T1/lmr/m/n/10 (+20) Moderate: Mapping-table lookup +
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 78--78
+[]|\T1/lmr/bx/n/10 (+20) LeanStore
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 78--78
+\T1/lmr/bx/n/10 (+20) (Pointer Swiz-
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [88]
+Overfull \hbox (8.18422pt too wide) in paragraph at lines 139--140
+\T1/lmr/m/n/10.95 (-20) LeanStore main-tains a clean three-state life-cy-cle pe
+r page frame^^V\T1/lmr/bx/n/10.95 (-20) Swizzled\T1/lmr/m/n/10.95 (-20) , \T1/l
+mr/bx/n/10.95 (-20) Cool-ing\T1/lmr/m/n/10.95 (-20) , and \T1/lmr/bx/n/10.95 (-
+20) Evicted\T1/lmr/m/n/10.95 (-20) ^^Vso
+ []
+
+
+Underfull \hbox (badness 1546) in paragraph at lines 161--162
+[]\T1/lmr/bx/n/10.95 (+20) Install Split Delta on $\OML/lmm/m/it/10.95 L[]$\T1/
+lmr/bx/n/10.95 (+20) : \T1/lmr/m/n/10.95 (+20) Worker builds an atomic \T1/lmtt
+/m/n/10.95 SplitDelta(sepKey=30,
+ []
+
+[89]
+Underfull \hbox (badness 10000) in paragraph at lines 182--182
+[]|\T1/lmr/bx/n/10 (+20) PostgreSQL
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 182--182
+[]|\T1/lmr/bx/n/10 (+20) Umbra Vari-able
+ []
+
+[90]) (./ch15_hash_bloom_cuckoo_lsm.tex [91]
+Chapter 15.
+[92
+
+]
+Underfull \hbox (badness 7064) in paragraph at lines 57--57
+[]|\T1/lmr/m/n/10 (+20) Best Database
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 57--57
+[]|\T1/lmr/m/n/10 (+20) High-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 57--57
+\T1/lmr/m/n/10 (+20) throughput
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 57--57
+[]|\T1/lmr/bx/n/10 (+20) Cuckoo Fil-ter
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 57--57
+[]|\T1/lmr/m/n/10 (+20) Dynamic mu-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 57--57
+\T1/lmr/m/n/10 (+20) com-paction
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 57--57
+[]|\T1/lmr/m/n/10 (+20) Cold/large
+ []
+
+
+Underfull \hbox (badness 1960) in paragraph at lines 57--57
+\T1/lmr/m/n/10 (+20) RocksDB $\OML/lmm/m/it/10 L[]$
+ []
+
+[93] [94]
+LaTeX Font Info:    External font `lmex10' loaded for size
+(Font)              <14.4> on input line 118.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 118.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 118.
+
+[95]
+Package pgfplots info on input line 163: Using 'lua backend=false' for axis: ym
+ode=log unsupported (yet).
+) (./ch16_external_sort_hash_joins.tex [96]
+Chapter 16.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [97
+
+]
+Overfull \hbox (1.713pt too wide) detected at line 64
+[][] \OT1/lmr/m/n/10.95 = (1 + 2 \OMS/lmsy/m/n/10.95 ^^B \OT1/lmr/m/n/10.95 0\O
+ML/lmm/m/it/10.95 :\OT1/lmr/m/n/10.95 201)(1000 + 5000) = 1\OML/lmm/m/it/10.95 
+:\OT1/lmr/m/n/10.95 402 \OMS/lmsy/m/n/10.95 ^^B \OT1/lmr/m/n/10.95 6000 = [] ([
+])\OML/lmm/m/it/10.95 :
+ []
+
+[98] [99]
+Underfull \hbox (badness 10000) in paragraph at lines 182--182
+[]|\T1/lmr/bx/n/10 (+20) Workload Con-di-
+ []
+
+
+Underfull \hbox (badness 5533) in paragraph at lines 182--182
+[]|\T1/lmr/bx/n/10 (+20) Inputs pre-sorted
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 182--182
+[]|\T1/lmr/bx/n/10 (+20) Non-equi join
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [100]
+[101]) (./ch17_cost_optimizers_histograms_hll.tex [102]
+Chapter 17.
+[103
+
+]
+Underfull \hbox (badness 8056) in paragraph at lines 59--59
+[]|\T1/lmr/bx/n/10 (+20) Summary Struc-
+ []
+
+
+Underfull \hbox (badness 6220) in paragraph at lines 59--59
+[]|\T1/lmr/bx/n/10 (+20) Equi-Width His-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 59--59
+[]|\T1/lmr/bx/n/10 (+20) Equi-Depth +
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 59--59
+[]|\T1/lmr/m/n/10 (+20) Point fre-quency $\OML/lmm/m/it/10 f\OT1/lmr/m/n/10 (+2
+0) (\OML/lmm/m/it/10 x\OT1/lmr/m/n/10 (+20) )$ \T1/lmr/m/n/10 (+20) over high-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 59--59
+[]|\T1/lmr/bx/n/10 (+20) HyperLogLog
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 59--59
+[]|\T1/lmr/m/n/10 (+20) Distinct count $\OML/lmm/m/it/10 V\OT1/lmr/m/n/10 (+20)
+ (\OML/lmm/m/it/10 A; r\OT1/lmr/m/n/10 (+20) )$
+ []
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 64.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 64.
+
+
+Underfull \vbox (badness 6641) has occurred while \output is active []
+
+ [104]
+Overfull \hbox (0.77225pt too wide) in paragraph at lines 127--128
+\T1/lmtt/m/n/10.95 st_city_state (dependencies, mcv) ON city, state FROM Custom
+ers; ANALYZE Customers;
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [105]
+Underfull \hbox (badness 2680) in paragraph at lines 175--176
+[]\T1/lmr/bx/n/10.95 (+20) Query $[]\OT1/lmr/m/n/10.95 (+20) (2)$\T1/lmr/bx/n/1
+0.95 (+20) : $[]\OT1/lmr/m/n/10.95 (+20) (\OML/lmm/m/it/10.95 C\OT1/lmr/m/n/10.
+95 (+20) [1\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (+20) 2]\OML/lmm/m/it/10.95
+ ; C\OT1/lmr/m/n/10.95 (+20) [2\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (+20) 3
+]) = [](1\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (+20) 1) = \OT1/lmr/bx/n/10.9
+5 (+20) 1$ \T1/lmr/m/n/10.95 (+20) (ex-act!). \T1/lmr/bx/n/10.95 (+20) Query $[
+]\OT1/lmr/m/n/10.95 (+20) (5)$\T1/lmr/bx/n/10.95 (+20) :
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [106])
+(./ch18_mvcc_vacuum.tex [107]
+Chapter 18.
+
+Underfull \hbox (badness 10000) in paragraph at lines 42--42
+[]|\T1/lmr/bx/n/10 (+20) Append-Only
+ []
+
+
+Underfull \hbox (badness 4819) in paragraph at lines 42--42
+\T1/lmr/bx/n/10 (+20) Seg-ment (Or-a-cle,
+ []
+
+[108
+
+]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [109]
+[110]
+Underfull \hbox (badness 10000) in paragraph at lines 141--142
+[]\T1/lmr/bx/n/10.95 (+20) Fix: \T1/lmr/m/n/10.95 (+20) Set table-level \T1/lmt
+t/m/n/10.95 autovacuum_vacuum_scale_factor = 0.01 \T1/lmr/m/n/10.95 (+20) (or \
+T1/lmtt/m/n/10.95 0.0 \T1/lmr/m/n/10.95 (+20) with
+ []
+
+
+Underfull \vbox (badness 7468) has occurred while \output is active []
+
+ [111])
+(./ch19_distributed_2pc_paxos_spanner.tex [112]
+Chapter 19.
+
+Underfull \vbox (badness 1097) has occurred while \output is active []
+
+ [113
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) 2PC over
+ []
+
+
+Underfull \hbox (badness 1237) in paragraph at lines 85--85
+[]|\T1/lmr/m/n/10 (+20) Tolerates mi-nor-ity node/DC fail-ures
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) Google Span-ner
+ []
+
+[114] [115]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 135.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `subscript' on input line 135.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 135.
+
+[116]) (./ch20_newsql_cockroach_calvin_tikv.tex [117]
+Chapter 20.
+[118
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Hardware True-Time
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Hybrid Log-i-cal Clocks
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 75--75
+[]|\T1/lmr/m/n/10 (+20) Deterministic Lock-ing
+ []
+
+
+Underfull \vbox (badness 2547) has occurred while \output is active []
+
+ [119]
+[120]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [121])
+(./ch21_olap_cubes_duckdb_vectorized.tex [122]
+Chapter 21.
+
+Overfull \hbox (18.8681pt too wide) in paragraph at lines 17--18
+[]\T1/lmr/m/n/10.95 (-20) Answering a con-junc-tive star fil-ter such as \T1/lm
+tt/m/n/10.95 DimProd.category = 'Electronics' AND DimDate.year
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [123
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|\T1/lmr/bx/n/10 (+20) Execution
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|\T1/lmr/bx/n/10 (+20) Volcano (Pull,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|\T1/lmr/bx/n/10 (+20) Full-Column
+ []
+
+
+Underfull \hbox (badness 3078) in paragraph at lines 67--67
+[]|\T1/lmr/m/n/10 (+20) Spills full in-ter-me-di-ate columns to
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|\T1/lmr/bx/n/10 (+20) Vectorized
+ []
+
+[124]
+Package pgfplots info on input line 104: Using 'lua backend=false' for axis: xm
+ode=log unsupported (yet).
+ [125]
+Underfull \hbox (badness 2205) in paragraph at lines 153--153
+[]|\T1/lmr/bx/n/10 (+20) OLAP Op-ti-miza-
+ []
+
+
+Underfull \hbox (badness 6625) in paragraph at lines 153--153
+[]|\T1/lmr/bx/n/10 (+20) Selection Vec-tor
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 153--153
+[]|\T1/lmr/m/n/10 (+20) Decompressing low-cardinality
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 153--153
+[]|\T1/lmr/bx/n/10 (+20) Morsel Work
+ []
+
+[126]) (./ch22_stream_processing_flink.tex [127]
+Chapter 22.
+
+Underfull \hbox (badness 10000) in paragraph at lines 40--40
+[]|\T1/lmr/bx/n/10 (+20) Tumbling Win-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 40--40
+[]|\T1/lmr/m/n/10 (+20) Fixed-size, non-overlapping
+ []
+
+
+Underfull \hbox (badness 1565) in paragraph at lines 40--40
+[]|\T1/lmr/m/n/10 (+20) Per-minute IoT sen-sor av-er-ages and
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 40--40
+[]|\T1/lmr/bx/n/10 (+20) Sliding (Hop-
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [128
+
+]
+[129]
+Overfull \hbox (2.75606pt too wide) in paragraph at lines 117--118
+\T1/lmr/m/n/10.95 (-20) complete call-back (\T1/lmtt/m/n/10.95 notifyCheckpoint
+Complete\T1/lmr/m/n/10.95 (-20) ), trig-ger-ing Kafka \T1/lmtt/m/n/10.95 commit
+Transaction()\T1/lmr/m/n/10.95 (-20) . Down-
+ []
+
+[130]
+Overfull \hbox (4.09868pt too wide) in paragraph at lines 127--128
+[]\T1/lmr/bx/n/10.95 (-20) Source Idle-ness De-tec-tion (\T1/lmtt/b/n/10.95 wit
+hIdleness(Duration.ofSeconds(30))\T1/lmr/bx/n/10.95 (-20) ): \T1/lmr/m/n/10.95 
+(-20) Au-to-mat-i-cally marks
+ []
+
+[131]) (./ch23_graph_dbs_cypher_pregel_csr.tex [132]
+Chapter 23.
+[133
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) Graph En-gine
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) OLTP Graph
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) Embedded
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+\T1/lmr/bx/n/10 (+20) WCOJ
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+\T1/lmr/bx/n/10 (+20) (DuckPGQ /
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) BSP An-a-lyt-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+\T1/lmr/bx/n/10 (+20) ics (Pregel /
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [134]
+Underfull \vbox (badness 3058) has occurred while \output is active []
+
+ [135])
+(./ch24_vector_dbs_ann_rag.tex [136]
+Chapter 24.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [137
+
+]
+Underfull \hbox (badness 5475) in paragraph at lines 67--67
+[]|\T1/lmr/m/n/10 (+20) Recall@10 vs.
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|\T1/lmr/bx/n/10 (+20) Flat (Brute
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|$\OT1/lmr/m/n/10 (+20) 100%$ \T1/lmr/m/n/10 (+20) ex-act;
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|$[]$
+ []
+
+
+Underfull \hbox (badness 1454) in paragraph at lines 67--67
+[]|$\OT1/lmr/m/n/10 (+20) 80[]92%$\T1/lmr/m/n/10 (+20) ; high
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|$\OT1/lmr/m/n/10 (+20) 1\OML/lmm/m/it/10 :\OT1/lmr/m/n/10 (+20) 3 \OMS/lmsy/
+m/n/10 ^^B []\OT1/lmr/m/n/10 (+20) 2\OML/lmm/m/it/10 :\OT1/lmr/m/n/10 (+20) 0\O
+MS/lmsy/m/n/10 ^^B$
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+\T1/lmr/m/n/10 (+20) (Vec-tors +
+ []
+
+
+Underfull \hbox (badness 5050) in paragraph at lines 67--67
+\T1/lmr/m/n/10 (+20) namic in-cre-men-tal in-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 67--67
+[]|\T1/lmr/bx/n/10 (+20) DiskANN
+ []
+
+
+Underfull \hbox (badness 2762) in paragraph at lines 67--67
+\T1/lmr/m/n/10 (+20) (PQ) + SSD
+ []
+
+
+Overfull \hbox (18.9052pt too wide) in paragraph at lines 74--76
+\T1/lmtt/m/n/10.95 tenant_id = 42 AND published_at >= '2026-01-01' ORDER BY emb
+edding <=> :q LIMIT 10\T1/lmr/m/n/10.95 (-20) . Fil-
+ []
+
+[138]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [139]
+Underfull \vbox (badness 7832) has occurred while \output is active []
+
+ [140])
+(./ch25_timeseries_spatial_rtrees.tex [141]
+Chapter 25.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [142
+
+]
+Underfull \hbox (badness 2012) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Time-Series Met-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+[]|$\OT1/lmr/m/n/10 (+20) 12\OMS/lmsy/m/n/10 ^^B$ \T1/lmr/m/n/10 (+20) com-pres
+-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) sion; se-quen-tial
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) ap-pend chunks;
+ []
+
+
+Underfull \hbox (badness 1960) in paragraph at lines 92--92
+[]|\T1/lmr/bx/n/10 (+20) R*-Tree (Post-
+ []
+
+
+Underfull \hbox (badness 3758) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) 2D/3D Poly-gons
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Directly in-dexes
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) bound-ing rect-
+ []
+
+
+Underfull \hbox (badness 2302) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) an-gles; zero 1D
+ []
+
+
+Underfull \hbox (badness 3068) in paragraph at lines 92--92
+[]|\T1/lmr/bx/n/10 (+20) Z-Order (Mor-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Multi-dim Lake-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) house Data
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Trivial bit-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) interleaving;
+ []
+
+
+Underfull \hbox (badness 2020) in paragraph at lines 92--92
+[]|\T1/lmr/m/n/10 (+20) Best 2D clus-ter-
+ []
+
+
+Underfull \hbox (badness 1997) in paragraph at lines 92--92
+\T1/lmr/m/n/10 (+20) higher CPU bit-
+ []
+
+[143]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [144]
+[145]) (./ch26_jit_query_compilation.tex [146]
+Chapter 26.
+(/usr/share/texmf-dist/tex/latex/listings/lstlang1.sty
+File: lstlang1.sty 2025/11/14 1.11b listings language file
+)
+(/usr/share/texmf-dist/tex/latex/listings/lstmisc.sty
+File: lstmisc.sty 2025/11/14 1.11b (Carsten Heinz)
+) [147
+
+]
+Underfull \hbox (badness 6741) in paragraph at lines 68--69
+[]\T1/lmr/bx/n/10.95 (+20) SIMD Vec-tor Mask-ing: \T1/lmr/m/n/10.95 (+20) Loads
+ 8 or 16 in-te-gers into a 512-bit AVX-
+ []
+
+
+Underfull \hbox (badness 2065) in paragraph at lines 68--69
+\T1/lmr/m/n/10.95 (+20) 512 reg-is-ter, runs \T1/lmtt/m/n/10.95 _mm512_cmpgt_ep
+i32_mask\T1/lmr/m/n/10.95 (+20) , and ex-tracts sur-viv-ing in-dices via
+ []
+
+
+Underfull \hbox (badness 3525) in paragraph at lines 85--85
+[]|\T1/lmr/m/n/10 (+20) Very easy! Tight uni-form loops
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 85--85
+[]|\T1/lmr/bx/n/10 (+20) Compile Startup
+ []
+
+[148] [149]) (./ch27_cloud_native_storage_iceberg.tex [150]
+Chapter 27.
+
+Overfull \hbox (22.24513pt too wide) in paragraph at lines 11--12
+\T1/lmr/m/n/10.95 (-20) 8KB/16KB dirty pages, (2) doublewrite/full-page-write b
+locks, (3) WAL logs, and (4) bin-logs^^Vmultiplying
+ []
+
+[151
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 68--68
+[]|\T1/lmr/m/n/10 (+20) Independent Vir-tual
+ []
+
+
+Underfull \hbox (badness 1194) in paragraph at lines 68--68
+[]|\T1/lmr/m/n/10 (+20) S3 Par-quet + Man-i-fest
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 68--68
+[]|\T1/lmr/m/n/10 (+20) Engine-agnostic ACID
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 68--68
+\T1/lmr/m/n/10 (+20) snap-shots (Spark,
+ []
+
+[152]
+Overfull \hbox (18.55606pt too wide) in paragraph at lines 116--117
+\T1/lmtt/m/n/10.95 'db.events', strategy => 'sort', sort_order => 'zorder(tenan
+t_id, event_date)') \T1/lmr/m/n/10.95 (-20) com-
+ []
+
+
+Overfull \hbox (16.61273pt too wide) in paragraph at lines 116--117
+\T1/lmr/m/n/10.95 (-20) pacts stream-ing micro-files into $\OT1/lmr/m/n/10.95 (
+-20) 256[]$ \T1/lmr/m/n/10.95 (-20) Z-Ordered Par-quet files, boost-ing down-st
+ream DuckDB/Spark
+ []
+
+[153]
+Underfull \hbox (badness 10000) in paragraph at lines 149--149
+[]|\T1/lmr/bx/n/10 (+20) Aurora Stor-age
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 149--149
+[]|\T1/lmr/bx/n/10 (+20) Snowflake Zero-
+ []
+
+
+Underfull \hbox (badness 6268) in paragraph at lines 149--149
+[]|\T1/lmr/bx/n/10 (+20) Iceberg Po-si-tion
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 149--149
+[]|\T1/lmr/bx/n/10 (+20) Serverless
+ []
+
+[154]) (./ch28_db_privacy_tde_enclaves.tex [155]
+Chapter 28.
+
+Underfull \vbox (badness 1082) has occurred while \output is active []
+
+ [156
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+\T1/lmr/m/n/10 (+20) fails against root
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+[]|\T1/lmr/bx/n/10 (+20) Client-Side
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+[]|\T1/lmr/m/n/10 (+20) Untrusted DB &
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+\T1/lmr/m/n/10 (+20) DBA; leaks fre-
+ []
+
+
+Underfull \hbox (badness 4569) in paragraph at lines 64--64
+[]|\T1/lmr/m/n/10 (+20) All server-side ob-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+[]|\T1/lmr/bx/n/10 (+20) Hardware En-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+[]|\T1/lmr/m/n/10 (+20) Root DBA, OS
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 64--64
+\T1/lmr/m/n/10 (+20) ker-nel, hy-per-vi-sor,
+ []
+
+[157]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [158]
+Underfull \hbox (badness 1005) in paragraph at lines 148--149
+[]\T1/lmr/m/n/10.95 (+20) Property-preserving schemes (DET/OPE) en-able server-
+side in-dex-ing but leak fre-
+ []
+
+) (./ch29_htap_dual_engines.tex [159]
+Chapter 29.
+
+Overfull \hbox (9.64113pt too wide) in paragraph at lines 7--8
+\T1/lmr/m/n/10.95 (-20) data ware-houses (colum-nar Snowflake/ClickHouse) us-in
+g nightly or CDC-based ETL pipelines^^Vsuffering
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 48--48
+[]|\T1/lmr/bx/n/10 (+20) HTAP Ar-chi-tec-
+ []
+
+
+Underfull \hbox (badness 1721) in paragraph at lines 48--48
+[]|\T1/lmr/bx/n/10 (+20) 1. Single-Node
+ []
+
+
+Underfull \hbox (badness 1019) in paragraph at lines 48--48
+\T1/lmr/bx/n/10 (+20) Dual-Format (In-
+ []
+
+
+Underfull \hbox (badness 6094) in paragraph at lines 48--48
+\T1/lmr/m/n/10 (+20) back-ground worker pop-u-lates com-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 48--48
+[]|\T1/lmr/bx/n/10 (+20) 2. Virtual-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 48--48
+\T1/lmr/bx/n/10 (+20) Memory Fork
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 48--48
+\T1/lmr/bx/n/10 (+20) Learner (Dual
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 48--48
+[]|\T1/lmr/m/n/10 (+20) Dedicated OLTP nodes stream
+ []
+
+
+Underfull \hbox (badness 8075) in paragraph at lines 48--48
+\T1/lmr/m/n/10 (+20) Raft/WAL logs asyn-chronously to
+ []
+
+
+Underfull \vbox (badness 1097) has occurred while \output is active []
+
+ [160
+
+]
+Underfull \hbox (badness 10000) in paragraph at lines 72--73
+[]\T1/lmtt/m/n/10.95 SELECT region, SUM(total) FROM Orders WHERE order_date >= 
+'2026-01-01'
+ []
+
+
+Underfull \hbox (badness 1226) in paragraph at lines 72--73
+\T1/lmtt/m/n/10.95 GROUP BY region; $\OMS/lmsy/m/n/10.95 !$ \T1/lmr/m/n/10.95 (
++20) Op-ti-mizer es-ti-mates 60M match-ing rows across 2 columns
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [161]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [162]
+Underfull \hbox (badness 5260) in paragraph at lines 143--143
+[]|\T1/lmr/bx/n/10 (+20) Freshness Guar-
+ []
+
+
+Underfull \hbox (badness 6332) in paragraph at lines 143--143
+[]|\T1/lmr/bx/n/10 (+20) OLTP Tail La-
+ []
+
+[163]) (./ch30_workload_benchmarks_tuning.tex [164]
+Chapter 30.
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/m/n/10 (+20) Workload
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/m/n/10 (+20) Complex
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/m/n/10 (+20) 9 nor-mal-ized ware-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) house/order ta-bles;
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) 5 txns (\T1/lmtt/m/n/10 New-Order\T1/lmr/m/n/10 (+20) ,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmtt/m/n/10 Payment\T1/lmr/m/n/10 (+20) , \T1/lmtt/m/n/10 Delivery\T1/lmr/m
+/n/10 (+20) ,
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/bx/n/10 (+20) tpmC \T1/lmr/m/n/10 (+20) (New-Order
+ []
+
+
+Underfull \hbox (badness 2644) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) txns/min) + p99 la-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/bx/n/10 (+20) QphH \T1/lmr/m/n/10 (+20) (Queries
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) per hour) &
+ []
+
+
+Underfull \hbox (badness 2261) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) dows, \T1/lmtt/m/n/10 ROLLUP\T1/lmr/m/n/10 (+20) , CTEs,
+ []
+
+
+Underfull \hbox (badness 1237) in paragraph at lines 24--24
+[]|\T1/lmr/bx/n/10 (+20) QphDS \T1/lmr/m/n/10 (+20) across 1TB--
+ []
+
+
+Underfull \hbox (badness 5878) in paragraph at lines 24--24
+[]|\T1/lmr/m/n/10 (+20) Cloud KV /
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+[]|\T1/lmr/m/n/10 (+20) Single flat KV ta-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) ble; 6 work-loads:
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 24--24
+\T1/lmr/m/n/10 (+20) A (50R/50W), B
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [165
+
+]
+[166]
+Underfull \hbox (badness 10000) in paragraph at lines 97--97
+[]|\T1/lmr/bx/n/10 (+20) Dominant Wait
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 97--97
+[]|\T1/lmtt/b/n/10 LWLock:WALWrite \T1/lmr/bx/n/10 (+20) /
+ []
+
+
+Underfull \hbox (badness 4792) in paragraph at lines 97--97
+[]|\T1/lmtt/m/n/10 LGWR fsync() \T1/lmr/m/n/10 (+20) bot-tle-neck on slow
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 97--97
+[]|\T1/lmr/m/n/10 (+20) Move WAL to low-latency
+ []
+
+
+Underfull \hbox (badness 6825) in paragraph at lines 97--97
+\T1/lmr/m/n/10 (+20) NVMe, en-able Group Com-mit /
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 97--97
+[]|\T1/lmtt/b/n/10 Lock:tuple \T1/lmr/bx/n/10 (+20) /
+ []
+
+
+Underfull \hbox (badness 1117) in paragraph at lines 97--97
+[]|\T1/lmr/m/n/10 (+20) Partition hot coun-ters into $\OML/lmm/m/it/10 K$ \T1/l
+mr/m/n/10 (+20) sub-
+ []
+
+
+Underfull \hbox (badness 3701) in paragraph at lines 97--97
+\T1/lmr/m/n/10 (+20) buckets or use atomic \T1/lmtt/m/n/10 UPDATE ...
+ []
+
+
+Overfull \hbox (8.26051pt too wide) in paragraph at lines 97--97
+[]|\T1/lmtt/b/n/10 LWLock:BufferMapping| 
+ []
+
+[167] [168]) (./ch31_foundationdb_deterministic_sim.tex [169]
+Chapter 31.
+
+Overfull \hbox (6.81326pt too wide) in paragraph at lines 13--14
+\T1/lmtt/m/n/10.95 k2) \T1/lmr/m/n/10.95 (-20) reads, buffer writes lo-cally vi
+a \T1/lmtt/m/n/10.95 set(k, v) \T1/lmr/m/n/10.95 (-20) and \T1/lmtt/m/n/10.95 c
+learRange(k1, k2)\T1/lmr/m/n/10.95 (-20) , de-clare ex-plicit read/write
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [170
+
+]
+Underfull \vbox (badness 3525) has occurred while \output is active []
+
+ [171]
+(/usr/share/texmf-dist/tex/latex/listings/lstlang1.sty
+File: lstlang1.sty 2025/11/14 1.11b listings language file
+)
+Underfull \hbox (badness 1584) in paragraph at lines 127--127
+[]|\T1/lmr/m/n/10 (+20) Batches client com-mits, ob-tains $\OML/lmm/m/it/10 V[]
+$\T1/lmr/m/n/10 (+20) ,
+ []
+
+
+Underfull \hbox (badness 4144) in paragraph at lines 127--127
+[]|\T1/lmr/m/n/10 (+20) Detects Read/Write con-flicts across
+ []
+
+[172]
+Underfull \hbox (badness 7291) in paragraph at lines 153--153
+[]|\T1/lmr/m/n/10 (+20) Unbundled TLogs + Cen-tral Se-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 153--153
+[]|\T1/lmr/bx/n/10 (+20) Multi-Model
+ []
+
+[173]) (./ch32_lakehouse_parquet_iceberg.tex [174]
+Chapter 32.
+[175
+
+]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 79.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 79.
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [176]
+Underfull \hbox (badness 5345) in paragraph at lines 104--104
+[]|\T1/lmr/bx/n/10 (+20) Parquet Bloom
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 104--104
+[]|\T1/lmr/m/n/10 (+20) High-cardinality un-sorted equal-ity
+ []
+
+[177]
+Underfull \hbox (badness 10000) in paragraph at lines 133--133
+[]|\T1/lmr/m/n/10 (+20) Sequential
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 133--133
+\T1/lmtt/m/n/10 _delta_log/*.json \T1/lmr/m/n/10 (+20) +
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 133--133
+[]|\T1/lmr/m/n/10 (+20) Embedded Time-line /
+ []
+
+[178]) (./ch33_adaptive_learned_indexes.tex [179]
+Chapter 33.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [180
+
+]
+[181]
+Underfull \hbox (badness 10000) in paragraph at lines 100--100
+[]|\T1/lmr/bx/n/10 (+20) Index Struc-
+ []
+
+
+Underfull \hbox (badness 3590) in paragraph at lines 100--100
+[]|\T1/lmr/m/n/10 (+20) Fast OLTP on smooth
+ []
+
+[182]
+Underfull \hbox (badness 10000) in paragraph at lines 125--125
+[]|\T1/lmr/bx/n/10 (+20) Optimization
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 125--125
+[]|\T1/lmr/m/n/10 (+20) Aborts broad-cast or switches to
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 125--125
+[]|\T1/lmr/bx/n/10 (+20) Selective Fil-ter
+ []
+
+
+Underfull \hbox (badness 3260) in paragraph at lines 125--125
+[]|\T1/lmr/bx/n/10 (+20) Join Key Skew
+ []
+
+Package pgfplots info on input line 143: Using 'lua backend=false' for axis: x 
+coord trafo unsupported.
+[183]) (./ch34_incremental_ivm_cdc_dbsp.tex [184]
+Chapter 34.
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 21.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 21.
+
+[185
+
+] [186]
+Underfull \hbox (badness 6300) in paragraph at lines 115--115
+[]|\T1/lmr/m/n/10 (+20) Zero in-cre-men-tal state;
+ []
+
+
+Overfull \hbox (14.07253pt too wide) in paragraph at lines 121--124
+[]\T1/lmr/m/n/10.95 (-20) Consider view $\OML/lmm/m/it/10.95 V \OT1/lmr/m/n/10.
+95 (-20) = []$\T1/lmr/m/n/10.95 (-20) .
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 146--146
+[]|\T1/lmr/bx/n/10 (+20) Timestamp
+ []
+
+[187]
+Overfull \hbox (5.96063pt too wide) in paragraph at lines 161--162
+\T1/lmr/m/n/10.95 (-20) In DBSP, rolling time-window ag-gre-gates (\T1/lmtt/m/n
+/10.95 SUM(amt) OVER (RANGE INTERVAL '1' HOUR PRECEDING)\T1/lmr/m/n/10.95 (-20)
+ )
+ []
+
+) (./ch35_serverless_neon_gpu_sql.tex [188]
+Chapter 35.
+[189
+
+] [190]
+Underfull \hbox (badness 2547) in paragraph at lines 102--102
+[]|\T1/lmr/bx/n/10 (+20) CPU L1 / L2
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 102--102
+[]|\T1/lmr/bx/n/10 (+20) GPU HBM3
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 102--102
+[]|\T1/lmr/bx/n/10 (+20) Local DDR5
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 102--102
+[]|\T1/lmr/bx/n/10 (+20) Local NVMe
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 102--102
+[]|\T1/lmr/bx/n/10 (+20) Cloud Ob-ject
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 129--129
+[]|\T1/lmr/bx/n/10 (+20) System Di-men-
+ []
+
+
+Underfull \hbox (badness 2376) in paragraph at lines 129--129
+[]|\T1/lmr/m/n/10 (+20) Pageserver serves \T1/lmtt/m/n/10 GetPage@LSN \T1/lmr/m
+/n/10 (+20) from
+ []
+
+[191] [192]) (./appA_reference_sheets.tex [193]
 Appendix A.
 
 Underfull \hbox (badness 10000) in paragraph at lines 26--26
@@ -2333,7 +3693,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 64--64
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [67
+ [194
 
 ]
 Underfull \hbox (badness 1189) in paragraph at lines 87--87
@@ -2440,11 +3800,147 @@ Underfull \hbox (badness 10000) in paragraph at lines 167--167
 []|\T1/lmtt/b/n/10 STDDEV_SAMP \T1/lmr/bx/n/10 (+20) /
  []
 
-) (./appB_lab_manual.tex [68] [69] [70]
-Appendix B.
-[71
 
-] [72] [73]
+Underfull \hbox (badness 2591) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) Subsystem / Con-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) HyperLogLog Dis-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|$[] \OT1/lmr/m/n/10 (+20) =
+ []
+
+
+Underfull \hbox (badness 1354) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) Cuckoo Fil-ter Fin-
+ []
+
+
+Underfull \hbox (badness 2073) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) Hybrid Hash Join
+ []
+
+
+Underfull \hbox (badness 3260) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) Spanner True-Time
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|\T1/lmr/m/n/10 (+20) Sleep un-til
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) IVF-PQ Com-pres-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|$\OML/lmm/m/it/10 M$ \T1/lmr/m/n/10 (+20) sub-vectors $\OMS/lmsy/m/n/10 ^^B\
+OT1/lmr/m/n/10 (+20) 8[] =
+ []
+
+
+Underfull \hbox (badness 2293) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) Gorilla Times-tamp
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 195--195
+[]|\T1/lmr/bx/n/10 (+20) WCOJ Tri-an-gle
+ []
+
+
+Underfull \hbox (badness 1789) in paragraph at lines 216--216
+[]|\T1/lmr/bx/n/10 (+20) System / En-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Pebble LSM
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Geo-distributed
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+\T1/lmr/m/n/10 (+20) strongly con-sis-tent
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/bx/n/10 (+20) Google Span-
+ []
+
+
+Underfull \hbox (badness 1371) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Global lin-eariz-able fi-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Embedded
+ []
+
+
+Underfull \hbox (badness 1874) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Push-based Morsel +
+ []
+
+
+Underfull \hbox (badness 1048) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) RocksDB + S3
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Stateful exactly-once
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) S3 Micro-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) Multi-Cluster Elas-tic
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/bx/n/10 (+20) Qdrant /
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/m/n/10 (+20) HNSW /
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+\T1/lmr/m/n/10 (+20) DiskANN +
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 216--216
+[]|\T1/lmr/bx/n/10 (+20) TiDB + Ti-
+ []
+
+) (./appB_lab_manual.tex [195] [196] [197] [198]
+Appendix B.
+[199
+
+] [200] [201]
 Underfull \hbox (badness 10000) in paragraph at lines 256--256
 []|\T1/lmr/bx/n/10 (+20) RDBMS Plan
  []
@@ -2469,13 +3965,13 @@ y 32MB
 
 Underfull \vbox (badness 2213) has occurred while \output is active []
 
- [74])
-(./appC_problems_exams.tex [75]
+ [202]
+[203]) (./appC_problems_exams.tex [204]
 Appendix C.
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [76
+ [205
 
 ]
 Overfull \hbox (0.79077pt too wide) detected at line 68
@@ -2488,20 +3984,36 @@ Overfull \hbox (0.79077pt too wide) detected at line 68
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [77]
+ [206]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [78]
+ [207]
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
- [79]
-Overfull \hbox (21.42265pt too wide) in paragraph at lines 169--170
-[]\T1/lmtt/m/n/10.95 SELECT * FROM Emp e WHERE NOT EXISTS (SELECT 1 FROM Dept d
- WHERE d.did = e.did)\T1/lmr/m/n/10.95 (-20) . \T1/lmtt/m/n/10.95 NOT
+ [208]
+Underfull \hbox (badness 1117) in paragraph at lines 172--174
+\T1/lmr/bx/n/10.95 (+20) Solution: \T1/lmr/m/n/10.95 (+20) The con-cur-rent wri
+ter swaps \T1/lmtt/m/n/10.95 MappingTable[PID] \T1/lmr/m/n/10.95 (+20) from \T1
+/lmtt/m/n/10.95 Addr(Delta10) \T1/lmr/m/n/10.95 (+20) to
  []
 
 
-Overfull \hbox (7.30638pt too wide) in paragraph at lines 185--186
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [209]
+Underfull \hbox (badness 2165) in paragraph at lines 207--209
+[]\T1/lmr/m/n/10.95 (+20) Events ar-rive at a 5-min tum-bling win-dow $\OT1/lmr
+/m/n/10.95 (+20) [12[]00\OML/lmm/m/it/10.95 ; \OT1/lmr/m/n/10.95 (+20) 12[]05)$
+ \T1/lmr/m/n/10.95 (+20) with slack $\OT1/lmr/m/n/10.95 (+20) ^^A = 1[]$\T1/lmr
+/m/n/10.95 (+20) :
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [210]
+[211]
+Overfull \hbox (7.30638pt too wide) in paragraph at lines 265--266
 \T1/lmr/m/n/10.95 (-20) com-mit-ted data (Cas-cade-less). Re-cov-er-able non-AC
 A ex-am-ple: $\OML/lmm/m/it/10.95 W[]\OT1/lmr/m/n/10.95 (-20) (\OML/lmm/m/it/10
 .95 X\OT1/lmr/m/n/10.95 (-20) )\OML/lmm/m/it/10.95 ; R[]\OT1/lmr/m/n/10.95 (-20
@@ -2509,24 +4021,41 @@ A ex-am-ple: $\OML/lmm/m/it/10.95 W[]\OT1/lmr/m/n/10.95 (-20) (\OML/lmm/m/it/10
 ][]$\T1/lmr/m/n/10.95 (-20) . 
  []
 
-[80] [81]
-Overfull \hbox (11.07338pt too wide) in paragraph at lines 227--228
+[212]
+Overfull \hbox (11.07338pt too wide) in paragraph at lines 307--308
 []\T1/lmr/m/n/10.95 (-20) Participant logged \T1/lmtt/m/n/10.95 PREPARED \T1/lm
 r/m/n/10.95 (-20) (\T1/lmtt/m/n/10.95 VOTE_COMMIT\T1/lmr/m/n/10.95 (-20) ) and 
 Co-or-di-na-tor crashes be-fore send-ing \T1/lmtt/m/n/10.95 GLOBAL_COMMIT
  []
 
-[82] [83]
-Underfull \vbox (badness 4001) has occurred while \output is active []
-
- [84]
-Overfull \hbox (6.49057pt too wide) in paragraph at lines 337--338
+[213] [214] [215] [216]
+Overfull \hbox (6.49057pt too wide) in paragraph at lines 417--418
 []\T1/lmr/bx/n/10.95 (-20) Fragmentation: \T1/lmr/m/n/10.95 (-20) Six dis-joint
  minterm frag-ments cross-ing \T1/lmtt/m/n/10.95 region IN {'North','South','We
 st'}
  []
 
-) (./appD_case_studies.tex [85]
+[217]
+Overfull \hbox (7.10033pt too wide) in paragraph at lines 438--439
+[]\T1/lmr/bx/n/10.95 (-20) Ch. 23: \T1/lmr/m/n/10.95 (-20) (1) Ma-te-ri-al-iz-i
+ng 2-hop star pairs hits $\OT1/lmr/m/n/10.95 (-20) ^^B(\OML/lmm/m/it/10.95 E[]\
+OT1/lmr/m/n/10.95 (-20) )$\T1/lmr/m/n/10.95 (-20) ; WCOJ stays $\OMS/lmsy/m/n/1
+0.95 O\OT1/lmr/m/n/10.95 (-20) (\OML/lmm/m/it/10.95 E[]\OT1/lmr/m/n/10.95 (-20)
+ )$\T1/lmr/m/n/10.95 (-20) ; (2) \T1/lmtt/m/n/10.95 V_off=[0,2,3,5]\T1/lmr/m/n/
+10.95 (-20) ,
+ []
+
+[218]
+Underfull \vbox (badness 3557) has occurred while \output is active []
+
+ [219]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [220]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [221])
+(./appD_case_studies.tex [222]
 Appendix D.
 
 Underfull \hbox (badness 1661) in paragraph at lines 60--60
@@ -2538,7 +4067,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 60--60
 []|\T1/lmr/m/n/10 (+20) MongoDB (Doc-u-
  []
 
-[86
+[223
 
 ]
 Underfull \hbox (badness 10000) in paragraph at lines 101--101
@@ -2616,7 +4145,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 101--101
 \T1/lmr/m/n/10 (+20) with Equi-Depth his-tograms and
  []
 
-[87]
+[224]
 Underfull \hbox (badness 10000) in paragraph at lines 135--135
 []|\T1/lmr/bx/n/10 (+20) Query Op-ti-miza-
  []
@@ -2638,7 +4167,7 @@ t af-ter \T1/lmtt/m/n/10.95 GROUP BY c.region\T1/lmr/m/n/10.95 (-20) , adding a
 n ex-tra block-ing \T1/lmtt/m/n/10.95 Sort/Unique
  []
 
-[88] [89]
+[225] [226]
 Underfull \hbox (badness 10000) in paragraph at lines 252--252
 []|\T1/lmr/bx/n/10 (+20) Durability &
  []
@@ -2653,51 +4182,169 @@ Underfull \hbox (badness 3690) in paragraph at lines 252--252
 []|\T1/lmr/m/n/10 (+20) Compaction Storm /
  []
 
-) [90] [91] (./main.aux)
+[227] [228]
+Overfull \hbox (5.18019pt too wide) in paragraph at lines 274--275
+\T1/lmr/m/n/10.95 (-20) quet files par-ti-tioned via Ice-berg hid-den par-ti-ti
+on-ing (\T1/lmtt/m/n/10.95 days(event_ts), bucket(32, tenant_id)\T1/lmr/m/n/10.
+95 (-20) )
+ []
+
+
+Overfull \hbox (4.74509pt too wide) in paragraph at lines 287--288
+[]\T1/lmr/bx/n/10.95 (-20) Remediation: \T1/lmr/m/n/10.95 (-20) En-abled \T1/lm
+tt/m/n/10.95 idle_in_transaction_session_timeout = '5min'\T1/lmr/m/n/10.95 (-20
+) , tuned \T1/lmtt/m/n/10.95 fillfactor
+ []
+
+) (./appE_advanced_labs_sql_plans.tex [229]
+Appendix E.
+[230
+
+] [231] [232]
+Underfull \hbox (badness 10000) in paragraph at lines 287--287
+[]|\T1/lmtt/m/n/10 Hash Semi Join \T1/lmr/m/n/10 (+20) (unnested
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 287--287
+[]|\T1/lmr/m/n/10 (+20) Eliminates $\OML/lmm/m/it/10 O\OT1/lmr/m/n/10 (+20) (\O
+ML/lmm/m/it/10 N[]\OT1/lmr/m/n/10 (+20) )$ \T1/lmr/m/n/10 (+20) Sub-Plan
+ []
+
+
+Underfull \hbox (badness 1584) in paragraph at lines 287--287
+[]|\T1/lmr/m/n/10 (+20) Replaces 3 self-joins with 1
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 287--287
+[]|\T1/lmtt/m/n/10 IXSCAN ->
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 287--287
+[]|\T1/lmtt/m/n/10 Index Only Scan \T1/lmr/m/n/10 (+20) (\T1/lmtt/m/n/10 Heap
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 287--287
+[]|\T1/lmtt/m/n/10 Index Scan using idx_hnsw
+ []
+
+[233]) (./appF_proofs_patterns_qualifying.tex [234]
+Appendix F.
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [235
+
+]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [236]
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 71.
+
+
+Package hyperref Warning: Token not allowed in a PDF string (Unicode):
+(hyperref)                removing `math shift' on input line 71.
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [237]
+Underfull \hbox (badness 4467) in paragraph at lines 142--143
+[]$\OML/lmm/m/it/10.95 T[]$ \T1/lmr/m/n/10.95 (+20) sets $\OML/lmm/m/it/10.95 s
+[] \OMS/lmsy/m/n/10.95 ^^U []$ \T1/lmr/m/n/10.95 (+20) upon co-or-di-na-tor pre
+-pare, and sleeps un-til
+ []
+
+
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [238]
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [239]
+Underfull \hbox (badness 10000) in paragraph at lines 210--210
+[]|\T1/lmr/bx/n/10 (+20) SSI (Cahill /
+ []
+
+
+Underfull \hbox (badness 7963) in paragraph at lines 210--210
+[]|\T1/lmr/bx/n/10 (+20) Dynamo (De-Can-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 210--210
+[]|\T1/lmr/bx/n/10 (+20) Google Span-ner
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 210--210
+[]|\T1/lmr/bx/n/10 (+20) Bw-Tree (Levan-
+ []
+
+
+Underfull \hbox (badness 5787) in paragraph at lines 210--210
+[]|\T1/lmr/bx/n/10 (+20) HyPer / Morsel
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 210--210
+[]|\T1/lmr/bx/n/10 (+20) Amazon Au-rora
+ []
+
+) [240] (./main.aux)
  ***********
 LaTeX2e <2025-11-01>
 L3 programming layer <2026-01-19>
  ***********
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: C62B2D057BB8E6F351F3E11F691BEF20;55175.
+(rerunfilecheck)             Checksum: 2B4392C419E74970C85F8FE822D34B65;152786.
+
  ) 
 Here is how much of TeX's memory you used:
- 50132 strings out of 469515
- 1114649 string characters out of 5470806
- 2291597 words of memory out of 5000000
- 76373 multiletter control sequences out of 15000+600000
- 840977 words of font info for 484 fonts, out of 8000000 for 9000
+ 54716 strings out of 469515
+ 1182932 string characters out of 5470806
+ 2356118 words of memory out of 5000000
+ 79419 multiletter control sequences out of 15000+600000
+ 862041 words of font info for 590 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 103i,21n,111p,1001b,2274s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 103i,21n,111p,1079b,2333s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texmf-dist/fonts/type1/public/lm/lmbx10.pfb></usr/share/texmf-dis
 t/fonts/type1/public/lm/lmbx7.pfb></usr/share/texmf-dist/fonts/type1/public/lm/
-lmbx8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmbxi10.pfb></usr/share/
-texmf-dist/fonts/type1/public/lm/lmex10.pfb></usr/share/texmf-dist/fonts/type1/
-public/lm/lmmi10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi5.pfb></u
-sr/share/texmf-dist/fonts/type1/public/lm/lmmi6.pfb></usr/share/texmf-dist/font
-s/type1/public/lm/lmmi7.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi8.
-pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi9.pfb></usr/share/texmf-di
-st/fonts/type1/public/lm/lmr10.pfb></usr/share/texmf-dist/fonts/type1/public/lm
-/lmr5.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr6.pfb></usr/share/tex
-mf-dist/fonts/type1/public/lm/lmr7.pfb></usr/share/texmf-dist/fonts/type1/publi
-c/lm/lmr8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr9.pfb></usr/share
-/texmf-dist/fonts/type1/public/lm/lmri10.pfb></usr/share/texmf-dist/fonts/type1
-/public/lm/lmss10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmss12.pfb><
-/usr/share/texmf-dist/fonts/type1/public/lm/lmss8.pfb></usr/share/texmf-dist/fo
-nts/type1/public/lm/lmss9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmss
-bx10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmsso9.pfb></usr/share/te
-xmf-dist/fonts/type1/public/lm/lmsy10.pfb></usr/share/texmf-dist/fonts/type1/pu
-blic/lm/lmsy6.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmsy7.pfb></usr/
-share/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></usr/share/texmf-dist/fonts/t
-ype1/public/lm/lmsy9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmtk10.pf
-b></usr/share/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></usr/share/texmf-dis
-t/fonts/type1/public/lm/lmtt8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/
-lmtt9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmtti10.pfb></usr/share/
-texmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
-Output written on main.pdf (101 pages, 1170519 bytes).
+lmbx8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmbx9.pfb></usr/share/te
+xmf-dist/fonts/type1/public/lm/lmbxi10.pfb></usr/share/texmf-dist/fonts/type1/p
+ublic/lm/lmex10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi10.pfb></u
+sr/share/texmf-dist/fonts/type1/public/lm/lmmi12.pfb></usr/share/texmf-dist/fon
+ts/type1/public/lm/lmmi5.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi6
+.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmmi7.pfb></usr/share/texmf-d
+ist/fonts/type1/public/lm/lmmi8.pfb></usr/share/texmf-dist/fonts/type1/public/l
+m/lmmi9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr10.pfb></usr/share/
+texmf-dist/fonts/type1/public/lm/lmr12.pfb></usr/share/texmf-dist/fonts/type1/p
+ublic/lm/lmr5.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr6.pfb></usr/s
+hare/texmf-dist/fonts/type1/public/lm/lmr7.pfb></usr/share/texmf-dist/fonts/typ
+e1/public/lm/lmr8.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmr9.pfb></u
+sr/share/texmf-dist/fonts/type1/public/lm/lmri10.pfb></usr/share/texmf-dist/fon
+ts/type1/public/lm/lmss10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmss
+12.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmss8.pfb></usr/share/texmf
+-dist/fonts/type1/public/lm/lmss9.pfb></usr/share/texmf-dist/fonts/type1/public
+/lm/lmssbx10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmsso9.pfb></usr/
+share/texmf-dist/fonts/type1/public/lm/lmsy10.pfb></usr/share/texmf-dist/fonts/
+type1/public/lm/lmsy6.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmsy7.pf
+b></usr/share/texmf-dist/fonts/type1/public/lm/lmsy8.pfb></usr/share/texmf-dist
+/fonts/type1/public/lm/lmsy9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/l
+mtk10.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmtt10.pfb></usr/share/t
+exmf-dist/fonts/type1/public/lm/lmtt8.pfb></usr/share/texmf-dist/fonts/type1/pu
+blic/lm/lmtt9.pfb></usr/share/texmf-dist/fonts/type1/public/lm/lmtti10.pfb></us
+r/share/texmf-dist/fonts/type1/public/amsfonts/symbols/msam10.pfb></usr/share/t
+exmf-dist/fonts/type1/public/amsfonts/symbols/msbm10.pfb>
+Output written on main.pdf (256 pages, 2082374 bytes).
 PDF statistics:
- 2302 PDF objects out of 2487 (max. 8388607)
- 2077 compressed objects within 21 object streams
- 922 named destinations out of 1000 (max. 500000)
- 122701 words of extra memory for PDF output out of 128383 (max. 10000000)
+ 5344 PDF objects out of 6186 (max. 8388607)
+ 4925 compressed objects within 50 object streams
+ 2189 named destinations out of 2487 (max. 500000)
+ 132829 words of extra memory for PDF output out of 154059 (max. 10000000)
 

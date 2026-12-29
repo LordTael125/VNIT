@@ -1,0 +1,207 @@
+% ==============================================================================
+% Chapter 25: Ensemble Learning (Bagging, Random Forests, AdaBoost, XGBoost, Stacking)
+% ==============================================================================
+\chapter{Ensemble Learning: Bagging, Boosting, and Stacking}
+\label{ch:ensembles}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 6 | CO1, CO3, CO4, CO5)}
+\textbf{Topics Covered:} Condorcet Jury Theorem and Bias--Variance--Covariance decomposition; \textbf{Bagging} \& \textbf{Random Forests} (Out-of-Bag error, feature subsampling); \textbf{AdaBoost} (Freund--Schapire weight update, exponential error bound proof, full numerical trace); \textbf{Gradient Boosting (GBM / XGBoost)} second-order gain \& regularization; \textbf{Stacking} (meta-learner with out-of-fold predictions).\\
+\textbf{Learning Outcomes:} Prove why bagging cuts variance and boosting cuts bias (VNIT 2022 Endsem Q4c), execute AdaBoost sample weight updates by hand, and derive XGBoost split gain.
+\end{notebox}
+
+\section{Why Ensembles Work: Diversity and Variance Reduction}
+
+Suppose $M$ classifiers each achieve independent error $p < 0.5$ on a binary task. By the \textbf{Condorcet Jury Theorem}, majority voting errs only if at least $\lceil M/2 \rceil$ classifiers err simultaneously, driving ensemble error exponentially toward $0$ as $M \to \infty$.
+
+More realistically, for $M$ correlated predictors $\{f_1, \dots, f_M\}$ with identical variance $\sigma^2$ and average pairwise correlation $\rho$, the variance of their average $\bar{f} = \frac{1}{M}\sum_{m=1}^M f_m$ is:
+\[
+\Var(\bar{f}) = \rho \sigma^2 + \frac{1 - \rho}{M} \sigma^2.
+\]
+Notice: the second term vanishes as $M \to \infty$, while the irreducible floor $\rho \sigma^2$ highlights why \textbf{decorrelating base learners} (diversity!) is critical.
+
+\section{Bagging and Random Forests (Variance Reduction)}
+
+\begin{itemize}
+    \item \textbf{Bagging (Bootstrap Aggregating --- Breiman, 1996):} Draws $B$ bootstrap datasets $\calD_b^*$ of size $n$ by sampling with replacement from $\calD$, trains one high-variance base model (typically an unpruned Decision Tree) on each $\calD_b^*$, and averages predictions (or majority-votes). Because each bootstrap sample omits $(1 - 1/n)^n \approx e^{-1} \approx \mathbf{36.8\%}$ of training rows, those \textbf{Out-Of-Bag (OOB)} samples give a free internal validation error estimate!
+    \item \textbf{Random Forests (Breiman, 2001):} When a few strong predictors dominate, standard bagged trees all split similarly near the root (high $\rho$). Random Forests force decorrelation by considering only a random subset of $m \approx \sqrt{d}$ features (classification) or $m \approx d/3$ (regression) at each candidate tree split, lowering $\rho$ without increasing bias noticeably.
+\end{itemize}
+
+\section{Boosting and the AdaBoost Algorithm (Bias Reduction)}
+
+Unlike Bagging (parallel, independent, reduces variance), \textbf{Boosting} trains weak learners \textit{sequentially}, forcing each new learner $h_t$ to focus on samples misclassified by previous learners---progressively \textbf{reducing bias}!
+
+\begin{algobox}{AdaBoost (Adaptive Boosting --- Freund \& Schapire, 1997)}
+Given $\{(\vx_i, y_i)\}_{i=1}^n$ with $y_i \in \{-1, +1\}$, initialize uniform weights $w_i^{(1)} = \frac{1}{n}$.
+For $t = 1, \dots, T$:
+\begin{enumerate}
+    \item Train weak learner $h_t: \calX \to \{-1, +1\}$ minimizing weighted error $\epsilon_t = \sum_{i=1}^n w_i^{(t)} \mathbb{I}[h_t(\vx_i) \neq y_i]$ (requiring $\epsilon_t < 0.5$).
+    \item Compute learner voting weight: $\alpha_t = \frac{1}{2} \ln\!\left(\frac{1 - \epsilon_t}{\epsilon_t}\right)$.
+    \item Update and renormalize sample weights:
+    \[
+    w_i^{(t+1)} = \frac{w_i^{(t)} \exp\bigl(-\alpha_t y_i h_t(\vx_i)\bigr)}{Z_t}, \qquad Z_t = \sum_{j=1}^n w_j^{(t)} \exp\bigl(-\alpha_t y_j h_t(\vx_j)\bigr).
+    \]
+\end{enumerate}
+Final classifier: $H(\vx) = \sign\!\left(\sum_{t=1}^T \alpha_t h_t(\vx)\right)$.
+\end{algobox}
+
+\begin{thmbox}{AdaBoost Exponential Training Error Bound}
+Unrolling the normalization factors yields $w_i^{(T+1)} = \frac{1}{n \prod_{t=1}^T Z_t}\exp\bigl(-y_i \sum_{t=1}^T \alpha_t h_t(\vx_i)\bigr)$. Since $\mathbb{I}[H(\vx_i) \neq y_i] \le \exp(-y_i \sum_t \alpha_t h_t(\vx_i))$, summing over $i$ gives:
+\[
+\frac{1}{n}\sum_{i=1}^n \mathbb{I}[H(\vx_i) \neq y_i] \le \prod_{t=1}^T Z_t = \prod_{t=1}^T 2\sqrt{\epsilon_t(1-\epsilon_t)} \le \exp\!\left(-2\sum_{t=1}^T \gamma_t^2\right), \quad \gamma_t = \tfrac{1}{2} - \epsilon_t.
+\]
+Hence training error drops \textbf{exponentially fast} whenever each weak learner beats random guessing ($\gamma_t > 0$)!
+\end{thmbox}
+
+\begin{exbox}{Hand Trace: One Round of AdaBoost}
+Suppose $n=5$ samples have initial weights $w_i^{(1)} = 0.20$. Decision stump $h_1$ misclassifies sample 4 alone ($\epsilon_1 = 0.20$):
+\begin{enumerate}
+    \item Learner weight: $\alpha_1 = \frac{1}{2}\ln\frac{0.80}{0.20} = \frac{1}{2}\ln(4) = \ln 2 \approx \mathbf{0.6931}$.
+    \item Note $e^{-\alpha_1} = \frac{1}{2}$ (correct samples) and $e^{+\alpha_1} = 2$ (misclassified sample 4).
+    \item Normalization $Z_1 = 4(0.20 \times 0.5) + 1(0.20 \times 2.0) = 0.40 + 0.40 = 0.80$ (verifying $Z_1 = 2\sqrt{0.2\cdot 0.8} = 0.80$!).
+    \item New weights: correct samples $1,2,3,5$ drop to $\frac{0.10}{0.80} = \mathbf{0.125}$ (summing to $0.50$), while misclassified sample 4 jumps to $\frac{0.40}{0.80} = \mathbf{0.500}$!
+\end{enumerate}
+\end{exbox}
+
+\section{Gradient Boosting (GBM / XGBoost) and Stacking}
+
+\begin{itemize}
+    \item \textbf{Gradient Boosting (Friedman, 2001):} Generalizes boosting to arbitrary differentiable losses $\ell(y_i, F(\vx_i))$ via functional gradient descent: each tree $h_m(\vx)$ fits the negative pseudo-residuals $r_{im} = -\left[\frac{\partial \ell(y_i, F(\vx_i))}{\partial F(\vx_i)}\right]_{F=F_{m-1}}$ (which equal $y_i - F_{m-1}(\vx_i)$ for MSE!).
+    \item \textbf{XGBoost (Chen \& Guestrin, 2016):} Uses a second-order Taylor expansion with gradient $g_i = \partial_{\hat{y}}\ell$, Hessian $h_i = \partial^2_{\hat{y}}\ell$, and regularized leaf penalty $\gamma T + \frac{\lambda}{2}\sum_j w_j^2$, yielding exact optimal leaf weights $w_j^* = -\frac{\sum_{i \in I_j} g_i}{\sum_{i \in I_j} h_i + \lambda}$ and split gain:
+    \[
+    \mathrm{Gain} = \frac{1}{2}\left[\frac{G_L^2}{H_L + \lambda} + \frac{G_R^2}{H_R + \lambda} - \frac{(G_L+G_R)^2}{H_L + H_R + \lambda}\right] - \gamma.
+    \]
+    \item \textbf{Stacking (Stacked Generalization --- Wolpert, 1992):} Combines *heterogeneous* base learners (e.g., SVM + Random Forest + MLP) by training a \textbf{meta-learner} (e.g., Logistic/Ridge Regression) on \textbf{out-of-fold cross-validated predictions} of level-0 models (preventing data leakage!).
+\end{itemize}
+
+\begin{pyqbox}{VNIT PYQ Corner (2022 Endsem Q4c \& 2018 Endsem Q5d)}
+\textbf{PYQ:} \textit{``Bagging decreases the variance, boosting decreases the bias and the stacking improves prediction.'' Justify this statement with examples.}\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{Bagging $\to$ Lowers Variance:} Averaging $B$ deep unpruned trees trained on independent bootstrap resamples reduces prediction variance by $\sim 1/B$ (or $\rho\sigma^2$) while preserving low bias (e.g., Random Forests).
+    \item \textbf{Boosting $\to$ Lowers Bias:} Sequentially adding shallow weak learners (stumps) fitted to misclassified weights or negative loss residuals enriches effective model capacity step-by-step, driving down systematic bias (e.g., AdaBoost, XGBoost).
+    \item \textbf{Stacking $\to$ Improves Overall Prediction:} Learns optimal context-dependent weights via a level-1 meta-model over diverse level-0 architectures (e.g., combining linear, kernel, and tree models via 5-fold out-of-fold features), capturing complementary inductive biases.
+\end{itemize}
+\end{pyqbox}
+
+\section{Worked Trace: XGBoost Second-Order Split Gain}
+
+\begin{exbox}{Hand Calculation: XGBoost Optimal Leaf Weight \& Split Gain}
+Consider 4 samples in a node under squared error $\ell(y, \hat{y}) = \frac{1}{2}(y - \hat{y})^2$, where $g_i = \hat{y}_i - y_i$ and $h_i = 1$. Suppose current residuals give $g = [-2, -1, +1, +2]$ and $h = [1, 1, 1, 1]$, with regularization $\lambda = 1.0, \gamma = 0.5$.
+Evaluate splitting into $I_L = \{1, 2\}$ ($G_L = -3, H_L = 2$) and $I_R = \{3, 4\}$ ($G_R = +3, H_R = 2$):
+\begin{itemize}
+    \item Parent score: $\frac{(G_L+G_R)^2}{H_L+H_R+\lambda} = \frac{0^2}{5} = 0$.
+    \item Left \& Right scores: $\frac{(-3)^2}{2+1} = 3.0$, $\frac{(+3)^2}{2+1} = 3.0$.
+    \item Split Gain: $\mathrm{Gain} = \frac{1}{2}[3.0 + 3.0 - 0] - 0.5 = \mathbf{2.5} > 0 \implies$ Accept split!
+    \item Optimal leaf weights: $w_L^* = -\frac{-3}{2+1} = \mathbf{+1.0}$, $w_R^* = -\frac{+3}{2+1} = \mathbf{-1.0}$.
+\end{itemize}
+\end{exbox}
+
+\section{Ensemble Architecture Visual Comparison}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    % Bagging parallel
+    \node[blk, minimum width=2.3cm] (d1) {Data $\calD$};
+    \node[blkblue, above right=0.35cm and 0.9cm of d1, minimum width=2.3cm] (b1) {Tree 1 ($\calD_1^*$)};
+    \node[blkblue, right=0.9cm of d1, minimum width=2.3cm] (b2) {Tree 2 ($\calD_2^*$)};
+    \node[blkblue, below right=0.35cm and 0.9cm of d1, minimum width=2.3cm] (bm) {Tree $B$ ($\calD_B^*$)};
+    \node[blkgreen, right=0.9cm of b2, minimum width=2.3cm] (avg) {Majority / Mean\\(Low Variance)};
+    \draw[arr] (d1.east) -- (b1.west);
+    \draw[arr] (d1.east) -- (b2.west);
+    \draw[arr] (d1.east) -- (bm.west);
+    \draw[arr] (b1.east) -- (avg.west);
+    \draw[arr] (b2.east) -- (avg.west);
+    \draw[arr] (bm.east) -- (avg.west);
+
+    % Boosting sequential
+    \node[blkamber, below=1.7cm of d1, minimum width=2.1cm] (s1) {Stump $h_1$\\(weights $w^{(1)}$)};
+    \node[blkamber, right=0.8cm of s1, minimum width=2.1cm] (s2) {Stump $h_2$\\(weights $w^{(2)}$)};
+    \node[blkamber, right=0.8cm of s2, minimum width=2.1cm] (st) {Stump $h_T$\\(weights $w^{(T)}$)};
+    \node[blkpurple, right=0.8cm of st, minimum width=2.5cm] (sum) {$\sign(\sum \alpha_t h_t)$\\(Low Bias)};
+    \draw[arr] (s1) -- node[above, font=\tiny] {$w^{(2)}$} (s2);
+    \draw[darr] (s2) -- (st);
+    \draw[arr] (st) -- (sum);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Parallel Bootstrap Bagging (top) vs.\ Sequential Reweighted Boosting (bottom).}
+\label{fig:bagging_vs_boosting}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.4cm, height=4.7cm,
+    xlabel={Boosting Rounds $T$},
+    ylabel={Training Error Upper Bound},
+    xmin=1, xmax=30, ymin=0, ymax=1.0,
+    legend pos=north east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlAccent, ultra thick, smooth, domain=1:30, samples=50] {exp(-2*(0.08^2)*x)};
+    \addlegendentry{Weak edge $\gamma = 0.08$ ($\epsilon_t=0.42$)}
+    \addplot[color=mlSecondary, ultra thick, smooth, domain=1:30, samples=50] {exp(-2*(0.15^2)*x)};
+    \addlegendentry{Moderate edge $\gamma = 0.15$ ($\epsilon_t=0.35$)}
+    \addplot[color=mlGreen, ultra thick, smooth, domain=1:30, samples=50] {exp(-2*(0.25^2)*x)};
+    \addlegendentry{Strong edge $\gamma = 0.25$ ($\epsilon_t=0.25$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Exponential Decay of AdaBoost Training Error Upper Bound $\exp(-2\sum_{t=1}^T \gamma_t^2)$ Across Rounds.}
+\label{fig:adaboost_bound}
+\end{figure}
+
+\section{Python Implementation: AdaBoost Weights \& Stacking Pipeline}
+
+\begin{lstlisting}[caption={Chapter 25: AdaBoost Update Verification and Sklearn Stacking Classifier}]
+import numpy as np
+from sklearn.ensemble import StackingClassifier, RandomForestClassifier, GradientBoostingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+
+# AdaBoost 1-step weight verification (Example 25.1)
+eps = 0.20
+alpha = 0.5 * np.log((1 - eps) / eps)
+w = np.full(5, 0.20)
+margins = np.array([1, 1, 1, -1, 1])  # sample 4 misclassified
+w_new = w * np.exp(-alpha * margins)
+w_new /= w_new.sum()
+print(f"alpha={alpha:.4f}, updated weights={np.round(w_new, 3)}")
+
+stack = StackingClassifier(
+    estimators=[("rf", RandomForestClassifier(50)), ("gb", GradientBoostingClassifier()), ("svc", SVC(probability=True))],
+    final_estimator=LogisticRegression(), cv=5
+)
+\end{lstlisting}
+
+\begin{notebox}{Chapter 25 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{Bagging / Random Forests} average parallel bootstrap trees (leaving $\sim 36.8\%$ OOB samples) to reduce \textbf{variance}.
+    \item \textbf{Boosting (AdaBoost / GBM / XGBoost)} trains sequential weak learners to reduce \textbf{bias}, driving training error down exponentially whenever $\epsilon_t < 0.5$.
+    \item \textbf{XGBoost} optimizes second-order Taylor gains with leaf regularization $\gamma T + \frac{\lambda}{2}\|\vw\|^2$.
+    \item \textbf{Stacking} combines heterogeneous level-0 models via a level-1 meta-learner trained strictly on out-of-fold predictions.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Margin Theory in Boosting \& CatBoost Ordered Splits}
+
+\begin{enumerate}
+    \item \textbf{Why AdaBoost Rarely Overfits After Zero Training Error:} Remarkably, continuing to run AdaBoost well after training error reaches $0\%$ often *continues to improve* test accuracy! Schapire et al.\ (1998) proved this via \textbf{margin distribution theory}: subsequent rounds keep increasing the normalized classification margin $\frac{y_i \sum_t \alpha_t h_t(\vx_i)}{\sum_t \alpha_t}$ on training points, tightening generalization bounds identically to SVMs.
+    \item \textbf{CatBoost Ordered Target Encoding:} Standard GBDT target-encoding of high-cardinality categorical columns (e.g., Merchant ID) leaks target values into splits (\textbf{prediction shift}). \textbf{CatBoost} computes target statistics strictly using random permutations of preceding rows (\textbf{Ordered Boosting}) and uses symmetric oblivious decision trees for ultra-fast CPU inference.
+    \item \textbf{Extra-Trees (Extremely Randomized Trees):} Draws split thresholds uniformly at random for each candidate feature instead of searching exact optimal cuts, slashing training time and lowering variance even further than Random Forests.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{25.\arabic*}]
+    \item Prove that in any bootstrap sample of size $n$, the probability an instance is Out-Of-Bag approaches $e^{-1} \approx 0.368$ as $n \to \infty$.
+    \item Compute two rounds of AdaBoost by hand on 4 points where $h_1$ errs on $x_1$ and $h_2$ errs on $x_4$.
+    \item Explain why Random Forests use shallow/deep unpruned trees whereas Gradient Boosted Trees use shallow trees (depth 3--6) with small learning rate $\nu \in [0.01, 0.1]$.
+    \item Explain why Stacking must generate level-1 meta-features using $k$-fold out-of-fold predictions rather than in-sample training predictions.
+    \item Derive the optimal XGBoost leaf weight $w_j^*$ from $\sum_{i \in I_j}(g_i w_j + \frac{1}{2} h_i w_j^2) + \frac{\lambda}{2}w_j^2$.
+    \item Explain how \textbf{LightGBM} accelerates gradient boosting via Gradient-based One-Side Sampling (GOSS) and Exclusive Feature Bundling (EFB).
+    \item Contrast AdaBoost vs.\ Gradient Boosting when training labels contain $10\%$ random label noise (outliers).
+\end{enumerate}

@@ -1,0 +1,172 @@
+% ==============================================================================
+% CHAPTER 25: TIME-SERIES COMPRESSION (GORILLA) & SPATIAL R-TREES / CURVES
+% ==============================================================================
+\chapter{Time-Series Compression (Gorilla) \& Spatial R-Trees / Space Curves}
+\label{ch:timeseries_spatial}
+
+IoT telemetry, observability metrics (Prometheus, InfluxDB, TimescaleDB), and geospatial ridesharing/GIS workloads (PostGIS) challenge standard B+ Trees because data arrives monotonically in time or spans 2D/3D coordinates without a single natural 1D sort order. Specialized databases solve these workloads using \textbf{Gorilla Time-Series Compression}, \textbf{R-Trees / R*-Trees}, and \textbf{Z-Order / Hilbert Space-Filling Curves}.
+
+\section{Time-Series Engines: Gorilla Delta-of-Delta \& XOR Floating-Point Compression}
+
+Time-series streams append immutable $(metric\_id, timestamp, float64\_value)$ points at millions of writes per second. Facebook's \textbf{Gorilla (Pelkonen et al., 2015)} achieves a $12\times$ compression ratio ($16\text{ bytes} \to \mathbf{1.37\text{ bytes/point}}$) in RAM using two bit-packed encodings:
+
+\begin{algobox}{Gorilla Dual-Stream Bit Compression (Timestamps + IEEE-754 Doubles)}
+\begin{enumerate}
+    \item \textbf{Timestamps via Delta-of-Delta:} Regular sensors emit every $60\text{ s}$ with slight jitter ($59, 61, 60$). Compute second-order differences $D = (t_n - t_{n-1}) - (t_{n-1} - t_{n-2})$:
+    \begin{itemize}
+        \item If $D = 0$ (exact cadence!): emit just \textbf{1 bit} (\texttt{0}).
+        \item If $D \in [-63, 64]$: emit \texttt{10} + 7-bit signed $D$ (9 bits total).
+        \item Larger ranges use prefix \texttt{110} (+9b), \texttt{1110} (+12b), or \texttt{1111} (+32b).
+    \end{itemize}
+    \item \textbf{Floating-Point Values via XOR Trailing-Zero Reuse:} Sensor temperatures or CPU loads change slowly, sharing identical IEEE-754 sign, exponent, and upper mantissa bits! Compute $X = v_n \oplus v_{n-1}$:
+    \begin{itemize}
+        \item If $X = 0$ (unchanged value): emit \textbf{1 bit} (\texttt{0}).
+        \item Otherwise emit \texttt{1} + check if meaningful non-zero bits fall inside the previous value's $(\text{leading\_zeros}, \text{meaningful\_len})$ window; if yes, emit \texttt{0} + only those meaningful bits; if not, emit \texttt{1} + 5-bit leading count + 6-bit length + meaningful bits!
+    \end{itemize}
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Tracing Gorilla Delta-of-Delta Timestamp Encoding}
+Suppose a server reports CPU metrics at timestamps $t = [0, 60, 120, 181, 241]$:
+\begin{center}
+\small
+\begin{tabular}{cccccl}
+\toprule
+\textbf{Index} & \textbf{$t_n$} & \textbf{First Delta ($t_n - t_{n-1}$)} & \textbf{Delta-of-Delta ($D$)} & \textbf{Bits Emitted} & \textbf{Bit Cost} \\
+\midrule
+0--1 & $0, 60$ & $60$ & (Header + 14b delta) & Baseline & $78$ bits \\
+2 & $120$ & $60$ & $60 - 60 = 0$ & \texttt{0} & \textbf{1 bit} \\
+3 & $181$ & $61$ & $61 - 60 = +1$ & \texttt{10 0000001} & \textbf{9 bits} \\
+4 & $241$ & $60$ & $60 - 61 = -1$ & \texttt{10 1111111} & \textbf{9 bits} \\
+\bottomrule
+\end{tabular}
+\end{center}
+Across 2 hours ($120$ samples/series), Gorilla compresses 960 bytes of raw 64-bit timestamps down to $\sim 20\text{ bytes}$!
+\end{examplebox}
+
+\section{Spatial Indexing: R-Trees, R*-Trees \& GiST}
+
+A 1D B+ Tree on \texttt{(lat, lon)} fails range queries like \texttt{WHERE lat BETWEEN 21.1 AND 21.2 AND lon BETWEEN 79.0 AND 79.1} because points close in \texttt{lon} are scattered across different \texttt{lat} leaf pages! Spatial databases (PostGIS) use \textbf{R-Trees (Guttman, 1984)} and \textbf{R*-Trees (Beckmann et al., 1990)}---balanced height-hierarchical trees grouping objects by \textbf{Minimum Bounding Rectangles (MBRs)}:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=3.1cm] (root) {\textbf{R-Tree Root}\\ \texttt{MBR\_West}, \texttt{MBR\_East}};
+    \node[blkgreen, below left=0.8cm and 0.3cm of root, minimum width=3.3cm] (l1) {\textbf{Leaf $L_1$ (\texttt{MBR\_West})}\\Polygons $P_1, P_2$ (Nagpur West)};
+    \node[blkamber, below right=0.8cm and 0.3cm of root, minimum width=3.3cm] (l2) {\textbf{Leaf $L_2$ (\texttt{MBR\_East})}\\Polygons $P_3, P_4$ (Airport)};
+    \draw[arr] (root.south west) -- (l1.north);
+    \draw[arr] (root.south east) -- (l2.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{R-Tree Bounding-Box Hierarchy Pruning Non-Intersecting Spatial Subtrees in $\bigO(\log N)$ Average Time.}
+\label{fig:ch25_rtree}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Search Pruning:} A spatial window query $Q$ descends \textit{only} child branches whose MBR intersects $Q$. Unlike B+ Trees, sibling MBRs \textbf{may overlap}, so worst-case search can follow multiple branches unless splits minimize overlap.
+    \item \textbf{R*-Tree Improvements:} Classic R-Trees minimize only MBR area; \textbf{R*-Trees} simultaneously minimize \textbf{MBR overlap}, \textbf{perimeter (margin)}, and \textbf{area}, and perform \textbf{Forced Reinsertion} of $30\%$ of entries on overflow before splitting---cutting spatial query I/O by $40\%\text{--}70\%$!
+\end{itemize}
+
+\section{Space-Filling Curves: Z-Order (Morton) vs. Hilbert Curves}
+
+Analytical lakehouses (Delta Lake, Apache Iceberg, Hudi) and key-value stores (GeoMesa, DynamoDB) lack native R-Trees and instead map 2D/multi-dimensional coordinates $(x, y)$ onto a single 1D sorted B+ Tree or Parquet key using \textbf{Space-Filling Curves}:
+\begin{itemize}
+    \item \textbf{Z-Order (Morton Code):} Interleaves the binary bits of $x$ and $y$! For $x = \texttt{10}_2$ (2) and $y = \texttt{11}_2$ (3), Morton code $= \texttt{1101}_2 = 13$. Fast bitwise calculation, preserves 2D locality well, though suffers occasional large Z-jumps across quadrant boundaries.
+    \item \textbf{Hilbert Curve:} Recursively rotates quadrants so consecutive 1D codes are \textit{always} unit-adjacent in 2D space—achieving superior spatial clustering ($20\%\text{--}30\%$ fewer Parquet Row Group reads on 2D range queries than Z-Order!).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.8cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Index / Encoding & Primary Domain & Locality & Write / Query Trade-Off \\
+\midrule
+Gorilla (Delta$^2$ + XOR) & Time-Series Metrics & $12\times$ compression; sequential append chunks; no random point updates. \\
+R*-Tree (PostGIS GiST) & 2D/3D Polygons \& Points & Directly indexes bounding rectangles; zero 1D distortion; hard to shard. \\
+Z-Order (Morton) & Multi-dim Lakehouse Data Skipping & Trivial bit-interleaving; extends easily to 3--5 dimensions in Parquet/Iceberg. \\
+Hilbert Curve & 2D/3D Spatial & Best 2D clustering (zero jumps); higher CPU bit-rotation cost than Z-Order. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Time-Series and Multi-Dimensional Spatial Indexing Techniques.}
+\label{tab:ch25_spatial}
+\end{table}
+
+\begin{pitfallbox}{Curse of High-Dimensional Z-Ordering \& MBR Overlap}
+Z-Ordering works excellently across 2--4 columns (e.g., \texttt{(tenant\_id, event\_date, region)}) in Iceberg/Delta Lake compaction, but degrades rapidly beyond 5--6 columns because bit interleaving dilutes selectivity per dimension! Similarly, an R-Tree storing a single huge diagonal polygon (like an interstate highway) inflates its parent MBR across the entire map, causing massive false-positive overlap (mitigated by clipping large geometries or PostGIS \texttt{ST\_Subdivide}).
+\end{pitfallbox}
+
+\section{TimescaleDB Hypertables \& PostGIS Spatial Join Pipeline}
+
+While specialized engines like Gorilla and Prometheus keep hot time-series rings in RAM, relational time-series engines like \textbf{TimescaleDB} automatically partition tables into 2D time+space \textbf{Chunks (Hypertables)} inside PostgreSQL—keeping active B+ Tree indexes of the latest 24-hour chunk pinned in \texttt{shared\_buffers} while compressing older immutable chunks into Gorilla-encoded columnar segments ($90\%+$ disk savings)!
+
+\begin{examplebox}{PostGIS R-Tree (\texttt{GiST}) Spatial Proximity Join with Exact Two-Step Filtering}
+Find every hospital within $2\text{ km}$ of active ambulance GPS pings using a 2-phase \textbf{Filter-and-Refine} spatial join:
+\begin{lstlisting}[language=SQL]
+CREATE INDEX idx_hosp_geom ON Hospitals USING GIST (geom);
+-- Phase 1 (Filter): GiST MBR index finds candidate bounding boxes via ST_DWithin
+-- Phase 2 (Refine): Exact geodesic spheroid distance runs ONLY on candidates!
+SELECT a.amb_id, h.hosp_name,
+       ST_Distance(a.geom::geography, h.geom::geography) AS dist_m
+FROM Ambulances a
+JOIN Hospitals h
+  ON ST_DWithin(a.geom::geography, h.geom::geography, 2000);
+\end{lstlisting}
+\end{examplebox}
+
+\subsection{Comparing Z-Order Bit Interleaving vs. Hilbert Locality}
+On a $4 \times 4$ grid ($0\dots 3$), Z-Order visits $(0,0) \to (1,0) \to (0,1) \to (1,1) \to (2,0)$—jumping diagonally across $(1,1) \to (2,0)$ (Euclidean distance $\sqrt{2}$) and horizontally $(1,1) \to (2,2)$ across quadrant boundaries! The \textbf{Hilbert Curve} rotates sub-quadrants so \textit{every} consecutive integer step moves by exact Manhattan distance $1$, eliminating spatial jumps and reducing false Parquet Row Group reads on skewed 2D queries.
+
+\section{Downsampling, Rollups \& Time-Series Retention Policies}
+
+Monitoring dashboards plotting 90-day CPU metrics cannot transmit $90 \times 86{,}400 = 7.77\text{M}$ raw points to a web browser! Production TSDBs (Prometheus, TimescaleDB, InfluxDB) maintain \textbf{Continuous Aggregates} (incremental materialized views downsampling raw 1-second data into 1-minute and 1-hour \texttt{(min, max, sum, count)} rollups) paired with \textbf{LTTB (Largest-Triangle-Three-Buckets)} visual downsampling that preserves outlier spikes in visual charts. Old raw hypertable chunks expire in $\bigO(1)$ metadata time via \texttt{DROP CHUNK} without triggering \texttt{VACUUM} bloat!
+
+\begin{examplebox}{Worked PostGIS Bounding-Box Filter + Exact Geodesic Cost Savings}
+Suppose \texttt{Restaurants} holds $2{,}000{,}000$ complex city polygons globally. Computing exact geodesic distance \texttt{ST\_Distance} takes $120\,\mu\text{s}$ per polygon ($240\text{ s}$ for a full scan!). Using a GiST R*-Tree index on \texttt{geom}:
+\begin{enumerate}
+    \item \textbf{Filter Step (R*-Tree MBRs):} Traverses $h=4$ GiST pages ($\sim 0.4\text{ ms}$), narrowing $2\text{M}$ polygons to $45$ intersecting bounding boxes.
+    \item \textbf{Refine Step (Exact Geometry):} Evaluates exact spheroid geometry only on the $45$ candidates ($45 \times 120\,\mu\text{s} = 5.4\text{ ms}$)—a \textbf{$40{,}000\times$ speedup}!
+\end{enumerate}
+\end{examplebox}
+
+\section{Geohash Prefix Indexing \& High-Cardinality Time-Series Tag Inverted Indexes}
+
+In distributed NoSQL databases lacking R-Trees (Cassandra, DynamoDB, Elasticsearch), 2D coordinates are frequently encoded as \textbf{Geohash} strings (Base-32 interleaved Z-Order prefixes, e.g., \texttt{"te7u"}). Nearby points share common string prefixes, allowing fast B+ Tree \texttt{LIKE 'te7u\%'} range scans (checking 8 neighboring cells to avoid edge-border misses!).
+
+Meanwhile, Prometheus and InfluxDB face the \textbf{High-Cardinality Tag Explosion} problem: storing $10^7$ unique \texttt{pod\_id} or \texttt{request\_uuid} label combinations blows up the in-memory inverted tag index! Modern TSDBs guard against cardinality bombs via:
+\begin{itemize}
+    \item \textbf{Series-ID Inverted Bitmaps (Roaring Bitmaps):} Maps \texttt{(tag\_key=val)} $\to$ compressed Roaring Bitmap of active Series IDs, resolving multi-tag PromQL queries (\texttt{http\_req\{env="prod", status="500"\}}) via fast bitmap intersections.
+    \item \textbf{Bounded Cardinality / Exemplars:} Rejects unbounded user/request IDs from indexed metric labels, storing trace IDs separately as sampled \textbf{Exemplars}.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (ing) {\textbf{Time-Series Ingest}\\Hot 2-Hr Chunk in RAM\\Gorilla XOR + Delta$^2$};
+    \node[blkamber, right=0.95cm of ing, minimum width=3.1cm] (inv) {\textbf{Tag Inverted Index}\\ \texttt{host=n1} $\to$ Bitmap $\{1,4,9\}$\\Roaring Intersection};
+    \node[blkgreen, right=0.95cm of inv, minimum width=3.1cm] (cold) {\textbf{Immutable Parquet/TSM}\\Columnar Chunks + Drop\\Partition in $O(1)$ on TTL!};
+    \draw[arr] (ing)--(inv); \draw[arr] (inv)--(cold);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modern TSDB Storage Pipeline Combining Gorilla In-Memory Compression, Roaring Tag Indexes, and Immutable Chunks.}
+\label{fig:ch25_tsdb}
+\end{figure}
+
+\section*{Chapter 25 Practice Exercises}
+\begin{enumerate}
+    \item Compute the Gorilla Delta-of-Delta bits for timestamps $[100, 110, 120, 122, 132]$ and compare total bits to raw 64-bit timestamps.
+    \item Compute the 4-bit 2D Z-Order (Morton) codes for $(x=1, y=2)$ and $(x=2, y=1)$ using bit interleaving $x_1 y_1 x_0 y_0$.
+    \item Why do R*-Trees outperform Guttman's original quadratic-split R-Trees on overlapping polygon datasets?
+    \item Why does Apache Iceberg combine Z-Order sorting with Parquet Zone Maps (Chapter~10) when filtering 2D bounding boxes?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 25 Key Takeaways}
+\begin{itemize}
+    \item Gorilla compresses time-series streams $\sim 12\times$ using Delta-of-Delta timestamps and IEEE-754 XOR floating-point encoding.
+    \item R*-Trees minimize MBR overlap and perimeter via forced reinsertion for native 2D polygon indexing.
+    \item Z-Order and Hilbert space-filling curves project multi-dimensional data onto 1D sorted storage for Parquet/Lakehouse data skipping.
+\end{itemize}
+\end{summarybox}

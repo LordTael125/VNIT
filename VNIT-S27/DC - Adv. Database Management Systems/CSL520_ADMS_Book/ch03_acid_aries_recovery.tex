@@ -285,6 +285,30 @@ SQL \texttt{SAVEPOINT sp1} creates a named rollback marker inside an active tran
 \caption{Tuning Checkpoint Frequency: Balancing Runtime I/O Against Bounded ARIES Redo Time.}
 \end{figure}
 
+\subsection{ARIES Fuzzy Checkpoints \& Recovery Bound Proof}
+A naive ``sharp checkpoint'' freezes all transactions while flushing every dirty buffer pool page to disk—causing multi-second latency stalls on 100\,GB+ buffer pools. ARIES eliminates stalls using \textbf{Fuzzy Checkpoints}:
+\begin{algobox}{ARIES Fuzzy Checkpoint Protocol}
+\begin{enumerate}
+    \item Write a \texttt{BEGIN\_CHECKPOINT} record at $\mathrm{LSN}_b$ (without halting active DML transactions!).
+    \item Snapshot the in-memory \textbf{Transaction Table (TT)} and \textbf{Dirty Page Table (DPT)} at $\mathrm{LSN}_b$ (capturing each dirty page's earliest unflushed $\mathrm{recLSN}$).
+    \item Write an \texttt{END\_CHECKPOINT} record containing the serialized TT and DPT, flush it to WAL, and atomically store $\mathrm{LSN}_b$ into the on-disk \textbf{Master Record}.
+\end{enumerate}
+\end{algobox}
+
+\begin{theorybox}{Theorem: Correctness of the ARIES Redo Start Point}
+\textbf{Claim:} During ARIES Recovery, starting the Redo phase at $\mathrm{RedoLSN} = \min_{P \in \mathrm{DPT}_{\text{Analysis}}} (\mathrm{recLSN}(P))$ guarantees that every modification not yet reflected on disk is replayed.\\
+\textbf{Proof Sketch:} Consider any page $P$ modified at $\mathrm{LSN}_x < \mathrm{RedoLSN}$ that is still missing from disk at crash time. By definition of $\mathrm{recLSN}$, when $P$ was first dirtied in the buffer pool after its last clean flush, an entry $(P, \mathrm{recLSN}(P))$ with $\mathrm{recLSN}(P) \le \mathrm{LSN}_x$ was inserted into DPT. Either (a) $P$ was still dirty at the last fuzzy checkpoint $\mathrm{LSN}_b$ (so DPT in \texttt{END\_CHECKPOINT} captured $\mathrm{recLSN}(P) \le \mathrm{LSN}_x$) or (b) $P$ was dirtied after $\mathrm{LSN}_b$ (so Analysis scanned $\mathrm{LSN}_x > \mathrm{LSN}_b$ and added $\mathrm{recLSN}(P) \le \mathrm{LSN}_x$). In both cases, if $P$ was never flushed to disk before the crash, $(P, \mathrm{recLSN}(P))$ survives in $\mathrm{DPT}_{\text{Analysis}}$, forcing $\mathrm{RedoLSN} \le \mathrm{recLSN}(P) \le \mathrm{LSN}_x$—contradicting $\mathrm{LSN}_x < \mathrm{RedoLSN}$. Hence every log record prior to $\mathrm{RedoLSN}$ is already durable on disk!
+\end{theorybox}
+
+\subsection{Log Sequence Number (LSN) Invariants \& Group Commit}
+Every subsystem in an enterprise RDBMS honors three strict LSN invariants:
+\begin{enumerate}
+    \item \textbf{WAL Invariant:} Before \texttt{DBWR} writes dirty page $P$ to disk, $\mathrm{FlushedLSN} \ge \mathrm{pageLSN}(P)$.
+    \item \textbf{Commit Invariant:} Before returning \texttt{COMMIT OK} to client $T_i$, $\mathrm{FlushedLSN} \ge \mathrm{CommitLSN}(T_i)$.
+    \item \textbf{DPT Monotonicity:} For every dirty page $P$ in memory, $\mathrm{recLSN}(P) \le \mathrm{pageLSN}(P)$.
+\end{enumerate}
+To amortize NVMe/HDD \texttt{fsync()} latency across concurrent OLTP sessions, \textbf{Group Commit} batches multiple transactions that issue \texttt{COMMIT} within a $50\,\mu\text{s}$--$500\,\mu\text{s}$ window into a single \texttt{LGWR} sequential write + \texttt{fsync()}, raising commit throughput from $\sim 2{,}000$ to $> 100{,}000$ transactions/sec without violating ACID durability.
+
 \section*{Chapter 3 Practice Exercises}
 \begin{enumerate}
     \item Draw the precedence graph for schedule $S$: $R_1(X), R_2(X), W_1(X), W_2(X)$ and determine whether $S$ is conflict serializable, view serializable, or neither.

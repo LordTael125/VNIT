@@ -1,0 +1,181 @@
+% ==============================================================================
+% CHAPTER 35: SERVERLESS PAGE SERVERS (NEON), CXL POOLS & GPU-ACCELERATED SQL
+% ==============================================================================
+\chapter{Serverless Page Servers (Neon), CXL Memory Pools \& GPU SQL}
+\label{ch:serverless_cxl_gpu}
+
+The hardware landscape of database engines is splitting along two frontiers: in the cloud, \textbf{Serverless OLTP Engines} such as \textbf{Neon} decouple ephemeral compute from multi-tenant Copy-on-Write page servers to enable scale-to-zero and instant Git-like database branching; meanwhile, inside modern data centers, \textbf{CXL 3.0 Disaggregated Memory Pools} and \textbf{GPUs with Multi-TB/s HBM3 Bandwidth} shatter the single-socket DRAM wall for analytical query processing.
+
+\section{Serverless Postgres (Neon): Safekeepers, Pageservers \& Branching}
+
+Traditional cloud OLTP clusters charge 24/7 for provisioned storage volumes and idle replicas. \textbf{Neon} splits PostgreSQL cleanly at the Storage Manager (\texttt{smgr}) API into three independent distributed tiers:
+\begin{itemize}
+    \item \textbf{Stateless Compute Nodes (Postgres + LFC):} Run unmodified PostgreSQL query processing, transactions, and a local NVMe \textbf{Local File Cache (LFC)}, routing page misses (\texttt{GetPage@LSN}) and WAL writes over gRPC/TCP instead of local ext4 files.
+    \item \textbf{Safekeepers (Paxos WAL Quorum):} A lightweight 3-node Paxos consensus tier that receives synchronous WAL records on \texttt{COMMIT}, fsyncs them in $<1\text{ ms}$, and streams committed WAL forward asynchronously to Pageservers and S3!
+    \item \textbf{Pageserver (Multi-Tenant LSM Layer Store):} Materializes incoming WAL into immutable \textbf{Image Layers} (base page snapshots at LSN $L_i$) and \textbf{Delta Layers} (sorted \texttt{(PageID, LSN) -> WAL\_record} B-tree segments) tiered dynamically between local NVMe and S3!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.65cm and 1.1cm]
+    \node[blkblue, minimum width=3.0cm] (main) {\textbf{Compute: \texttt{main}}\\Postgres + NVMe LFC\\Reads @ LSN $L_{200}$};
+    \node[blkpurple, below=0.85cm of main, minimum width=3.0cm] (dev) {\textbf{Compute: \texttt{dev-branch}}\\Zero-Copy Fork @ $L_{150}$\\Diverges Independently!};
+    \node[blkamber, right=1.6cm of main, minimum width=3.2cm] (sk) {\textbf{Safekeepers (3x Paxos)}\\Synchronous WAL Flush\\Consensus Quorum};
+    \node[blkgreen, right=1.6cm of dev, minimum width=3.2cm] (ps) {\textbf{Pageserver (LSM Layers)}\\Image + Delta Layers\\Serves \texttt{GetPage@LSN}};
+    \node[blk, right=1.0cm of ps, yshift=0.65cm, minimum width=2.4cm] (s3) {\textbf{S3 Object Store}\\Bottomless Durable\\Cold Layers + WAL};
+    \draw[arr] (main.east) -- (sk.west) node[midway, above, font=\scriptsize] {WAL};
+    \draw[arr] (main.south east) -- (ps.north west) node[midway, above right, font=\scriptsize] {GetPage};
+    \draw[arr] (dev.east) -- (ps.west) node[midway, below, font=\scriptsize] {Fork @ $L_{150}$};
+    \draw[arr] (sk.south) -- (ps.north) node[midway, right, font=\scriptsize] {Stream};
+    \draw[biarr] (ps.east) -- (s3.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Neon Disaggregated Serverless Postgres Architecture Supporting Paxos WAL Durability and Copy-on-Write Branching.}
+\label{fig:ch35_neon}
+\end{figure}
+
+\begin{corebox}{Copy-on-Write Database Branching in $O(1)$ Metadata Time}
+Because Pageserver layers are strictly immutable and keyed by \texttt{(RelNode, BlockNum, LSN)}, creating a dev/staging branch at historical LSN $L_{150}$ allocates \emph{zero} extra storage bytes! The child branch metadata records \texttt{(ancestor\_timeline = main, branch\_lsn = 150)}. Read requests for unchanged pages fall back to \texttt{main} layers at $\text{LSN} \le 150$, while writes on \texttt{dev-branch} append new Delta Layers visible only to that branch!
+\end{corebox}
+
+\section{CXL Disaggregated Memory Pools: Breaking the DRAM Wall}
+
+Memory capacity scales far slower and costlier per core than CPU core counts—leading to \textbf{stranded DRAM} (one DB server uses $90\%$ RAM while a neighbor uses $20\%$). \textbf{Compute Express Link (CXL 3.0)} over PCIe 5.0/6.0 enables multiple database hosts to mount a shared rack-scale \textbf{CXL Memory Pool} directly into their CPU load/store cache-coherent address space:
+\begin{itemize}
+    \item \textbf{Tiered Buffer Pool Architecture:} Instead of evicting warm B+ Tree pages straight from $80\text{ ns}$ local DRAM down to $15{,}000\text{ ns}$ NVMe SSDs, engines demote warm pages into \textbf{$180\text{--}250\text{ ns}$ CXL Pool RAM} via single CPU \texttt{memcpy}/load instructions—avoiding OS syscall overhead and cutting tail miss latency by $50\times$!
+    \item \textbf{Zero-Copy Shared Pages Across Nodes:} With CXL 3.0 hardware cache-coherency (or software-managed epoch invalidation), read replicas read buffer-pool pages directly from shared CXL memory without shipping dirty blocks over Ethernet!
+\end{itemize}
+
+\section{GPU-Accelerated SQL Analytics: RAPIDS cuDF \& Radix Hash Joins}
+
+Modern GPUs pack $>3\text{ TB/s}$ of HBM3 memory bandwidth ($10\times\text{--}20\times$ higher than dual-socket DDR5 CPU DRAM!) and tens of thousands of parallel SIMT threads. GPU engines (\textbf{NVIDIA RAPIDS cuDF}, \textbf{HeavyDB}, \textbf{Sirius}) accelerate scans, filters, group-bys, and joins dramatically:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkamber, minimum width=2.7cm] (host) {\textbf{Host DRAM / NVMe}\\Dictionary-Encoded\\Parquet Columns};
+    \node[blkblue, right=0.8cm of host, minimum width=2.7cm] (pcie) {\textbf{PCIe 5.0 / GPUDirect}\\Async Streams +\\Pinned DMA Transfer};
+    \node[blkpurple, right=0.8cm of pcie, minimum width=3.1cm] (rad) {\textbf{GPU Radix Partition}\\Warp Histograms +\\Prefix-Sum Scatter};
+    \node[blkgreen, right=0.8cm of rad, minimum width=3.0cm] (join) {\textbf{Shared-Mem Probe}\\$3\text{ TB/s}$ HBM3 Coalesced\\Hash Table Lookup};
+    \draw[arr] (host)--(pcie); \draw[arr] (pcie)--(rad); \draw[arr] (rad)--(join);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{GPU-Accelerated Radix Hash Join Pipeline Exploiting Prefix-Sum Partitioning and HBM3 Bandwidth.}
+\label{fig:ch35_gpu_join}
+\end{figure}
+
+\begin{algobox}{Warp-Level GPU Filter Compaction \& Radix Hash Join}
+\begin{enumerate}
+    \item \textbf{Parallel Prefix-Sum Stream Compaction:} To filter $100\text{M}$ rows without atomic-counter contention, each GPU thread evaluates \texttt{pred[i]} into a \texttt{0/1} mask, computes a parallel \textbf{Exclusive Prefix Sum (\texttt{thrust::exclusive\_scan})} across thread blocks to find exact output offsets, and writes surviving tuples coalesced to HBM3 in one pass!
+    \item \textbf{Multi-Pass Radix Partitioning:} Before probing a $50\text{M}$-key hash table (which exceeds GPU L2 cache), threads histogram keys on $b=8$ radix bits in fast GPU \textbf{Shared Memory} (SRAM), scatter keys into $256$ contiguous HBM3 buckets, and fit each bucket's build hash table completely inside per-SM Shared Memory / L2 cache!
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{The PCIe Data-Transfer Trap \& Pageserver Delta Chains}
+Two hardware traps dominate modern engines:
+\begin{itemize}
+    \item \textbf{PCIe Bottleneck on Cold Single-Pass SQL:} PCIe 4.0 x16 delivers only $\sim 25\text{ GB/s}$ ($100\times$ slower than GPU HBM3!). Copying $40\text{ GB}$ of raw strings from Host DRAM to execute a simple \texttt{WHERE x > 5} scan takes $1.6\text{ seconds}$ over PCIe—slower than running vectorized AVX-512 on the CPU! GPUs win only when data stays pinned in HBM3 across multi-pass joins/sorts, or arrives tightly dictionary-compressed via \textbf{GPUDirect Storage}.
+    \item \textbf{Pageserver Read Amplification:} In Neon, if background compaction lags behind heavy OLTP updates, reconstructing a single 8\,KB page via \texttt{GetPage@LSN} must merge a chain of hundreds of Delta Layers—spiking p99 read latency until Image Layer compaction runs!
+\end{itemize}
+\end{pitfallbox}
+
+\subsection{Neon Pageserver LSM Compaction \& Local File Cache (LFC) Warming}
+In Neon, each Pageserver stores incoming WAL as sorted Delta Layers \texttt{(PageID, LSN\_range) -> WAL\_records}. When a compute node reads page $P$ at $\text{LSN}=950$, the Pageserver locates the newest Image Layer $I$ covering $P$ (say at $\text{LSN}=700$) and applies only the matching Delta records in $(700, 950]$. Background \textbf{Compaction} periodically merges long Delta chains into fresh Image Layers and pushes aged cold layers to S3, while \textbf{Garbage Collection} reclaims layers older than the tenant's branch/PITR retention window! Meanwhile, each Compute node caches hot $8\text{ KB}$ pages inside a local NVMe \textbf{Local File Cache (LFC)} so repeated OLTP point lookups bypass network round trips to the Pageserver completely.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+Memory / Storage Tier & Typical Latency & Bandwidth & Optimal DBMS Role \\
+\midrule
+CPU L1 / L2 Cache & $1\text{--}4\text{ ns}$ & $>1\text{ TB/s}$ & DuckDB 2048-row Vectors, GPU Shared Mem \\
+GPU HBM3 VRAM & $\sim 100\text{ ns}$ & $3{,}000+\text{ GB/s}$ & Radix Hash Joins, Vector ANN, Window Sorts \\
+Local DDR5 DRAM & $\sim 80\text{ ns}$ & $200\text{--}400\text{ GB/s}$ & Hot OLTP Buffer Pool, Lock-Free B+ Trees \\
+CXL 3.0 Memory Pool & $180\text{--}250\text{ ns}$ & $64\text{--}128\text{ GB/s}$ & Warm Shared Buffer Tier (Zero-Syscall Misses) \\
+Local NVMe SSD & $10{,}000\text{ ns}$ & $7\text{--}14\text{ GB/s}$ & Neon Local File Cache (LFC), WAL, Iceberg Cache \\
+Cloud Object (S3) & $30\text{ ms}$ & $10\text{--}50\text{ GB/s}$ & Cold Parquet / Neon Base Image Layers \\
+\bottomrule
+\end{tabularx}
+\caption{Latency and Bandwidth Hierarchy Across Modern Server, CXL, GPU, and Cloud Storage Tiers.}
+\label{tab:ch35_hierarchy}
+\end{table}
+
+\begin{examplebox}{Quantifying GPU Join Speedup: Cold PCIe vs. HBM3-Resident Execution}
+Suppose a query joins $R$ ($16\text{ GB}$) $\njoin$ $S$ ($16\text{ GB}$) over PCIe 4.0 ($25\text{ GB/s}$), GPU HBM3 ($3{,}000\text{ GB/s}$), vs. a dual-socket CPU ($200\text{ GB/s}$ DRAM):
+\begin{itemize}
+    \item \textbf{CPU Radix Hash Join (3 DRAM passes):} $\approx \frac{3 \times 32\text{ GB}}{200\text{ GB/s}} = \mathbf{480\text{ ms}}$.
+    \item \textbf{Naive Cold GPU (Raw Transfer + Join):} Transfer $= \frac{32\text{ GB}}{25\text{ GB/s}} = 1{,}280\text{ ms}$ + GPU Join $= \frac{3 \times 32\text{ GB}}{3000\text{ GB/s}} = 32\text{ ms} \implies \mathbf{1{,}312\text{ ms}}$ (\textbf{2.7$\times$ SLOWER} than CPU!).
+    \item \textbf{Dictionary-Compressed / HBM3-Cached GPU:} Transferring 4\,B dictionary IDs ($8\text{ GB}$ total) or querying cached tables drops transfer to $0\text{--}320\text{ ms}$, executing the join in $\mathbf{32\text{ ms}}$ (\textbf{15$\times$ faster} compute!).
+\end{itemize}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+System Dimension & Amazon Aurora (Ch. 27) & Neon Serverless Postgres \\
+\midrule
+WAL Durability & 6 Storage Nodes ($W=4/6$ quorum) & 3 Paxos Safekeepers + S3 archival \\
+Page Reconstruction & Storage nodes materialize pages continuously & Pageserver serves \texttt{GetPage@LSN} from LSM Layers \\
+Storage Branching & Full clone via storage-volume CoW snapshots & Instant LSN timeline branch pointers in Pageserver \\
+Scale-to-Zero & Aurora Serverless v2 scales down to $0.5\text{ ACU}$ & Full scale-to-zero compute shutdown + LFC warm \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison Between Amazon Aurora and Neon Disaggregated Serverless Storage.}
+\label{tab:ch35_neon_aurora}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={Fact Table Size (Millions of Rows, $R \njoin S$)},
+    ylabel={Time (ms)},
+    xmin=10, xmax=100, ymin=0, ymax=1600,
+    grid=major,
+    legend style={at={(0.03,0.96)}, anchor=north west, font=\scriptsize}
+]
+\addplot[ultra thick, color=dbAccent, mark=triangle*] coordinates {(10,165) (25,410) (50,820) (100,1520)};
+\addlegendentry{Cold GPU (Raw PCIe 4.0 Transfer + Join)}
+\addplot[ultra thick, color=dbAmber, mark=square*] coordinates {(10,60) (25,145) (50,295) (100,590)};
+\addlegendentry{Dual-Socket CPU (Vectorized AVX-512)}
+\addplot[ultra thick, color=dbGreen, mark=*] coordinates {(10,5) (25,11) (50,21) (100,42)};
+\addlegendentry{HBM3-Resident GPU Radix Join ($3\text{ TB/s}$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hash Join Scaling Showing How Cold PCIe Transfers Dominate Unless Columns Reside or Stream Compressed in HBM3.}
+\label{fig:ch35_gpu_curve}
+\end{figure}
+
+\begin{algobox}{CXL 3.0 Three-Tier Buffer Pool Migration Policy}
+\begin{enumerate}
+    \item \textbf{Tier 1 (Local DDR5 DRAM, 80\,ns):} Holds actively pinned OLTP pages and B+ Tree upper internal levels; Clock-Sweep evicts cold frames not to NVMe, but to Tier 2.
+    \item \textbf{Tier 2 (Shared CXL 3.0 Pool, 200\,ns):} Acts as an extended victim cache accessible via direct CPU load/store pointers without OS page-fault serialization; promoted back to Tier 1 upon repeated hit!
+    \item \textbf{Tier 3 (NVMe / S3):} Persists durable dirty flushes asynchronously via WAL/Checkpoint.
+\end{enumerate}
+\end{algobox}
+
+\section*{Chapter 35 Practice Exercises}
+\begin{enumerate}
+    \item Explain the distinct responsibilities of Neon's \textbf{Safekeepers} versus \textbf{Pageservers}, and why Safekeepers are required even though S3 is durable.
+    \item How does Neon answer \texttt{SELECT * FROM Orders} on a \texttt{dev} branch created at $\text{LSN}=500$ after \texttt{main} has advanced to $\text{LSN}=900$?
+    \item Why can a CXL 3.0 Memory Pool replace secondary NVMe swap caches cleanly without modifying PostgreSQL's page-serialization format?
+    \item Under what conditions does offloading a SQL hash join to an NVIDIA HBM3 GPU run \emph{slower} than executing vectorized AVX-512 on a multi-core CPU, and how do Dictionary Encoding and GPUDirect fix it?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 35 Key Takeaways}
+\begin{itemize}
+    \item Neon disaggregates Postgres into stateless Compute + LFC, Paxos Safekeepers for sub-ms WAL commits, and LSM Pageservers enabling $O(1)$ Copy-on-Write branching.
+    \item CXL 3.0 coherent memory pools bridge the nanosecond-to-microsecond gap between local DRAM and NVMe SSDs as a warm shared buffer tier.
+    \item GPU SQL engines deliver order-of-magnitude speedups via $3\text{ TB/s}$ HBM3 bandwidth and prefix-sum radix joins once PCIe transfers are minimized via compression or HBM caching.
+\end{itemize}
+\end{summarybox}

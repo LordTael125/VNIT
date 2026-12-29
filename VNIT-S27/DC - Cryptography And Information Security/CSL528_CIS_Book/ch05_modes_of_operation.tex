@@ -332,6 +332,47 @@ In AES-GCM, the 128-bit authentication tag is a polynomial evaluated at the secr
 \caption{AES-GCM (Galois/Counter Mode) Parallel Authenticated Encryption (GCTR + GHASH).}
 \end{figure}
 
+\subsection{AES-GCM $\GF(2^{128})$ GHASH \& Joux's Forbidden Attack}
+In \textbf{AES-GCM} (NIST SP 800-38D), encryption uses AES-CTR starting at counter $J_0 + 1$, while integrity authentication computes \textbf{GHASH} over Additional Authenticated Data ($A$) and Ciphertext ($C$) inside $\GF(2^{128})$ defined by the irreducible polynomial:
+\[
+    R(x) = x^{128} + x^7 + x^2 + x + 1 \quad (\text{leading byte } \texttt{0xE1} \text{ in GCM big-endian bit order}).
+\]
+With hash subkey $H = E_K(0^{128})$ and padded blocks $X_1, \dots, X_m$ (ending with $X_m = \mathrm{len}(A)_{64} \parallel \mathrm{len}(C)_{64}$), GHASH evaluates the Horner polynomial:
+\[
+    \mathrm{GHASH}_H(A, C) = \sum_{i=1}^{m} X_i \cdot H^{m+1-i} \in \GF(2^{128}), \qquad T = \mathrm{GHASH}_H(A, C) \oplus E_K(J_0).
+\]
+
+\begin{examplebox}{GHASH $\GF(2^{128})$ Multiplication \& Joux's Nonce-Reuse Attack}
+Suppose GCM uses big-endian polynomial convention where the leftmost bit (MSB) represents $x^0 = 1$ and the rightmost bit (LSB) represents $x^{127}$.
+\begin{enumerate}
+    \item \textbf{Worked $\GF(2^{128})$ Multiply:} Let $X = \texttt{0x8000...0001}$ ($1 + x^{127}$) and $H = \texttt{0x4000...0000}$ ($x$). Multiplying yields:
+    \[
+        (1 + x^{127})\cdot x = x + x^{128} \equiv x + (1 + x + x^2 + x^7) = 1 + x^2 + x^7 = \mathbf{\texttt{0xA100...0000}} \pmod{R(x)}.
+    \]
+    \item \textbf{Joux's Forbidden Attack (Nonce Reuse):} If two messages $(A_1, C_1)$ and $(A_2, C_2)$ reuse the same $(K, \mathrm{Nonce})$, then $E_K(J_0)$ is identical in both tags $T_1, T_2$:
+    \[
+        T_1 \oplus T_2 = \mathrm{GHASH}_H(A_1, C_1) \oplus \mathrm{GHASH}_H(A_2, C_2).
+    \]
+    Because $E_K(J_0)$ cancels completely, this becomes a polynomial equation $P(H) = 0$ over $\GF(2^{128})$ whose roots (found in milliseconds by Cantor--Zassenhaus polynomial factoring!) immediately leak the secret authentication key $H$---allowing universal ciphertext forgery for the rest of $K$'s lifetime!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{CBC Padding Oracle Byte-by-Byte Recovery Trace}
+Even without knowing AES key $K$, a server that leaks a single bit of information---whether PKCS\#7 padding after $D_K(C_n) \oplus C_{n-1}$ is valid (\texttt{200 OK} vs. \texttt{400 Bad Padding})---lets an attacker decrypt any CBC ciphertext completely in $\le 128 \cdot |C|$ queries!
+
+\begin{examplebox}{Padding Oracle Last-Byte Recovery on Block $C_n$}
+Suppose an attacker wants to recover the last byte $P_n[15]$ of block $C_n$ (preceded by $C_{n-1}$). Let $I_n = D_K(C_n)$ be the unknown intermediate AES decryption output, so $P_n[15] = I_n[15] \oplus C_{n-1}[15]$.
+\begin{enumerate}
+    \item The attacker crafts a modified preceding block $C'_{n-1}$ by setting bytes $0\dots 14$ arbitrarily and looping $C'_{n-1}[15] = g \in \{0, 1, \dots, 255\}$, sending $(C'_{n-1}, C_n)$ to the oracle.
+    \item When the oracle returns \texttt{Valid Padding} (assuming the rare multi-byte accidental match is ruled out by tweaking $C'_{n-1}[14]$), the decrypted last byte must equal \texttt{0x01}:
+    \[
+        I_n[15] \oplus g = \texttt{0x01} \implies I_n[15] = g \oplus \texttt{0x01}.
+    \]
+    \item The attacker immediately computes true plaintext byte $P_n[15] = I_n[15] \oplus C_{n-1}[15] = g \oplus \texttt{0x01} \oplus C_{n-1}[15]$.
+    \item To find $P_n[14]$, the attacker sets $C'_{n-1}[15] = I_n[15] \oplus \texttt{0x02}$ (forcing the final byte to decrypt to \texttt{0x02}) and loops $C'_{n-1}[14]$ until the oracle accepts padding \texttt{0x02 0x02}! Repeating backwards recovers all 16 bytes in at most $16 \times 256 = 4096$ queries.
+\end{enumerate}
+\end{examplebox}
+
 \section*{Chapter 5 Practice Exercises}
 \begin{enumerate}
     \item Apply PKCS\#7 padding (AES block size $16$ bytes) to a 32-byte message and a 29-byte message.

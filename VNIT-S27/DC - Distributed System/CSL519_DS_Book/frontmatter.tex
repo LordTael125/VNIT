@@ -19,8 +19,8 @@
 {\large\sffamily\color{dsAmber!55!white} CSL519 --- Complete Comprehensive Textbook \& Lab Reference}\\[16pt]
 \rule{0.82\textwidth}{0.8pt}\\[12pt]
 {\small\sffamily\color{white!90!black}
-Core Ideas $\bullet$ Formal Algorithms $\bullet$ Space-Time Traces $\bullet$ Complexity Analysis\\
-Sockets/RPC/RMI \& DFS $\bullet$ POSIX/C Lab Manual $\bullet$ Fault Tolerance \& Byzantine Consensus}
+Core Ideas $\bullet$ Formal Proofs $\bullet$ Space-Time Traces $\bullet$ Modern Cloud \& ML Scale\\
+Consensus (Paxos, Raft, PBFT, HotStuff) $\bullet$ POSIX/C \& Go Labs $\bullet$ Geo-DBs, RDMA \& Verification}
 \end{tcolorbox}
 
 \vfill
@@ -44,7 +44,7 @@ Reference Books & (1) George Coulouris, Jean Dollimore, Tim Kindberg \& Gordon B
 \end{tcolorbox}
 
 \vspace{0.8cm}
-{\small\sffamily\color{dsDarkText} Compiled for the S27 Academic Session --- Complete Coverage of Syllabus Modules 1--10 \& Indicative Labs 1--6.}
+{\small\sffamily\color{dsDarkText} Compiled for the S27 Academic Session --- Complete Coverage of Syllabus Modules 1--10, Modern Systems (Ch.\ 11--35) \& Labs 1--8.}
 \end{titlepage}
 
 % --- Preface ---
@@ -97,7 +97,12 @@ CO4 & Differentiate fault types and fault handling techniques to design fault-to
 8 & Fault Tolerance: Crash faults, 2PC, Non-blocking 3PC, Birman-Joseph Atomic Broadcast, Voting (2 wks) & CO4 & Chapter 8 \\
 9 & Recovery: Forward/backward, undo-redo logs, Coordinated \& Uncoordinated Checkpointing (1 wk) & CO4 & Chapter 9 \\
 10 & Agreement Protocols: LSP Oral Messages, Agreement using Signed Messages (1 wk) & CO4 & Chapter 10 \\
-Labs & 6 Indicative Experiments (Readers-Writers, Producer-Consumer, TCP/UDP File Servers, Ricart-Agarwala, Suzuki-Kasami) & CO2--CO3 & Appendix B \\
+Labs & 8 Indicative \& Advanced Experiments (Readers-Writers, Producer-Consumer, TCP/UDP, Ricart-Agarwala, Suzuki-Kasami, Vector Clocks, Raft) & CO2--CO4 & App.\ B, E \\
+11--14 & Modern Consensus \& Consistency: CAP (Gilbert--Lynch), PACELC, Paxos/Multi-Paxos/EPaxos, Raft, PBFT \& HotStuff & CO1, CO3, CO4 & Ch.\ 11--14 \\
+15--21 & Decentralized \& Cloud Storage/Logs: DHTs (Chord, Kademlia), CRDTs, Gossip/SWIM, Dynamo/Cassandra, Spanner/HLC, Kafka, ZooKeeper & CO1, CO3, CO4 & Ch.\ 15--21 \\
+22--30 & Compute, Cloud, Hardware \& ML Systems: Spark/Ray, Firecracker/Sagas, Tracing, RDMA/eRPC, Maglev, LRC, DRF, TLA+/Jepsen, Dist.\ ML & CO1--CO4 & Ch.\ 22--30 \\
+31--35 & Geo-CRDTs, P4 Offloads, P2P/Tor, Virtual Synchrony \& Sharding: COPS/Yjs, SwitchML/NetCache, GossipSub/Sybil, Huygens/DVV, Bridges/MEV & CO1--CO4 & Ch.\ 31--35 \\
+App.\ A--F & Master Reference Cards, POSIX C/Go Labs 1--8, 175+ Worked Problems, Production Case Studies, Proofs Compendium \& Mock Exams A--D & CO1--CO4 & App.\ A--F \\
 \bottomrule
 \end{tabularx}
 \caption{100\% Syllabus-to-Chapter Mapping Across the 14-Week Curriculum.}

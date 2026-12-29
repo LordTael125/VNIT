@@ -1,0 +1,537 @@
+% ==============================================================================
+% appB_sdn_p4_lab_manual.tex
+% ==============================================================================
+\chapter[SDN, P4 \& Security Lab Manual (Expts.\ 1--9)]{Annotated SDN, P4 \& Security Lab Manual (Experiments 1--9)}
+\label{app:B}
+
+This appendix provides complete, reproducible procedures, topologies, runnable Python/Bash/P4/C source code, and verification outputs covering all \textbf{six official VNIT CSL543 Indicative Labs (Labs 1--6)} plus two advanced data-plane laboratories (\textbf{P4 BMv2 INT Lab 7} and \textbf{eBPF/XDP Lab 8}).
+
+% ==============================================================================
+\section{Experiment 1: Linux Networking CLI (\texttt{arp}, \texttt{ip}, \texttt{netstat})}
+\label{sec:appB_lab1}
+% ==============================================================================
+
+\textbf{Objective (Official Syllabus Lab 1):} Inspect, manipulate, and troubleshoot kernel ARP neighbor caches, interface CIDR IP assignments, routing tables, and active TCP/UDP sockets.
+
+\begin{lstlisting}[language=bash, caption={Official Lab 1 Command Suite and Operational Verification}, label={lst:appB_lab1}]
+# 1. ARP Cache Inspection, Static Binding, Deletion & Flush
+arp -a                                     # Display current IP-to-MAC ARP table
+arp -s 10.0.1.12 00:02:2D:0D:68:C1         # Add permanent static ARP entry
+arp -d 10.0.1.12                           # Delete specific ARP entry
+sudo ip -s -s neigh flush all              # Verbose flush of entire neighbor cache
+
+# 2. Interface IP Configuration (iproute2)
+sudo ip address add 128.10.1.10/24 dev eth0  # Assign CIDR IP to eth0
+ip address show dev eth0                     # Verify assigned IPv4/IPv6 addresses
+sudo ip address del 128.10.1.10/24 dev eth0  # Remove specific IP prefix
+sudo ip address flush dev eth0               # Wipe all static IPs on eth0
+
+# 3. Interface Statistics, Routing Table & Socket Diagnostics
+netstat -i                                 # TX/RX packet, error, drop counters per NIC
+netstat -rn                                # Numeric kernel FIB routing table (no DNS wait)
+netstat -an                                # All listening & active sockets numerically
+netstat -tan                               # Active/listening TCP sockets only
+netstat -uan                               # Active/listening UDP sockets only
+netstat -s                                 # Protocol-wide SNMP/TCP/UDP/IP/ICMP counters
+\end{lstlisting}
+
+\textbf{Diagnostic Interpretation:} When troubleshooting asymmetric packet loss, always compare \texttt{netstat -i} \texttt{RX-DRP}/\texttt{TX-ERR} counters against \texttt{netstat -s} \texttt{segments retransmitted}. In modern Linux distributions lacking legacy \texttt{net-tools}, \texttt{ip neigh}, \texttt{ip -s link}, \texttt{ip route}, and \texttt{ss -tan} mirror \texttt{arp} and \texttt{netstat} identically.
+
+% ==============================================================================
+\section{Experiment 2: Multi-Router Topology with VyOS Routers}
+\label{sec:appB_lab2}
+% ==============================================================================
+
+\textbf{Objective (Official Syllabus Lab 2):} Build a two-router (\texttt{VyOS-R1}, \texttt{VyOS-R2}) multi-subnet virtual topology and enable end-to-end ICMP \texttt{ping} between Host $H_1$ (\texttt{192.168.10.10/24}) and Host $H_2$ (\texttt{192.168.20.10/24}) across transit link \texttt{10.0.12.0/30}.
+
+\begin{lstlisting}[language=bash, caption={VyOS Router Configuration Script for R1 and R2 (OSPF + Interface Setup)}, label={lst:appB_lab2}]
+# --- On VyOS-R1 (eth0 -> H1 LAN, eth1 -> R2 Transit) ---
+configure
+set interfaces ethernet eth0 address '192.168.10.1/24'
+set interfaces ethernet eth1 address '10.0.12.1/30'
+set protocols ospf area 0 network '192.168.10.0/24'
+set protocols ospf area 0 network '10.0.12.0/30'
+commit ; save ; exit
+
+# --- On VyOS-R2 (eth0 -> R1 Transit, eth1 -> H2 LAN) ---
+configure
+set interfaces ethernet eth0 address '10.0.12.2/30'
+set interfaces ethernet eth1 address '192.168.20.1/24'
+set protocols ospf area 0 network '10.0.12.0/30'
+set protocols ospf area 0 network '192.168.20.0/24'
+commit ; save ; exit
+
+# --- Verification on VyOS-R1 & H1 ---
+show ip ospf neighbor
+show ip route
+# From H1 (gateway 192.168.10.1):
+ping -c 4 192.168.20.10
+\end{lstlisting}
+
+% ==============================================================================
+\section{Experiment 3: Custom Mininet 4-Switch Loop Topology}
+\label{sec:appB_lab3}
+% ==============================================================================
+
+\textbf{Objective (Official Syllabus Lab 3):} Create the exact 4-switch loop topology ($s_1, s_2, s_3, s_4$) with four hosts ($h_1, h_2$ attached to $s_1$; $h_3, h_4$ attached to $s_3$) connected to a remote OpenFlow 1.3 controller on \texttt{127.0.0.1:6653}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.8cm]
+    \node[sw] (s1) {\textbf{s1}\\dpid=1};
+    \node[sw, above right=0.8cm and 1.8cm of s1] (s2) {\textbf{s2}\\dpid=2};
+    \node[sw, below right=0.8cm and 1.8cm of s1] (s4) {\textbf{s4}\\dpid=4};
+    \node[sw, below right=0.8cm and 1.8cm of s2] (s3) {\textbf{s3}\\dpid=3};
+
+    \node[hst, above left=0.45cm and 1.3cm of s1] (h1) {h1};
+    \node[hst, below left=0.45cm and 1.3cm of s1] (h2) {h2};
+    \node[hst, above right=0.45cm and 1.3cm of s3] (h3) {h3};
+    \node[hst, below right=0.45cm and 1.3cm of s3] (h4) {h4};
+
+    \draw[thick] (h1) -- node[above, font=\tiny] {p1} (s1);
+    \draw[thick] (h2) -- node[below, font=\tiny] {p2} (s1);
+    \draw[thick] (s3) -- node[above, font=\tiny] {p1} (h3);
+    \draw[thick] (s3) -- node[below, font=\tiny] {p2} (h4);
+    \draw[thick] (s1) -- node[above, sloped, font=\tiny] {p3--p1} (s2) -- node[above, sloped, font=\tiny] {p2--p3} (s3);
+    \draw[thick] (s1) -- node[below, sloped, font=\tiny] {p4--p1} (s4) -- node[below, sloped, font=\tiny] {p2--p4} (s3);
+
+    \draw[arr, color=netAccent] (h1) -- (s1) -- (s4) -- (s3) -- (h3);
+    \draw[darr, color=netSecondary] (h2) -- (s1) -- (s2) -- (s3) -- (h4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Lab 3 \& Lab 5 Exact 4-Switch Loop Topology with Deterministic Port Numbers and Required Flow Paths.}
+\end{figure}
+
+\begin{lstlisting}[language=Python, caption={Mininet Custom 4-Switch Loop Topology (\texttt{lab3\_loop\_topo.py})}, label={lst:appB_lab3}]
+#!/usr/bin/env python3
+from mininet.topo import Topo
+from mininet.net import Mininet
+from mininet.node import RemoteController, OVSKernelSwitch
+from mininet.cli import CLI
+from mininet.log import setLogLevel
+
+class LoopFourSwitchTopo(Topo):
+    def build(self):
+        s1 = self.addSwitch('s1', protocols='OpenFlow13')
+        s2 = self.addSwitch('s2', protocols='OpenFlow13')
+        s3 = self.addSwitch('s3', protocols='OpenFlow13')
+        s4 = self.addSwitch('s4', protocols='OpenFlow13')
+
+        h1 = self.addHost('h1', ip='10.0.0.1/24', mac='00:00:00:00:00:01')
+        h2 = self.addHost('h2', ip='10.0.0.2/24', mac='00:00:00:00:00:02')
+        h3 = self.addHost('h3', ip='10.0.0.3/24', mac='00:00:00:00:00:03')
+        h4 = self.addHost('h4', ip='10.0.0.4/24', mac='00:00:00:00:00:04')
+
+        # Host attachments: s1 ports 1,2 ; s3 ports 1,2
+        self.addLink(h1, s1, port1=0, port2=1)
+        self.addLink(h2, s1, port1=0, port2=2)
+        self.addLink(h3, s3, port1=0, port2=1)
+        self.addLink(h4, s3, port1=0, port2=2)
+
+        # Ring loop: s1-s2-s3-s4-s1
+        self.addLink(s1, s2, port1=3, port2=1)
+        self.addLink(s2, s3, port1=2, port2=3)
+        self.addLink(s1, s4, port1=4, port2=1)
+        self.addLink(s4, s3, port1=2, port2=4)
+
+if __name__ == '__main__':
+    setLogLevel('info')
+    net = Mininet(topo=LoopFourSwitchTopo(),
+                  switch=OVSKernelSwitch,
+                  controller=lambda name: RemoteController(name, ip='127.0.0.1', port=6653),
+                  autoSetMacs=False)
+    net.start()
+    CLI(net)
+    net.stop()
+\end{lstlisting}
+
+% ==============================================================================
+\section{Experiment 4: Ryu \texttt{simple\_switch\_13.py} Behavior \& Loop Failure}
+\label{sec:appB_lab4}
+% ==============================================================================
+
+\textbf{Objective (Official Syllabus Lab 4):} Launch \texttt{ryu-manager ryu.app.simple\_switch\_13}, inspect its MAC-to-port learning logic, and explain why it succeeds on trees (\texttt{sudo mn --topo tree,2}) yet crashes on Lab 3's loop!
+
+\begin{enumerate}
+    \item \textbf{Switch Features (\texttt{switch\_features\_handler}):} Installs the priority-0 table-miss rule sending unmatched packets to \texttt{OFPP\_CONTROLLER}.
+    \item \textbf{MAC Learning (\texttt{\_packet\_in\_handler}):} Extracts \texttt{(dpid, eth\_src, in\_port)} and records \texttt{self.mac\_to\_port[dpid]\allowbreak[eth\_src] = in\_port}.
+    \item \textbf{Forwarding vs.\ Flooding:} If \texttt{eth\_dst} exists in \texttt{self.mac\_to\_port[dpid]}, Ryu installs a flow entry matching \texttt{(in\_port, eth\_dst, eth\_src)} to \texttt{out\_port}. Otherwise, it outputs to \texttt{OFPP\_FLOOD}.
+    \item \textbf{Why It Fails on Lab 3's Loop:} The first ARP Request broadcast from $h_1$ (\texttt{ff:ff:ff:ff:ff:ff}) is flooded by $s_1$ out ports 3 ($s_2$) and 4 ($s_4$). Both switches flood onward to $s_3$, which floods back out the opposite branch into $s_1$, initiating an exponential \textbf{ARP broadcast storm} that saturates \texttt{Packet-In} CPU and breaks MAC-to-port stability!
+\end{enumerate}
+
+% ==============================================================================
+\section{Experiment 5: Custom Loop-Aware Ryu Flow Steering Controller}
+\label{sec:appB_lab5}
+% ==============================================================================
+
+\textbf{Objective (Official Syllabus Lab 5):} Build a loop-safe Ryu OpenFlow 1.3 controller for Lab 3 that resolves ARP without flooding loops AND proactively installs exact bidirectional OpenFlow rules enforcing:
+\[
+h_1 \leftrightarrow s_1 \leftrightarrow s_4 \leftrightarrow s_3 \leftrightarrow h_3, \qquad h_2 \leftrightarrow s_1 \leftrightarrow s_2 \leftrightarrow s_3 \leftrightarrow h_4.
+\]
+
+\begin{lstlisting}[language=Python, caption={Custom Loop-Safe Ryu Controller (\texttt{lab5\_loop\_controller.py})}, label={lst:appB_lab5}]
+from ryu.base import app_manager
+from ryu.controller import ofp_event
+from ryu.controller.handler import CONFIG_DISPATCHER, MAIN_DISPATCHER, set_ev_cls
+from ryu.ofproto import ofproto_v1_3
+from ryu.lib.packet import packet, ethernet, arp, ether_types
+
+class LoopAwareSteering13(app_manager.RyuApp):
+    OFP_VERSIONS = [ofproto_v1_3.OFP_VERSION]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.ip_to_mac = {
+            '10.0.0.1': '00:00:00:00:00:01', '10.0.0.2': '00:00:00:00:00:02',
+            '10.0.0.3': '00:00:00:00:00:03', '10.0.0.4': '00:00:00:00:00:04',
+        }
+
+    def add_flow(self, dp, prio, match, actions):
+        parser = dp.ofproto_parser
+        ofp = dp.ofproto
+        inst = [parser.OFPInstructionActions(ofp.OFPIT_APPLY_ACTIONS, actions)]
+        dp.send_msg(parser.OFPFlowMod(datapath=dp, priority=prio, match=match, instructions=inst))
+
+    @set_ev_cls(ofp_event.EventOFPSwitchFeatures, CONFIG_DISPATCHER)
+    def switch_features_handler(self, ev):
+        dp = ev.msg.datapath
+        parser = dp.ofproto_parser
+        ofp = dp.ofproto
+        dpid = dp.id
+
+        # Table-miss sends ARP/unknown traffic to controller
+        self.add_flow(dp, 0, parser.OFPMatch(), [parser.OFPActionOutput(ofp.OFPP_CONTROLLER, ofp.OFPCML_NO_BUFFER)])
+        # Intercept ARP to avoid loop flooding (ARP proxy at edge switches s1, s3)
+        self.add_flow(dp, 100, parser.OFPMatch(eth_type=0x0806),
+                      [parser.OFPActionOutput(ofp.OFPP_CONTROLLER, ofp.OFPCML_NO_BUFFER)])
+
+        H1, H2, H3, H4 = '00:00:00:00:00:01', '00:00:00:00:00:02', '00:00:00:00:00:03', '00:00:00:00:00:04'
+        # Proactive loop-free L2+IPv4 path steering
+        if dpid == 1:  # s1: h1=p1, h2=p2, s2=p3, s4=p4
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H3), [parser.OFPActionOutput(4)]) # via s4
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H1), [parser.OFPActionOutput(1)])
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H4), [parser.OFPActionOutput(3)]) # via s2
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H2), [parser.OFPActionOutput(2)])
+        elif dpid == 4: # s4: s1=p1, s3=p2 (carries h1 <-> h3)
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H3), [parser.OFPActionOutput(2)])
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H1), [parser.OFPActionOutput(1)])
+        elif dpid == 2: # s2: s1=p1, s3=p2 (carries h2 <-> h4)
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H4), [parser.OFPActionOutput(2)])
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H2), [parser.OFPActionOutput(1)])
+        elif dpid == 3: # s3: h3=p1, h4=p2, s2=p3, s4=p4
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H1), [parser.OFPActionOutput(4)]) # via s4
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H3), [parser.OFPActionOutput(1)])
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H2), [parser.OFPActionOutput(3)]) # via s2
+            self.add_flow(dp, 50, parser.OFPMatch(eth_dst=H4), [parser.OFPActionOutput(2)])
+
+    @set_ev_cls(ofp_event.EventOFPPacketIn, MAIN_DISPATCHER)
+    def packet_in_handler(self, ev):
+        msg = ev.msg
+        dp = msg.datapath
+        parser, ofp = dp.ofproto_parser, dp.ofproto
+        in_port = msg.match['in_port']
+        pkt = packet.Packet(msg.data)
+        eth = pkt.get_protocol(ethernet.ethernet)
+        if eth.ethertype != ether_types.ETH_TYPE_ARP:
+            return
+        arp_pkt = pkt.get_protocol(arp.arp)
+        if arp_pkt.opcode == arp.ARP_REQUEST and arp_pkt.dst_ip in self.ip_to_mac:
+            # Controller acts as loop-free ARP Proxy!
+            reply = packet.Packet()
+            reply.add_protocol(ethernet.ethernet(ethertype=ether_types.ETH_TYPE_ARP,
+                                                 dst=eth.src, src=self.ip_to_mac[arp_pkt.dst_ip]))
+            reply.add_protocol(arp.arp(opcode=arp.ARP_REPLY,
+                                       src_mac=self.ip_to_mac[arp_pkt.dst_ip], src_ip=arp_pkt.dst_ip,
+                                       dst_mac=arp_pkt.src_mac, dst_ip=arp_pkt.src_ip))
+            reply.serialize()
+            dp.send_msg(parser.OFPPacketOut(datapath=dp, buffer_id=ofp.OFP_NO_BUFFER,
+                                            in_port=ofp.OFPP_CONTROLLER,
+                                            actions=[parser.OFPActionOutput(in_port)], data=reply.data))
+\end{lstlisting}
+
+\textbf{Verification:} Run \texttt{ryu-manager lab5\_loop\_controller.py} and \texttt{sudo python3 lab3\_loop\_topo.py}. Inside Mininet CLI, run \texttt{h1 ping -c 3 h3} and \texttt{h2 ping -c 3 h4}, then verify path packet counters via \texttt{sh ovs-ofctl -O OpenFlow13 dump-flows s4} (only $h_1\leftrightarrow h_3$ counters increment on $s_4$) and \texttt{dump-flows s2} (only $h_2\leftrightarrow h_4$ counters increment on $s_2$).
+
+% ==============================================================================
+\section{Experiment 6: CAIDA AS-Level Topology \& Prefix Hijack / Forgery Detector}
+\label{sec:appB_lab6}
+% ==============================================================================
+
+\textbf{Objective (Official Syllabus Lab 6):} Load CAIDA AS-relationship graphs (\texttt{as-rel2}) and RouteViews \texttt{pfx2as} prefix allocations using Python's \texttt{ipaddress} module, and detect both IP prefix hijacks (exact \& sub-prefix) and AS-Path forgery/valley leaks.
+
+\begin{lstlisting}[language=Python, caption={CAIDA-Based BGP Prefix Hijack \& AS-Path Forgery Detector (\texttt{lab6\_bgp\_detector.py})}, label={lst:appB_lab6}]
+#!/usr/bin/env python3
+import ipaddress
+from collections import defaultdict
+
+class BGPSecurityAuditor:
+    def __init__(self):
+        # Verified registry allocations: list of (ip_network, authorized_asn)
+        self.allocations = []
+        # Verified AS topology graph: adj[asn1][asn2] = relation ('p2c', 'c2p', 'p2p')
+        self.adj = defaultdict(dict)
+
+    def add_allocation(self, cidr_str, asn):
+        self.allocations.append((ipaddress.ip_network(cidr_str, strict=False), asn))
+
+    def add_caida_edge(self, as1, as2, rel):
+        # CAIDA as-rel2 format: <provider>|<customer>|-1  or  <peer1>|<peer2>|0
+        if rel == -1:
+            self.adj[as1][as2] = 'p2c'
+            self.adj[as2][as1] = 'c2p'
+        elif rel == 0:
+            self.adj[as1][as2] = 'p2p'
+            self.adj[as2][as1] = 'p2p'
+
+    def check_announcement(self, prefix_str, as_path):
+        alerts = []
+        net = ipaddress.ip_network(prefix_str, strict=False)
+        origin = as_path[-1]
+
+        # 1. IP Prefix Hijack / Sub-Prefix Check via ipaddress.subnet_of
+        matched_owners = [auth_asn for (reg_net, auth_asn) in self.allocations
+                          if net == reg_net or net.subnet_of(reg_net)]
+        if matched_owners and origin not in matched_owners:
+            hijack_type = "EXACT_PREFIX_HIJACK" if any(net == r for r, _ in self.allocations) else "SUB_PREFIX_HIJACK"
+            alerts.append(f"{hijack_type}: {net} announced by AS{origin}, owned by {matched_owners}")
+
+        # 2. AS-Path Forgery (Fake Edge) & Valley-Free Violation Check
+        seen_downhill_or_peer = False
+        for i in range(len(as_path) - 1):
+            u, v = as_path[i], as_path[i + 1]
+            if v not in self.adj[u]:
+                alerts.append(f"AS_PATH_FORGERY: Non-existent link AS{u}--AS{v} in {as_path}")
+                continue
+            rel = self.adj[u][v] # direction from receiver toward origin
+            if rel in ('p2p', 'p2c'):
+                if seen_downhill_or_peer and rel == 'p2p':
+                    alerts.append(f"VALLEY_ROUTE_LEAK: Multiple peering steps at AS{u}--AS{v}")
+                seen_downhill_or_peer = True
+            elif rel == 'c2p' and seen_downhill_or_peer:
+                alerts.append(f"VALLEY_ROUTE_LEAK: c2p after p2c/p2p at AS{u}--AS{v} in {as_path}")
+        return alerts or ["CLEAN_VALID_ROUTE"]
+
+if __name__ == '__main__':
+    aud = BGPSecurityAuditor()
+    # VNIT W24 Topology (AS100 owns 100.20.0.0/23)
+    aud.add_allocation('100.20.0.0/23', 100)
+    for u, v, r in [(200,100,-1), (300,100,-1), (300,200,0), (600,200,0),
+                    (400,300,-1), (500,200,-1), (500,300,0), (500,400,-1), (600,500,-1)]:
+        aud.add_caida_edge(u, v, r)
+
+    tests = [
+        ('100.20.0.0/23', [600, 200, 100]),          # Clean path
+        ('100.20.0.0/23', [600, 500, 400]),          # Exact hijack by AS400
+        ('100.20.0.0/24', [600, 500, 400]),          # Sub-prefix hijack by AS400
+        ('100.20.0.0/23', [600, 500, 100]),          # Forged link AS500--AS100!
+    ]
+    for pfx, path in tests:
+        print(f"{pfx} via {path} => {aud.check_announcement(pfx, path)}")
+\end{lstlisting}
+
+% ==============================================================================
+\section{Experiment 7: P4 BMv2 Routing \& INT Telemetry Lab}
+\label{sec:appB_lab7}
+% ==============================================================================
+
+\textbf{Objective (CO4 Project Lab):} Compile Listing~\ref{lst:ch20_p4_full} (\texttt{ch20\_int\_hh.p4}) for \texttt{BMv2} \texttt{simple\_switch\_grpc}, populate LPM rules via P4Runtime Python, and inspect stamped INT telemetry hops.
+
+\begin{lstlisting}[language=bash, caption={P4 Compilation and P4Runtime Entry Deployment on BMv2}, label={lst:appB_lab7}]
+# 1. Compile P4_16 program generating bmv2 JSON + p4info protobuf schema
+p4c --target bmv2 --arch v1model --p4runtime-files build/int_hh.p4info.txt -o build/ ch20_int_hh.p4
+
+# 2. Launch BMv2 switch with P4Runtime gRPC on port 50051
+sudo simple_switch_grpc -i 1@s1-eth1 -i 2@s1-eth2 --no-p4 -- --grpc-server-addr 0.0.0.0:50051
+
+# 3. Python P4Runtime insertion snippet (p4runtime_lib)
+# table_entry = p4info_helper.buildTableEntry(
+#     table_name="MyIngress.ipv4_lpm",
+#     match_fields={"hdr.ipv4.dstAddr": ("10.0.2.0", 24)},
+#     action_name="MyIngress.ipv4_forward",
+#     action_params={"dstMac": "08:00:00:00:02:22", "port": 2, "switch_id": 1})
+# sw.WriteTableEntry(table_entry)
+\end{lstlisting}
+
+% ==============================================================================
+\section{Experiment 8: eBPF / XDP Line-Rate Packet Dropper}
+\label{sec:appB_lab8}
+% ==============================================================================
+
+\textbf{Objective (CO4 Kernel Bypass Lab):} Write a safe kernel-verified eBPF/XDP program dropping all incoming ICMP Echo Requests (\texttt{XDP\_DROP}) ahead of \texttt{sk\_buff} allocation while passing TCP/UDP (\texttt{XDP\_PASS}), compile with \texttt{clang}, and attach to an interface.
+
+\begin{lstlisting}[language=C, caption={eBPF/XDP Program Filtering ICMP Before \texttt{sk\_buff} (\texttt{xdp\_drop\_icmp.c})}, label={lst:appB_lab8}]
+#include <linux/bpf.h>
+#include <linux/if_ether.h>
+#include <linux/ip.h>
+#include <bpf/bpf_helpers.h>
+
+SEC("xdp")
+int xdp_drop_icmp_prog(struct xdp_md *ctx) {
+    void *data_end = (void *)(long)ctx->data_end;
+    void *data     = (void *)(long)ctx->data;
+
+    struct ethhdr *eth = data;
+    if ((void *)(eth + 1) > data_end) return XDP_PASS;  // Bounds check required by Verifier!
+    if (eth->h_proto != __constant_htons(ETH_P_IP)) return XDP_PASS;
+
+    struct iphdr *ip = (void *)(eth + 1);
+    if ((void *)(ip + 1) > data_end) return XDP_PASS;
+
+    if (ip->protocol == 1) // IPPROTO_ICMP
+        return XDP_DROP;   // Drop at NIC driver DMA ring!
+
+    return XDP_PASS;
+}
+char _license[] SEC("license") = "GPL";
+\end{lstlisting}
+
+Compile and attach via: \texttt{clang -O2 -target bpf -c xdp\_drop\_icmp.c -o xdp\_drop\_icmp.o} followed by \texttt{sudo ip link set dev eth0 xdp obj xdp\_drop\_icmp.o sec xdp}. Detach cleanly with \texttt{sudo ip link set dev eth0 xdp off}.
+
+% ==============================================================================
+\section{Expected Terminal Outputs \& Troubleshooting Guide (Labs 1--8)}
+\label{sec:appB_outputs}
+% ==============================================================================
+
+\begin{lstlisting}[language=bash, caption={Expected Verification Outputs for Lab 1, Lab 5 (OVS), Lab 6 (CAIDA Detector), and Lab 8 (XDP)}, label={lst:appB_outputs}]
+# --- Expected Lab 1 Output: netstat -rn ---
+Kernel IP routing table
+Destination     Gateway         Genmask         Flags   MSS Window  irtt Iface
+0.0.0.0         192.168.10.1    0.0.0.0         UG        0 0          0 eth0
+128.10.1.0      0.0.0.0         255.255.255.0   U         0 0          0 eth0
+
+# --- Expected Lab 5 Output: ovs-ofctl -O OpenFlow13 dump-flows s4 (after h1 ping h3) ---
+cookie=0x0, table=0, n_packets=3, n_bytes=294, priority=50,dl_dst=00:00:00:00:00:03 actions=output:2
+cookie=0x0, table=0, n_packets=3, n_bytes=294, priority=50,dl_dst=00:00:00:00:00:01 actions=output:1
+# Note: dump-flows s2 shows n_packets=0 for h1<->h3 and n_packets=3 for h2<->h4!
+
+# --- Expected Lab 6 Output: python3 lab6_bgp_detector.py ---
+100.20.0.0/23 via [600, 200, 100] => ['CLEAN_VALID_ROUTE']
+100.20.0.0/23 via [600, 500, 400] => ['EXACT_PREFIX_HIJACK: 100.20.0.0/23 announced by AS400, owned by [100]']
+100.20.0.0/24 via [600, 500, 400] => ['SUB_PREFIX_HIJACK: 100.20.0.0/24 announced by AS400, owned by [100]']
+100.20.0.0/23 via [600, 500, 100] => ['AS_PATH_FORGERY: Non-existent link AS500--AS100 in [600, 500, 100]']
+
+# --- Expected Lab 8 Output: bpftool prog show (after attaching xdp_drop_icmp.o) ---
+42: xdp  name xdp_drop_icmp_prog  tag 7f2c9a14e0b13310  gpl
+        loaded_at 2026-09-26T10:15:00+0530  uid 0
+        xlated 128B  jited 88B  memlock 4096B
+\end{lstlisting}
+
+\begin{pitfallbox}{Common Mininet, Ryu \& P4 BMv2 Lab Pitfalls}
+\begin{enumerate}
+    \item \textbf{Stale OVS Bridges After Crash:} Always run \texttt{sudo mn -c} before re-launching \texttt{lab3\_loop\_topo.py} to clean leftover Linux network namespaces and OVS veth pairs.
+    \item \textbf{OpenFlow Version Mismatch:} Mininet defaults to OpenFlow 1.0 unless \texttt{protocols='OpenFlow13'} is passed to \texttt{addSwitch()}, causing Ryu \texttt{OFP\_VERSIONS = [OFP\_VERSION]} handshake drops.
+    \item \textbf{eBPF Verifier Bounds Error:} Accessing \texttt{ip->protocol} without first checking \texttt{(void *)(ip + 1) <= data\_end} causes immediate kernel load rejection (\texttt{R1 invalid mem access 'pkt'}).
+\end{enumerate}
+\end{pitfallbox}
+
+\begin{lstlisting}[language=Python, caption={Complete Runnable P4Runtime Python Controller for Lab 7 (\texttt{lab7\_p4\_controller.py})}, label={lst:appB_p4rt}]
+#!/usr/bin/env python3
+import p4runtime_sh.shell as sh
+
+def deploy_lpm_and_read_hh():
+    sh.setup(
+        device_id=0,
+        grpc_addr='127.0.0.1:50051',
+        election_id=(0, 1),
+        config=sh.FwdPipeConfig('build/int_hh.p4info.txt', 'build/ch20_int_hh.json')
+    )
+    # Insert LPM forwarding rule for destination subnet 10.0.2.0/24 -> Port 2
+    te = sh.TableEntry('MyIngress.ipv4_lpm')(action='MyIngress.ipv4_forward')
+    te.match['hdr.ipv4.dstAddr'] = '10.0.2.0/24'
+    te.action['dstMac'] = '08:00:00:00:02:22'
+    te.action['port'] = '2'
+    te.action['switch_id'] = '1'
+    te.insert()
+    print("Installed P4Runtime LPM entry 10.0.2.0/24 -> port 2")
+    sh.teardown()
+
+if __name__ == '__main__':
+    deploy_lpm_and_read_hh()
+\end{lstlisting}
+
+% ==============================================================================
+\section{Experiment 9 (Extension): Scapy P4 INT Verification \& Multi-AS FRR BGP Lab}
+\label{sec:appB_lab9}
+% ==============================================================================
+
+\textbf{Objective:} Verify Lab 7's P4 In-Band Network Telemetry (INT) header insertion programmatically using Python \texttt{scapy}, and emulate a 3-AS eBGP topology inside Linux namespaces / FRRouting demonstrating real sub-prefix hijack diversion and RPKI mitigation.
+
+\begin{lstlisting}[language=Python, caption={Scapy INT Packet Probe Generator \& Parser (\texttt{lab7\_scapy\_int\_test.py})}, label={lst:appB_scapy_int}]
+#!/usr/bin/env python3
+from scapy.all import Ether, IP, Raw, Packet, ByteField, IntField, BitField, sendp, sniff
+
+class IntShim(Packet):
+    name = "IntShim"
+    fields_desc = [ByteField("nextProto", 17), ByteField("hopCount", 0)]
+
+class IntHop(Packet):
+    name = "IntHop"
+    fields_desc = [IntField("switchId", 0), IntField("qdepth", 0), BitField("igTs", 0, 48)]
+
+def send_int_probe(iface="h1-eth0"):
+    pkt = (Ether(dst="08:00:00:00:02:22") /
+           IP(src="10.0.1.1", dst="10.0.2.2", proto=253) /
+           IntShim(nextProto=17, hopCount=0) /
+           Raw(load=b"CSL543_INT_PROBE"))
+    sendp(pkt, iface=iface, verbose=False)
+    print("Dispatched INT probe packet; inspect IntHop on egress h2-eth0 with Wireshark/tcpdump.")
+\end{lstlisting}
+
+\begin{lstlisting}[language=bash, caption={FRRouting (FRR) Multi-AS eBGP Prefix-Hijack \& Strict RPKI ROV Lab Snippet}, label={lst:appB_frr_bgp}]
+# On AS600 border router (FRR vtysh): Enable RPKI RTR cache + drop invalid routes
+configure terminal
+rpki
+  rpki polling_period 300
+  rpki cache 127.0.0.1 323 preference 1
+exit
+route-map RM-RPKI-IN deny 10
+  match rpki invalid
+route-map RM-RPKI-IN permit 20
+router bgp 600
+  neighbor 192.0.2.1 remote-as 500
+  address-family ipv4 unicast
+    neighbor 192.0.2.1 route-map RM-RPKI-IN in
+exit
+\end{lstlisting}
+
+% ==============================================================================
+\section{Wireshark / \texttt{tcpdump} Capture Filters \& Lab Verification Cheat Sheet}
+\label{sec:appB_tcpdump}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} >{\ttfamily}p{4.8cm} X}
+\toprule
+Lab Protocol & tcpdump / Wireshark Filter & What to Verify in Capture \\
+\midrule
+ARP (Lab 1 / Lab 5) & arp or ether proto 0x0806 & Static MAC bindings; Ryu ARP proxy replies without broadcast storm loops. \\
+OSPF (Lab 2) & ip proto 89 & Hello packets (\texttt{224.0.0.5}), DBD/LSR/LSU convergence on VyOS transit links. \\
+BGP-4 (Lab 6 / 9) & tcp port 179 & \texttt{OPEN} capabilities, \texttt{UPDATE} \texttt{AS\_PATH} lists, and \texttt{WITHDRAW} storms. \\
+OpenFlow 1.3 (Lab 4/5) & tcp port 6653 & \texttt{OFPT\_PACKET\_IN}, \texttt{OFPT\_FLOW\_MOD}, and \texttt{OFPT\_BARRIER\_REPLY}. \\
+VXLAN / Geneve & udp port 4789 or udp port 6081 & Outer UDP SrcPort ECMP entropy hash + inner tenant 24-bit VNI. \\
+P4 INT (Lab 7) & ip proto 253 & Growing \texttt{hopCount} and per-switch \texttt{(switchId, qdepth, igTimestamp)} stack. \\
+IEEE 1588 PTP & ether proto 0x88f7 or udp port 319 & Hardware \texttt{Sync}, \texttt{Follow\_Up}, and Transparent Clock \texttt{correctionField}. \\
+\bottomrule
+\end{tabularx}
+\caption{Packet Capture Diagnostic Filters Across All CSL543 Labs.}
+\end{table}
+
+\begin{lstlisting}[language=bash, caption={Essential Mininet, OVS, and Linux Namespace Inspection Commands}, label={lst:appB_diag}]
+# 1. Inspect OpenFlow 1.3 ports and flow counters on OVS switch s1
+sudo ovs-ofctl -O OpenFlow13 show s1
+sudo ovs-ofctl -O OpenFlow13 dump-flows s1
+
+# 2. Inspect live kernel Megaflow cache in OVS (Chapter 16 verification)
+sudo ovs-appctl dpif/dump-flows s1
+
+# 3. Capture OpenFlow control traffic on loopback during Ryu Lab 5
+sudo tcpdump -i lo -nn tcp port 6653 -w lab5_openflow.pcap
+
+# 4. Run end-to-end iperf3 TCP bandwidth test inside Mininet CLI
+mininet> h3 iperf3 -s -D
+mininet> h1 iperf3 -c 10.0.0.3 -t 10
+\end{lstlisting}
+\clearpage

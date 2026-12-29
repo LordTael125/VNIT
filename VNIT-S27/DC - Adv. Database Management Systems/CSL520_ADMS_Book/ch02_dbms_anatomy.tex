@@ -285,6 +285,31 @@ Enterprise DBMSs transition through staged initialization states (Oracle \texttt
 \end{figure}
 On shutdown: \texttt{SHUTDOWN NORMAL} waits for users to log off; \texttt{IMMEDIATE} rolls back active transactions and checkpoints cleanly; \texttt{ABORT} kills the instance immediately without flushing buffers, forcing \texttt{SMON} / ARIES crash recovery on next startup.
 
+\subsection{LRU-K, 2Q \& Clock-Pro Buffer Replacement Mechanics}
+Standard LRU suffers from \textit{correlated reference pollution}: a single sequential table scan touches 100{,}000 pages once and evicts hot B+ Tree index root/internal pages. \textbf{LRU-$K$} (O'Neil et al., 1993) fixes this by tracking each page's last $K$ access timestamps (typically $K=2$) and evicting the page with the oldest $K$-th most recent reference (\textbf{Backward $K$-Distance}):
+\[
+    b_t(p, K) = \begin{cases}
+        t - t_{p, K} & \text{if page } p \text{ has been referenced } \ge K \text{ times}, \\
+        +\infty & \text{if page } p \text{ has fewer than } K \text{ references}.
+    \end{cases}
+\]
+Pages touched only once have $b_t(p, 2) = +\infty$ and are evicted ahead of frequently revisited index pages, even if the one-hit scan happened milliseconds ago! Because maintaining a priority heap for LRU-2 incurs $\bigO(\log M)$ latch contention per buffer hit, practical engines adopt $\bigO(1)$ approximations such as \textbf{Clock-Pro} (which tracks a cold list, hot list, and ghost test list using three clock hands) or PostgreSQL's 5-bit \texttt{usage\_count} Clock-Sweep paired with bounded 256\,KB \textbf{Buffer Access Strategy} rings for sequential scans and \texttt{VACUUM}.
+
+\begin{examplebox}{Worked LRU-2 vs. Pure LRU Eviction Trace ($M = 3$ Frames)}
+Suppose pages $I_1, I_2$ (hot index pages) were accessed at $t=1, 2$ and again at $t=3, 4$. At $t=5, 6, 7$, a scan reads cold pages $S_1, S_2, S_3$ once each. Now at $t=8$, a query requests $I_3$:
+\begin{itemize}
+    \item \textbf{Pure LRU:} Most recent accesses are $S_3(7), S_2(6), S_1(5)$; both $I_1$ and $I_2$ were already evicted by $S_2, S_3$! Hit rate collapses on the next index lookup.
+    \item \textbf{LRU-2:} At $t=6$ when $S_2$ arrives, candidate backward 2-distances are $b_6(I_1,2) = 6-1 = 5$, $b_6(I_2,2) = 6-2 = 4$, and $b_6(S_1,2) = +\infty$. LRU-2 evicts $S_1$, keeping both hot pages $I_1, I_2$ pinned in RAM!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Direct I/O (\texttt{O\_DIRECT}), OS Page Cache Bypass \& \texttt{io\_uring}}
+Operating systems cache disk blocks in the \textbf{OS Page Cache} by default. When a DBMS runs buffered I/O (\texttt{read()}/\texttt{write()}), the same 8\,KB database page exists twice in RAM—once in the DBMS Buffer Pool and once in the OS Page Cache (\textbf{Double Buffering})—wasting up to 50\% of server memory and introducing silent OS writeback reordering that can break WAL ordering guarantees!
+\begin{itemize}
+    \item \textbf{\texttt{O\_DIRECT} Mode (Oracle, MySQL InnoDB, PostgreSQL 16+ WAL/IO):} Bypasses the OS Page Cache entirely using sector-aligned DMA transfers straight between user-space Buffer Pool frames and NVMe block devices, giving the DBMS deterministic eviction control and guaranteed write barriers (\texttt{fsync}/\texttt{fdatasync}).
+    \item \textbf{Asynchronous Kernel I/O (\texttt{libaio} / Linux \texttt{io\_uring}):} Traditional synchronous \texttt{pread()} blocks the worker thread for $\sim 80\,\mu\text{s}$ per NVMe page fetch. With \texttt{io\_uring} submission/completion ring buffers shared between user space and kernel, a single worker issues 32--64 prefetch I/Os (e.g., B+ Tree bitmap heap probes) in one batch without syscall context-switch storms, saturating multi-million IOPS NVMe arrays.
+\end{itemize}
+
 \section*{Chapter 2 Practice Exercises}
 \begin{enumerate}
     \item Compare the PostgreSQL process-per-connection model with MySQL InnoDB's thread-per-connection model regarding memory overhead and fault isolation.

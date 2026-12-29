@@ -1,0 +1,152 @@
+% ==============================================================================
+% CHAPTER 26: EDGE COMPUTING, ANYCAST BGP & MAGLEV LOAD BALANCING
+% ==============================================================================
+\chapter{Edge/CDN Systems: Anycast BGP, Origin Shielding \& Maglev Load Balancing}
+\label{ch:edge_cdn}
+
+Global Content Delivery Networks (Cloudflare, Google Front End, Fastly) terminate billions of TLS connections within $15\text{--}30\text{ ms}$ of end users by routing traffic via \textbf{BGP Anycast} into stateless software load balancers such as Google's \textbf{Maglev} before hitting edge caches.
+
+% ==============================================================================
+\section{BGP Anycast, ECMP Routing \& Connection Affinity Hazards}
+\label{sec:anycast_ecmp}
+% ==============================================================================
+
+Under \textbf{IP Anycast}, dozens of globally distributed edge Points-of-Presence (PoPs) announce the \textit{exact same} IP prefix (e.g.\ \texttt{1.1.1.1}) via Border Gateway Protocol (BGP). Internet routers naturally forward each user's packets to the topologically closest PoP!
+\begin{itemize}
+    \item \textbf{DDoS Absorption \& Instant Failover:} If one PoP goes offline, BGP withdraws its route and traffic automatically drains to the next-closest PoP worldwide.
+    \item \textbf{ECMP (Equal-Cost Multi-Path) Instability:} Inside a PoP, L3 switches spray packets across $N$ L4 load balancers by hashing the 5-tuple \texttt{(srcIP, dstIP, srcPort, dstPort, proto)}. If one load balancer fails or joins, naive modulo hashing \texttt{hash(5-tuple) mod N} reshuffles almost \textit{every} active TCP flow to a different backend, breaking stateful TCP connections!
+\end{itemize}
+
+% ==============================================================================
+\section{Google Maglev: Permutation-Table Consistent Load Balancing}
+\label{sec:maglev}
+% ==============================================================================
+
+Google's \textbf{Maglev} (Eisenbud et al., NSDI 2016) solves ECMP connection churn using a software packet forwarder over DPDK/kernel-bypass that computes a deterministic \textbf{Consistent Lookup Table} of prime size $M$ (e.g.\ $M = 65{,}537 \gg N$ backends):
+
+\begin{algobox}{Maglev Lookup Table Generation Algorithm}
+For each backend server $b_i$ ($i \in 0..N-1$), compute two independent hashes over its name:
+\[
+    \texttt{offset}_i = h_1(b_i) \bmod M, \qquad \texttt{skip}_i = (h_2(b_i) \bmod (M - 1)) + 1.
+\]
+Construct backend $b_i$'s preference permutation $\texttt{perm}[i][j] = (\texttt{offset}_i + j \cdot \texttt{skip}_i) \bmod M$:
+\begin{enumerate}
+    \item Initialize lookup table $\texttt{entry}[0..M-1] = -1$, pointers $\texttt{next}[0..N-1] = 0$, and counter $n = 0$.
+    \item Round-robin across backends $i = 0, 1, \dots, N-1$: advance \texttt{c = perm[i][next[i]++]} until $\texttt{entry}[c] == -1$, set $\texttt{entry}[c] = i$, and increment $n++$.
+    \item Stop when $n == M$. Every packet lookup is a single $O(1)$ array read: \texttt{backend = entry[hash(5-tuple) mod M]}!
+\end{enumerate}
+\textbf{Key Properties:} (1) \textbf{Near-perfect balance:} round-robin filling guarantees each backend receives $\lfloor M/N \rfloor$ or $\lceil M/N \rceil$ slots (unlike random vnodes!). (2) \textbf{Minimal disruption:} when one backend drops, $< 1/N$ of existing flows shift slots!
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.3cm] (bgp) at (0, 1.4) {\textbf{BGP Anycast}\\Closest PoP};
+    \node[blkamber, text width=2.6cm] (ecmp) at (3.6, 1.4) {\textbf{ECMP Switch}\\Sprays across $K$ LBs};
+    \node[blkpurple, text width=3.1cm] (mag) at (7.5, 1.4) {\textbf{Maglev LB}\\$O(1)$ Table \texttt{entry[h\%M]}};
+    \node[blkgreen, text width=2.5cm] (be) at (11.2, 1.4) {\textbf{Edge Proxy}\\L7 Cache / TLS};
+    \draw[arr] (bgp) -- (ecmp);
+    \draw[arr] (ecmp) -- (mag);
+    \draw[arr] (mag) -- (be);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Edge Ingress Pipeline: BGP Anycast $\to$ ECMP $\to$ Maglev Consistent Hashing $\to$ Edge Cache Proxies.}
+\end{figure}
+
+% ==============================================================================
+\section{Edge Caching, Request Coalescing \& Origin Shielding}
+\label{sec:edge_cache}
+% ==============================================================================
+
+When a popular object expires simultaneously across 200 edge PoPs, a \textbf{Cache Stampede (Thundering Herd)} can flood the origin database with $200\times$ duplicate queries:
+\begin{itemize}
+    \item \textbf{Request Coalescing (Singleflight):} When 500 concurrent edge users miss on the same cache key \texttt{/img/hero.webp}, the proxy opens \textbf{1} upstream fetch, parks the other 499 requests on an in-memory future, and streams the single response to all 500 clients simultaneously!
+    \item \textbf{Origin Shielding (2-Tier Hierarchy):} Instead of 200 PoPs hitting the origin independently, PoPs route cache misses through $3\text{--}5$ regional \textbf{Origin Shield} PoPs using consistent hashing, multiplying global cache hit ratio!
+\end{itemize}
+
+\begin{examplebox}{Worked Maglev Permutation Table ($M = 7$, $N = 3$ Backends $B_0, B_1, B_2$)}
+Suppose $\text{perm}[B_0] = [3, 4, 5, 6, 0, 1, 2]$, $\text{perm}[B_1] = [3, 6, 2, 5, 1, 4, 0]$, $\text{perm}[B_2] = [0, 2, 4, 6, 1, 3, 5]$:
+\begin{enumerate}
+    \item Turn 1: $B_0$ takes slot $3$. $B_1$ sees slot $3$ taken $\implies$ skips to slot $6$. $B_2$ takes slot $0$.
+    \item Turn 2: $B_0$ takes slot $4$. $B_1$ takes slot $2$. $B_2$ skips $0, 2, 4, 6$ $\implies$ takes slot $1$.
+    \item Turn 3: $B_0$ skips $4$ and takes slot $5$. Final table: \texttt{[B2, B2, B1, B0, B0, B0, B1]} (counts $3, 2, 2$!). If $B_1$ fails and we recompute without $B_1$, slots $0, 1, 3, 4, 5$ largely stay mapped to $B_2$ and $B_0$!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Stateful Connection Tracking, QUIC Migration \& Geo-DNS Steering}
+\label{sec:quic_geodns}
+% ==============================================================================
+
+Because Maglev is a stateless packet forwarder, every Maglev replica within a PoP computes the identical table \texttt{entry[]} from the same set of healthy backends. However, if a backend fails or joins during an active 10-second TCP download, a naive lookup change would route mid-stream packets to a new backend that lacks the TCP TCB (\texttt{RST} abort!).
+\begin{itemize}
+    \item \textbf{Local Connection Tracking Table:} Each Maglev instance keeps a small hash table of active 5-tuple $\to$ backend bindings. Packets belonging to an existing TCP flow continue hitting the original backend even if \texttt{entry[]} updates for \textit{new} SYN packets!
+    \item \textbf{QUIC (HTTP/3) Connection IDs:} When BGP Anycast flaps across PoPs due to ISP peering changes, TCP dies completely (new PoP has no TCB!). QUIC embeds a 64-bit \textbf{Connection ID} inside encrypted UDP headers encoding the target backend/PoP shard, surviving IP address and Wi-Fi-to-5G handoffs seamlessly!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{2.9cm} X}
+\toprule
+Traffic Steering Layer & Granularity & Failover Speed & Primary Limitation \\
+\midrule
+Geo-DNS (EDNS0) & Recursive resolver subnet & Minutes (DNS TTL caching) & Stale resolver caches ignore instant PoP outages \\
+BGP Anycast & Global /24 IP prefix & Seconds (BGP convergence) & Route flaps mid-flow reset stateful TCP connections \\
+Maglev Consistent LB & Per-flow L4 5-tuple & Sub-second health check & Operates within single PoP; needs DSR or GRE encap \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Global Geo-DNS, BGP Anycast, and Intra-PoP Maglev Load Balancing.}
+\end{table}
+
+\begin{corebox}{Direct Server Return (DSR) at Edge PoPs}
+For video streaming and CDN downloads, inbound HTTP requests are tiny ($500\text{ B}$) while outbound responses are huge ($10\text{ MB}$). Under \textbf{Direct Server Return (DSR)}, Maglev encapsulates inbound packets via GRE/IP-in-IP to the chosen cache server, which strips the tunnel and sends gigabits of outbound response traffic \textbf{directly to the internet router}, completely bypassing Maglev on the return path!
+\end{corebox}
+
+% ==============================================================================
+\section{Edge Compute Isolation (V8 Isolates) \& Cache Invalidation Propagation}
+\label{sec:edge_isolates_purge}
+% ==============================================================================
+
+Modern edge-compute platforms (Cloudflare Workers, Fastly Compute) run user JavaScript/WebAssembly at $300+$ global PoPs with $< 5\text{ ms}$ cold starts by replacing Firecracker MicroVMs with \textbf{V8 Isolates} (lightweight memory-sandboxed execution contexts inside a single multi-tenant runtime process, consuming $\sim 3\text{ MB}$ RAM instead of a guest Linux kernel).
+\begin{itemize}
+    \item \textbf{Global Cache Purge Propagation:} Invalidating a stale or leaked cached URL across $300$ PoPs worldwide within $< 150\text{ ms}$ uses a regional tree-gossip hierarchy over persistent QUIC/gRPC streams paired with \textbf{Surrogate-Key (Cache-Tag)} inverted indexes at every PoP!
+    \item \textbf{Consistent Hashing Inside Origin Shield PoPs:} Even when $50$ cache servers sit behind Maglev inside one PoP, consistent hashing maps URL $\to$ specific cache node so $100\%$ of RAM isn't duplicated $50\times$ across every server in the rack!
+\end{itemize}
+
+\begin{examplebox}{Origin Shield Hit-Ratio Amplification Calculation}
+Suppose $100$ global edge PoPs each experience a $70\%$ cache hit rate on a long-tail asset catalog ($30\%$ miss rate to origin):
+\begin{itemize}
+    \item \textbf{Flat Architecture (No Shield):} All $100$ PoPs forward misses independently to Origin $\implies 100 \times 0.30 = \mathbf{30\times}$ baseline origin QPS!
+    \item \textbf{With 2 Regional Origin Shields:} Edge misses consolidate onto $2$ regional shield caches (achieving e.g.\ $90\%$ inter-PoP hit rate across the remaining $30\%$ traffic) $\implies$ Origin sees $100 \times 0.30 \times 0.10 = \mathbf{3\times}$ baseline QPS --- a \textbf{$10\times$ origin offload} saving database scale!
+\end{itemize}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.4cm] (e1) at (0, 2.1) {\textbf{Edge PoPs 1..50}\\(US West/East)};
+    \node[blkblue, text width=2.4cm] (e2) at (0, 0.3) {\textbf{Edge PoPs 51..100}\\(EU / APAC)};
+    \node[blkamber, text width=3.0cm] (sh) at (4.4, 1.2) {\textbf{Origin Shield Tier}\\Coalesces misses (Singleflight)};
+    \node[blkgreen, text width=2.8cm] (or) at (8.9, 1.2) {\textbf{Origin Storage}\\Receives $10\times$ less load!};
+    \draw[arr] (e1) -- (sh);
+    \draw[arr] (e2) -- (sh);
+    \draw[arr, dsGreen] (sh) -- (or);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Tier CDN Origin Shielding and Singleflight Coalescing Protecting Origin Databases From Cache Stampedes.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why must Maglev's lookup table size $M$ be a \textbf{prime number} strictly larger than the backend count $N$? What happens to $\text{perm}[i]$ if $\gcd(\text{skip}_i, M) > 1$?
+    \item Explain why stateful TCP connections survive inside a PoP even when one Maglev instance crashes and ECMP shifts packets to a sibling Maglev instance (assuming identical backend health views!).
+    \item Compare \textbf{QUIC (HTTP/3)} Connection IDs against classic TCP 5-tuples when BGP Anycast routes shift mid-session due to an upstream ISP fiber cut.
+    \item How does \textbf{Stale-While-Revalidate} (\texttt{Cache-Control}) eliminate tail-latency spikes when popular cached objects expire at the edge?
+\end{enumerate}

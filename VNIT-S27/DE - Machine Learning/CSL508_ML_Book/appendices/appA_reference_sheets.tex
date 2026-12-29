@@ -1,0 +1,223 @@
+% ==============================================================================
+% Appendix A: Master Formula Sheets, Math Primer & Algorithm Matrices
+% ==============================================================================
+\chapter{Master Formula Sheets, Mathematical Primer, and Algorithm Matrices}
+\label{app:reference_sheets}
+
+This appendix consolidates every core equation, probabilistic identity, linear-algebraic derivative, inductive bias, and asymptotic complexity bound across all six CSL508 modules for rapid exam revision and system design reference.
+
+\section{Master Formula Sheet Across Modules 1--6}
+
+\subsection{Module 1 \& 2: Concept Learning and Decision Trees}
+\begin{itemize}
+    \item \textbf{Semantic conjunctive hypothesis space size} ($d$ attributes with $k_i$ values): $|H_{\text{sem}}| = 1 + \prod_{i=1}^d (k_i + 1)$.
+    \item \textbf{Shannon Entropy:} $\Entropy(S) = -\sum_{i=1}^c p_i \log_2 p_i$ (convention $0\log_2 0 = 0$).
+    \item \textbf{ID3 Information Gain:} $\Gain(S, A) = \Entropy(S) - \sum_{v \in \mathrm{Values}(A)} \frac{|S_v|}{|S|}\Entropy(S_v)$.
+    \item \textbf{C4.5 Gain Ratio:} $\SplitInfo(S, A) = -\sum_v \frac{|S_v|}{|S|}\log_2\frac{|S_v|}{|S|}$, \quad $\GainRatio(S, A) = \frac{\Gain(S, A)}{\SplitInfo(S, A)}$.
+    \item \textbf{CART Gini Impurity:} $\Gini(S) = 1 - \sum_{i=1}^c p_i^2$; binary split reduction $\Delta \Gini = \Gini(S) - \frac{|S_L|}{|S|}\Gini(S_L) - \frac{|S_R|}{|S|}\Gini(S_R)$.
+    \item \textbf{Cost-Complexity Pruning (CART):} $R_\alpha(T) = R(T) + \alpha |T|$.
+\end{itemize}
+
+\subsection{Module 3: Regression, Neural Networks, and Deep Learning}
+\begin{itemize}
+    \item \textbf{OLS Normal Equations:} $\vw^* = (\mX^T \mX)^{-1}\mX^T \vy$; \textbf{Ridge ($L_2$):} $\vw_{\text{ridge}} = (\mX^T\mX + \lambda \mI)^{-1}\mX^T\vy$.
+    \item \textbf{LWR:} $\vw^*(\vx_q) = (\mX^T \mathbf{W} \mX)^{-1}\mX^T \mathbf{W} \vy$, where $W_{ii} = \exp(-\|\vx_i - \vx_q\|_2^2 / (2\tau^2))$.
+    \item \textbf{Bias--Variance Decomposition:} $\E[(y - \hat{f}(\vx))^2] = \mathrm{Bias}^2[\hat{f}(\vx)] + \Var[\hat{f}(\vx)] + \sigma^2$.
+    \item \textbf{Logistic Regression:} $\hat{p} = \sigma(\vw^T\tilde{\vx}) = \frac{1}{1+e^{-\vw^T\tilde{\vx}}}$, $\nabla_{\vw}\calL_{\text{BCE}} = \mX^T(\hat{\mathbf{p}} - \vy)$, Hessian $\mathbf{H} = \mX^T \diag(\hat{p}_i(1-\hat{p}_i))\mX$.
+    \item \textbf{Perceptron / LMS Delta Rule:} $\vw \leftarrow \vw + \eta (t_i - o_i)\tilde{\vx}_i$ (Perceptron uses $o_i = \sign(\vw^T\tilde{\vx}_i)$; LMS uses $o_i = \vw^T\tilde{\vx}_i$).
+    \item \textbf{Backpropagation:} $\boldsymbol{\delta}^{(L)} = \nabla_{\mathbf{a}^{(L)}}\calL \odot \phi'_L(\vz^{(L)})$; $\boldsymbol{\delta}^{(l)} = ((\mW^{(l+1)})^T \boldsymbol{\delta}^{(l+1)}) \odot \phi'_l(\vz^{(l)})$; $\frac{\partial \calL}{\partial \mW^{(l)}} = \boldsymbol{\delta}^{(l)} (\mathbf{a}^{(l-1)})^T$.
+    \item \textbf{Adam Optimizer:} $\mathbf{m}_t = \beta_1 \mathbf{m}_{t-1} + (1-\beta_1)\mathbf{g}_t$, $\mathbf{v}_t = \beta_2 \mathbf{v}_{t-1} + (1-\beta_2)\mathbf{g}_t^2$, $\hat{\mathbf{m}}_t = \frac{\mathbf{m}_t}{1-\beta_1^t}$, $\hat{\mathbf{v}}_t = \frac{\mathbf{v}_t}{1-\beta_2^t}$, $\vtheta_t = \vtheta_{t-1} - \frac{\eta}{\sqrt{\hat{\mathbf{v}}_t}+\epsilon}\hat{\mathbf{m}}_t$.
+    \item \textbf{Conv2D Output Size \& Receptive Field:} $H_{\text{out}} = \lfloor \frac{H_{\text{in}} + 2P - K}{S} \rfloor + 1$; $R_l = R_{l-1} + (K_l - 1)\prod_{i=1}^{l-1} S_i$.
+    \item \textbf{LSTM Equations:} $\mathbf{f}_t = \sigma(\mW_f[\mathbf{h}_{t-1},\vx_t]+\mathbf{b}_f)$, $\mathbf{i}_t = \sigma(\mW_i[\mathbf{h}_{t-1},\vx_t]+\mathbf{b}_i)$, $\tilde{\mathbf{c}}_t = \tanh(\mW_c[\mathbf{h}_{t-1},\vx_t]+\mathbf{b}_c)$, $\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \tilde{\mathbf{c}}_t$, $\mathbf{o}_t = \sigma(\mW_o[\mathbf{h}_{t-1},\vx_t]+\mathbf{b}_o)$, $\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{c}_t)$.
+    \item \textbf{Scaled Dot-Product Attention:} $\mathrm{Attention}(\mathbf{Q},\mathbf{K},\mathbf{V}) = \softmax\bigl(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} + \mathbf{M}\bigr)\mathbf{V}$.
+\end{itemize}
+
+\subsection{Module 4: Hypothesis Evaluation, Bayesian Inference, EM, and HMMs}
+\begin{itemize}
+    \item \textbf{Error Confidence Interval:} $\text{error}_{\calD}(h) \in \text{error}_S(h) \pm z_N \sqrt{\frac{\text{error}_S(h)(1-\text{error}_S(h))}{n}}$ ($z_{95\%}=1.96, z_{99\%}=2.58$).
+    \item \textbf{McNemar's Statistic:} $\chi^2 = \frac{(|n_{01} - n_{10}| - 1)^2}{n_{01} + n_{10}} \sim \chi_1^2$ (reject $H_0$ at $p < 0.05$ if $\chi^2 > 3.841$).
+    \item \textbf{Paired $k$-Fold $t$-Test:} $t = \frac{\bar{\delta}}{s_{\bar{\delta}}} \sim t_{k-1}$, $s_{\bar{\delta}} = \sqrt{\frac{1}{k(k-1)}\sum_{i=1}^k (\delta_i - \bar{\delta})^2}$.
+    \item \textbf{Naive Bayes + Laplace / $m$-Estimate:} $v_{\mathrm{NB}} = \argmax_{v_j} P(v_j)\prod_{k=1}^d \hat{P}(a_k\mid v_j)$, $\hat{P}_{m\text{-est}}(a_k\mid v_j) = \frac{n_{jk}+mp}{n_j+m}$.
+    \item \textbf{BBN Joint Factorization:} $P(X_1,\dots,X_n) = \prod_{i=1}^n P(X_i \mid \mathrm{Pa}(X_i))$.
+    \item \textbf{EM ELBO Identity:} $\ln P(X\mid\vtheta) = \E_q[\ln P(X, Z\mid\vtheta)] + H(q) + \KL(q(Z) \,\|\, P(Z\mid X,\vtheta))$.
+    \item \textbf{HMM Forward \& Viterbi:} $\alpha_{t+1}(j) = \bigl[\sum_i \alpha_t(i)a_{ij}\bigr]b_j(o_{t+1})$; $\delta_t(j) = \max_i [\delta_{t-1}(i)a_{ij}]b_j(o_t)$.
+\end{itemize}
+
+\subsection{Module 5 \& 6: SVMs, Clustering, PCA, GA, RL, and Ensembles}
+\begin{itemize}
+    \item \textbf{SVM Dual:} $\max_{\boldsymbol{\alpha}} \sum_i \alpha_i - \frac{1}{2}\sum_{i,j}\alpha_i\alpha_j y_i y_j K(\vx_i,\vx_j)$ s.t.\ $0 \le \alpha_i \le C$, $\sum_i \alpha_i y_i = 0$.
+    \item \textbf{Silhouette Score:} $s(i) = \frac{b(i) - a(i)}{\max(a(i), b(i))}$; \textbf{BIC:} $p_K \ln n - 2\ell(\hat{\vtheta}_K)$.
+    \item \textbf{PCA \& LDA:} $\mSigma \mathbf{u}_k = \lambda_k \mathbf{u}_k$; $\mathbf{S}_W^{-1}\mathbf{S}_B \vw = \lambda \vw$.
+    \item \textbf{Schema Theorem:} $\E[m(s, t+1)] \ge \frac{\hat{u}(s,t)}{\bar{f}(t)}m(s,t)\bigl[1 - p_c \frac{d(s)}{L-1}\bigr](1-p_m)^{o(s)}$.
+    \item \textbf{Q-Learning \& SARSA:} $Q(s,a) \leftarrow Q(s,a) + \alpha[r + \gamma \max_{a'}Q(s',a') - Q(s,a)]$ (Q-Learning); replaces $\max_{a'}$ with $Q(s', a')$ for SARSA.
+    \item \textbf{AdaBoost:} $\alpha_t = \frac{1}{2}\ln\frac{1-\epsilon_t}{\epsilon_t}$, $w_i^{(t+1)} = \frac{w_i^{(t)} \exp(-\alpha_t y_i h_t(\vx_i))}{Z_t}$.
+    \item \textbf{PAC Finite Realizable \& VC Bounds:} $m \ge \frac{1}{\epsilon}(\ln|\calH| + \ln\frac{1}{\delta})$; $\mathrm{err}_{\calD}(h) \le \mathrm{err}_S(h) + \sqrt{\frac{d(\ln(2m/d)+1) + \ln(4/\delta)}{m}}$.
+\end{itemize}
+
+\section{Linear Algebra, Matrix Calculus, and Probability Primer}
+
+\subsection{Essential Matrix Calculus Identities}
+For column vectors $\vx, \mathbf{a} \in \R^d$ and matrix $\mathbf{A} \in \R^{d \times d}$:
+\begin{align*}
+\nabla_{\vx} (\mathbf{a}^T \vx) &= \mathbf{a}, &
+\nabla_{\vx} (\vx^T \mathbf{A} \vx) &= (\mathbf{A} + \mathbf{A}^T)\vx = 2\mathbf{A}\vx \text{ (if $\mathbf{A}$ symmetric)}, \\
+\frac{\partial}{\partial \mathbf{W}} \tr(\mathbf{A}\mathbf{W}) &= \mathbf{A}^T, &
+\nabla_{\mathbf{W}} \|\mathbf{Y} - \mathbf{X}\mathbf{W}\|_F^2 &= -2\mathbf{X}^T(\mathbf{Y} - \mathbf{X}\mathbf{W}).
+\end{align*}
+\textbf{Spectral Theorem:} Every real symmetric matrix $\mSigma = \mSigma^T \in \R^{d\times d}$ is orthogonally diagonalizable: $\mSigma = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}^T$ with real eigenvalues $\lambda_i$ and orthonormal eigenvectors $\mathbf{Q}^T\mathbf{Q} = \mathbf{I}$. It is positive semi-definite ($\mSigma \succeq \mathbf{0}$) iff all $\lambda_i \ge 0$.
+
+\subsection{Probability \& Information Theory Identities}
+\begin{itemize}
+    \item \textbf{Product \& Sum Rules:} $P(X, Y) = P(X\mid Y)P(Y)$, $P(X) = \sum_Y P(X, Y)$.
+    \item \textbf{Law of Total Expectation \& Variance:} $\E[X] = \E[\E[X\mid Y]]$; $\Var(X) = \E[\Var(X\mid Y)] + \Var(\E[X\mid Y])$.
+    \item \textbf{KL Divergence (Non-negativity):} $\KL(P \,\|\, Q) = \sum_x P(x) \ln \frac{P(x)}{Q(x)} \ge 0$, with equality iff $P = Q$ almost everywhere.
+    \item \textbf{Cross-Entropy Decomposition:} $H(P, Q) = -\sum_x P(x)\ln Q(x) = H(P) + \KL(P \,\|\, Q)$. Thus minimizing cross-entropy over $Q$ is equivalent to minimizing $\KL(P \,\|\, Q)$.
+\end{itemize}
+
+\subsection{Lagrangian Duality \& KKT Conditions}
+To minimize $f(\vx)$ subject to inequality constraints $g_i(\vx) \le 0$ ($i=1,\dots,m$) and equality constraints $h_j(\vx) = 0$ ($j=1,\dots,p$), define $\mathcal{L}(\vx, \boldsymbol{\alpha}, \boldsymbol{\beta}) = f(\vx) + \sum_i \alpha_i g_i(\vx) + \sum_j \beta_j h_j(\vx)$. Any primal-dual optimum $(\vx^*, \boldsymbol{\alpha}^*, \boldsymbol{\beta}^*)$ satisfying Slater's condition obeys the \textbf{KKT Conditions}:
+\begin{enumerate}
+    \item \textbf{Stationarity:} $\nabla_{\vx} \mathcal{L}(\vx^*, \boldsymbol{\alpha}^*, \boldsymbol{\beta}^*) = \mathbf{0}$.
+    \item \textbf{Primal Feasibility:} $g_i(\vx^*) \le 0$, $h_j(\vx^*) = 0$.
+    \item \textbf{Dual Feasibility:} $\alpha_i^* \ge 0$.
+    \item \textbf{Complementary Slackness:} $\alpha_i^* g_i(\vx^*) = 0$ for all $i$.
+\end{enumerate}
+
+\section{Master Algorithm Comparison Matrix (VNIT 2022 Endsem Q6 Reference)}
+
+\begin{longtable}{p{2.5cm} p{2.3cm} p{2.4cm} p{3.6cm} p{4.0cm}}
+\caption{Comprehensive Comparison of CSL508 Algorithms: Complexity, Inductive Bias, Strengths \& Limitations.} \label{tab:master_algo_matrix}\\
+\toprule
+\textbf{Algorithm} & \textbf{Train Time} & \textbf{Test Time} & \textbf{Inductive Bias / Strengths} & \textbf{Limitations / Failure Modes} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Algorithm} & \textbf{Train Time} & \textbf{Test Time} & \textbf{Inductive Bias / Strengths} & \textbf{Limitations / Failure Modes} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Candidate-Elimination & $O(|S||G|)$ per step & $O(|S|+|G|)$ & Restriction bias ($c \in H$); tracks exact uncertainty & Collapses completely under noise or non-conjunctive targets. \\
+ID3 / C4.5 / CART & $O(n d \log n)$ & $O(\text{depth})$ & Preference for short trees; interpretable; handles mixed types & Axis-aligned boundaries; high variance without pruning/ensembles. \\
+OLS / Ridge & $O(nd^2 + d^3)$ & $O(d)$ & Global linear/basis smoothness; convex, interpretable & Fails on complex nonlinearities without basis expansion. \\
+Logistic Regression & $O(T n d)$ & $O(d)$ & Linear log-odds; calibrated probabilities; fast & Underfits nonlinear boundaries without kernel/feature engineering. \\
+MLP / Deep NN & $O(E n W)$ & $O(W)$ & Distributed hierarchical representations; universal approximator & Data-hungry; non-convex; black-box; hyperparameter-sensitive. \\
+CNN & $O(EnK^2 \cdot$ $C_{\text{in}}C_{\text{out}}HW)$ & Same $/E$ & Translation equivariance; spatial weight sharing & High activation VRAM; needs large datasets/pretraining. \\
+LSTM / Transformer & $O(T d^2)$ / $O(T^2 d)$ & $O(T d^2)$ / $O(T^2 d)$ & Sequence gating (LSTM) / global $O(1)$ attention paths & LSTM sequential bottleneck; Transformer $O(T^2)$ memory. \\
+Naive Bayes & $O(nd)$ & $O(Kd)$ & Conditional independence; tiny sample needs; fast text & Strong independence bias; poor probability calibration. \\
+$k$-NN (Lazy) & $O(1)$ & $O(nd)$ & Local neighborhood smoothness; non-parametric & Slow query time; sensitive to unscaled features \& high $d$. \\
+SVM (RBF Kernel) & $O(n^2 \text{ to } n^3)$ & $O(n_{\text{SV}} d)$ & Maximum margin + RKHS smoothness; sparse SVs & Slow for $n > 10^5$; uncalibrated raw margins. \\
+$K$-Means & $O(T n K d)$ & $O(K d)$ & Spherical equal-variance Voronoi clusters; scalable & Sensitive to init, outliers, non-convex shapes; requires $K$. \\
+DBSCAN & $O(n^2)$ ($O(n\log n)$ idx) & $O(d)$ & Arbitrary non-convex shapes; isolates noise automatically & Struggles with varying densities \& high-$d$ metrics. \\
+Random Forest & $O(B m n \log n)$ & $O(B \cdot \text{depth})$ & Low variance via bagged decorrelated trees; OOB error & Large memory footprint; poor extrapolation beyond training range. \\
+XGBoost / GBM & $O(T n d \log n)$ & $O(T \cdot \text{depth})$ & Low bias via residual trees; SOTA on tabular data & Can overfit noisy targets if depth / $\nu$ unregularized. \\
+\end{longtable}
+
+\section{Worked Mathematical Primer for CSL508 Examinations}
+
+\subsection{Eigenvalues, SVD, and Positive Definiteness Refresher}
+\begin{exbox}{Worked Matrix Check: Spectral Decomposition \& Positive Definiteness}
+Verify whether $\mathbf{A} = \begin{bmatrix} 5 \& 2 \\ 2 \& 2 \end{bmatrix}$ is positive definite and find its spectral decomposition $\mathbf{A} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}^T$:
+\begin{enumerate}
+    \item \textbf{Eigenvalues:} $\det(\mathbf{A} - \lambda \mathbf{I}) = (5-\lambda)(2-\lambda) - 4 = \lambda^2 - 7\lambda + 6 = (\lambda - 6)(\lambda - 1) = 0 \implies \lambda_1 = \mathbf{6}, \lambda_2 = \mathbf{1}$. Since both eigenvalues are strictly $> 0$, $\mathbf{A} \succ \mathbf{0}$ (strictly positive definite!).
+    \item \textbf{Orthonormal Eigenvectors:} For $\lambda_1 = 6$, $(5-6)v_1 + 2v_2 = 0 \implies v_1 = 2v_2$, giving $\mathbf{q}_1 = \frac{1}{\sqrt{5}}[2, 1]^T$. For $\lambda_2 = 1$, $\mathbf{q}_2 = \frac{1}{\sqrt{5}}[-1, 2]^T$ (orthogonal: $\mathbf{q}_1^T\mathbf{q}_2 = 0$).
+    \item \textbf{Singular Values of $\mX$:} For any matrix $\mX \in \R^{n \times d}$, the singular values $\sigma_i(\mX)$ satisfy $\sigma_i(\mX) = \sqrt{\lambda_i(\mX^T \mX)}$, explaining why SVD directly computes PCA eigenvalues $\lambda_i = \sigma_i^2/(n-1)$ without explicitly forming $\mX^T\mX$.
+\end{enumerate}
+\end{exbox}
+
+\subsection{Loss Functions, Output Activations, and Regularizers Summary}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.7cm} p{2.9cm} p{4.2cm} X}
+\toprule
+Task Type & Output Layer & Canonical Loss Function & Gradient wrt Pre-Activation $\vz$ \\
+\midrule
+Regression (Gaussian) & Linear $\hat{y} = z$ & MSE: $\frac{1}{2}(y - \hat{y})^2$ & $\hat{y} - y$ \\
+Robust Regression & Linear $\hat{y} = z$ & Huber / $\epsilon$-Insensitive & Clipped linear residual \\
+Binary Classification & Sigmoid $\hat{p} = \sigma(z)$ & BCE: $-[y\ln\hat{p}+(1-y)\ln(1-\hat{p})]$ & $\hat{p} - y$ \\
+Multiclass ($K$ classes) & $\hat{\mathbf{p}} = \softmax(\vz)$ & Cross-Entropy: $-\sum_k y_k \ln \hat{p}_k$ & $\hat{\mathbf{p}} - \vy$ \\
+Max-Margin Binary & Linear $z = \vw^T\vx+b$ & Hinge: $\max(0, 1 - y z)$ ($y\in\{\pm 1\}$) & $-y\mathbb{I}[yz < 1]$ \\
+\bottomrule
+\end{tabularx}
+\caption{Canonical Pairing of Output Activations, Loss Functions, and Simplified Gradients.}
+\label{tab:loss_activation_pairings}
+\end{table}
+
+\subsection{Probability Distributions Cheat-Sheet}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.7cm} p{4.2cm} p{3.0cm} X}
+\toprule
+Distribution & PMF / PDF & Mean \& Variance & ML Role \\
+\midrule
+Bernoulli($p$) & $p^x(1-p)^{1-x}$, $x\in\{0,1\}$ & $p$, $\Var: p(1-p)$ & Binary labels, Logistic Reg. \\
+Multinomial($n, \mathbf{p}$) & $\frac{n!}{\prod x_k!}\prod p_k^{x_k}$ & $np_k$, $\Var: np_k(1-p_k)$ & Text bag-of-words Naive Bayes \\
+Gaussian $\mathcal{N}(\mu, \sigma^2)$ & $\frac{1}{\sqrt{2\pi\sigma^2}}\exp(-\frac{(x-\mu)^2}{2\sigma^2})$ & $\mu$, $\Var: \sigma^2$ & OLS noise, GNB, GMM, VAE prior \\
+Beta($\alpha, \beta$) & $\frac{\Gamma(\alpha+\beta)}{\Gamma(\alpha)\Gamma(\beta)}x^{\alpha-1}(1-x)^{\beta-1}$ & $\frac{\alpha}{\alpha+\beta}$ & Conjugate prior to Bernoulli (Thompson Sampling) \\
+Dirichlet($\boldsymbol{\alpha}$) & $\frac{\Gamma(\sum\alpha_k)}{\prod \Gamma(\alpha_k)}\prod x_k^{\alpha_k-1}$ & $\frac{\alpha_k}{\sum \alpha_j}$ & Conjugate prior to Categorical / LDA topics \\
+\bottomrule
+\end{tabularx}
+\caption{Essential Probability Distributions in CSL508.}
+\label{tab:prob_distributions}
+\end{table}
+
+\section{Matrix Calculus \& Optimization Identities}
+For $\vx, \vw, \mathbf{a} \in \R^d$, symmetric $\mathbf{A} \in \R^{d \times d}$, and data matrix $\mathbf{X} \in \R^{n \times d}$:
+\begin{align}
+\nabla_{\vw} (\mathbf{a}^T \vw) &= \mathbf{a}, &
+\nabla_{\vw} (\vw^T \mathbf{A} \vw) &= 2\mathbf{A}\vw \quad (\text{symmetric }\mathbf{A}), \\
+\nabla_{\vw} \|\mathbf{X}\vw - \vy\|_2^2 &= 2\mathbf{X}^T(\mathbf{X}\vw - \vy), &
+\nabla_{\mathbf{X}} \log \det(\mathbf{X}) &= (\mathbf{X}^{-1})^T \quad (\mathbf{X} \succ 0).
+\end{align}
+\textbf{Lagrange Multipliers \& KKT Conditions:} For minimizing $f(\vw)$ subject to $g_i(\vw) \le 0$ and $h_j(\vw) = 0$, the Lagrangian $\calL(\vw, \boldsymbol{\alpha}, \boldsymbol{\nu}) = f(\vw) + \sum_i \alpha_i g_i(\vw) + \sum_j \nu_j h_j(\vw)$ satisfies stationarity ($\nabla_{\vw}\calL = \mathbf{0}$), primal feasibility, dual feasibility ($\alpha_i \ge 0$), and complementary slackness ($\alpha_i g_i(\vw) = 0$).
+
+\section{Module-by-Module Rapid Exam Revision Checklist}
+\begin{enumerate}[label=\textbf{M\arabic*.}]
+    \item \textbf{Foundations \& Concept Learning (Ch.~1--2):} Formulate $(T, P, E)$ cleanly; recall \texttt{FIND-S} (ignores negatives, outputs $S$ only) vs.\ Candidate-Elimination ($S$ and $G$ boundaries converge iff zero noise and $c \in H$); unbiased learning theorem ($H = \mathcal{P}(X) \implies$ zero generalization beyond $D$).
+    \item \textbf{Decision Trees (Ch.~3):} Compute $H(S)$, $IG(S, A)$, SplitInfo, Gain Ratio (fixes high-arity bias in ID3), Gini impurity ($1-\sum p_k^2$); continuous thresholds only tested between class transitions; reduced-error vs.\ rule post-pruning.
+    \item \textbf{Regression, Linear Classifiers \& Neural Nets (Ch.~4--9):} OLS $\hat{\vw}=(\mathbf{X}^T\mathbf{X})^{-1}\mathbf{X}^T\vy$; Ridge adds $\lambda \mathbf{I}$ ensuring invertibility; Perceptron converges iff linearly separable; Backprop delta $\delta_j^{(l)} = \sigma'(z_j^{(l)})\sum_k \delta_k^{(l+1)} w_{kj}^{(l+1)}$; CNN output size $\lfloor (W-K+2P)/S \rfloor + 1$; LSTM additive cell state $\mathbf{c}_t$; Transformer $\mathrm{softmax}(\mathbf{Q}\mathbf{K}^T/\sqrt{d_k})\mathbf{V}$.
+    \item \textbf{Evaluation \& Statistical Tests (Ch.~10):} Exact binomial CI vs.\ Normal approximation ($n \ge 30$); paired $t$-test over identical folds; McNemar's test $(|n_{01}-n_{10}|-1)^2/(n_{01}+n_{10})$; PR-AUC over ROC-AUC under heavy class imbalance.
+    \item \textbf{Bayesian Learning, BBNs, EM \& HMMs (Ch.~11--14):} $h_{\mathrm{MAP}}$ vs.\ Bayes Optimal Classifier (weighted ensemble vote over $H$); Naive Bayes Laplace smoothing $\frac{n_{wk}+\alpha}{n_k+\alpha|V|}$; D-Separation collider trap ($A \to C \leftarrow B$); EM monotonic ELBO guarantee; HMM Forward ($\sum$), Viterbi ($\max$ + backpointer), Baum--Welch ($\xi_t, \gamma_t$).
+    \item \textbf{Instance-Based, SVMs \& Kernels (Ch.~15--17):} $k$-NN local Voronoi bias \& KD-Tree $O(\log n)$ pruning; SVM geometric margin $2/\|\vw\|$, Dual QP depends only on $\vx_i^T\vx_j$, support vectors ($\alpha_i > 0$), Mercer PSD condition; ECOC code distance $\lfloor (d_{\min}-1)/2\rfloor$.
+    \item \textbf{Clustering, GMMs \& Dimensionality Reduction (Ch.~18--20):} $K$-Means convex clusters \& elbow/silhouette; DBSCAN ($\epsilon, \text{MinPts}$) handles arbitrary shapes \& noise; Ward linkage minimizes $\Delta \mathrm{ESS}$; GMM soft EM responsibilities; PCA eigenvectors of $\boldsymbol{\Sigma}$ vs.\ LDA maximizing $\mathbf{w}^T\mathbf{S}_B\mathbf{w}/\mathbf{w}^T\mathbf{S}_W\mathbf{w}$ (at most $C-1$ axes).
+    \item \textbf{GA, EBL, RL, Ensembles \& Learning Theory (Ch.~21--26):} Schema theorem survival $(1 - p_c\frac{d(s)}{l-1} - o(s)p_m)$; EBL regresses proof leaves via domain theory; Bellman optimality vs.\ $Q$-learning off-policy update; AdaBoost $\alpha_t = \frac{1}{2}\ln\frac{1-\epsilon_t}{\epsilon_t}$; PAC $m \ge \frac{1}{\epsilon}(\ln|H|+\ln\frac{1}{\delta})$; VC dimension of $\R^d$ hyperplanes $= d+1$.
+    \item \textbf{Modern ML, XAI \& Systems (Ch.~27--32):} Co-training view independence; ALS matrix factorization; Isolation Forest shorter average path length for anomalies; GCN normalized adjacency $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$; SHAP unique efficiency/symmetry axioms; walk-forward CV for time-series; INT8 quantization \& PSI drift monitoring.
+\end{enumerate}
+
+\section{Master Loss Functions, Regularizers, and Update Rules Sheet}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.9cm} p{4.8cm} X}
+\toprule
+Objective / Model & Loss Function $\calL(\vtheta)$ & Gradient / Closed-Form / Update \\
+\midrule
+OLS Regression & $\frac{1}{2}\|\mX\vw - \vy\|_2^2$ & $\hat{\vw} = (\mX^T\mX)^{-1}\mX^T\vy$ \\
+Ridge Regression ($L_2$) & $\frac{1}{2}\|\mX\vw - \vy\|_2^2 + \frac{\lambda}{2}\|\vw\|_2^2$ & $\hat{\vw} = (\mX^T\mX + \lambda\mI)^{-1}\mX^T\vy$ \\
+Lasso ($L_1$) & $\frac{1}{2}\|\mX\vw - \vy\|_2^2 + \lambda\|\vw\|_1$ & Coordinate Descent Soft-Thresholding $S_\lambda(\cdot)$ \\
+Logistic Regression & $-\sum_i [y_i \ln p_i + (1-y_i)\ln(1-p_i)]$ & $\nabla_{\vw}\calL = \mX^T(\mathbf{p} - \vy)$ \\
+Softmax Cross-Entropy & $-\sum_i \sum_k y_{ik}\ln p_{ik}$ & $\frac{\partial \calL}{\partial z_{ik}} = p_{ik} - y_{ik}$ \\
+Soft-Margin SVM & $\frac{1}{2}\|\vw\|_2^2 + C\sum_i \max(0, 1 - y_i f(\vx_i))$ & Subgradient / Dual $\alpha_i \in [0, C]$ \\
+AdamW Optimizer & Weight decay decoupled from moment ratio & $\vw \leftarrow (1-\eta\lambda)\vw - \eta \frac{\hat{\mathbf{m}}_t}{\sqrt{\hat{\mathbf{v}}_t}+\epsilon}$ \\
+InfoNCE Contrastive & $-\ln \frac{\exp(\mathrm{sim}(\vz_i, \vz_j)/\tau)}{\sum_{k \neq i}\exp(\mathrm{sim}(\vz_i, \vz_k)/\tau)}$ & Normalized cosine temperature $\tau$ softmax \\
+PPO Clipped Surrogate & $\E[\min(r_t \hat{A}_t, \mathrm{clip}(r_t, 1-\epsilon, 1+\epsilon)\hat{A}_t)]$ & Trust-region ascent via clipped probability ratio \\
+\bottomrule
+\end{tabularx}
+\caption{Master Loss Functions, Regularization Penalties, and Optimization Rules.}
+\label{tab:master_losses}
+\end{table}
+
+\section{Critical Numerical Thresholds \& Exam Sanity Checks}
+\begin{itemize}
+    \item \textbf{Entropy Bounds:} Binary $H(p) \in [0, 1]$ bit ($H(0.5)=1.0$, $H(0)=H(1)=0$); $K$-class $H \le \log_2 K$.
+    \item \textbf{Gini Bounds:} Binary $\mathrm{Gini}(p) = 2p(1-p) \in [0, 0.5]$; $K$-class $\mathrm{Gini} \le 1 - 1/K$.
+    \item \textbf{Sigmoid Derivative Peak:} $\sigma'(z) = \sigma(z)(1-\sigma(z)) \le 0.25$ (attained at $z=0$).
+    \item \textbf{Bootstrap OOB Fraction:} $\lim_{n\to\infty}(1 - 1/n)^n = e^{-1} \approx 36.8\%$ omitted per tree.
+    \item \textbf{Linear Hyperplane VC Dimension:} $\VC(\R^d\text{ halfspaces}) = d + 1$; axis-aligned boxes in $\R^d$: $\VC = 2d$.
+    \item \textbf{PSI Drift Thresholds:} $\mathrm{PSI} < 0.10$ stable; $0.10 \le \mathrm{PSI} \le 0.25$ monitor closely; $\mathrm{PSI} > 0.25$ significant drift.
+\end{itemize}

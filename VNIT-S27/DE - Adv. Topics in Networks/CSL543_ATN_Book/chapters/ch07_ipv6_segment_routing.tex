@@ -1,0 +1,196 @@
+% ==============================================================================
+% ch07_ipv6_segment_routing.tex
+% ==============================================================================
+\chapter[IPv6, Segment Routing (SRv6) \& TI-LFA]{IPv6 Routing, Segment Routing (SR-MPLS / SRv6), Anycast \& TI-LFA}
+\label{ch:ch07}
+
+\begin{objbox}{CO1 --- Next-Generation IPv6 Routing, Source Routing \& Sub-50ms Fast Reroute}
+\begin{itemize}
+    \item Compare OSPFv3, IS-IS multi-topology, and MP-BGP extensions for IPv6 routing and Neighbor Discovery (NDP).
+    \item Contrast traditional RSVP-TE stateful signaling with stateless Segment Routing (SR-MPLS vs.\ SRv6).
+    \item Formalize SRv6 Network Programming (\texttt{Locator:Function:Arguments}) and SRH header compression.
+    \item Design global IP Anycast architectures for DNS/CDNs and prove Topology-Independent Loop-Free Alternate (TI-LFA) sub-50ms protection.
+\end{itemize}
+\end{objbox}
+
+\section{IPv6 Routing Architecture \& Neighbor Discovery}
+\label{sec:ch07_ipv6_routing}
+
+IPv6 replaces ARP with ICMPv6 \textbf{Neighbor Discovery Protocol (NDP, RFC 4861)} using Solicited-Node Multicast (\texttt{ff02::1:ffXX:XXXX}), Router Advertisements (RAs), and Stateless Address Autoconfiguration (SLAAC). At the routing layer:
+\begin{itemize}
+    \item \textbf{OSPFv3 (RFC 5340):} Runs directly over IPv6 link-local addresses (\texttt{fe80::/10}), removes IP addressing from Router/Network LSAs (decoupling topology from prefixes via Type 8 Link LSA and Type 9 Intra-Area-Prefix LSA).
+    \item \textbf{IS-IS for IPv6 (RFC 5308):} Adds TLV 236 (IPv6 Reachability) and TLV 232 (IPv6 Interface Address) seamlessly over Layer-2 frames.
+    \item \textbf{MP-BGP (RFC 4760):} Carries IPv6 unicast prefixes inside \texttt{MP\_REACH\_NLRI} / \texttt{MP\_UNREACH\_NLRI} attributes over either IPv4 or IPv6 TCP sessions.
+\end{itemize}
+
+\section{Segment Routing: SR-MPLS vs.\ SRv6 Network Programming}
+\label{sec:ch07_sr}
+
+Traditional MPLS Traffic Engineering (RSVP-TE) forces every core transit router to maintain thousands of per-LSP soft-state reservations. \textbf{Segment Routing (SR, RFC 8402)} eliminates mid-point signaling state entirely by encoding an explicit ordered list of topological or service instructions (\textbf{Segments}) directly inside the packet header at the ingress edge node (\textit{source routing}).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} X X}
+\toprule
+Dimension & SR-MPLS & SRv6 (Segment Routing over IPv6) \\
+\midrule
+Data-Plane Encoding & Stack of 32-bit MPLS labels (SIDs) pushed onto packet. & 128-bit IPv6 addresses in \texttt{DstIP} + optional Segment Routing Header (\textbf{SRH}, Routing Type 4). \\
+Core State & Stateless in core; relies on IGP-distributed Prefix-SIDs and Adjacency-SIDs. & Completely stateless; native IPv6 LPM routing across legacy transit routers! \\
+Expressiveness & Forwarding instructions only (Node/Adjacency). & \textbf{Network Programming:} SID encodes \texttt{Locator:Function:Args} (e.g., \texttt{End.DT4}, VNF steer). \\
+Header Overhead & Compact ($4\text{ bytes/SID}$), hardware-friendly. & Larger ($16\text{ bytes/SID}$), mitigated by Compressed SID (\texttt{C-SID}) / uSID encoding. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of SR-MPLS and SRv6 Data Planes.}
+\label{tab:ch07_sr}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.9cm and 1.2cm]
+    \node[blkgreen, minimum width=2.4cm] (ing) {\textbf{Ingress PE $R_1$}\\Pushes SRH:\\$\langle S_3, S_2, S_1 \rangle$, \texttt{SL=2}};
+    \node[blkblue, right=1.3cm of ing, minimum width=2.4cm] (p1) {\textbf{Node $S_1$}\\Executes \texttt{End}:\\$\texttt{SL} \leftarrow 1$, $\texttt{DstIP}\leftarrow S_2$};
+    \node[blkblue, right=1.3cm of p1, minimum width=2.4cm] (p2) {\textbf{Node $S_2$}\\Executes \texttt{End.X}:\\$\texttt{SL} \leftarrow 0$, $\texttt{DstIP}\leftarrow S_3$};
+    \node[blkamber, right=1.3cm of p2, minimum width=2.5cm] (eg) {\textbf{Egress PE $S_3$}\\Executes \texttt{End.DT4}:\\Decapsulate \& L3 Lookup};
+
+    \draw[arr] (ing) -- node[above, font=\tiny] {\texttt{Dst=$S\_1$}} (p1);
+    \draw[arr] (p1) -- node[above, font=\tiny] {\texttt{Dst=$S\_2$}} (p2);
+    \draw[arr] (p2) -- node[above, font=\tiny] {\texttt{Dst=$S\_3$}} (eg);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SRv6 Packet Journey Decrementing \texttt{Segments Left (SL)} Through \texttt{Locator:Function} SIDs.}
+\label{fig:ch07_srv6}
+\end{figure}
+
+\section{IP Anycast for Global DNS \& Edge CDNs}
+\label{sec:ch07_anycast}
+
+\textbf{Anycast} assigns the \textit{same} IPv4 or IPv6 prefix (e.g., Cloudflare \texttt{1.1.1.1/32} or Root DNS \texttt{198.41.0.4}) to dozens or hundreds of geographically distributed Point-of-Presence (PoP) servers, each announcing that prefix into BGP. Because BGP chooses a single best route per router based on \texttt{AS\_PATH} length and hot-potato IGP distance, user packets automatically land on the topologically nearest healthy PoP.
+\begin{itemize}
+    \item \textbf{DDoS Absorption:} Volumetric floods are diluted across all PoPs globally rather than saturating one origin server.
+    \item \textbf{TCP Anycast Stability Caveat:} Because BGP re-convergence mid-flow can redirect an active TCP connection to a different PoP lacking the socket state, stateful anycast deployments synchronize or hash-steer via consistent Edge load balancers (Chapter~\ref{ch:ch25}) or use stateless UDP/DNS and QUIC connection migration.
+\end{itemize}
+
+\section{Topology-Independent Loop-Free Alternate (TI-LFA)}
+\label{sec:ch07_tilfa}
+
+Classical IP Fast Reroute (LFA) fails in asymmetric ring or partial-mesh topologies when no single neighbor $N$ offers a loop-free path around failed link $(S, D)$ satisfying $d(N, D) < d(N, S) + d(S, D)$. \textbf{TI-LFA} leverages Segment Routing to guarantee \textbf{100\% topological coverage} in $< 50\text{ ms}$:
+\begin{enumerate}
+    \item Pre-failure, router $S$ computes the post-convergence shortest path $P_{\mathrm{post}}(S \to D)$ assuming link $(S, D)$ is down.
+    \item $S$ identifies the \textbf{P-space} (nodes reachable from $S$ without traversing $(S,D)$) and \textbf{Q-space} (nodes from which $D$ is reachable on the post-convergence SPF without traversing $(S,D)$).
+    \item By pushing at most one or two repair SIDs (the $P\text{-}Q$ intersection or Adjacency-SID bridging $P$ to $Q$), $S$ steers packets seamlessly onto the exact post-convergence path immediately upon physical link-loss detection, preventing both blackholes and transient micro-loops!
+\end{enumerate}
+
+\section{SRv6 uSID Compression \& TI-LFA P/Q-Space Geometry}
+\label{sec:ch07_usid}
+
+Full 128-bit SRv6 SIDs expand packet headers by $16\text{ bytes}$ per hop, hurting MTU efficiency on mobile and IoT packets. \textbf{SRv6 Micro-SID (\texttt{uSID})} compression partitions a single 128-bit IPv6 destination address into a shared \texttt{/32} or \texttt{/48} domain \textbf{Block Locator} followed by up to six consecutive 16-bit \textbf{uSID instructions}:
+\[
+\underbrace{\texttt{fcbb:bb00}}_{\text{32b Locator Block}} \;:\; \underbrace{\texttt{0100}}_{\text{uSID}_1} \;:\; \underbrace{\texttt{0200}}_{\text{uSID}_2} \;:\; \underbrace{\texttt{0300}}_{\text{uSID}_3} \;:\; \underbrace{\texttt{fe00}}_{\text{End.DT4}} \;::
+\]
+At each hop, executing the \texttt{uN} (Shift-and-Forward) instruction simply \textbf{bit-shifts the lower 96 bits left by 16 bits}, promoting the next uSID into the active node slot without even requiring an SRH header for paths up to 6 hops!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.3cm]
+    \node[blkamber, minimum width=2.0cm] (s) {\textbf{$S$}\\PLR};
+    \node[blkblue, right=1.3cm of s, minimum width=2.0cm] (n1) {\textbf{$N_1$}\\($P$-Space)};
+    \node[blkpurple, right=1.4cm of n1, minimum width=2.3cm] (pq) {\textbf{$N_2$}\\($P \cap Q$ or $P \to Q$)};
+    \node[blkgreen, right=1.4cm of pq, minimum width=2.0cm] (d) {\textbf{$D$}\\(Protected Dest)};
+
+    \draw[darr] (s.south) to[bend right=25] node[below, font=\scriptsize] {Failed Link $(S, D)$} (d.south);
+    \draw[arr, color=netGreen] (s) -- node[above, font=\tiny] {Bypass} (n1);
+    \draw[arr, color=netGreen] (n1) -- node[above, font=\tiny] {Adj-SID} (pq);
+    \draw[arr, color=netGreen] (pq) -- node[above, font=\tiny] {Post-SPF} (d);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TI-LFA Repair Tunnel Bridging Point-of-Local-Repair $S$'s $P$-Space to $D$'s Post-Convergence $Q$-Space.}
+\label{fig:ch07_tilfa_pq}
+\end{figure}
+
+\section{SRv6 Packet Header Layout \& Anycast BGP Convergence Analysis}
+\label{sec:ch07_srh_anycast}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (5.0, 2.5) {IPv6 Segment Routing Header (SRH, Routing Type = 4, RFC 8754)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm] (s1) at (1.0, 1.9) {Next Hdr (8b)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm, right=of s1] (s2) {Hdr Ext Len (8b)};
+    \node[pkt, fill=netSecondary!15, minimum width=2.0cm, right=of s2] (s3) {Routing Type=4};
+    \node[pkt, fill=netGreen!15, minimum width=2.0cm, right=of s3] (s4) {\textbf{Segs Left} (8b)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm, right=of s4] (s5) {Last Entry + Flags};
+
+    \node[pkt, fill=netPurple!10, minimum width=10.0cm, below=of s1.south west, anchor=north west] (s6) {Segment List[0] (128-bit Final Egress SID, e.g., \texttt{End.DT4})};
+    \node[pkt, fill=netPurple!10, minimum width=10.0cm, below=of s6.south west, anchor=north west] (s7) {Segment List[1] $\dots$ Segment List[n] (128-bit Intermediate Transit / VNF SIDs)};
+    \node[pkt, fill=netLightGray, minimum width=10.0cm, below=of s7.south west, anchor=north west] (s8) {Optional TLV Objects (HMAC Integrity Signature / Padding)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Wire Structure of the IPv6 Segment Routing Header (SRH) Used in SRv6 Network Programming.}
+\label{fig:ch07_srh_wire}
+\end{figure}
+
+In global \textbf{IP Anycast} deployments (such as DNS Root Servers \texttt{a.root-\allowbreak servers.net} through \texttt{m.root-\allowbreak servers.net} and Cloudflare \texttt{1.1.1.1}), operators avoid persistent TCP route oscillation across equidistant PoPs by: (1) pinning Anycast catchment boundaries via BGP \texttt{MED} and prepending; (2) terminating TLS inside edge PoPs and forwarding backend API calls over internal WireGuard/QUIC tunnels; and (3) configuring automated BGP health-check withdrawals (\texttt{ExaBGP} / \texttt{BIRD}) whenever local PoP server health degrades so traffic shifts seamlessly to the second-nearest city in seconds.
+
+\section{SRv6 Network Programming Behaviors \& Flex-Algo Slicing}
+\label{sec:ch07_flexalgo}
+
+ISPs combine SRv6 with \textbf{IGP Flexible Algorithm (Flex-Algo, RFC 9350)} to slice a single physical backbone into logically isolated topologies without deploying separate protocols:
+\begin{itemize}
+    \item \textbf{Algo 0 (Default IGP):} Minimizes standard administrative link cost.
+    \item \textbf{Algo 128 (Low-Latency Financial/Voice Slice):} Computes Dijkstra SPF optimizing measured fiber propagation latency (\texttt{min-delay}), steering packets via Locator prefix \texttt{fcbb:bb01::/32}.
+    \item \textbf{Algo 129 (Encrypted / Green Path Slice):} Prunes links failing MACsec encryption or high-carbon power constraints, binding flows via Locator \texttt{fcbb:bb02::/32}.
+\end{itemize}
+
+\begin{tracebox}{Worked SRv6 uSID Shift-and-Forward Execution}
+An ingress PE encodes path $R_1 \to R_2 \to R_3$ followed by VPN decapsulation (\texttt{End.DT4}) inside a single 128-bit IPv6 destination address (\texttt{Locator Block = fcbb:bb00::/32}, \texttt{uSIDs = 0100, 0200, 0300, fe00}):
+\begin{center}
+\texttt{Initial DstIP = fcbb:\allowbreak bb00:\allowbreak 0100:\allowbreak 0200:\allowbreak 0300:\allowbreak fe00::}
+\end{center}
+At $R_1$ (\texttt{0100}), hardware executes \texttt{uN}: strips \texttt{0100}, shifts bits \texttt{[63:0]} left 16 bits, padding zeros on right $\implies$ \texttt{fcbb:\allowbreak bb00:\allowbreak 0200:\allowbreak 0300:\allowbreak fe00::}. At $R_2$ (\texttt{0200}), shifts again $\implies$ \texttt{fcbb:\allowbreak bb00:\allowbreak 0300:\allowbreak fe00::}, delivering to $R_3$ with \textbf{zero SRH extension header bytes}!
+\end{tracebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.7cm} p{2.6cm} p{3.2cm} X}
+\toprule
+Protection Scheme & Topology Coverage & Key Mechanism & Core Advantage \\
+\midrule
+Classic LFA (RFC 5286) & $\sim 75\text{--}85\%$ & Single backup neighbor $N$ & Zero tunneling overhead; fails on asymmetric rings. \\
+Remote LFA (RLFA) & $\sim 90\text{--}95\%$ & Directed LDP tunnel to $PQ$-node & Bridges $P$-space to $Q$-space; needs targeted LDP. \\
+TI-LFA (SR-MPLS / SRv6) & \textbf{100\% Guaranteed} & Explicit 1--2 Repair SIDs & Follows exact post-convergence SPF; zero micro-loops. \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution of Sub-50ms IP Fast Reroute (FRR) Mechanisms.}
+\label{tab:ch07_frr}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch07_exercises}
+
+IPv6 decouples interface addressing from topology in OSPFv3/IS-IS, Segment Routing (SR-MPLS and SRv6) replaces per-flow core state with packet-carried instruction stacks, Anycast scales global DNS/CDNs via BGP proximity, and TI-LFA ensures guaranteed $< 50\text{ ms}$ loop-free protection.
+
+\begin{enumerate}
+    \item Why does SRv6 require zero changes on intermediate IPv6 transit routers that are unaware of the Segment Routing Header (SRH)?
+    \item Contrast SR-MPLS and SRv6 header overhead for a 5-hop explicit traffic-engineered path carrying a 1400-byte payload. How do SRv6 \texttt{uSIDs} compress this overhead?
+    \item Explain why stateful TCP over BGP Anycast can break during a BGP route flap, and how QUIC Connection IDs mitigate this issue.
+    \item In a 5-node ring $A - B - C - D - E - A$ where all link costs equal $1$ except $c(A, E) = 10$, show that standard LFA fails at $A$ when link $(A, B)$ fails for destination $B$, and construct the 1-SID TI-LFA repair list.
+    \item Compare \texttt{End.X}, \texttt{End.DT4}, and \texttt{End.DX2} SRv6 behaviors in an L3VPN/EVPN deployment.
+    \item How does IGP Flex-Algo expose multiple logical SLA topologies (e.g., min-latency vs.\ min-IGP-cost) using distinct SRv6 Locators without running separate control planes?
+    \item Explain why IPv6 NDP uses Solicited-Node Multicast (\texttt{ff02::1:ffXX:XXXX}) instead of Layer-2 all-nodes broadcast (\texttt{ff:ff:ff:ff:ff:ff}) like IPv4 ARP.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: SRv6 Network Programming \& TI-LFA}
+Show how an SRv6 SID splits into \texttt{Locator:Function:Arguments}, allowing intermediate IPv6 routers to forward strictly on destination prefix while egress nodes execute \texttt{End.DT4/End.DX2}, and remember TI-LFA combines post-convergence shortest paths with $P/Q$ repair SIDs for $< 50\text{ ms}$ protection on arbitrary topologies.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 7)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 4.4.4 (IPv6); Tanenbaum Ch.\ 5.6.2; Filsfils et al.\ (RFC 8402 / 8754).\\
+\textbf{Seminal Papers:} Francois et al.\ (IEEE/ACM ToN), \textit{Topology-Independent Loop-Free Alternate (TI-LFA)}; McQuistin et al.\ (IMC), \textit{Anycast Catchment Stability}.
+\end{netbox}
+\clearpage

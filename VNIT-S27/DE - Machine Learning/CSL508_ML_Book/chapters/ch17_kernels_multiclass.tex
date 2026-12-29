@@ -1,0 +1,191 @@
+% ==============================================================================
+% Chapter 17: Kernel Methods, Multiclass & Ordinal Classification
+% ==============================================================================
+\chapter{Kernel Methods, Multiclass, and Ordinal Classification}
+\label{ch:kernels_multiclass}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 5 | CO1, CO3, CO4, CO5)}
+\textbf{Topics Covered:} Nonlinear feature maps $\phi(\vx)$; The \textbf{Kernel Trick} and \textbf{Mercer's Theorem} (Gram matrix positive semi-definiteness); Canonical kernels (Linear, Polynomial, Gaussian RBF, Sigmoid, String/Graph kernels); Kernel Ridge Regression (Representer Theorem); Multiclass strategies (\texttt{OvR}, \texttt{OvO}, \texttt{DAG-SVM}, \texttt{ECOC}); \textbf{Ordinal Classification} (Frank--Hall binary decomposition \& Proportional Odds).\\
+\textbf{Learning Outcomes:} Construct explicit feature maps from polynomial kernels, verify Mercer validity, apply the dual kernel trick to SVMs and ridge regression, and choose between OvR/OvO/ECOC and ordinal models.
+\end{notebox}
+
+\section{The Kernel Trick and Mercer's Theorem}
+
+When data is not linearly separable in $\R^d$ (e.g., concentric rings or \texttt{XOR}), mapping inputs via a nonlinear map $\phi: \R^d \to \mathcal{F}$ into a higher-dimensional Hilbert space makes classes linearly separable. Explicitly computing $\phi(\vx)$ can be prohibitively expensive or infinite-dimensional.
+
+However, recall that the SVM dual and decision function depend \textit{exclusively} on pairwise inner products $\phi(\vx_i)^T \phi(\vx_j)$. A \textbf{kernel function} $K: \calX \times \calX \to \R$ computes this inner product directly in input space:
+\[
+K(\vx, \vz) = \langle \phi(\vx), \phi(\vz) \rangle_{\mathcal{F}}.
+\]
+
+\begin{exbox}{Explicit Feature Map for the Quadratic Polynomial Kernel}
+Consider $K(\vx, \vz) = (\vx^T \vz + 1)^2$ for $\vx, \vz \in \R^2$:
+\[
+(x_1 z_1 + x_2 z_2 + 1)^2 = x_1^2 z_1^2 + x_2^2 z_2^2 + 2x_1 x_2 z_1 z_2 + 2x_1 z_1 + 2x_2 z_2 + 1 = \phi(\vx)^T \phi(\vz),
+\]
+where $\phi(\vx) = \bigl[x_1^2,\; x_2^2,\; \sqrt{2}x_1 x_2,\; \sqrt{2}x_1,\; \sqrt{2}x_2,\; 1\bigr]^T \in \R^6$. Computing $K(\vx,\vz)$ costs $O(d)$ instead of $O(d^2)$!
+\end{exbox}
+
+\begin{thmbox}{Mercer's Theorem (Valid Kernel Criterion)}
+A symmetric function $K(\vx, \vz)$ is a valid inner-product kernel in some reproducing kernel Hilbert space (RKHS) if and only if for every finite set $\{\vx_1, \dots, \vx_n\} \subset \calX$, the $n \times n$ \textbf{Gram (Kernel) Matrix} $\mathbf{K}$ with entries $K_{ij} = K(\vx_i, \vx_j)$ is \textbf{positive semi-definite} ($\mathbf{c}^T \mathbf{K} \mathbf{c} \ge 0$ for all $\mathbf{c} \in \R^n$).
+\end{thmbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.9cm} p{4.6cm} X}
+\toprule
+Kernel Name & Formula $K(\vx, \vz)$ & Properties \& Hyperparameters \\
+\midrule
+Linear & $\vx^T \vz + c$ & Standard linear SVM; fast for sparse high-$d$ text ($d \gg n$). \\
+Polynomial & $(\gamma \, \vx^T \vz + r)^p$ & Captures all feature interactions up to degree $p$. \\
+Gaussian RBF & $\exp\!\bigl(-\gamma \|\vx - \vz\|_2^2\bigr)$ ($\gamma = \frac{1}{2\sigma^2}$) & Maps to $\infty$-dimensional space; universal approximator; large $\gamma$ overfits (tight islands), small $\gamma$ underfits. \\
+Hyperbolic Tangent & $\tanh(\kappa \, \vx^T \vz + c)$ & Mimics 2-layer MLP; NOT Mercer-PSD for all $(\kappa, c)$! \\
+String / Spectrum & $\sum_{s \in \Sigma^k} \#_s(\vx) \#_s(\vz)$ & Counts shared $k$-mer substrings in DNA/text without vectorization. \\
+\bottomrule
+\end{tabularx}
+\caption{Canonical Kernel Functions in Support Vector and Kernel Methods.}
+\label{tab:kernels}
+\end{table}
+
+\section{Kernel Ridge Regression and the Representer Theorem}
+
+By the \textbf{Representer Theorem}, the minimizer of any $L_2$-regularized empirical risk objective $\sum_{i=1}^n \ell(y_i, f(\vx_i)) + \frac{\lambda}{2}\|f\|_{\mathcal{H}_K}^2$ in an RKHS takes the finite linear expansion $f(\vx) = \sum_{i=1}^n \alpha_i K(\vx_i, \vx)$. Applying this to Ridge Regression (using the Woodbury identity) yields \textbf{Kernel Ridge Regression (KRR)}:
+\[
+\boldsymbol{\alpha} = (\mathbf{K} + \lambda \mathbf{I}_n)^{-1}\vy, \qquad \hat{y}(\vx_q) = \sum_{i=1}^n \alpha_i K(\vx_i, \vx_q) = \mathbf{k}_q^T (\mathbf{K} + \lambda \mathbf{I}_n)^{-1}\vy.
+\]
+Unlike SVR (which produces sparse $\boldsymbol{\alpha}$ via $\epsilon$-insensitive loss), KRR produces dense $\boldsymbol{\alpha}$ but admits a closed-form $O(n^3)$ solution.
+
+\section{Multiclass Classification Strategies}
+
+Binary classifiers such as SVMs ($K > 2$ classes) extend to $K$ classes via decomposition:
+\begin{enumerate}
+    \item \textbf{One-vs.-Rest (OvR / OvA):} Train $K$ binary classifiers $f_k(\vx)$, each separating class $k$ ($+$) against all remaining $K-1$ classes ($-$). Predict $\hat{y} = \argmax_{k} f_k(\vx)$. Fast ($K$ models), but each classifier sees imbalanced data ($1$ vs.\ $K-1$) and raw margins may be uncalibrated across classes.
+    \item \textbf{One-vs.-One (OvO):} Train $\binom{K}{2} = \frac{K(K-1)}{2}$ binary classifiers, one for every pair $(i, j)$ using only samples from classes $i$ and $j$. Predict via majority tournament voting. Each sub-problem is smaller and balanced; favored in \texttt{LIBSVM}.
+    \item \textbf{Error-Correcting Output Codes (ECOC):} Assign each class $k \in \{1,\dots,K\}$ a unique binary codeword $\mathbf{c}_k \in \{-1, +1\}^L$ with large pairwise Hamming distance ($L$ dichotomies). Train $L$ binary classifiers; at test time, assign the class minimizing Hamming (or loss-weighted) distance to predicted bit vector $\hat{\mathbf{b}}$, tolerating up to $\lfloor (d_{\min}-1)/2 \rfloor$ single-classifier errors!
+\end{enumerate}
+
+\section{Ordinal Classification}
+
+When target labels possess a natural linear ordering without metric intervals---such as \texttt{Grade} $\in \{\text{Fail} \prec \text{Pass} \prec \text{Merit} \prec \text{Distinction}\}$ or \texttt{Pain} $\in \{1, 2, 3, 4, 5\}$---standard nominal multiclass classification ignores order ($1\text{-vs-}5$ penalized identically to $1\text{-vs-}2$), while metric regression assumes arbitrary equal spacing.
+
+\subsection{Frank--Hall Cumulative Binary Decomposition}
+Given $K$ ordered classes $C_1 \prec C_2 \prec \dots \prec C_K$, train $K-1$ binary classifiers $g_k(\vx) \approx P(y > C_k \mid \vx)$ for $k = 1, \dots, K-1$. Class probabilities are reconstructed sequentially:
+\begin{align*}
+P(y = C_1 \mid \vx) &= 1 - P(y > C_1 \mid \vx), \\
+P(y = C_k \mid \vx) &= P(y > C_{k-1} \mid \vx) - P(y > C_k \mid \vx), \quad 2 \le k \le K-1, \\
+P(y = C_K \mid \vx) &= P(y > C_{K-1} \mid \vx).
+\end{align*}
+
+\subsection{Proportional Odds (Cumulative Logit) \& Support Vector Ordinal Regression}
+The \textbf{Proportional Odds Model} shares a single weight vector $\vw$ across all classes with ordered thresholds $\theta_1 < \theta_2 < \dots < \theta_{K-1}$:
+\[
+P(y \le C_k \mid \vx) = \sigma(\theta_k - \vw^T \vx), \qquad k = 1, \dots, K-1.
+\]
+Support Vector Ordinal Regression enforces parallel margin hyperplanes $\vw^T\vx - \theta_k = 0$ similarly with $K-1$ ordered biases.
+
+\begin{pyqbox}{VNIT PYQ Corner (2024 Midsem Q4a)}
+\textbf{PYQ (2024 Midsem Q4a):} \textit{What is a Support Vector Machine (SVM)? Explain the different types of kernel functions.}\\
+\textbf{Model Answer Structure (3 Marks):} (1) Define SVM as a supervised maximum-margin hyperplane learner minimizing $\frac{1}{2}\|\vw\|^2 + C\sum \xi_i$. (2) Explain the \textbf{Kernel Trick}: mapping non-linearly separable data via $K(\vx_i, \vx_j) = \phi(\vx_i)^T\phi(\vx_j)$ without explicit high-dimensional coordinates (Mercer condition). (3) State explicit formulas and roles for \textbf{Linear}, \textbf{Polynomial} $(\gamma \vx^T\vz + r)^p$, \textbf{Gaussian RBF} $\exp(-\gamma\|\vx-\vz\|^2)$, and \textbf{Sigmoid} kernels.
+\end{pyqbox}
+
+\section{Worked Trace: RBF Gram Matrix \& ECOC Decoding}
+
+\begin{exbox}{Hand Calculation: Gaussian RBF Gram Matrix \& ECOC Error Correction}
+\textbf{Part A (RBF Gram Matrix):} Given 3 points $x_1 = 0, x_2 = 1, x_3 = 3$ and $\gamma = 0.5$:
+\[
+K(x_i, x_j) = \exp\bigl(-0.5(x_i - x_j)^2\bigr) \implies \mathbf{K} = \begin{bmatrix}
+1.000 & e^{-0.5} & e^{-4.5} \\
+e^{-0.5} & 1.000 & e^{-2.0} \\
+e^{-4.5} & e^{-2.0} & 1.000
+\end{bmatrix} = \begin{bmatrix}
+1.000 & 0.607 & 0.011 \\
+0.607 & 1.000 & 0.135 \\
+0.011 & 0.135 & 1.000
+\end{bmatrix}.
+\]
+Notice all diagonal entries equal $1.0$, $\mathbf{K}$ is symmetric positive definite (all eigenvalues $> 0$), and $x_1$ is virtually orthogonal to $x_3$ ($0.011$) in RBF feature space.
+
+\textbf{Part B (ECOC Error-Correcting Decoding):} Suppose 4 classes use 5 binary classifiers with codewords:
+$C_1 = (+1,+1,+1,+1,+1)$, $C_2 = (+1,-1,-1,+1,-1)$, $C_3 = (-1,+1,-1,-1,+1)$, $C_4 = (-1,-1,+1,-1,-1)$.
+Minimum Hamming distance between any two rows is $d_{\min} = 3$, so it corrects up to $\lfloor (3-1)/2 \rfloor = 1$ binary error! If the 5 classifiers predict $\hat{\mathbf{b}} = (+1, -1, +1, +1, -1)$ (1 bit flip on col 3 from $C_2$), Hamming distances are: $d(C_1)=2$, $\mathbf{d(C_2)=1}$, $d(C_3)=4$, $d(C_4)=2 \implies$ Decodes accurately to $\mathbf{C_2}$!
+\end{exbox}
+
+\section{Kernel Selection Geometry \& Ordinal Thresholds}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=5.0cm,
+    xlabel={Euclidean Distance $r = \|\vx - \vz\|_2$},
+    ylabel={RBF Kernel Similarity $K(r) = e^{-\gamma r^2}$},
+    xmin=0, xmax=3.5, ymin=0, ymax=1.05,
+    legend pos=north east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlSecondary, ultra thick, smooth, domain=0:3.5, samples=60] {exp(-0.2*x^2)};
+    \addlegendentry{$\gamma = 0.2$ (Wide, Smooth Boundary)}
+    \addplot[color=mlGreen, ultra thick, smooth, domain=0:3.5, samples=60] {exp(-1.0*x^2)};
+    \addlegendentry{$\gamma = 1.0$ (Balanced Locality)}
+    \addplot[color=mlAccent, ultra thick, smooth, domain=0:3.5, samples=60] {exp(-5.0*x^2)};
+    \addlegendentry{$\gamma = 5.0$ (Tight Support Islands)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Effect of Bandwidth $\gamma$ on Gaussian RBF Kernel Similarity Decay.}
+\label{fig:rbf_gamma}
+\end{figure}
+
+\begin{warnbox}{Hyperparameter Interaction in RBF SVMs ($C$ vs.\ $\gamma$)}
+Both $C$ and $\gamma$ control decision boundary complexity: high $\gamma$ restricts each support vector's influence radius, while high $C$ penalizes margin violations heavily. Always tune $(C, \gamma)$ jointly on a logarithmic grid (e.g., $C \in \{0.1, 1, 10, 100\}$, $\gamma \in \{0.001, 0.01, 0.1, 1\}$) using cross-validation after feature standardization.
+\end{warnbox}
+
+\section{Python Implementation: Kernel Ridge, OvO/OvR, and RBF Gram Matrix}
+
+\begin{lstlisting}[caption={Chapter 17: Computing RBF Gram Matrix and Kernel Ridge Regression}]
+import numpy as np
+from sklearn.kernel_ridge import KernelRidge
+from sklearn.multiclass import OneVsOneClassifier, OneVsRestClassifier
+from sklearn.svm import SVC
+
+X = np.array([[0.0], [1.0], [3.0]])
+y = np.array([1.0, 2.0, 0.5])
+sq_dist = (X - X.T)**2
+K = np.exp(-0.5 * sq_dist)
+print("RBF Gram Matrix:\n", np.round(K, 3))
+
+krr = KernelRidge(alpha=0.1, kernel="rbf", gamma=0.5).fit(X, y)
+print("KRR Dual Alphas:", np.round(krr.dual_coef_, 3), "Pred(2.0):", round(float(krr.predict([[2.0]])[0]), 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 17 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item A symmetric function $K(\vx, \vz)$ is a valid kernel iff its $n \times n$ Gram matrix is \textbf{positive semi-definite} for all finite datasets (\textbf{Mercer's Theorem}).
+    \item Increasing Gaussian RBF $\gamma$ shrinks kernel width $\sigma$, yielding tight overfitted islands; decreasing $\gamma$ smooths decision boundaries.
+    \item \textbf{OvO} trains $\binom{K}{2}$ balanced binary models; \textbf{OvR} trains $K$ imbalanced models; \textbf{ECOC} provides fault tolerance up to $\lfloor(d_{\min}-1)/2\rfloor$ bit errors.
+    \item \textbf{Frank--Hall} ordinal decomposition trains $K-1$ cumulative binary classifiers $P(y > C_k \mid \vx)$, preserving class ordering.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Random Fourier Features \& Crammer--Singer SVM}
+
+\begin{enumerate}
+    \item \textbf{Scaling Kernels via Random Fourier Features (Rahimi \& Recht, 2007):} Standard Kernel SVM costs $O(n^2 \text{ to } n^3)$ time and memory, failing for $n \ge 10^6$. By Bochner's Theorem, any shift-invariant kernel $K(\vx - \vz)$ (like RBF) is the Fourier transform of a probability measure; sampling $D$ random cosines $\mathbf{z}(\vx) = \sqrt{\frac{2}{D}}\cos(\boldsymbol{\Omega}\vx + \mathbf{b})$ approximates $K(\vx,\vz) \approx \mathbf{z}(\vx)^T \mathbf{z}(\vz)$, letting linear primal solvers run in $O(n D)$!
+    \item \textbf{All-at-Once Multiclass SVM (Crammer--Singer):} Instead of training $K$ separate OvR problems, Crammer--Singer solves a single joint QP optimizing margins $\vw_{y_i}^T\vx_i - \vw_k^T\vx_i \ge 1 - \xi_i$ for all $k \neq y_i$, directly aligning class scores.
+    \item \textbf{DAG-SVM Inference Speedup:} Evaluates $\binom{K}{2}$ OvO classifiers organized as a rooted Directed Acyclic Graph, requiring only $K - 1$ pairwise tests per query instead of all $\binom{K}{2}$!
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{17.\arabic*}]
+    \item Verify directly that if $K_1$ and $K_2$ are valid Mercer kernels and $c > 0$, then $K_1 + K_2$, $c K_1$, and $K_1 \cdot K_2$ are also valid Mercer kernels.
+    \item Show the explicit feature map $\phi(\vx)$ for $K(\vx, \vz) = (\vx^T\vz)^2$ in $\R^3$.
+    \item Explain why Gaussian RBF SVM with $\gamma = 100$ overfits training data whereas $\gamma = 0.01$ underfits.
+    \item For $K = 4$ ordered classes with Frank--Hall probabilities $P(y>1)=0.85, P(y>2)=0.55, P(y>3)=0.20$, compute $P(y=k)$ for $k=1,2,3,4$.
+    \item Compare OvR, OvO, and ECOC for $K = 10$ classes in terms of number of binary classifiers trained and inference latency.
+    \item Explain how \textbf{Kernel Ridge Regression} avoids explicit mapping $\phi(\vx)$ using the Representer Theorem.
+    \item Given Proportional Odds parameters $\vw = [1.0, -0.5]^T$ and thresholds $\theta_1 = -1.0, \theta_2 = 1.0$, compute class probabilities for $\vx = [0, 0]^T$.
+\end{enumerate}

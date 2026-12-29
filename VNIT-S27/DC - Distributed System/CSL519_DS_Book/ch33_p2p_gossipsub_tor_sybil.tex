@@ -1,0 +1,193 @@
+% ==============================================================================
+% CHAPTER 33: MESH P2P OVERLAYS (GOSSIPSUB), ONION ROUTING (TOR) & SYBIL DEFENSES
+% ==============================================================================
+\chapter{Mesh P2P Overlays (GossipSub), Onion Routing \& Sybil Defenses}
+\label{ch:p2p_tor_sybil}
+
+Structured DHTs (Chapter~\ref{ch:dht}) excel at point-to-point key lookups, yet decentralized blockchains, pub-sub relays, and anonymous communication networks require two very different overlay topologies: low-latency Byzantine-resistant \textbf{broadcast meshes} (\texttt{GossipSub / libp2p}) and traffic-analysis-resistant \textbf{multi-hop encrypted circuits} (\texttt{Tor}) --- both under constant threat from Sybil and Eclipse adversaries!
+
+% ==============================================================================
+\section{Unstructured Pub-Sub Overlays: FloodSub vs.\ GossipSub v1.1}
+\label{sec:gossipsub}
+% ==============================================================================
+
+Naive flooding (\texttt{FloodSub}) forwards every published message to all $k$ connected peers; on a network with average degree $30$, amplification explodes ($30\times$ duplicate bandwidth per node), saturating home broadband links. Conversely, pure randomized gossip takes $O(\log N)$ slow rounds per hop. \textbf{GossipSub} (Protocol Labs \texttt{libp2p}, deployed in Ethereum Consensus Layer, Filecoin, and IPFS) fuses both into a \textbf{Hybrid Eager-Mesh + Lazy-Gossip Overlay}:
+
+\begin{algobox}{GossipSub v1.1 Mesh Maintenance, Lazy Gossip \& Peer Scoring}
+For each topic $T$, every node maintains two disjoint peer sets from its connected neighbors:
+\begin{enumerate}
+    \item \textbf{Eager Full-Message Mesh ($\text{mesh}[T]$):} A small symmetric subgraph targeting degree $D = 6$ (hysteresis bounds $D_{\text{low}} = 4,\; D_{\text{high}} = 12$). Full message payloads are pushed \textit{only} along mesh edges! Every heartbeat ($1\text{ s}$): if $|\text{mesh}[T]| < D_{\text{low}}$, node sends \texttt{GRAFT(T)} to add healthy peers; if $|\text{mesh}[T]| > D_{\text{high}}$, node sends \texttt{PRUNE(T)} (optionally attaching Peer Exchange \texttt{PX} suggestions for disconnected peers).
+    \item \textbf{Lazy Metadata Gossip (\texttt{IHAVE / IWANT}):} Non-mesh peers receive compact \texttt{IHAVE(msg\_ids)} announcements every heartbeat. If a peer realizes it missed a message (e.g.\ due to a mesh partition or censored edge), it replies \texttt{IWANT(msg\_id)} to pull the missing payload cleanly in 1 RTT!
+    \item \textbf{Adaptive Peer Scoring ($P_1 \dots P_7$):} To stop Byzantine peers from flooding garbage or dropping messages inside a mesh, every node computes a continuous local score $S(p)$ combining: time-in-mesh ($P_1$), first-message deliveries ($P_2$), mesh-delivery-rate deficit penalty ($P_3$), invalid/unverifiable signature penalties ($P_4$), IP-colocation penalty ($P_6$, penalizing multiple peers from the same \texttt{/24} or \texttt{/16} subnet!), and behavioral penalties ($P_7$). Peers with $S(p) < \theta_{\text{graylist}}$ are ignored and pruned!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[proc] (a) at (0, 2.0) {$A$};
+    \node[proc] (b) at (3.0, 2.8) {$B$};
+    \node[proc] (c) at (3.0, 1.2) {$C$};
+    \node[proc] (d) at (6.2, 2.8) {$D$};
+    \node[proc] (e) at (6.2, 1.2) {$E$};
+    \node[blkamber, text width=3.1cm] (f) at (9.6, 2.0) {\textbf{Peer $F$ (Non-Mesh)}\\Receives \texttt{IHAVE(m)}\\Pulls via \texttt{IWANT(m)} if missed!};
+
+    \draw[arr, dsGreen, very thick] (a) -- node[above left, font=\scriptsize]{Full Msg} (b);
+    \draw[arr, dsGreen, very thick] (a) -- (c);
+    \draw[arr, dsGreen, very thick] (b) -- (d);
+    \draw[arr, dsGreen, very thick] (c) -- (e);
+    \draw[biarr, dsGreen, thick] (b) -- (c);
+    \draw[darr, dsAmber, thick] (d.east) -- node[above, font=\scriptsize]{\texttt{IHAVE}} (f.north west);
+    \draw[darr, dsAccent, thick] (f.south west) -- node[below, font=\scriptsize]{\texttt{IWANT}} (e.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{GossipSub Hybrid Topology: Fast Eager Push Along Low-Degree Mesh ($D=6$) Backstopped by \texttt{IHAVE/IWANT} Recovery.}
+\end{figure}
+
+\begin{examplebox}{GossipSub Bandwidth Amplification vs.\ FloodSub ($N = 10{,}000$ Nodes)}
+Suppose a $100\text{ KB}$ Ethereum block must reach $10{,}000$ nodes where each node keeps $40$ TCP connections:
+\begin{itemize}
+    \item \textbf{FloodSub:} Every node forwards the $100\text{ KB}$ block to $39$ peers $\implies 3.9\text{ MB}$ uploaded per node ($39\times$ amplification!).
+    \item \textbf{GossipSub ($D = 6$):} Each node pushes full $100\text{ KB}$ only to $5$ mesh peers ($\mathbf{500\text{ KB}}$) plus tiny $32\text{ B}$ \texttt{IHAVE} hashes to $\sim 6$ non-mesh peers ($192\text{ B}$) --- slashing global network bandwidth by \textbf{$7.8\times$} while propagating across $10{,}000$ nodes in $\lceil \log_5(10{,}000) \rceil \approx \mathbf{6\text{ hops}}$!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Onion Routing: Tor Telescoping Circuit Handshake \& Threat Model}
+\label{sec:tor_onion}
+% ==============================================================================
+
+Standard TLS encrypts packet contents, yet every router on the Internet still observes \textit{who talks to whom} via cleartext IP headers. \textbf{Tor (The Onion Router)} decouples sender identity from destination identity across a 3-hop random relay circuit: \textbf{Entry Guard} $\to$ \textbf{Middle Relay} $\to$ \textbf{Exit Relay}:
+
+\begin{algobox}{Tor Telescoping \texttt{ntor} Handshake \& Layered Cell Encryption}
+\begin{enumerate}
+    \item \textbf{Directory Consensus:} Client downloads a signed relay consensus from trusted Directory Authorities listing relay public keys, bandwidth weights, and Exit policies.
+    \item \textbf{Hop 1 (Guard $G$):} Client runs \texttt{ntor} (authenticated Curve25519 ECDH using $G$'s static identity key + ephemeral keys) directly with $G$, establishing symmetric AES-CTR session key $K_1$ with forward secrecy.
+    \item \textbf{Hop 2 (Telescoping Extend to Middle $M$):} Client encrypts a \texttt{CREATE2} payload for $M$ inside $K_1$ and sends \texttt{RELAY\_EXTEND2} to $G$. $G$ peels $K_1$, opens TLS to $M$, forwards \texttt{CREATE2}, and relays $M$'s \texttt{CREATED2} back to Client --- establishing $K_2$ \textbf{without $G$ ever learning $K_2$}!
+    \item \textbf{Hop 3 (Extend to Exit $E$):} Client wraps \texttt{CREATE2(E)} in $K_1(K_2(\cdot))$ through $G \to M \to E$, establishing $K_3$.
+    \item \textbf{Fixed 514-Byte Cells:} All traffic splits into uniform $514$-byte cells encrypted onion-style as $E_{K_1}(E_{K_2}(E_{K_3}(\text{Payload})))$. Each relay peels exactly 1 encryption layer: Guard sees Client IP + Middle IP (never Destination!); Exit sees Middle IP + Destination (never Client!).
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.4cm and 0.7cm]
+    \node[blkblue, text width=2.2cm] (c) at (0, 1.2) {\textbf{Client}\\Knows $K_1, K_2, K_3$};
+    \node[blkgreen, text width=2.3cm] (g) at (4.4, 1.2) {\textbf{Entry Guard}\\Peels $K_1$; knows Client};
+    \node[blkamber, text width=2.3cm] (m) at (8.8, 1.2) {\textbf{Middle Relay}\\Peels $K_2$; blind to both};
+    \node[blkred, text width=2.3cm] (e) at (13.2, 1.2) {\textbf{Exit Relay}\\Peels $K_3$; knows Dest};
+    \node[blkpurple, text width=1.9cm] (d) at (17.2, 1.2) {\textbf{Target Site}};
+
+    \draw[arr, dsPrimary] (c.east) -- node[above=3pt, font=\scriptsize]{$E_1(E_2(E_3))$} (g.west);
+    \draw[arr, dsGreen] (g.east) -- node[above=3pt, font=\scriptsize]{$E_2(E_3)$} (m.west);
+    \draw[arr, dsAmber] (m.east) -- node[above=3pt, font=\scriptsize]{$E_3$} (e.west);
+    \draw[arr, dsAccent] (e.east) -- node[above=3pt, font=\scriptsize]{TLS} (d.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Tor 3-Hop Onion Circuit Isolating Source Identity (Known Only to Guard) From Destination (Known Only to Exit).}
+\end{figure}
+
+\begin{faultbox}{Why Tor Uses Entry Guards \& Fails Against Global Traffic Correlation}
+If a user picked a fresh random first-hop relay for every circuit, an adversary owning $5\%$ of relays would eventually get picked as \textit{both} Entry and Exit ($\frac{1}{20} \times \frac{1}{20} = 1/400$ circuits!), correlating packet arrival timestamps across both ends to deanonymize the user! Tor mitigates this via \textbf{Entry Guards} (pinning 1--3 trusted long-lived first hops for months). Still, Tor is a \textit{low-latency} overlay without dummy cover traffic: a global passive adversary tapping both ISP ends simultaneously can correlate packet timing bursts with $>95\%$ accuracy!
+\end{faultbox}
+
+% ==============================================================================
+\section{Sybil \& Eclipse Attacks: Identity Puzzles, Subnets \& Feelers}
+\label{sec:sybil_eclipse}
+% ==============================================================================
+
+In open permissionless overlays, \textbf{Douceur's Sybil Theorem (IPTPS 2002)} proves that without a trusted central identity authority or binding identities to a scarce external resource, an attacker can cheaply forge millions of pseudonymous peers and dominate the overlay:
+\begin{itemize}
+    \item \textbf{Sybil Attack:} One adversary creates $k$ fake identities to outvote honest peers in GossipSub meshes, DHT routing, or reputation systems.
+    \item \textbf{Eclipse Attack (Heilman et al., USENIX Security 2015):} A targeted Sybil attack that fills \textit{every} incoming and outgoing peer slot of victim node $V$ with attacker-controlled IPs --- completely isolating $V$ from the honest network to feed fake blocks, double-spend transactions, or stall consensus!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{3.1cm} X}
+\toprule
+Defense Mechanism & Target Threat & Scarce Resource Bound & Production System Example \\
+\midrule
+Crypto-Puzzle IDs (\texttt{S/Kademlia}) & DHT Node-ID placement & CPU hash work ($c_1, c_2$ zero bits) & S/Kademlia, BitTorrent DHT variants \\
+Subnet / ASN Bucketing & Cheap cloud VM Sybils & Distinct \texttt{/16} IPv4 / ASN prefixes & Bitcoin \texttt{addrman} (\texttt{new/tried} buckets), GossipSub $P_6$ \\
+Anchor \& Feeler Peers & Reboot-triggered Eclipse & Persistent pre-crash connections & Bitcoin Core (\texttt{anchors.dat} + 2-min Feeler probes) \\
+Stake-Weighted Meshes & Permissionless Sybils & Locked economic stake & Ethereum Validator Attestation Subnets \\
+\bottomrule
+\end{tabularx}
+\caption{Sybil and Eclipse Attack Mitigations Across Production P2P Systems.}
+\end{table}
+
+\begin{examplebox}{S/Kademlia Static + Dynamic Crypto-Puzzle Defense Math}
+To prevent an attacker from grinding a Node ID adjacent to victim key $t$, S/Kademlia requires every node with public key $pk$ to solve:
+\begin{enumerate}
+    \item \textbf{Static Puzzle (ID Generation):} Find $pk$ such that $\text{SHA-256}(\text{SHA-256}(pk))$ has $c_1 = 24$ leading zero bits ($2^{24}$ hashes), binding $\text{NodeID} = \text{SHA-256}(pk)$ so choosing a target prefix requires $2^{24+k}$ hashes!
+    \item \textbf{Dynamic Puzzle (Anti-Sybil Join):} Find salt $X$ such that $\text{SHA-256}(\text{NodeID} \oplus X)$ has $c_2 = 16$ leading zero bits, ensuring forging $1{,}000$ live Sybils costs $1{,}000 \times (2^{24} + 2^{16}) \approx 1.68 \times 10^{10}$ hashes!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Bitcoin Eclipse Mitigations \& GossipSub Mesh Grafting Trace}
+\label{sec:eclipse_graft_trace}
+% ==============================================================================
+
+How does a production node recover from a silent mesh split or block an adversary attempting to fill its peer table over weeks of churn?
+\begin{itemize}
+    \item \textbf{Dual \texttt{tried / new} Tables (Bitcoin Core):} Outbound peers come from the \texttt{tried} table ($64$ buckets hashed by IP \texttt{/16} group + key salt), while unverified gossiped IPs sit in \texttt{new} ($256$ buckets). A random \textbf{Feeler} connection probes one \texttt{new} address every $2\text{ minutes}$ to promote live peers cleanly without letting an attacker overwrite \texttt{tried} slots overnight!
+    \item \textbf{GossipSub Control-Loop Trace:} Suppose node $N_0$'s mesh degree for topic \texttt{eth\_blocks} drops from $6$ to $3$ ($< D_{\text{low}} = 4$) after $3$ neighbors crash. At the next $1\text{ s}$ heartbeat, $N_0$ picks $3$ high-scoring non-mesh peers from the same topic, transmits \texttt{GRAFT(eth\_blocks)}, and restores degree $D = 6$ before the next $12\text{ s}$ block slot arrives!
+\end{itemize}
+
+\begin{examplebox}{Worked Peer-Scoring Quarantine Trace Against GossipSub Eclipse}
+Suppose Sybil group $\mathcal{S} = \{S_1, S_2, S_3, S_4\}$ running on the same AWS \texttt{/16} subnet joins node $V$'s \texttt{eth\_blocks} mesh and silently drops blocks to delay $V$'s consensus view:
+\begin{enumerate}
+    \item \textbf{IP-Colocation Penalty ($P_6$):} $V$ counts $4$ peers sharing the same \texttt{/16} prefix (exceeding threshold $1$), applying a quadratic penalty $-(4 - 1)^2 \cdot w_6 = -9 w_6$ immediately to all four peers!
+    \item \textbf{Mesh Delivery Deficit ($P_3$):} When $V$ learns missing blocks via honest non-mesh \texttt{IHAVE} announcements and pulls them via \texttt{IWANT}, $V$ increments $S_1..S_4$'s missed-delivery counters, dropping their scores below $\theta_{\text{prune}} = 0$ and finally $\theta_{\text{graylist}} = -400$.
+    \item \textbf{Automated Recovery:} $V$ emits \texttt{PRUNE} + backoff timer to $\{S_1..S_4\}$ and sends \texttt{GRAFT} to diverse-ASN honest peers, self-healing its mesh within $2\text{--}3$ heartbeats!
+\end{enumerate}
+\end{examplebox}
+
+\begin{notebox}{Exam Check: Onion Hidden Services (\texttt{.onion} Rendezvous Points)}
+Tor also hosts \textbf{Onion Services} where neither the client nor the server knows the other's IP! The server builds circuits to \textbf{Introduction Points} and publishes a signed descriptor in the Tor HSDir DHT. A client builds a circuit to a random \textbf{Rendezvous Point} and sends a one-time secret via an Introduction Point; both sides then connect through $3 + 3 = 6$ relays inside the Tor network without ever exiting to the public Internet!
+\end{notebox}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.3cm} p{2.9cm} p{3.1cm} X}
+\toprule
+Score Term & Signal Tracked & Polarity / Decay & Attack Neutralized \\
+\midrule
+$P_1$ (Time in Mesh) & Continuous uptime inside topic mesh & Positive (capped); resets on \texttt{PRUNE} & Rapid Sybil churn / mesh-hopping attacks \\
+$P_2$ (First Deliveries) & Count of novel valid messages first forwarded & Positive (capped per epoch) & Rewards fast, well-connected honest relays \\
+$P_3$ (Mesh Deficit) & Unmet expected delivery rate in mesh & Negative penalty below threshold & Silent black-holing / censorship inside mesh \\
+$P_4$ (Invalid Msgs) & Cryptographically invalid / malformed payloads & Severe permanent negative weight & Spam / garbage-flooding DoS peers \\
+$P_6$ (IP Colocation) & Excess peers sharing same \texttt{/16} or \texttt{/24} & Quadratic penalty above cap & Single-cloud / single-ASN Sybil clusters \\
+\bottomrule
+\end{tabularx}
+\caption{GossipSub v1.1 Peer-Scoring Vector Components Defending Permissionless Broadcast Meshes.}
+\end{table}
+
+\begin{examplebox}{Tor Entry Guard Persistence vs.\ Fresh-Guard Circuit Compromise Math}
+Suppose an adversary operates $f = 10\%$ of Exit relay bandwidth and $g = 10\%$ of Guard bandwidth. Over $M = 100$ browsing circuits:
+\begin{itemize}
+    \item \textbf{Without Entry Guards (Fresh Random Hop 1):} Each circuit independently fails with probability $p = f \cdot g = 0.01$. Across $100$ circuits, the probability of at least one end-to-end correlated circuit is $1 - (1 - 0.01)^{100} \approx \mathbf{63.4\%}$!
+    \item \textbf{With Single Pinned Entry Guard:} Either the pinned Guard is honest ($90\%$ of users $\to \mathbf{0\%}$ end-to-end correlation across all $100$ circuits!) or compromised ($10\%$ of users). Pinning slashes the expected fraction of compromised users by over \textbf{$6\times$}!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Explain how \texttt{GossipSub}'s \texttt{IHAVE / IWANT} lazy-pull gossip recovers messages even if a malicious peer inside a node's eager mesh silently drops payloads, and how peer-score parameter $P_3$ (mesh delivery deficit) subsequently evicts the attacker.
+    \item In Tor, suppose an attacker controls $10\%$ of Exit bandwidth and $10\%$ of Entry Guard bandwidth. Why does pinning a single long-lived Entry Guard reduce the probability of a user ever getting end-to-end correlated over $100$ distinct browsing sessions compared to picking a fresh Guard every session?
+    \item Explain the difference between a \textbf{Sybil Attack} and an \textbf{Eclipse Attack}, and explain why Bitcoin Core restricts outbound peer selection to at most 1 peer per \texttt{/16} IPv4 prefix and maintains persistent \texttt{anchors.dat} connections across restarts.
+    \item Calculate total messages and bytes transmitted per $50\text{ KB}$ broadcast across $N = 4{,}096$ nodes under FloodSub (degree $32$) vs.\ GossipSub ($D = 6$, $8$ \texttt{IHAVE} peers with $32\text{ B}$ hashes).
+\end{enumerate}

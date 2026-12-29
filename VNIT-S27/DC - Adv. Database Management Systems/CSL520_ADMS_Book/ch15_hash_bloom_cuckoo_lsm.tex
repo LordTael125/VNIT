@@ -1,0 +1,191 @@
+% ==============================================================================
+% CHAPTER 15: HASHING, CUCKOO FILTERS, QUOTIENT FILTERS & LEARNED INDEXES
+% ==============================================================================
+\chapter{Advanced Hashing, Cuckoo/Ribbon Filters \& Learned Indexes}
+\label{ch:hash_filters_learned}
+
+Point lookups, negative existence checks (``does key $K$ exist in this SSTable?''), and duplicate elimination require sub-millisecond membership structures that occupy minimal RAM. Beyond Extendible/Linear Hashing and standard Bloom Filters, modern databases deploy \textbf{Cuckoo Hashing}, \textbf{Cuckoo \& Quotient Filters} (supporting deletions!), \textbf{Ribbon Filters}, and \textbf{Learned Indexes (RMI / ALEX)}.
+
+\section{Open-Addressing Evolution: Robin Hood \& Cuckoo Hashing}
+
+In-memory hash joins and hash indexes cannot afford pointer-heavy chaining due to CPU cache misses. Two open-addressing designs dominate modern database engines:
+\begin{itemize}
+    \item \textbf{Robin Hood Hashing:} Inserts key $x$ linearly; if $x$ has probed farther from its ideal slot (\textbf{Probe Sequence Length, PSL}) than the incumbent key $y$ at the current slot, $x$ steals the slot and $y$ continues probing! This equalizes PSL variance, allowing load factors up to $90\%$ with $\bigO(1)$ lookups and fast early termination when scanning sorted PSLs.
+    \item \textbf{Cuckoo Hashing (Pagh \& Rodler, 2001):} Uses two independent hash functions $h_1(k), h_2(k)$ across two tables (or $k$-way bucketed slots, e.g., 4 slots/bucket). Every key $k$ resides in \emph{at most one of two candidate locations}—guaranteeing \textbf{strict worst-case $\bigO(1)$ lookup} (2 probes max, executable in parallel!). On insertion, if both buckets are full, the new key evicts an existing occupant to its alternate hash bucket, cascading up to a bounded kick limit (if a cycle occurs, trigger a rehash or park in a tiny stash).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    \node[blkblue, minimum width=3.0cm] (t1) {\textbf{Bucket Table $T_1$}\\Slot $h_1(X)=2$: holds $Y$\\Slot $h_1(Z)=5$: empty};
+    \node[blkgreen, right=2.4cm of t1, minimum width=3.0cm] (t2) {\textbf{Bucket Table $T_2$}\\Slot $h_2(Y)=4$: empty\\Slot $h_2(X)=7$: full};
+    \draw[arr] (t1.east) to[bend left=18] node[above, font=\scriptsize] {Insert $X$ kicks $Y \to h_2(Y)=4$} (t2.west);
+    \draw[darr] (t2.west) to[bend left=18] node[below, font=\scriptsize] {Lookup $X$: check $T_1[2]$ or $T_2[7]$ ONLY!} (t1.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Bucketed Cuckoo Hashing Achieving Worst-Case 2-Probe $\bigO(1)$ Lookups via Eviction Cascades.}
+\label{fig:ch15_cuckoo}
+\end{figure}
+
+\section{Approximate Membership Filters: Bloom vs. Cuckoo vs. Quotient vs. Ribbon}
+
+Standard Bloom Filters (Chapter~11) suffer two severe drawbacks: (1) they \textbf{cannot delete} keys safely (clearing bits corrupts overlapping keys), and (2) checking $k$ independent bit positions triggers $k$ random CPU cache-line misses!
+
+\begin{corebox}{Compact Cache-Friendly Membership Filters}
+\begin{itemize}
+    \item \textbf{Cuckoo Filter (Fan et al., 2014):} Stores compact $f$-bit \textbf{fingerprints} ($f = \lceil \log_2(2b / p) \rceil$ for bucket size $b=4$) in a 4-way Cuckoo table using \textbf{Partial-Key Cuckoo Hashing}: $i_1 = h(x)$, and the alternate bucket is computed purely from the fingerprint without storing the original key via $i_2 = i_1 \oplus h(\text{fp}(x))$! Supports \textbf{deletion} ($O(1)$), uses $\le 2$ cache-line reads, and beats Bloom Filter space for $p < 3\%$.
+    \item \textbf{Quotient Filter:} Splits a $q+r$ bit hash into quotient $q$ (slot index) and remainder $r$ (stored value), resolved via linear probing with 3 metadata bits per slot (\texttt{is\_occupied}, \texttt{is\_continuation}, \texttt{is\_shifted}). Supports deletions and lossless \textbf{merging} of two filters without accessing raw keys!
+    \item \textbf{Ribbon Filter (RocksDB 6.15+):} Solves a sparse linear system over $\mathrm{GF}(2)$ using a narrow sliding band of width $w$ (64/128 bits). Achieves the information-theoretic lower bound $\log_2(1/p)$ bits/key ($\sim 30\%$ smaller than Bloom Filters!) at the cost of higher build CPU—ideal for immutable bottom LSM levels ($L_{\max}$).
+\end{itemize}
+\end{corebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c c X}
+\toprule
+Filter Type & Bits/Key ($p=1\%$) & Cache Misses & Supports Delete? & Best Database Use Case \\
+\midrule
+Standard Bloom & $9.59$ & $k \approx 7$ & No (unless Counting) & Simple SSTable point-miss pruning. \\
+Blocked Bloom & $\sim 10.5$ & $1$ (single 64\,B line) & No & High-throughput Hash Join probe filters. \\
+Cuckoo Filter ($b=4$) & $9.1$ & $\le 2$ & Yes! & Dynamic mutable caches \& deduplication. \\
+Quotient Filter & $\sim 10.0$ & $1$--$2$ sequential & Yes (+ Merge!) & Streaming LSM compaction merges. \\
+Ribbon Filter & $\mathbf{7.1}$ & $1$--$2$ & No (Static) & Cold/large RocksDB $L_{\max}$ SSTables (saves 30\% RAM). \\
+\bottomrule
+\end{tabularx}
+\caption{Space, Cache Locality, and Mutability Trade-Offs Among Approximate Membership Filters.}
+\label{tab:ch15_filters}
+\end{table}
+
+\begin{examplebox}{Sizing a Cuckoo Filter vs. Standard Bloom Filter ($p = 0.001 = 0.1\%$)}
+Consider $n = 10^8$ keys at target false-positive rate $p = 0.001$:
+\begin{itemize}
+    \item \textbf{Standard Bloom Filter:} $m/n = 1.44 \log_2(1000) \approx 14.38\text{ bits/key} \implies \mathbf{179.8\text{ MB}}$ RAM, requiring $k = 10$ random memory probes per miss!
+    \item \textbf{Cuckoo Filter ($b=4$, load $\alpha=0.95$):} Required fingerprint width $f \ge \lceil \log_2(2 \times 4 / 0.001) \rceil = \lceil \log_2(8000) \rceil = 13\text{ bits}$. Bits per stored key $= 13 / 0.95 \approx \mathbf{13.68\text{ bits/key}} \implies \mathbf{171.0\text{ MB}}$ RAM, with at most \textbf{2 cache-line reads} and full \texttt{DELETE} support!
+\end{itemize}
+\end{examplebox}
+
+\section{Learned Indexes: RMI \& Updatable ALEX}
+
+Kraska et al. (2018) observed that a B+ Tree mapping sorted keys to page positions is simply a \textbf{Cumulative Distribution Function (CDF) model} predicting $\hat{p} = F(\text{key}) \times N$!
+\begin{algobox}{Recursive Model Index (RMI) Lookup Mechanics}
+\begin{enumerate}
+    \item \textbf{Hierarchy of Models:} A small root linear/cubic spline model predicts which leaf-stage linear model $M_j$ covers key $k$.
+    \item \textbf{Bounded Error Search:} Leaf model $M_j$ predicts $\hat{\text{pos}} = w_j \cdot k + b_j$ with precomputed maximum training error $[-\varepsilon_{\min}, +\varepsilon_{\max}]$.
+    \item \textbf{Local Exponential/Binary Search:} Search strictly inside $[\hat{\text{pos}} - \varepsilon_{\min}, \hat{\text{pos}} + \varepsilon_{\max}]$ (often fitting in 1--2 cache lines!).
+\end{enumerate}
+\end{algobox}
+
+\begin{theorybox}{Static RMI vs. Updatable ALEX / PGM-Index}
+Because static RMIs fail on insertions, \textbf{ALEX (Ding et al., 2020)} replaces static arrays with \textbf{Gapped Arrays} inside leaf nodes (similar to B+ Tree fill-factor gaps) plus model-driven exponential search and dynamic node splitting—delivering up to $2\times$--$4\times$ faster lookups than B+ Trees on read-heavy sorted numeric datasets, while falling back cleanly when distributions shift.
+\end{theorybox}
+
+\section{Quotient Filters, Merging \& ALEX Gapped Array Mechanics}
+
+While Cuckoo Filters excel at single-table dynamic membership, LSM-Tree compactions frequently merge multiple SSTables into a single larger SSTable. A Bloom Filter cannot be constructed from child Bloom Filters without re-hashing every key from disk, whereas \textbf{Quotient Filters} support \textbf{lossless filter merging} purely from their compressed fingerprints!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.85cm]
+    \node[blkblue, minimum width=3.1cm] (alex) {\textbf{ALEX Root Linear Model}\\Predicts $\hat{y} = w \cdot k + b$\\Points to Child Data Node};
+    \node[blkgreen, right=0.9cm of alex, minimum width=4.6cm] (gap) {\textbf{Gapped Array Data Node}\\ \texttt{[12, \_ , 19, 24, \_ , 31, \_ , 40]}\\Inserts Occupy Nearest Gap!};
+    \node[blkamber, right=0.9cm of gap, minimum width=2.8cm] (exp) {\textbf{Exponential Search}\\Probes $\pm 1, 2, 4, 8$ around $\hat{p}$\\($\bigO(\log \varepsilon)$ Cache Hits!)};
+    \draw[arr] (alex)--(gap); \draw[arr] (gap)--(exp);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{ALEX Updatable Learned Index Combining Linear CDF Models with Gapped Arrays and Exponential Local Search.}
+\label{fig:ch15_alex}
+\end{figure}
+
+\begin{examplebox}{ALEX Exponential Search \& Model-Based Split Cost}
+Suppose an ALEX leaf node holds $1{,}000$ sorted integer keys inside a $1{,}500$-slot Gapped Array ($33\%$ empty gaps for future inserts), with linear model $\hat{p}(k) = 0.05 k - 10$:
+\begin{itemize}
+    \item \textbf{Lookup $k = 12{,}400$:} Model predicts slot $\hat{p} = 0.05(12400) - 10 = \mathbf{610}$. Suppose actual key sits at slot $614$. Exponential search probes $610 \to 611 \to 612 \to 616 \to$ binary-searches $[612, 616]$ in just \textbf{5 comparisons} (all within 1--2 CPU cache lines!).
+    \item \textbf{Insert $k = 12{,}380$ at slot $613$:} If slot $613$ is occupied, ALEX shifts nearby keys into the closest empty gap (cost $O(1)$ amortized when load $< 80\%$). When density exceeds $85\%$ or prediction error $\varepsilon$ spikes, ALEX either \textbf{expands} the array or \textbf{splits} the node sideways/downward and retrains the local linear slope $(w, b)$ in $\bigO(N_{\text{leaf}})$ time.
+\end{itemize}
+\end{examplebox}
+
+\subsection{Prefix \& Range Filters: SuRF and Rosetta for LSM Range Queries}
+Standard Bloom, Cuckoo, and Ribbon filters accelerate \textbf{point lookups} (\texttt{WHERE k = 42}), yet are completely useless for \textbf{range queries} (\texttt{WHERE k BETWEEN 100 AND 150})! Modern LSM-Trees (RocksDB / SplinterDB) deploy \textbf{Range Filters}:
+\begin{itemize}
+    \item \textbf{SuRF (Succinct Range Filter, Zhang et al., SIGMOD 2018):} Builds a Fast Succinct Trie (FST) storing only minimum distinguishing key prefixes ($4\text{--}8$ bits/key), pruning empty SSTable range scans in $\bigO(1)$ tree depth!
+    \item \textbf{Rosetta (Luo et al., SIGMOD 2020):} Stores hierarchical dyadic-interval Bloom filters across prefix bit-lengths, decomposing any range $[L, R]$ into $\le 2 \log_2 U$ dyadic prefix probes with provably bounded false-positive rates.
+\end{itemize}
+
+\section{Ribbon Filters: Solving Sparse Linear Systems Over $\mathrm{GF}(2)$}
+
+RocksDB's \textbf{Ribbon Filter} (\textit{Rapid Incremental Boolean Banding ON the fly}, Dillinger \& Walzer, 2021) shrinks filter RAM by $\sim 30\%$ compared to Bloom Filters at the same false-positive rate $p$ by storing solutions to linear equations over the binary field $\mathrm{GF}(2)$:
+\begin{algobox}{Ribbon Filter Construction \& $O(1)$ Cache-Line Query}
+\begin{enumerate}
+    \item \textbf{Banded Equation Per Key:} For each key $x$, a hash function maps $x$ to a starting slot $s(x) \in [0, m-w]$, a $w$-bit coefficient vector $\mathbf{c}(x) \in \{0,1\}^w$ ($w=64$ or $128$), and a $r$-bit target fingerprint $b(x) \in \{0,1\}^r$ ($r = \lceil \log_2(1/p) \rceil$).
+    \item \textbf{On-the-Fly Gaussian Elimination:} Sort keys by $s(x)$ and solve the narrow banded system $\mathbf{c}(x) \cdot Z[s(x) : s(x)+w] = b(x) \pmod 2$ sequentially into bit-matrix $Z$! Because rows overlap only within width $w$, elimination takes linear $\bigO(N)$ time.
+    \item \textbf{Query:} Given probe key $q$, compute $(s(q), \mathbf{c}(q), b(q))$, load one contiguous $w$-bit slice $Z[s(q):s(q)+w]$ (fitting in 1--2 CPU cache lines!), and check whether $\mathrm{XOR}$ dot-product equals $b(q)$!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked Quotient Filter Bit-Splitting \& Metadata Flags}
+Suppose a 16-slot Quotient Filter ($q=4$ quotient bits, $r=4$ remainder bits) inserts key $x$ with 8-bit hash $h(x) = \texttt{0101\_1011}_2$:
+\begin{itemize}
+    \item Quotient $h_q = \texttt{0101}_2 = 5$ (canonical slot 5), Remainder $h_r = \texttt{1011}_2 = 11$.
+    \item Slot 5 sets \texttt{is\_occupied = 1}. If slot 5 is already taken by a run for slot 4, linear probing shifts $x$'s remainder into slot 6 with \texttt{is\_shifted = 1} and \texttt{is\_continuation = 0} (marking start of slot 5's run).
+    \item Because remainders within every run stay sorted, merging two Quotient Filters streams slots $0 \dots 15$ sequentially in one linear pass—zero raw keys required!
+\end{itemize}
+\end{examplebox}
+
+\section{Blocked Bloom Filters, Split-Block SIMD Filters \& Cuckoo Sizing}
+
+In-memory Hash Joins and analytical scans probe millions of keys per second. A standard Bloom filter setting $k=7$ bits across a $128\text{ MB}$ bit-array triggers $7$ independent L3/DRAM cache misses per negative lookup ($\sim 500\text{ ns}$)! \textbf{Blocked / Split-Block Bloom Filters (Putze et al., 2007)} eliminate $6$ of those $7$ cache misses:
+\begin{algobox}{Cache-Line-Aligned Split-Block Bloom Filter (DuckDB / Impala / Parquet)}
+\begin{enumerate}
+    \item Divide the bit array into $512$-bit blocks (matching one $64$-byte x86 CPU cache line, split into eight $32$-bit or sixteen $32$-bit lanes).
+    \item Given 64-bit hash $h(x)$, use the upper bits to pick \emph{one single $64$-byte block} $B = h_1(x) \bmod N_{\text{blocks}}$.
+    \item Use the remaining bits to compute $k=8$ bit positions strictly \emph{within that single $512$-bit cache line} (one bit per $64$-bit lane, testable in parallel via a single AVX2 \texttt{\_mm256\_sllv\_epi32} SIMD register!).
+\end{enumerate}
+Result: \textbf{1 single cache miss} per lookup regardless of $k$, at only $\sim 10\%$ extra space over an unblocked Bloom filter!
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.4cm,
+    xlabel={Filter Bits per Key ($m/n$)},
+    ylabel={False Positive Rate $p$ (\%, Log Scale)},
+    ymode=log,
+    xmin=4, xmax=16, ymin=0.01, ymax=20,
+    grid=major,
+    legend pos=north east,
+    title={\sffamily\bfseries Filter Space Efficiency: Standard Bloom vs. Cuckoo vs. Ribbon}
+]
+\addplot[ultra thick, color=dbAccent, samples=25, domain=4:16] {100 * exp(-0.48045 * x)};
+\addlegendentry{Standard Bloom ($1.44 \log_2(1/p)$)}
+\addplot[ultra thick, color=dbSecondary, samples=25, domain=5:16] {100 * 8.0 / (2^(0.95*x))};
+\addlegendentry{4-Way Cuckoo Filter ($b=4, \alpha=0.95$)}
+\addplot[ultra thick, color=dbGreen, samples=25, domain=4:16] {100 * 2^(-0.98*x)};
+\addlegendentry{RocksDB Ribbon Filter ($\sim 30\%$ Smaller!)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Memory--Accuracy Trade-Off Curves Across Bloom, Cuckoo, and Ribbon Filters.}
+\label{fig:ch15_filter_curves}
+\end{figure}
+
+\section*{Chapter 15 Practice Exercises}
+\begin{enumerate}
+    \item Trace a Cuckoo Filter lookup and deletion for key $x$ with $h_1(x) = 3$, fingerprint $f = \texttt{0xA4}$, and $h(f) = 5$. What is bucket $i_2$, and why does deletion fail if duplicate keys were inserted without counting?
+    \item Compare Ribbon Filters vs. Blocked Bloom Filters on CPU build time, query cache misses, and RAM consumption for a $1\text{ TB}$ RocksDB database.
+    \item Why do Learned Indexes struggle on random 128-bit UUID keys compared to monotonic timestamps or Zipfian customer IDs?
+    \item Explain how Robin Hood Hashing prevents worst-case $\bigO(n)$ probe chains at $85\%$ load factor.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 15 Key Takeaways}
+\begin{itemize}
+    \item Bucketed Cuckoo Hashing guarantees worst-case 2-probe $\bigO(1)$ lookups; Robin Hood equalizes probe variance at high load factors.
+    \item Cuckoo and Quotient Filters enable safe deletions; Ribbon Filters approach theoretical space bounds ($\sim 30\%$ RAM savings over Bloom).
+    \item Learned Indexes (RMI / ALEX) model the sorted key CDF to replace B+ Tree internal traversals with arithmetic predictions plus bounded local search.
+\end{itemize}
+\end{summarybox}

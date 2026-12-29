@@ -194,6 +194,79 @@ With $N = 4 \ge m + 2 = 4$, algorithm $\text{SM}(2)$ runs $m+1 = 3$ rounds toler
 \end{examplebox}
 
 % ==============================================================================
+\section{Complete $N = 4$ Trace Tables for $\text{OM}(1)$ and $\text{SM}(1)$}
+\label{sec:om1_sm1_tables}
+% ==============================================================================
+
+Exam and implementation mastery of Byzantine agreement requires tracing every message vector in $\text{OM}(1)$ ($N=4, m=1$) under both failure modes: \textbf{Case I} (traitor Lieutenant $L_2^*$) and \textbf{Case II} (traitor Commander $C^*$).
+
+\begin{examplebox}{Complete $\text{OM}(1)$ Trace Table ($N = 4$: $C, L_1, L_2, L_3$, Default = \texttt{RETREAT = 0})}
+\textbf{Scenario A: Loyal Commander $C$ sends \texttt{1 (ATTACK)} to all; Traitor $L_2^*$ lies differently to $L_1$ and $L_3$.}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{l p{2.1cm} p{3.6cm} p{1.9cm} X}
+\toprule
+Node & Round 1 (From $C$) & Round 2 ($\text{OM}(0)$ Echoes Received) & Input Vector $(v_1,v_2,v_3)$ & \texttt{majority()} Decision \\
+\midrule
+$L_1$ & $v_1 = 1$ & From $L_2^*$: \texttt{0}; From $L_3$: \texttt{1} & $(1, 0, 1)$ & \textbf{\texttt{1 (ATTACK)}} (IC2 satisfied!) \\
+$L_2^*$ & $v_2 = 1$ (ignores) & Arbitrary (traitor) & -- & Malicious \\
+$L_3$ & $v_3 = 1$ & From $L_1$: \texttt{1}; From $L_2^*$: \texttt{0} & $(1, 0, 1)$ & \textbf{\texttt{1 (ATTACK)}} (IC2 satisfied!) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Scenario B: Traitor Commander $C^*$ sends $(L_1 \to 1,\; L_2 \to 0,\; L_3 \to 1)$; all Lieutenants $L_1, L_2, L_3$ are loyal.}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{l p{2.1cm} p{3.6cm} p{1.9cm} X}
+\toprule
+Node & Round 1 (From $C^*$) & Round 2 ($\text{OM}(0)$ Echoes Received) & Input Vector $(v_1,v_2,v_3)$ & \texttt{majority()} Decision \\
+\midrule
+$L_1$ & $v_1 = 1$ & From $L_2$: \texttt{0}; From $L_3$: \texttt{1} & $(1, 0, 1)$ & \textbf{\texttt{1 (ATTACK)}} \\
+$L_2$ & $v_2 = 0$ & From $L_1$: \texttt{1}; From $L_3$: \texttt{1} & $(1, 0, 1)$ & \textbf{\texttt{1 (ATTACK)}} \\
+$L_3$ & $v_3 = 1$ & From $L_1$: \texttt{1}; From $L_2$: \texttt{0} & $(1, 0, 1)$ & \textbf{\texttt{1 (ATTACK)}} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Notice in Scenario B that every honest lieutenant obtains the \textbf{exact identical vector $(1,0,1)$}, proving IC1!
+\end{examplebox}
+
+\begin{examplebox}{Complete $\text{SM}(1)$ Signed-Message Trace Table ($N = 4, m = 1$, $2$ Rounds)}
+Now assume $C^*$ is a traitor sending conflicting signed messages \texttt{1:C} to $L_1$, \texttt{0:C} to $L_2$, and \texttt{0:C} to $L_3$, while $L_1, L_2, L_3$ are loyal (note $\text{SM}(1)$ works even for $N = 3$!):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l l l X}
+\toprule
+Node & Round 1 Set $V_i$ & Round 2 Relays Sent ($k < 1$) & Final Set $V_i$ After Round 2 & Deterministic \texttt{choice(V)} \\
+\midrule
+$L_1$ & $\{1\}$ & Signs \& sends \texttt{1:C:1} to $L_2, L_3$ & $\{0, 1\}$ & \texttt{RETREAT (0)} (or $\min V_i = 0$) \\
+$L_2$ & $\{0\}$ & Signs \& sends \texttt{0:C:2} to $L_1, L_3$ & $\{0, 1\}$ & \texttt{RETREAT (0)} \\
+$L_3$ & $\{0\}$ & Signs \& sends \texttt{0:C:3} to $L_1, L_2$ & $\{0, 1\}$ & \texttt{RETREAT (0)} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Because unforgeable signatures prevent lieutenants from fabricating \texttt{0:C} or \texttt{1:C} unless $C^*$ truly signed both, every loyal lieutenant collects the exact same set $V_i = \{0,1\}$ and applies deterministic \texttt{choice($V_i$)}!
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+Protocol & Min Nodes $N$ & Rounds / Phases & Message Cost & Primary Design Limitation \\
+\midrule
+LSP Oral $\text{OM}(m)$ & $3m + 1$ & $m + 1$ sync & $\Theta(N^{m+1})$ & Exponential message blowup + synchrony required \\
+LSP Signed $\text{SM}(m)$ & $m + 2$ & $m + 1$ sync & $O(N^{m+1})$ & Signature chains + still synchronous rounds \\
+PBFT (1999) & $3f + 1$ & $3$ phases & $O(N^2)$ & Quadratic all-to-all broadcast limits $N \lesssim 100$ \\
+HotStuff (2019) & $3f + 1$ & $4$ phases & $O(N)$ linear & Threshold sigs cut leader bottleneck for blockchains \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution of Byzantine Agreement From Exponential Synchronous Trees to Linear Modern Consensus.}
+\end{table}
+
+% ==============================================================================
 \section*{End-of-Chapter Practice Exercises}
 \addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
 % ==============================================================================

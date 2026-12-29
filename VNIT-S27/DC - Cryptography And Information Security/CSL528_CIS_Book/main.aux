@@ -40,235 +40,621 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {1.4.2}Rotor Machines \& Steganography}{9}{subsection.1.4.2}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {1.5}{\ignorespaces Three-Rotor Stepping Architecture Inspired by WWII Rotor Machines (Period $26^3 = 17{,}576$).}}{9}{figure.1.5}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {1.5}{\ignorespaces Summary Comparison of Classical Ciphers.}}{10}{table.1.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {2}Block Ciphers \& The Data Encryption Standard (DES)}{11}{chapter.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.4.3}Worked $3 \times 3$ Hill Cipher Matrix Inversion Modulo 26}{10}{subsection.1.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.4.4}Kasiski Examination, Index of Coincidence \& Rotor Reflection}{11}{subsection.1.4.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1.6}{\ignorespaces Enigma Rotor Machine Signal Path: Forward Pass Through Plugboard and Rotors, Reflection, and Involution Return (Guaranteeing $C \neq  P$).}}{11}{figure.1.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {2}Block Ciphers \& The Data Encryption Standard (DES)}{13}{chapter.2}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:des}{{2}{11}{Block Ciphers \& The Data Encryption Standard (DES)}{chapter.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {2.1}Stream vs. Block Ciphers, Ideal Block Ciphers \& Feistel Design}{11}{section.2.1}\protected@file@percent }
-\newlabel{sec:feistel}{{2.1}{11}{Stream vs. Block Ciphers, Ideal Block Ciphers \& Feistel Design}{section.2.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1.1}Why an ``Ideal'' Block Cipher Cannot Be Stored Directly}{11}{subsection.2.1.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.1}{\ignorespaces Comparison of Stream Ciphers and Block Ciphers.}}{11}{table.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1.2}The Feistel Network Structure}{11}{subsection.2.1.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2.1}{\ignorespaces Symmetry of Feistel Encryption and Decryption Networks.}}{12}{figure.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1.3}Feistel Design Parameters}{12}{subsection.2.1.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2.2}Data Encryption Standard (DES): Complete Architecture}{12}{section.2.2}\protected@file@percent }
-\newlabel{sec:des_arch}{{2.2}{12}{Data Encryption Standard (DES): Complete Architecture}{section.2.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.1}Inside the DES Round Function $F(R_{i-1}, K_i)$}{12}{subsection.2.2.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2.2}{\ignorespaces Complete High-Level Architecture of DES Encryption and Key Schedule.}}{13}{figure.2.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2.3}{\ignorespaces Internal Pipeline of the DES Mangler Function $F(R_{i-1}, K_i)$.}}{13}{figure.2.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.2}{\ignorespaces Complete Standard Lookup Table for DES S-Box $S_1$.}}{14}{table.2.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.3}{\ignorespaces Standard FIPS 46-3 DES Permutation and Key-Schedule Tables.}}{14}{table.2.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.2}DES Key Schedule ($PC\text  {-}1$, Rotations, $PC\text  {-}2$) \& Decryption Schedule}{14}{subsection.2.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.3}DES Design Principles \& Weak/Semi-Weak Key Table}{15}{subsection.2.2.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.4}{\ignorespaces Weak and Representative Semi-Weak Keys of DES.}}{15}{table.2.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2.3}Avalanche Effect, Weak Keys \& Cryptanalysis of DES}{15}{section.2.3}\protected@file@percent }
-\newlabel{sec:des_cryptanalysis}{{2.3}{15}{Avalanche Effect, Weak Keys \& Cryptanalysis of DES}{section.2.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {2.5}{\ignorespaces Representative DES Avalanche Effect Progression Across Rounds (64-bit Block).}}{16}{table.2.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.1}Differential vs. Linear Cryptanalysis Methodology}{16}{subsection.2.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.6}{\ignorespaces Comparison of Differential and Linear Cryptanalysis Against DES.}}{16}{table.2.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {3}Algebraic Structures: Groups, Rings \& Galois Fields}{18}{chapter.3}\protected@file@percent }
+\newlabel{ch:des}{{2}{13}{Block Ciphers \& The Data Encryption Standard (DES)}{chapter.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.1}Stream vs. Block Ciphers, Ideal Block Ciphers \& Feistel Design}{13}{section.2.1}\protected@file@percent }
+\newlabel{sec:feistel}{{2.1}{13}{Stream vs. Block Ciphers, Ideal Block Ciphers \& Feistel Design}{section.2.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1.1}Why an ``Ideal'' Block Cipher Cannot Be Stored Directly}{13}{subsection.2.1.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.1}{\ignorespaces Comparison of Stream Ciphers and Block Ciphers.}}{13}{table.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1.2}The Feistel Network Structure}{13}{subsection.2.1.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.1}{\ignorespaces Symmetry of Feistel Encryption and Decryption Networks.}}{14}{figure.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1.3}Feistel Design Parameters}{14}{subsection.2.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.2}Data Encryption Standard (DES): Complete Architecture}{14}{section.2.2}\protected@file@percent }
+\newlabel{sec:des_arch}{{2.2}{14}{Data Encryption Standard (DES): Complete Architecture}{section.2.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.1}Inside the DES Round Function $F(R_{i-1}, K_i)$}{14}{subsection.2.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.2}{\ignorespaces Complete High-Level Architecture of DES Encryption and Key Schedule.}}{15}{figure.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.3}{\ignorespaces Internal Pipeline of the DES Mangler Function $F(R_{i-1}, K_i)$.}}{15}{figure.2.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.2}{\ignorespaces Complete Standard Lookup Table for DES S-Box $S_1$.}}{16}{table.2.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.3}{\ignorespaces Standard FIPS 46-3 DES Permutation and Key-Schedule Tables.}}{16}{table.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.2}DES Key Schedule ($PC\text  {-}1$, Rotations, $PC\text  {-}2$) \& Decryption Schedule}{16}{subsection.2.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.3}DES Design Principles \& Weak/Semi-Weak Key Table}{17}{subsection.2.2.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.4}{\ignorespaces Weak and Representative Semi-Weak Keys of DES.}}{17}{table.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.3}Avalanche Effect, Weak Keys \& Cryptanalysis of DES}{17}{section.2.3}\protected@file@percent }
+\newlabel{sec:des_cryptanalysis}{{2.3}{17}{Avalanche Effect, Weak Keys \& Cryptanalysis of DES}{section.2.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2.5}{\ignorespaces Representative DES Avalanche Effect Progression Across Rounds (64-bit Block).}}{18}{table.2.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.1}Differential vs. Linear Cryptanalysis Methodology}{18}{subsection.2.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.6}{\ignorespaces Comparison of Differential and Linear Cryptanalysis Against DES.}}{18}{table.2.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.2}Complete 4-Round Toy SPN Differential \& Linear Cryptanalysis Trace}{19}{subsection.2.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.4}{\ignorespaces 3-Round Differential Characteristic Used to Filter Last-Round Subkey $K_5$ in a 4-Round SPN.}}{19}{figure.2.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {3}Algebraic Structures: Groups, Rings \& Galois Fields}{21}{chapter.3}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:algebra}{{3}{18}{Algebraic Structures: Groups, Rings \& Galois Fields}{chapter.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {3.1}Divisibility, Euclidean \& Extended Euclidean Algorithms}{18}{section.3.1}\protected@file@percent }
-\newlabel{sec:euclid}{{3.1}{18}{Divisibility, Euclidean \& Extended Euclidean Algorithms}{section.3.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {3.2}Groups, Rings, Integral Domains \& Fields}{19}{section.3.2}\protected@file@percent }
-\newlabel{sec:structures}{{3.2}{19}{Groups, Rings, Integral Domains \& Fields}{section.3.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3.1}{\ignorespaces Axiomatic Progression from Groups to Finite Galois Fields.}}{19}{figure.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3.1}{\ignorespaces Complete Summary of Algebraic Structures and Their Axioms.}}{19}{table.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3.3}Finite Fields $\mathrm  {GF}(p)$ and Galois Fields $\mathrm  {GF}(2^n)$}{20}{section.3.3}\protected@file@percent }
-\newlabel{sec:galois}{{3.3}{20}{Finite Fields $\GF (p)$ and Galois Fields $\GF (2^n)$}{section.3.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.1}Polynomial Arithmetic in $\mathrm  {GF}(2^n)$}{21}{subsection.3.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.2}Finding Multiplicative Inverses \& Generator Tables in $\mathrm  {GF}(2^n)$}{22}{subsection.3.3.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3.2}{\ignorespaces Complete Multiplicative Group of $\mathrm  {GF}(2^4)$ Modulo $m(x) = x^4 + x + 1$ Generated by $g = x$.}}{22}{table.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.3}Generator-Based Multiplication (Zech's Logarithms) \& Quotient Rings}{22}{subsection.3.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3.2}{\ignorespaces Hasse Subgroup Lattice of Cyclic Group $\langle \mathbb  {Z}_{12}, + \rangle $ Illustrating Lagrange's Theorem ($1, 2, 3, 4, 6, 12 \mid 12$).}}{23}{figure.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.4}Irreducible Polynomials Over $\mathrm  {GF}(2)$ \& Extended Euclid in $\mathrm  {GF}(2^8)$}{23}{subsection.3.3.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {4}Multiple Encryption (2DES, 3DES) \& Advanced Encryption Standard (AES)}{25}{chapter.4}\protected@file@percent }
+\newlabel{ch:algebra}{{3}{21}{Algebraic Structures: Groups, Rings \& Galois Fields}{chapter.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.1}Divisibility, Euclidean \& Extended Euclidean Algorithms}{21}{section.3.1}\protected@file@percent }
+\newlabel{sec:euclid}{{3.1}{21}{Divisibility, Euclidean \& Extended Euclidean Algorithms}{section.3.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.2}Groups, Rings, Integral Domains \& Fields}{22}{section.3.2}\protected@file@percent }
+\newlabel{sec:structures}{{3.2}{22}{Groups, Rings, Integral Domains \& Fields}{section.3.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3.1}{\ignorespaces Axiomatic Progression from Groups to Finite Galois Fields.}}{22}{figure.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.1}{\ignorespaces Complete Summary of Algebraic Structures and Their Axioms.}}{22}{table.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.3}Finite Fields $\mathrm  {GF}(p)$ and Galois Fields $\mathrm  {GF}(2^n)$}{23}{section.3.3}\protected@file@percent }
+\newlabel{sec:galois}{{3.3}{23}{Finite Fields $\GF (p)$ and Galois Fields $\GF (2^n)$}{section.3.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.1}Polynomial Arithmetic in $\mathrm  {GF}(2^n)$}{24}{subsection.3.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.2}Finding Multiplicative Inverses \& Generator Tables in $\mathrm  {GF}(2^n)$}{25}{subsection.3.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.2}{\ignorespaces Complete Multiplicative Group of $\mathrm  {GF}(2^4)$ Modulo $m(x) = x^4 + x + 1$ Generated by $g = x$.}}{25}{table.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.3}Generator-Based Multiplication (Zech's Logarithms) \& Quotient Rings}{25}{subsection.3.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.2}{\ignorespaces Hasse Subgroup Lattice of Cyclic Group $\langle \mathbb  {Z}_{12}, + \rangle $ Illustrating Lagrange's Theorem ($1, 2, 3, 4, 6, 12 \mid 12$).}}{26}{figure.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.4}Irreducible Polynomials Over $\mathrm  {GF}(2)$ \& Extended Euclid in $\mathrm  {GF}(2^8)$}{26}{subsection.3.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.5}Full $\mathrm  {GF}(2^8)$ Polynomial Extended Euclidean Trace \& Generator Orders}{27}{subsection.3.3.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.3}{\ignorespaces Element Orders and Generators in $\mathrm  {GF}(2^4)$ and AES Field $\mathrm  {GF}(2^8)$.}}{27}{table.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {4}Multiple Encryption (2DES, 3DES) \& Advanced Encryption Standard (AES)}{29}{chapter.4}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:aes_3des}{{4}{25}{Multiple Encryption (2DES, 3DES) \& Advanced Encryption Standard (AES)}{chapter.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {4.1}Multiple Encryption: 2DES \& The Meet-in-the-Middle Attack}{25}{section.4.1}\protected@file@percent }
-\newlabel{sec:2des}{{4.1}{25}{Multiple Encryption: 2DES \& The Meet-in-the-Middle Attack}{section.4.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Meet-in-the-Middle Known-Plaintext Attack Against Double DES (2DES).}}{25}{figure.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.1}Why DES Is Not a Group (Campbell--Wiener Proof)}{25}{subsection.4.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4.2}Triple DES (3DES): 2-Key and 3-Key EDE}{26}{section.4.2}\protected@file@percent }
-\newlabel{sec:3des}{{4.2}{26}{Triple DES (3DES): 2-Key and 3-Key EDE}{section.4.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Triple DES (3DES) EDE Encryption and DED Decryption Pipelines.}}{26}{figure.4.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Comparison of 2-Key and 3-Key Triple DES.}}{26}{table.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4.3}Advanced Encryption Standard (AES / Rijndael)}{26}{section.4.3}\protected@file@percent }
-\newlabel{sec:aes}{{4.3}{26}{Advanced Encryption Standard (AES / Rijndael)}{section.4.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {4.2}{\ignorespaces AES Parameter Configurations (1 Word = 32 bits = 4 bytes).}}{27}{table.4.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces Complete AES Encryption Flow (Notice Final Round $N_r$ Omits \texttt  {MixColumns}).}}{27}{figure.4.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.1}The Four AES Round Transformations}{28}{subsection.4.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.2}Complete AES S-Box Lookup Table \& Worked \texttt  {SubBytes} Proof}{28}{subsection.4.3.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4.3}{\ignorespaces Complete FIPS-197 AES Forward S-Box (Row = High Nibble, Col = Low Nibble).}}{29}{table.4.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.3}AES Key Expansion Algorithm \& Worked Round-1 Trace}{29}{subsection.4.3.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4.4}{\ignorespaces AES Round Constants ($\mathrm  {Rcon}[j] = [\mathrm  {RC}[j], \texttt  {00}, \texttt  {00}, \texttt  {00}]$).}}{29}{table.4.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.4}AES Decryption \& Equivalent Inverse Cipher}{30}{subsection.4.3.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4.4}{\ignorespaces AES Equivalent Inverse Cipher Matching Forward SPN Operation Order.}}{31}{figure.4.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.5}AES-192, AES-256 Key Schedule \& Side-Channel Considerations}{31}{subsection.4.3.5}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4.5}{\ignorespaces Comprehensive Architectural Comparison: DES vs. AES.}}{32}{table.4.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {5}Block Cipher Modes of Operation: ECB, CBC \& Stream Modes}{33}{chapter.5}\protected@file@percent }
+\newlabel{ch:aes_3des}{{4}{29}{Multiple Encryption (2DES, 3DES) \& Advanced Encryption Standard (AES)}{chapter.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.1}Multiple Encryption: 2DES \& The Meet-in-the-Middle Attack}{29}{section.4.1}\protected@file@percent }
+\newlabel{sec:2des}{{4.1}{29}{Multiple Encryption: 2DES \& The Meet-in-the-Middle Attack}{section.4.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Meet-in-the-Middle Known-Plaintext Attack Against Double DES (2DES).}}{29}{figure.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.1}Why DES Is Not a Group (Campbell--Wiener Proof)}{29}{subsection.4.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.2}Triple DES (3DES): 2-Key and 3-Key EDE}{30}{section.4.2}\protected@file@percent }
+\newlabel{sec:3des}{{4.2}{30}{Triple DES (3DES): 2-Key and 3-Key EDE}{section.4.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Triple DES (3DES) EDE Encryption and DED Decryption Pipelines.}}{30}{figure.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Comparison of 2-Key and 3-Key Triple DES.}}{30}{table.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.3}Advanced Encryption Standard (AES / Rijndael)}{30}{section.4.3}\protected@file@percent }
+\newlabel{sec:aes}{{4.3}{30}{Advanced Encryption Standard (AES / Rijndael)}{section.4.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.2}{\ignorespaces AES Parameter Configurations (1 Word = 32 bits = 4 bytes).}}{31}{table.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces Complete AES Encryption Flow (Notice Final Round $N_r$ Omits \texttt  {MixColumns}).}}{31}{figure.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.1}The Four AES Round Transformations}{32}{subsection.4.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.2}Complete AES S-Box Lookup Table \& Worked \texttt  {SubBytes} Proof}{32}{subsection.4.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.3}{\ignorespaces Complete FIPS-197 AES Forward S-Box (Row = High Nibble, Col = Low Nibble).}}{33}{table.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.3}AES Key Expansion Algorithm \& Worked Round-1 Trace}{33}{subsection.4.3.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.4}{\ignorespaces AES Round Constants ($\mathrm  {Rcon}[j] = [\mathrm  {RC}[j], \texttt  {00}, \texttt  {00}, \texttt  {00}]$).}}{33}{table.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.4}AES Decryption \& Equivalent Inverse Cipher}{34}{subsection.4.3.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.4}{\ignorespaces AES Equivalent Inverse Cipher Matching Forward SPN Operation Order.}}{35}{figure.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.5}AES-192, AES-256 Key Schedule \& Side-Channel Considerations}{35}{subsection.4.3.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.5}{\ignorespaces Comprehensive Architectural Comparison: DES vs. AES.}}{36}{table.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.6}Complete $\mathrm  {GF}(2^8)$ Derivations: \texttt  {MixColumns}, \texttt  {Rcon}, and Full Round 1 State}{36}{subsection.4.3.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.6}{\ignorespaces Exact $\mathrm  {GF}(2^8)$ Derivation of AES-128 Key Schedule Round Constants $\mathrm  {Rcon}[j] = (\mathrm  {rc}[j], \texttt  {00}, \texttt  {00}, \texttt  {00})$.}}{37}{table.4.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {5}Block Cipher Modes of Operation: ECB, CBC \& Stream Modes}{38}{chapter.5}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:modes}{{5}{33}{Block Cipher Modes of Operation: ECB, CBC \& Stream Modes}{chapter.5}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5.1}Padding Schemes: PKCS\#7}{33}{section.5.1}\protected@file@percent }
-\newlabel{sec:padding}{{5.1}{33}{Padding Schemes: PKCS\#7}{section.5.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5.2}Electronic Codebook (ECB) Mode}{33}{section.5.2}\protected@file@percent }
-\newlabel{sec:ecb}{{5.2}{33}{Electronic Codebook (ECB) Mode}{section.5.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5.1}{\ignorespaces Electronic Codebook (ECB) Encryption and Decryption Block Diagrams.}}{33}{figure.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5.3}Cipher Block Chaining (CBC) Mode}{34}{section.5.3}\protected@file@percent }
-\newlabel{sec:cbc}{{5.3}{34}{Cipher Block Chaining (CBC) Mode}{section.5.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5.2}{\ignorespaces Cipher Block Chaining (CBC): Sequential Encryption vs. Parallel Decryption.}}{34}{figure.5.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.1}CBC Properties, Error Propagation \& Padding Oracle Attacks}{34}{subsection.5.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5.4}Stream-Converting Modes: CFB, OFB \& CTR}{35}{section.5.4}\protected@file@percent }
-\newlabel{sec:stream_modes}{{5.4}{35}{Stream-Converting Modes: CFB, OFB \& CTR}{section.5.4}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5.3}{\ignorespaces Cipher Feedback (CFB-$s$) Mode Using a Shift Register and $\mathrm  {MSB}_s$ Selection.}}{35}{figure.5.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.1}Authenticated Encryption (AES-GCM) \& Disk Encryption (XTS)}{35}{subsection.5.4.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5.4}{\ignorespaces Output Feedback (OFB) vs. Counter (CTR) Stream-Converting Block Modes.}}{36}{figure.5.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {5.1}{\ignorespaces Comparison of Standard Block Cipher Modes of Operation.}}{36}{table.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.2}Ciphertext Stealing (CTS) \& IND-CPA Security Model}{37}{subsection.5.4.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5.5}{\ignorespaces The IND-CPA Semantic Security Game Separating Deterministic ECB from Randomized CBC/CTR.}}{37}{figure.5.5}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5.6}{\ignorespaces AES-GCM (Galois/Counter Mode) Parallel Authenticated Encryption (GCTR + GHASH).}}{38}{figure.5.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {6}Number Theory: Primes, Congruences, CRT \& Modular Exponentiation}{39}{chapter.6}\protected@file@percent }
+\newlabel{ch:modes}{{5}{38}{Block Cipher Modes of Operation: ECB, CBC \& Stream Modes}{chapter.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.1}Padding Schemes: PKCS\#7}{38}{section.5.1}\protected@file@percent }
+\newlabel{sec:padding}{{5.1}{38}{Padding Schemes: PKCS\#7}{section.5.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.2}Electronic Codebook (ECB) Mode}{38}{section.5.2}\protected@file@percent }
+\newlabel{sec:ecb}{{5.2}{38}{Electronic Codebook (ECB) Mode}{section.5.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.1}{\ignorespaces Electronic Codebook (ECB) Encryption and Decryption Block Diagrams.}}{38}{figure.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.3}Cipher Block Chaining (CBC) Mode}{39}{section.5.3}\protected@file@percent }
+\newlabel{sec:cbc}{{5.3}{39}{Cipher Block Chaining (CBC) Mode}{section.5.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.2}{\ignorespaces Cipher Block Chaining (CBC): Sequential Encryption vs. Parallel Decryption.}}{39}{figure.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.1}CBC Properties, Error Propagation \& Padding Oracle Attacks}{39}{subsection.5.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.4}Stream-Converting Modes: CFB, OFB \& CTR}{40}{section.5.4}\protected@file@percent }
+\newlabel{sec:stream_modes}{{5.4}{40}{Stream-Converting Modes: CFB, OFB \& CTR}{section.5.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.3}{\ignorespaces Cipher Feedback (CFB-$s$) Mode Using a Shift Register and $\mathrm  {MSB}_s$ Selection.}}{40}{figure.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.1}Authenticated Encryption (AES-GCM) \& Disk Encryption (XTS)}{40}{subsection.5.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.4}{\ignorespaces Output Feedback (OFB) vs. Counter (CTR) Stream-Converting Block Modes.}}{41}{figure.5.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {5.1}{\ignorespaces Comparison of Standard Block Cipher Modes of Operation.}}{41}{table.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.2}Ciphertext Stealing (CTS) \& IND-CPA Security Model}{42}{subsection.5.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.5}{\ignorespaces The IND-CPA Semantic Security Game Separating Deterministic ECB from Randomized CBC/CTR.}}{42}{figure.5.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.3}AES-GCM $\mathrm  {GF}(2^{128})$ GHASH \& Joux's Forbidden Attack}{42}{subsection.5.4.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.6}{\ignorespaces AES-GCM (Galois/Counter Mode) Parallel Authenticated Encryption (GCTR + GHASH).}}{43}{figure.5.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.4}CBC Padding Oracle Byte-by-Byte Recovery Trace}{43}{subsection.5.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {6}Number Theory: Primes, Congruences, CRT \& Modular Exponentiation}{45}{chapter.6}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:number_theory}{{6}{39}{Number Theory: Primes, Congruences, CRT \& Modular Exponentiation}{chapter.6}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6.1}Primes, Congruences, Fermat's \& Euler's Theorems}{39}{section.6.1}\protected@file@percent }
-\newlabel{sec:primes_euler}{{6.1}{39}{Primes, Congruences, Fermat's \& Euler's Theorems}{section.6.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.1}Prime Numbers, Sieve of Eratosthenes \& Factorization}{39}{subsection.6.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.2}Linear Congruences \& Complete Proofs of Fermat / Euler}{39}{subsection.6.1.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.3}Fermat's Little Theorem \& Euler's Totient Function $\phi (n)$}{40}{subsection.6.1.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6.2}Primality Testing: Fermat Test vs. Miller-Rabin Algorithm}{40}{section.6.2}\protected@file@percent }
-\newlabel{sec:primality}{{6.2}{40}{Primality Testing: Fermat Test vs. Miller-Rabin Algorithm}{section.6.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.2.1}Carmichael Numbers \& Korselt's Criterion}{41}{subsection.6.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6.3}Chinese Remainder Theorem (CRT)}{42}{section.6.3}\protected@file@percent }
-\newlabel{sec:crt}{{6.3}{42}{Chinese Remainder Theorem (CRT)}{section.6.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6.4}Modular Exponentiation: Square-and-Multiply}{43}{section.6.4}\protected@file@percent }
-\newlabel{sec:modexp}{{6.4}{43}{Modular Exponentiation: Square-and-Multiply}{section.6.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6.5}Primitive Roots \& Discrete Logarithms}{43}{section.6.5}\protected@file@percent }
-\newlabel{sec:dlog}{{6.5}{43}{Primitive Roots \& Discrete Logarithms}{section.6.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {6.1}{\ignorespaces Complete Powers of Primitive Root $g = 2$ in $\mathbb  {Z}_{19}^*$ (Yields Discrete Log Table by Reading Bottom-to-Top).}}{44}{table.6.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.5.1}Constant-Time Montgomery Ladder \& Pohlig--Hellman Warning}{44}{subsection.6.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {7}Asymmetric Key Cryptosystems: RSA \& ElGamal}{46}{chapter.7}\protected@file@percent }
+\newlabel{ch:number_theory}{{6}{45}{Number Theory: Primes, Congruences, CRT \& Modular Exponentiation}{chapter.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6.1}Primes, Congruences, Fermat's \& Euler's Theorems}{45}{section.6.1}\protected@file@percent }
+\newlabel{sec:primes_euler}{{6.1}{45}{Primes, Congruences, Fermat's \& Euler's Theorems}{section.6.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.1}Prime Numbers, Sieve of Eratosthenes \& Factorization}{45}{subsection.6.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.2}Linear Congruences \& Complete Proofs of Fermat / Euler}{45}{subsection.6.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.3}Fermat's Little Theorem \& Euler's Totient Function $\phi (n)$}{46}{subsection.6.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.2}Primality Testing: Fermat Test vs. Miller-Rabin Algorithm}{46}{section.6.2}\protected@file@percent }
+\newlabel{sec:primality}{{6.2}{46}{Primality Testing: Fermat Test vs. Miller-Rabin Algorithm}{section.6.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2.1}Carmichael Numbers \& Korselt's Criterion}{47}{subsection.6.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.3}Chinese Remainder Theorem (CRT)}{48}{section.6.3}\protected@file@percent }
+\newlabel{sec:crt}{{6.3}{48}{Chinese Remainder Theorem (CRT)}{section.6.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6.4}Modular Exponentiation: Square-and-Multiply}{49}{section.6.4}\protected@file@percent }
+\newlabel{sec:modexp}{{6.4}{49}{Modular Exponentiation: Square-and-Multiply}{section.6.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6.5}Primitive Roots \& Discrete Logarithms}{49}{section.6.5}\protected@file@percent }
+\newlabel{sec:dlog}{{6.5}{49}{Primitive Roots \& Discrete Logarithms}{section.6.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6.1}{\ignorespaces Complete Powers of Primitive Root $g = 2$ in $\mathbb  {Z}_{19}^*$ (Yields Discrete Log Table by Reading Bottom-to-Top).}}{50}{table.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5.1}Constant-Time Montgomery Ladder \& Pohlig--Hellman Warning}{50}{subsection.6.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5.2}Integer Factorization: Pollard's $\rho $ Algorithm \& Quadratic Sieve}{51}{subsection.6.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {7}Asymmetric Key Cryptosystems: RSA \& ElGamal}{53}{chapter.7}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:asymmetric}{{7}{46}{Asymmetric Key Cryptosystems: RSA \& ElGamal}{chapter.7}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {7.1}Public-Key Principles: Confidentiality vs. Authentication}{46}{section.7.1}\protected@file@percent }
-\newlabel{sec:pk_principles}{{7.1}{46}{Public-Key Principles: Confidentiality vs. Authentication}{section.7.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {7.1}{\ignorespaces Two Complementary Modes of Public-Key Cryptography.}}{46}{figure.7.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7.2}The RSA Cryptosystem (Rivest--Shamir--Adleman, 1977)}{46}{section.7.2}\protected@file@percent }
-\newlabel{sec:rsa}{{7.2}{46}{The RSA Cryptosystem (Rivest--Shamir--Adleman, 1977)}{section.7.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.1}RSA Attacks, Timing Side-Channels \& RSA-OAEP Padding}{47}{subsection.7.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.2}Factorization Attacks on Poorly Chosen RSA Primes}{48}{subsection.7.2.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7.2}{\ignorespaces RSA-OAEP (Optimal Asymmetric Encryption Padding) Feistel Transform.}}{49}{figure.7.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7.3}The ElGamal Cryptosystem (1985)}{49}{section.7.3}\protected@file@percent }
-\newlabel{sec:elgamal_enc}{{7.3}{49}{The ElGamal Cryptosystem (1985)}{section.7.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.1}Hardness Hierarchy \& Bridge to Elliptic Curve Cryptography (ECC)}{50}{subsection.7.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {7.1}{\ignorespaces Head-to-Head Comparison of RSA vs. ElGamal Asymmetric Encryption.}}{50}{table.7.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {7.2}{\ignorespaces NIST SP 800-57 Equivalent Cryptographic Key Sizes.}}{50}{table.7.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {8}Cryptographic Hash Functions, SHA-512 \& MACs}{52}{chapter.8}\protected@file@percent }
+\newlabel{ch:asymmetric}{{7}{53}{Asymmetric Key Cryptosystems: RSA \& ElGamal}{chapter.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7.1}Public-Key Principles: Confidentiality vs. Authentication}{53}{section.7.1}\protected@file@percent }
+\newlabel{sec:pk_principles}{{7.1}{53}{Public-Key Principles: Confidentiality vs. Authentication}{section.7.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7.1}{\ignorespaces Two Complementary Modes of Public-Key Cryptography.}}{53}{figure.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7.2}The RSA Cryptosystem (Rivest--Shamir--Adleman, 1977)}{53}{section.7.2}\protected@file@percent }
+\newlabel{sec:rsa}{{7.2}{53}{The RSA Cryptosystem (Rivest--Shamir--Adleman, 1977)}{section.7.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.1}RSA Attacks, Timing Side-Channels \& RSA-OAEP Padding}{54}{subsection.7.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.2}Factorization Attacks on Poorly Chosen RSA Primes}{55}{subsection.7.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7.2}{\ignorespaces RSA-OAEP (Optimal Asymmetric Encryption Padding) Feistel Transform.}}{56}{figure.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7.3}The ElGamal Cryptosystem (1985)}{56}{section.7.3}\protected@file@percent }
+\newlabel{sec:elgamal_enc}{{7.3}{56}{The ElGamal Cryptosystem (1985)}{section.7.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.1}Hardness Hierarchy \& Bridge to Elliptic Curve Cryptography (ECC)}{57}{subsection.7.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7.1}{\ignorespaces Head-to-Head Comparison of RSA vs. ElGamal Asymmetric Encryption.}}{57}{table.7.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7.2}{\ignorespaces NIST SP 800-57 Equivalent Cryptographic Key Sizes.}}{57}{table.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.2}Advanced RSA Cryptanalysis: Bellcore CRT Faults, Wiener \& H\r astad}{58}{subsection.7.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {8}Cryptographic Hash Functions, SHA-512 \& MACs}{60}{chapter.8}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:hash_mac}{{8}{52}{Cryptographic Hash Functions, SHA-512 \& MACs}{chapter.8}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {8.1}Hash Properties, Birthday Paradox \& Merkle--Damg\r ard}{52}{section.8.1}\protected@file@percent }
-\newlabel{sec:hash_theory}{{8.1}{52}{Hash Properties, Birthday Paradox \& Merkle--Damg\aa rd}{section.8.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.1.1}Implication Hierarchy \& Davies--Meyer Compression}{52}{subsection.8.1.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.1}{\ignorespaces Birthday Attack Collision Probability Scaling.}}{53}{figure.8.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8.2}SHA-512 Architecture (FIPS 180-4)}{53}{section.8.2}\protected@file@percent }
-\newlabel{sec:sha512}{{8.2}{53}{SHA-512 Architecture (FIPS 180-4)}{section.8.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {8.1}{\ignorespaces Comparison of SHA-1 and SHA-2 Hash Family Parameters.}}{53}{table.8.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.2.1}Step-by-Step SHA-512 Processing Pipeline}{53}{subsection.8.2.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.2}{\ignorespaces SHA-512 Merkle--Damg\r ard Compression Pipeline.}}{53}{figure.8.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {8.2}{\ignorespaces FIPS 180-4 SHA-512 Initial Hash Vector $H^{(0)}$ and First Eight Round Constants $K_0 \dots  K_7$.}}{54}{table.8.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.2.2}Beyond Merkle--Damg\r ard: Davies--Meyer \& SHA-3 (Keccak Sponge)}{55}{subsection.8.2.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.3}{\ignorespaces Davies--Meyer Feed-Forward Compression vs. SHA-3 Sponge Architecture.}}{55}{figure.8.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.4}{\ignorespaces Elementary Compression Step in Round $t$ of SHA-512.}}{55}{figure.8.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8.3}Message Authentication Codes: CBC-MAC \& HMAC}{55}{section.8.3}\protected@file@percent }
-\newlabel{sec:hmac}{{8.3}{55}{Message Authentication Codes: CBC-MAC \& HMAC}{section.8.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {8.5}{\ignorespaces HMAC Architecture Immune to Length-Extension Attacks.}}{56}{figure.8.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.1}Block-Cipher MACs: CBC-MAC, CMAC \& Comparison}{56}{subsection.8.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {8.3}{\ignorespaces Comparison of Standard Message Authentication Code Constructions.}}{56}{table.8.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {9}Digital Signatures: RSA, ElGamal, Schnorr \& DSS}{58}{chapter.9}\protected@file@percent }
+\newlabel{ch:hash_mac}{{8}{60}{Cryptographic Hash Functions, SHA-512 \& MACs}{chapter.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8.1}Hash Properties, Birthday Paradox \& Merkle--Damg\r ard}{60}{section.8.1}\protected@file@percent }
+\newlabel{sec:hash_theory}{{8.1}{60}{Hash Properties, Birthday Paradox \& Merkle--Damg\aa rd}{section.8.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1.1}Implication Hierarchy \& Davies--Meyer Compression}{60}{subsection.8.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.1}{\ignorespaces Birthday Attack Collision Probability Scaling.}}{61}{figure.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8.2}SHA-512 Architecture (FIPS 180-4)}{61}{section.8.2}\protected@file@percent }
+\newlabel{sec:sha512}{{8.2}{61}{SHA-512 Architecture (FIPS 180-4)}{section.8.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8.1}{\ignorespaces Comparison of SHA-1 and SHA-2 Hash Family Parameters.}}{61}{table.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2.1}Step-by-Step SHA-512 Processing Pipeline}{61}{subsection.8.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.2}{\ignorespaces SHA-512 Merkle--Damg\r ard Compression Pipeline.}}{61}{figure.8.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8.2}{\ignorespaces FIPS 180-4 SHA-512 Initial Hash Vector $H^{(0)}$ and First Eight Round Constants $K_0 \dots  K_7$.}}{62}{table.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2.2}Beyond Merkle--Damg\r ard: Davies--Meyer \& SHA-3 (Keccak Sponge)}{63}{subsection.8.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.3}{\ignorespaces Davies--Meyer Feed-Forward Compression vs. SHA-3 Sponge Architecture.}}{63}{figure.8.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.4}{\ignorespaces Elementary Compression Step in Round $t$ of SHA-512.}}{63}{figure.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8.3}Message Authentication Codes: CBC-MAC \& HMAC}{63}{section.8.3}\protected@file@percent }
+\newlabel{sec:hmac}{{8.3}{63}{Message Authentication Codes: CBC-MAC \& HMAC}{section.8.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8.5}{\ignorespaces HMAC Architecture Immune to Length-Extension Attacks.}}{64}{figure.8.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.1}Block-Cipher MACs: CBC-MAC, CMAC \& Comparison}{64}{subsection.8.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8.3}{\ignorespaces Comparison of Standard Message Authentication Code Constructions.}}{64}{table.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.2}SHA-3 (Keccak Sponge Construction) vs. SHA-2 Length Extension}{65}{subsection.8.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.6}{\ignorespaces Keccak / SHA-3 Sponge Construction: Absorbing Input Blocks at Rate $r$ While Keeping Capacity $c = 2d$ Hidden.}}{65}{figure.8.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8.4}{\ignorespaces FIPS 202 SHA-3 Sponge Parameters ($r + c = 1600$ bits).}}{65}{table.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {9}Digital Signatures: RSA, ElGamal, Schnorr \& DSS}{67}{chapter.9}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:signatures}{{9}{58}{Digital Signatures: RSA, ElGamal, Schnorr \& DSS}{chapter.9}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {9.1}Generic Digital Signature Model \& Forgery Taxonomy}{58}{section.9.1}\protected@file@percent }
-\newlabel{sec:sig_model}{{9.1}{58}{Generic Digital Signature Model \& Forgery Taxonomy}{section.9.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {9.1}{\ignorespaces Generic Hash-and-Sign Digital Signature Pipeline.}}{58}{figure.9.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9.2}RSA Digital Signature \& PSS}{58}{section.9.2}\protected@file@percent }
-\newlabel{sec:rsa_sig}{{9.2}{58}{RSA Digital Signature \& PSS}{section.9.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {9.2}{\ignorespaces RSA-PSS (Probabilistic Signature Scheme) Randomized Encoding Pipeline.}}{59}{figure.9.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9.3}ElGamal Digital Signature Scheme}{59}{section.9.3}\protected@file@percent }
-\newlabel{sec:elgamal_sig}{{9.3}{59}{ElGamal Digital Signature Scheme}{section.9.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {9.4}Schnorr Digital Signature Scheme}{60}{section.9.4}\protected@file@percent }
-\newlabel{sec:schnorr}{{9.4}{60}{Schnorr Digital Signature Scheme}{section.9.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.4.1}From Zero-Knowledge Identification to Schnorr Signatures}{61}{subsection.9.4.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {9.3}{\ignorespaces Schnorr Interactive Identification Protocol (Fiat--Shamir Replaces Step 2 with $e = H(M \parallel r)$).}}{61}{figure.9.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9.5}Digital Signature Standard (DSS / DSA)}{61}{section.9.5}\protected@file@percent }
-\newlabel{sec:dss}{{9.5}{61}{Digital Signature Standard (DSS / DSA)}{section.9.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {9.1}{\ignorespaces Comparison of Digital Signature Algorithms Covered in CSL528.}}{62}{table.9.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.5.1}DSA Domain Parameter Generation \& Deterministic RFC 6979}{62}{subsection.9.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {10}Key Management: Diffie--Hellman, Kerberos \& Digital Certificates}{64}{chapter.10}\protected@file@percent }
+\newlabel{ch:signatures}{{9}{67}{Digital Signatures: RSA, ElGamal, Schnorr \& DSS}{chapter.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9.1}Generic Digital Signature Model \& Forgery Taxonomy}{67}{section.9.1}\protected@file@percent }
+\newlabel{sec:sig_model}{{9.1}{67}{Generic Digital Signature Model \& Forgery Taxonomy}{section.9.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9.1}{\ignorespaces Generic Hash-and-Sign Digital Signature Pipeline.}}{67}{figure.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9.2}RSA Digital Signature \& PSS}{67}{section.9.2}\protected@file@percent }
+\newlabel{sec:rsa_sig}{{9.2}{67}{RSA Digital Signature \& PSS}{section.9.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9.2}{\ignorespaces RSA-PSS (Probabilistic Signature Scheme) Randomized Encoding Pipeline.}}{68}{figure.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9.3}ElGamal Digital Signature Scheme}{68}{section.9.3}\protected@file@percent }
+\newlabel{sec:elgamal_sig}{{9.3}{68}{ElGamal Digital Signature Scheme}{section.9.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9.4}Schnorr Digital Signature Scheme}{69}{section.9.4}\protected@file@percent }
+\newlabel{sec:schnorr}{{9.4}{69}{Schnorr Digital Signature Scheme}{section.9.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.4.1}From Zero-Knowledge Identification to Schnorr Signatures}{70}{subsection.9.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9.3}{\ignorespaces Schnorr Interactive Identification Protocol (Fiat--Shamir Replaces Step 2 with $e = H(M \parallel r)$).}}{70}{figure.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9.5}Digital Signature Standard (DSS / DSA)}{70}{section.9.5}\protected@file@percent }
+\newlabel{sec:dss}{{9.5}{70}{Digital Signature Standard (DSS / DSA)}{section.9.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {9.1}{\ignorespaces Comparison of Digital Signature Algorithms Covered in CSL528.}}{71}{table.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.5.1}DSA Domain Parameter Generation \& Deterministic RFC 6979}{71}{subsection.9.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.5.2}ECDSA Nonce-Reuse Key Recovery (The 2010 Sony PS3 Break)}{71}{subsection.9.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {10}Key Management: Diffie--Hellman, Kerberos \& Digital Certificates}{73}{chapter.10}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:key_mgmt}{{10}{64}{Key Management: Diffie--Hellman, Kerberos \& Digital Certificates}{chapter.10}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {10.1}Symmetric Key Distribution Hierarchy \& Needham--Schroeder}{64}{section.10.1}\protected@file@percent }
-\newlabel{sec:sym_dist}{{10.1}{64}{Symmetric Key Distribution Hierarchy \& Needham--Schroeder}{section.10.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {10.2}Diffie--Hellman Key Exchange (1976)}{64}{section.10.2}\protected@file@percent }
-\newlabel{sec:dh}{{10.2}{64}{Diffie--Hellman Key Exchange (1976)}{section.10.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.2.1}Authenticated Diffie--Hellman: Station-to-Station (STS) \& Safe Primes}{65}{subsection.10.2.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.1}{\ignorespaces Station-to-Station (STS) Authenticated Diffie--Hellman Key Exchange.}}{65}{figure.10.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10.3}Kerberos Authentication Protocol (MIT, v4 \& v5)}{66}{section.10.3}\protected@file@percent }
-\newlabel{sec:kerberos}{{10.3}{66}{Kerberos Authentication Protocol (MIT, v4 \& v5)}{section.10.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {10.2}{\ignorespaces Complete 6-Message Kerberos Authentication and Service Ticket Sequence.}}{66}{figure.10.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10.1}{\ignorespaces Kerberos Tickets and Authenticators.}}{66}{table.10.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.3.1}Cross-Realm Kerberos Authentication}{66}{subsection.10.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10.2}{\ignorespaces Detailed Technical Comparison of Kerberos v4 and Kerberos v5.}}{67}{table.10.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.3}{\ignorespaces Cross-Realm Kerberos Inter-Domain Ticket Referral Architecture.}}{67}{figure.10.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10.4}Digital Certificates \& Public Key Infrastructure (X.509)}{67}{section.10.4}\protected@file@percent }
-\newlabel{sec:x509}{{10.4}{67}{Digital Certificates \& Public Key Infrastructure (X.509)}{section.10.4}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {10.4}{\ignorespaces X.509 Hierarchical PKI Trust Chain and Revocation Verification.}}{67}{figure.10.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10.3}{\ignorespaces Standard Structure of an X.509 v3 Digital Certificate.}}{68}{table.10.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.4.1}PKI Trust Models, Public-Key Distribution Spectrum \& Validation}{68}{subsection.10.4.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10.4}{\ignorespaces Comparison of X.509 Certificate Revocation Mechanisms.}}{68}{table.10.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.5}{\ignorespaces Five-Stage X.509 Certificate Path Validation Pipeline.}}{68}{figure.10.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {11}Applications: PGP Email Security, Malware \& Firewalls}{70}{chapter.11}\protected@file@percent }
+\newlabel{ch:key_mgmt}{{10}{73}{Key Management: Diffie--Hellman, Kerberos \& Digital Certificates}{chapter.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10.1}Symmetric Key Distribution Hierarchy \& Needham--Schroeder}{73}{section.10.1}\protected@file@percent }
+\newlabel{sec:sym_dist}{{10.1}{73}{Symmetric Key Distribution Hierarchy \& Needham--Schroeder}{section.10.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10.2}Diffie--Hellman Key Exchange (1976)}{73}{section.10.2}\protected@file@percent }
+\newlabel{sec:dh}{{10.2}{73}{Diffie--Hellman Key Exchange (1976)}{section.10.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2.1}Authenticated Diffie--Hellman: Station-to-Station (STS) \& Safe Primes}{74}{subsection.10.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.1}{\ignorespaces Station-to-Station (STS) Authenticated Diffie--Hellman Key Exchange.}}{74}{figure.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10.3}Kerberos Authentication Protocol (MIT, v4 \& v5)}{75}{section.10.3}\protected@file@percent }
+\newlabel{sec:kerberos}{{10.3}{75}{Kerberos Authentication Protocol (MIT, v4 \& v5)}{section.10.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {10.2}{\ignorespaces Complete 6-Message Kerberos Authentication and Service Ticket Sequence.}}{75}{figure.10.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10.1}{\ignorespaces Kerberos Tickets and Authenticators.}}{75}{table.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3.1}Cross-Realm Kerberos Authentication}{75}{subsection.10.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10.2}{\ignorespaces Detailed Technical Comparison of Kerberos v4 and Kerberos v5.}}{76}{table.10.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.3}{\ignorespaces Cross-Realm Kerberos Inter-Domain Ticket Referral Architecture.}}{76}{figure.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10.4}Digital Certificates \& Public Key Infrastructure (X.509)}{76}{section.10.4}\protected@file@percent }
+\newlabel{sec:x509}{{10.4}{76}{Digital Certificates \& Public Key Infrastructure (X.509)}{section.10.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {10.4}{\ignorespaces X.509 Hierarchical PKI Trust Chain and Revocation Verification.}}{76}{figure.10.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10.3}{\ignorespaces Standard Structure of an X.509 v3 Digital Certificate.}}{77}{table.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.4.1}PKI Trust Models, Public-Key Distribution Spectrum \& Validation}{77}{subsection.10.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10.4}{\ignorespaces Comparison of X.509 Certificate Revocation Mechanisms.}}{77}{table.10.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.5}{\ignorespaces Five-Stage X.509 Certificate Path Validation Pipeline.}}{77}{figure.10.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.4.2}Kerberos Cross-Realm Trust \& OCSP Stapling / Certificate Transparency}{77}{subsection.10.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.6}{\ignorespaces Kerberos v5 Cross-Realm Authentication: Inter-Realm Referral Ticket From $\text  {TGS}_A$ to $\text  {TGS}_B$.}}{78}{figure.10.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {11}Applications: PGP Email Security, Malware \& Firewalls}{79}{chapter.11}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:applications}{{11}{70}{Applications: PGP Email Security, Malware \& Firewalls}{chapter.11}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {11.1}Email Security: Pretty Good Privacy (PGP)}{70}{section.11.1}\protected@file@percent }
-\newlabel{sec:pgp}{{11.1}{70}{Email Security: Pretty Good Privacy (PGP)}{section.11.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {11.1}{\ignorespaces Complete PGP Transmission Pipeline (Authentication $\to $ Compression $\to $ Confidentiality $\to $ Radix-64).}}{70}{figure.11.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.2}{\ignorespaces Corresponding PGP Reception and Verification Pipeline at Recipient Bob.}}{70}{figure.11.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.1}PGP Packet Format \& Radix-64 Worked Encoding}{71}{subsection.11.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.2}PGP Key Rings \& The Web of Trust}{71}{subsection.11.1.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11.1}{\ignorespaces Internal Schema of PGP Private-Key and Public-Key Rings.}}{71}{table.11.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {11.2}Viruses, Worms, and Other Malware}{71}{section.11.2}\protected@file@percent }
-\newlabel{sec:malware}{{11.2}{71}{Viruses, Worms, and Other Malware}{section.11.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {11.2}{\ignorespaces Classification of Malicious Software (Malware Taxonomy).}}{72}{table.11.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.2.1}Virus Lifecycle Phases \& Worm Epidemic Model}{72}{subsection.11.2.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.3}{\ignorespaces Worm Propagation Dynamics Over Time.}}{72}{figure.11.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.2.2}Advanced Virus Evasion, Worm Scanning \& Ransomware Architecture}{73}{subsection.11.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {11.3}Firewalls \& Perimeter Network Defense}{73}{section.11.3}\protected@file@percent }
-\newlabel{sec:firewalls}{{11.3}{73}{Firewalls \& Perimeter Network Defense}{section.11.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {11.3}{\ignorespaces Comparison of Firewall Architectures Across the OSI Stack.}}{73}{table.11.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.1}Screened Subnet (DMZ) Firewall Architecture}{73}{subsection.11.3.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.4}{\ignorespaces Defense-in-Depth Screened Subnet (DMZ) Firewall Topology.}}{73}{figure.11.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.2}Packet-Filter ACL Rules, Stateful Tables \& IDS/IPS}{74}{subsection.11.3.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11.4}{\ignorespaces Sample Stateless Packet-Filtering Firewall Access Control List (Evaluated Top-to-Bottom).}}{74}{table.11.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11.5}{\ignorespaces Comparison of Classic Enterprise Firewall Topologies (Stallings).}}{74}{table.11.5}\protected@file@percent }
+\newlabel{ch:applications}{{11}{79}{Applications: PGP Email Security, Malware \& Firewalls}{chapter.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {11.1}Email Security: Pretty Good Privacy (PGP)}{79}{section.11.1}\protected@file@percent }
+\newlabel{sec:pgp}{{11.1}{79}{Email Security: Pretty Good Privacy (PGP)}{section.11.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {11.1}{\ignorespaces Complete PGP Transmission Pipeline (Authentication $\to $ Compression $\to $ Confidentiality $\to $ Radix-64).}}{79}{figure.11.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.2}{\ignorespaces Corresponding PGP Reception and Verification Pipeline at Recipient Bob.}}{79}{figure.11.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.1}PGP Packet Format \& Radix-64 Worked Encoding}{80}{subsection.11.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.2}PGP Key Rings \& The Web of Trust}{80}{subsection.11.1.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11.1}{\ignorespaces Internal Schema of PGP Private-Key and Public-Key Rings.}}{80}{table.11.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11.2}Viruses, Worms, and Other Malware}{80}{section.11.2}\protected@file@percent }
+\newlabel{sec:malware}{{11.2}{80}{Viruses, Worms, and Other Malware}{section.11.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11.2}{\ignorespaces Classification of Malicious Software (Malware Taxonomy).}}{81}{table.11.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2.1}Virus Lifecycle Phases \& Worm Epidemic Model}{81}{subsection.11.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.3}{\ignorespaces Worm Propagation Dynamics Over Time.}}{81}{figure.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2.2}Advanced Virus Evasion, Worm Scanning \& Ransomware Architecture}{82}{subsection.11.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11.3}Firewalls \& Perimeter Network Defense}{82}{section.11.3}\protected@file@percent }
+\newlabel{sec:firewalls}{{11.3}{82}{Firewalls \& Perimeter Network Defense}{section.11.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11.3}{\ignorespaces Comparison of Firewall Architectures Across the OSI Stack.}}{82}{table.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.1}Screened Subnet (DMZ) Firewall Architecture}{82}{subsection.11.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.4}{\ignorespaces Defense-in-Depth Screened Subnet (DMZ) Firewall Topology.}}{82}{figure.11.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.2}Packet-Filter ACL Rules, Stateful Tables \& IDS/IPS}{83}{subsection.11.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11.4}{\ignorespaces Sample Stateless Packet-Filtering Firewall Access Control List (Evaluated Top-to-Bottom).}}{83}{table.11.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11.5}{\ignorespaces Comparison of Classic Enterprise Firewall Topologies (Stallings).}}{83}{table.11.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.3}Linux \texttt  {nftables} Conntrack State Machine \& IDS Rule Anatomy}{83}{subsection.11.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.5}{\ignorespaces Netfilter \texttt  {conntrack} Stateful Packet Inspection State Transitions.}}{84}{figure.11.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {12}Formal Security Proofs: IND-CPA, IND-CCA2 \& The Random Oracle Model}{85}{chapter.12}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:formal_proofs}{{12}{85}{Formal Security Proofs: IND-CPA, IND-CCA2 \& The Random Oracle Model}{chapter.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12.1}Information-Theoretic vs. Computational Security}{85}{section.12.1}\protected@file@percent }
+\newlabel{sec:perfect_vs_comp}{{12.1}{85}{Information-Theoretic vs. Computational Security}{section.12.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12.2}Indistinguishability Games: IND-CPA and IND-CCA2}{85}{section.12.2}\protected@file@percent }
+\newlabel{sec:ind_games}{{12.2}{85}{Indistinguishability Games: IND-CPA and IND-CCA2}{section.12.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {12.1}{\ignorespaces Interactive Challenger--Adversary Security Experiment for IND-CPA and IND-CCA2.}}{86}{figure.12.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {12.1}{\ignorespaces Security Level Classification of Symmetric and Asymmetric Constructions.}}{86}{table.12.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12.3}PRGs, PRFs, Security Reductions \& Hybrid Arguments}{86}{section.12.3}\protected@file@percent }
+\newlabel{sec:reductions_hybrids}{{12.3}{86}{PRGs, PRFs, Security Reductions \& Hybrid Arguments}{section.12.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.3.1}The Hybrid Argument (Multi-Message / Multi-Block Security)}{87}{subsection.12.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12.4}The Random Oracle Model (ROM) vs. Standard Model}{87}{section.12.4}\protected@file@percent }
+\newlabel{sec:rom}{{12.4}{87}{The Random Oracle Model (ROM) vs. Standard Model}{section.12.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12.5}Luby--Rackoff Theorem: Constructing Strong PRPs From PRFs}{88}{section.12.5}\protected@file@percent }
+\newlabel{sec:luby_rackoff}{{12.5}{88}{Luby--Rackoff Theorem: Constructing Strong PRPs From PRFs}{section.12.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {12.2}{\ignorespaces Luby--Rackoff Feistel Construction: 3 Rounds Suffice for a PRP (IND-CPA), 4 Rounds Suffice for a Strong PRP (IND-CCA2).}}{88}{figure.12.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.5.1}The Forking Lemma \& Tight vs. Loose ROM Reductions}{88}{subsection.12.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {13}Stream Ciphers: LFSRs, Berlekamp--Massey, RC4 \& ChaCha20}{90}{chapter.13}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:stream_ciphers}{{13}{90}{Stream Ciphers: LFSRs, Berlekamp--Massey, RC4 \& ChaCha20}{chapter.13}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13.1}Synchronous vs. Self-Synchronizing Stream Ciphers \& LFSRs}{90}{section.13.1}\protected@file@percent }
+\newlabel{sec:lfsr}{{13.1}{90}{Synchronous vs. Self-Synchronizing Stream Ciphers \& LFSRs}{section.13.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {13.1}{\ignorespaces 4-Stage Linear Feedback Shift Register (LFSR) with Primitive Feedback Polynomial $P(x) = x^4 + x + 1$ (Maximal Period $2^4 - 1 = 15$).}}{90}{figure.13.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13.2}RC4 Architecture \& Why RC4 Was Retired}{91}{section.13.2}\protected@file@percent }
+\newlabel{sec:rc4}{{13.2}{91}{RC4 Architecture \& Why RC4 Was Retired}{section.13.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13.3}ChaCha20: Modern ARX Stream Cipher (RFC 8439)}{92}{section.13.3}\protected@file@percent }
+\newlabel{sec:chacha20}{{13.3}{92}{ChaCha20: Modern ARX Stream Cipher (RFC 8439)}{section.13.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {13.1}{\ignorespaces Comparison of Legacy and Modern Stream Ciphers.}}{93}{table.13.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13.4}Hardware Stream Ciphers: Trivium \& The Two-Time Pad Crib-Dragging Attack}{93}{section.13.4}\protected@file@percent }
+\newlabel{sec:trivium_crib}{{13.4}{93}{Hardware Stream Ciphers: Trivium \& The Two-Time Pad Crib-Dragging Attack}{section.13.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {13.2}{\ignorespaces Trivium 288-Bit Coupled NLFSR Hardware Stream Cipher Architecture (eSTREAM Portfolio).}}{93}{figure.13.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {14}Authenticated Encryption (AEAD), Padding Oracles \& Nonce-Misuse Resistance}{95}{chapter.14}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:aead}{{14}{95}{Authenticated Encryption (AEAD), Padding Oracles \& Nonce-Misuse Resistance}{chapter.14}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14.1}Formal AEAD Security: IND-CPA + INT-CTXT $\DOTSB \tmspace  +\thickmuskip {.2777em}\DOTSB \Relbar \joinrel \Rightarrow \tmspace  +\thickmuskip {.2777em}$ IND-CCA2}{95}{section.14.1}\protected@file@percent }
+\newlabel{sec:aead_theory}{{14.1}{95}{Formal AEAD Security: IND-CPA + INT-CTXT $\implies $ IND-CCA2}{section.14.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.1.1}Generic Composition: EtM vs. MtE vs. EaM}{95}{subsection.14.1.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14.1}{\ignorespaces Bellare--Namprempre Analysis of Generic Encryption + MAC Compositions.}}{95}{table.14.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {14.2}Real-World Padding Oracles: Vaudenay, POODLE \& Lucky 13}{96}{section.14.2}\protected@file@percent }
+\newlabel{sec:padding_oracles}{{14.2}{96}{Real-World Padding Oracles: Vaudenay, POODLE \& Lucky 13}{section.14.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {14.1}{\ignorespaces Anatomy of Padding Oracle and Lucky 13 Timing Side-Channel Attacks in MAC-then-Encrypt CBC.}}{96}{figure.14.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {14.3}Modern AEAD Standards: ChaCha20-Poly1305 \& AES-GCM-SIV}{96}{section.14.3}\protected@file@percent }
+\newlabel{sec:modern_aead}{{14.3}{96}{Modern AEAD Standards: ChaCha20-Poly1305 \& AES-GCM-SIV}{section.14.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.3.1}ChaCha20-Poly1305 (RFC 8439)}{96}{subsection.14.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.3.2}Nonce-Misuse Resistance: AES-GCM-SIV (RFC 8452)}{97}{subsection.14.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14.2}{\ignorespaces Architectural Comparison of Modern AEAD Standards.}}{97}{table.14.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.3.3}OCB3 Single-Pass AEAD \& Lucky 13 Block-Boundary Math}{97}{subsection.14.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {15}Elliptic Curve Cryptography (ECC), Projective Coordinates \& Curve25519}{100}{chapter.15}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:ecc}{{15}{100}{Elliptic Curve Cryptography (ECC), Projective Coordinates \& Curve25519}{chapter.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {15.1}Elliptic Curves Over $\mathbb  {F}_p$: Group Law \& Chord-and-Tangent}{100}{section.15.1}\protected@file@percent }
+\newlabel{sec:ecc_group_law}{{15.1}{100}{Elliptic Curves Over $\mathbb {F}_p$: Group Law \& Chord-and-Tangent}{section.15.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {15.1}{\ignorespaces Geometric Chord-and-Tangent Law on $E$: Line Through $P$ and $Q$ Meets $-R$, Reflected Across the $x$-Axis to Yield $R = P + Q$.}}{101}{figure.15.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {15.2}Projective Coordinates, ECDLP \& NIST P-256 vs. Curve25519}{101}{section.15.2}\protected@file@percent }
+\newlabel{sec:ecc_coords_curves}{{15.2}{101}{Projective Coordinates, ECDLP \& NIST P-256 vs. Curve25519}{section.15.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.2.1}ECDHE, Curve25519 Montgomery Ladder \& Ed25519}{101}{subsection.15.2.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {15.1}{\ignorespaces Standard 128-Bit Security Elliptic Curves Deployed in Practice.}}{102}{table.15.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.2.2}Worked Curve25519 Montgomery Ladder Trace \& ECIES Hybrid Encryption}{102}{subsection.15.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.2.3}ECIES (Elliptic Curve Integrated Encryption Scheme)}{103}{subsection.15.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {16}Bilinear Pairings, Identity-Based Encryption \& BLS Signatures}{104}{chapter.16}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:pairings}{{16}{104}{Bilinear Pairings, Identity-Based Encryption \& BLS Signatures}{chapter.16}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.1}Bilinear Maps, Weil/Tate Pairings \& DBDH Assumption}{104}{section.16.1}\protected@file@percent }
+\newlabel{sec:bilinear_maps}{{16.1}{104}{Bilinear Maps, Weil/Tate Pairings \& DBDH Assumption}{section.16.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {16.1}{\ignorespaces Bilinear Pairing Mapping Curve Points $(aP, bQ)$ Into Multiplicative Group $G_T$ for Tripartite Key Agreement.}}{104}{figure.16.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {16.2}Boneh--Franklin Identity-Based Encryption (IBE)}{105}{section.16.2}\protected@file@percent }
+\newlabel{sec:boneh_franklin}{{16.2}{105}{Boneh--Franklin Identity-Based Encryption (IBE)}{section.16.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.3}BLS Short Signatures \& Non-Interactive Signature Aggregation}{105}{section.16.3}\protected@file@percent }
+\newlabel{sec:bls}{{16.3}{105}{BLS Short Signatures \& Non-Interactive Signature Aggregation}{section.16.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {16.1}{\ignorespaces Comparison of ECDSA, Ed25519, and BLS Pairing Signatures.}}{106}{table.16.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {16.4}Miller's Algorithm \& Boneh--Franklin FullIdent (IND-CCA2)}{106}{section.16.4}\protected@file@percent }
+\newlabel{sec:miller_fullident}{{16.4}{106}{Miller's Algorithm \& Boneh--Franklin FullIdent (IND-CCA2)}{section.16.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.4.1}Upgrading BasicIdent to IND-CCA2 FullIdent}{107}{subsection.16.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {16.2}{\ignorespaces End-to-End BLS12-381 Pipeline: RFC 9380 Hash-to-Curve, Non-Interactive Aggregation, and Miller Pairing Verification.}}{107}{figure.16.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {17}Primality Error Bounds \& Discrete Logarithm Attacks}{109}{chapter.17}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:primality_dlp}{{17}{109}{Primality Error Bounds \& Discrete Logarithm Attacks}{chapter.17}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {17.1}Miller--Rabin $1/4^k$ Error Bound Proof \& AKS Overview}{109}{section.17.1}\protected@file@percent }
+\newlabel{sec:mr_bound}{{17.1}{109}{Miller--Rabin $1/4^k$ Error Bound Proof \& AKS Overview}{section.17.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.1.1}AKS Deterministic Primality Test (Agrawal--Kayal--Saxena, 2002)}{110}{subsection.17.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {17.2}Pohlig--Hellman Algorithm \& Worked CRT Trace}{110}{section.17.2}\protected@file@percent }
+\newlabel{sec:pohlig_hellman}{{17.2}{110}{Pohlig--Hellman Algorithm \& Worked CRT Trace}{section.17.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {17.3}Index Calculus, Number Field Sieve \& Logjam}{111}{section.17.3}\protected@file@percent }
+\newlabel{sec:index_calculus}{{17.3}{111}{Index Calculus, Number Field Sieve \& Logjam}{section.17.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {17.1}{\ignorespaces Two-Stage Index Calculus / NFS Pipeline Explaining Why Hardcoded Shared DH Primes Enabled the Logjam Attack.}}{111}{figure.17.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {17.1}{\ignorespaces Complexity Landscape of Classical Discrete Logarithm Algorithms.}}{111}{table.17.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.3.1}Pollard's Kangaroo ($\lambda $) Method for Bounded-Interval DLP}{112}{subsection.17.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {18}Post-Quantum Cryptography: Lattices, ML-KEM, ML-DSA \& SPHINCS+}{113}{chapter.18}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:post_quantum}{{18}{113}{Post-Quantum Cryptography: Lattices, ML-KEM, ML-DSA \& SPHINCS+}{chapter.18}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {18.1}Quantum Threat Model: Shor vs. Grover}{113}{section.18.1}\protected@file@percent }
+\newlabel{sec:quantum_threat}{{18.1}{113}{Quantum Threat Model: Shor vs. Grover}{section.18.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {18.1}{\ignorespaces Impact of Quantum Algorithms on Classical Symmetric and Asymmetric Cryptography.}}{113}{table.18.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18.2}Lattices, SVP \& Learning With Errors (LWE / Module-LWE)}{113}{section.18.2}\protected@file@percent }
+\newlabel{sec:lwe}{{18.2}{113}{Lattices, SVP \& Learning With Errors (LWE / Module-LWE)}{section.18.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {18.3}ML-KEM (Kyber) \& Fujisaki--Okamoto IND-CCA2 Transform}{114}{section.18.3}\protected@file@percent }
+\newlabel{sec:ml_kem}{{18.3}{114}{ML-KEM (Kyber) \& Fujisaki--Okamoto IND-CCA2 Transform}{section.18.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {18.1}{\ignorespaces Fujisaki--Okamoto Re-Encryption Verification Converting IND-CPA Kyber into IND-CCA2 ML-KEM.}}{114}{figure.18.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18.4}ML-DSA (Dilithium) \& SLH-DSA (SPHINCS+)}{114}{section.18.4}\protected@file@percent }
+\newlabel{sec:pqc_sigs}{{18.4}{114}{ML-DSA (Dilithium) \& SLH-DSA (SPHINCS+)}{section.18.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {18.2}{\ignorespaces Key and Payload Sizes of NIST 2024 Post-Quantum Standards (NIST Security Level 3 / 1).}}{115}{table.18.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.4.1}Number Theoretic Transform (NTT) \& ML-KEM Complete Specification}{115}{subsection.18.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {18.3}{\ignorespaces Comparison of Post-Quantum Cryptographic Families.}}{116}{table.18.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {19}Zero-Knowledge Proofs: $\Sigma $-Protocols, Fiat--Shamir, SNARKs \& STARKs}{117}{chapter.19}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:zkp}{{19}{117}{Zero-Knowledge Proofs: $\Sigma $-Protocols, Fiat--Shamir, SNARKs \& STARKs}{chapter.19}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {19.1}Three Axioms of Zero-Knowledge \& Graph Isomorphism}{117}{section.19.1}\protected@file@percent }
+\newlabel{sec:zkp_axioms}{{19.1}{117}{Three Axioms of Zero-Knowledge \& Graph Isomorphism}{section.19.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {19.2}Schnorr $\Sigma $-Protocol \& Fiat--Shamir Non-Interactive Transform}{118}{section.19.2}\protected@file@percent }
+\newlabel{sec:schnorr_zkp}{{19.2}{118}{Schnorr $\Sigma $-Protocol \& Fiat--Shamir Non-Interactive Transform}{section.19.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {19.1}{\ignorespaces Schnorr 3-Move $\Sigma $-Protocol Proving Knowledge of Discrete Logarithm $x = \log _g(y)$.}}{118}{figure.19.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.2.1}Fiat--Shamir Heuristic (NIZK \& Schnorr Signatures)}{118}{subsection.19.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {19.3}zk-SNARKs (R1CS, QAP, Groth16) vs. zk-STARKs (FRI)}{118}{section.19.3}\protected@file@percent }
+\newlabel{sec:snarks_starks}{{19.3}{118}{zk-SNARKs (R1CS, QAP, Groth16) vs. zk-STARKs (FRI)}{section.19.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {19.1}{\ignorespaces Comparison of Modern Zero-Knowledge Proof Architectures.}}{119}{table.19.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.3.1}KZG Polynomial Commitments \& Arithmetizing a Cubic Equation}{119}{subsection.19.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {19.2}{\ignorespaces zk-STARK Execution Pipeline: Algebraic Intermediate Representation (AIR), Reed--Solomon Encoding, and FRI Folding.}}{120}{figure.19.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {20}Secret Sharing, Threshold Cryptography \& Multi-Party Computation}{121}{chapter.20}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:mpc}{{20}{121}{Secret Sharing, Threshold Cryptography \& Multi-Party Computation}{chapter.20}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20.1}Shamir's $(t, n)$ Threshold Secret Sharing \& Lagrange Trace}{121}{section.20.1}\protected@file@percent }
+\newlabel{sec:shamir_sss}{{20.1}{121}{Shamir's $(t, n)$ Threshold Secret Sharing \& Lagrange Trace}{section.20.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20.2}Feldman Verifiable Secret Sharing (VSS) \& Proactive Refresh}{122}{section.20.2}\protected@file@percent }
+\newlabel{sec:vss}{{20.2}{122}{Feldman Verifiable Secret Sharing (VSS) \& Proactive Refresh}{section.20.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20.3}Secure Multi-Party Computation (Yao's Garbled Circuits \& OT)}{122}{section.20.3}\protected@file@percent }
+\newlabel{sec:mpc_yao}{{20.3}{122}{Secure Multi-Party Computation (Yao's Garbled Circuits \& OT)}{section.20.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {20.1}{\ignorespaces Yao's Garbled Circuits + Oblivious Transfer Protocol for Secure Two-Party Computation.}}{122}{figure.20.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.3.1}Threshold Signatures (FROST Schnorr)}{123}{subsection.20.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.3.2}Arithmetic MPC Multiplication via Beaver Triples \& Proactive Refresh}{123}{subsection.20.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {21}Homomorphic Encryption: Paillier, BGV/BFV, CKKS \& Bootstrapping}{125}{chapter.21}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:homomorphic}{{21}{125}{Homomorphic Encryption: Paillier, BGV/BFV, CKKS \& Bootstrapping}{chapter.21}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {21.1}Taxonomy: PHE, SHE, Leveled FHE \& Pure FHE}{125}{section.21.1}\protected@file@percent }
+\newlabel{sec:he_taxonomy}{{21.1}{125}{Taxonomy: PHE, SHE, Leveled FHE \& Pure FHE}{section.21.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {21.1}{\ignorespaces Hierarchy of Homomorphic Encryption Schemes by Supported Circuit Depth.}}{125}{table.21.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {21.2}Paillier Additive Homomorphic Cryptosystem (1999)}{125}{section.21.2}\protected@file@percent }
+\newlabel{sec:paillier}{{21.2}{125}{Paillier Additive Homomorphic Cryptosystem (1999)}{section.21.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {21.3}Lattice FHE: Noise Growth, BGV/BFV, CKKS \& Bootstrapping}{126}{section.21.3}\protected@file@percent }
+\newlabel{sec:fhe_bootstrapping}{{21.3}{126}{Lattice FHE: Noise Growth, BGV/BFV, CKKS \& Bootstrapping}{section.21.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.3.1}Modern FHE Schemes: BGV/BFV vs. CKKS vs. TFHE}{126}{subsection.21.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {21.1}{\ignorespaces FHE Noise Budget Lifecycle and Gentry's Homomorphic Decryption (Bootstrapping) Refresh Loop.}}{127}{figure.21.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.3.2}CKKS Fixed-Point Scaling, Rescaling \& Private Information Retrieval}{127}{subsection.21.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {22}Modern Network Security Protocols: TLS 1.3, QUIC \& WireGuard}{129}{chapter.22}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:network_protocols}{{22}{129}{Modern Network Security Protocols: TLS 1.3, QUIC \& WireGuard}{chapter.22}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {22.1}TLS 1.3 Architecture: 1-RTT Handshake, HKDF Schedule \& Downgrade Canary}{129}{section.22.1}\protected@file@percent }
+\newlabel{sec:tls13}{{22.1}{129}{TLS 1.3 Architecture: 1-RTT Handshake, HKDF Schedule \& Downgrade Canary}{section.22.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {22.1}{\ignorespaces TLS 1.3 Full 1-RTT Handshake Sequence (Dashed Messages Are Encrypted Under Handshake/Application Traffic Keys).}}{129}{figure.22.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {22.2}QUIC (HTTP/3 Transport) \& WireGuard (Noise Framework)}{130}{section.22.2}\protected@file@percent }
+\newlabel{sec:quic_wireguard}{{22.2}{130}{QUIC (HTTP/3 Transport) \& WireGuard (Noise Framework)}{section.22.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.2.1}QUIC (RFC 9000 / 9001): Solving TCP Head-of-Line Blocking}{130}{subsection.22.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.2.2}WireGuard VPN: Minimalist Noise\_IKpsk2 Protocol}{130}{subsection.22.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.2.3}TLS 1.3 Post-Handshake \texttt  {KeyUpdate} \& Noise Protocol Patterns}{130}{subsection.22.2.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {22.1}{\ignorespaces Comparison of Modern Encrypted Transport and Tunneling Protocols.}}{131}{table.22.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {22.2}{\ignorespaces Spectrum of Noise Protocol Framework Patterns (Perrin) From Unauthenticated \texttt  {NN} to Mutual \texttt  {XX} and \texttt  {IKpsk2}.}}{131}{figure.22.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {23}Blockchain Cryptography: Merkle Trees, State Tries, VRF \& Rollups}{133}{chapter.23}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:blockchain}{{23}{133}{Blockchain Cryptography: Merkle Trees, State Tries, VRF \& Rollups}{chapter.23}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {23.1}Hash-Linked Blocks, Merkle Trees \& SPV Inclusion Proofs}{133}{section.23.1}\protected@file@percent }
+\newlabel{sec:merkle_trees}{{23.1}{133}{Hash-Linked Blocks, Merkle Trees \& SPV Inclusion Proofs}{section.23.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {23.1}{\ignorespaces Simplified Payment Verification (SPV) Inclusion Proof for Transaction $T_1$: Only Siblings $(H_0, H_{23})$ Are Needed.}}{133}{figure.23.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {23.2}UTXO (Taproot) vs. Ethereum Merkle Patricia State Trie}{133}{section.23.2}\protected@file@percent }
+\newlabel{sec:utxo_mpt}{{23.2}{133}{UTXO (Taproot) vs. Ethereum Merkle Patricia State Trie}{section.23.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {23.3}Verifiable Random Functions (VRF) \& Layer-2 Rollups}{134}{section.23.3}\protected@file@percent }
+\newlabel{sec:vrf_rollups}{{23.3}{134}{Verifiable Random Functions (VRF) \& Layer-2 Rollups}{section.23.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {23.3.1}Scaling Execution: Optimistic vs. ZK-Rollups}{134}{subsection.23.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {23.1}{\ignorespaces Comparison of Layer-2 Optimistic and Zero-Knowledge Rollup Security Models.}}{134}{table.23.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {23.3.2}Merkle Consistency Proofs (RFC 6962) \& Ethereum Verkle / Blob Scaling}{134}{subsection.23.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {23.2}{\ignorespaces Bitcoin Taproot (BIP 341) Key-Path vs. MAST Script-Path Spend Architecture.}}{135}{figure.23.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {24}Side-Channel Analysis \& Fault Injection Attacks}{137}{chapter.24}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:side_channel}{{24}{137}{Side-Channel Analysis \& Fault Injection Attacks}{chapter.24}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {24.1}Timing \& Cache Side Channels (Kocher, Bernstein, Flush+Reload)}{137}{section.24.1}\protected@file@percent }
+\newlabel{sec:timing_cache}{{24.1}{137}{Timing \& Cache Side Channels (Kocher, Bernstein, Flush+Reload)}{section.24.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {24.2}Power Analysis: SPA \& Differential Power Analysis (DPA / CPA)}{137}{section.24.2}\protected@file@percent }
+\newlabel{sec:spa_dpa}{{24.2}{137}{Power Analysis: SPA \& Differential Power Analysis (DPA / CPA)}{section.24.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {24.1}{\ignorespaces Correlation Power Analysis (CPA) Divide-and-Conquer Attack Extracting AES Key Bytes From CMOS Hamming-Weight Leakage.}}{138}{figure.24.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {24.3}Hardware Defenses: Masking, Shuffling \& Fault Countermeasures}{138}{section.24.3}\protected@file@percent }
+\newlabel{sec:sca_defenses}{{24.3}{138}{Hardware Defenses: Masking, Shuffling \& Fault Countermeasures}{section.24.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {24.3.1}Flush+Reload Cache Attack \& ISW Masked Non-Linear Gate}{138}{subsection.24.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {25}Operating System Security \& Formal Access Control Models}{141}{chapter.25}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:os_access_control}{{25}{141}{Operating System Security \& Formal Access Control Models}{chapter.25}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {25.1}Access Control Paradigms: DAC, MAC, RBAC \& ABAC}{141}{section.25.1}\protected@file@percent }
+\newlabel{sec:ac_paradigms}{{25.1}{141}{Access Control Paradigms: DAC, MAC, RBAC \& ABAC}{section.25.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {25.1}{\ignorespaces Comparison of Classical and Enterprise Access Control Paradigms.}}{141}{table.25.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {25.2}Formal Lattice Models: Bell--LaPadula vs. Biba vs. Clark--Wilson}{141}{section.25.2}\protected@file@percent }
+\newlabel{sec:blp_biba}{{25.2}{141}{Formal Lattice Models: Bell--LaPadula vs. Biba vs. Clark--Wilson}{section.25.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {25.1}{\ignorespaces Information-Flow Lattice Constraints: Bell--LaPadula (``No Read Up, No Write Down'') vs. Biba (``No Read Down, No Write Up'').}}{142}{figure.25.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {25.3}Confused Deputy, Capabilities \& Linux Isolation (SELinux / seccomp)}{142}{section.25.3}\protected@file@percent }
+\newlabel{sec:capabilities_linux}{{25.3}{142}{Confused Deputy, Capabilities \& Linux Isolation (SELinux / seccomp)}{section.25.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {25.3.1}SELinux Policy Trace, Tranquility Principle \& Covert Channels}{143}{subsection.25.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {25.2}{\ignorespaces Side-by-Side Lattice Inequality Comparison: Bell--LaPadula vs. Biba.}}{143}{table.25.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {26}Memory Safety, Exploitation Techniques \& Hardware Mitigations}{144}{chapter.26}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:memory_safety}{{26}{144}{Memory Safety, Exploitation Techniques \& Hardware Mitigations}{chapter.26}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {26.1}Stack Frame Layout, Buffer Overflows \& Stack Canaries}{144}{section.26.1}\protected@file@percent }
+\newlabel{sec:stack_overflow}{{26.1}{144}{Stack Frame Layout, Buffer Overflows \& Stack Canaries}{section.26.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {26.1}{\ignorespaces x86-64 Stack Frame Memory Layout Showing Canary Placement Between Local Buffers and Saved \texttt  {RIP}.}}{144}{figure.26.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {26.2}Bypassing W$\oplus $X: Return-Oriented Programming (ROP)}{144}{section.26.2}\protected@file@percent }
+\newlabel{sec:rop}{{26.2}{144}{Bypassing W$\oplus $X: Return-Oriented Programming (ROP)}{section.26.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {26.3}Modern Defenses: CFI, Shadow Stacks, ARM PAC \& CHERI}{145}{section.26.3}\protected@file@percent }
+\newlabel{sec:cfi_cheri}{{26.3}{145}{Modern Defenses: CFI, Shadow Stacks, ARM PAC \& CHERI}{section.26.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {26.1}{\ignorespaces Modern Hardware and Compiler Mitigations Against Memory Corruption Exploits.}}{145}{table.26.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {26.3.1}CHERI Hardware Capability Layout \& Format-String Attacks}{145}{subsection.26.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {26.2}{\ignorespaces CHERI 129-Bit Hardware Capability Fat-Pointer Layout (Out-of-Band 1-Bit Validity Tag Prevents Pointer Forgery).}}{146}{figure.26.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {27}Internet Infrastructure Security: DNSSEC, BGP/RPKI \& SYN Cookies}{147}{chapter.27}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:infra_security}{{27}{147}{Internet Infrastructure Security: DNSSEC, BGP/RPKI \& SYN Cookies}{chapter.27}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {27.1}DNS Cache Poisoning (Kaminsky Attack) \& DNSSEC}{147}{section.27.1}\protected@file@percent }
+\newlabel{sec:dnssec}{{27.1}{147}{DNS Cache Poisoning (Kaminsky Attack) \& DNSSEC}{section.27.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {27.1.1}DNSSEC Chain of Trust (RRSIG, DNSKEY, DS)}{147}{subsection.27.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {27.1}{\ignorespaces DNSSEC Hierarchical Chain of Trust From Hardcoded Root Trust Anchor to Leaf \texttt  {A} Record.}}{147}{figure.27.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {27.2}BGP Hijacking \& RPKI (Resource Public Key Infrastructure)}{148}{section.27.2}\protected@file@percent }
+\newlabel{sec:bgp_rpki}{{27.2}{148}{BGP Hijacking \& RPKI (Resource Public Key Infrastructure)}{section.27.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {27.3}TCP SYN Floods \& Cryptographic SYN Cookies}{148}{section.27.3}\protected@file@percent }
+\newlabel{sec:syn_cookies}{{27.3}{148}{TCP SYN Floods \& Cryptographic SYN Cookies}{section.27.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {27.3.1}SYN Cookie Bit-Field Anatomy \& DNSSEC DS Digest Verification}{148}{subsection.27.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {27.2}{\ignorespaces 32-Bit TCP Initial Sequence Number (\texttt  {ISN}) Encoding Used by Stateless SYN Cookies.}}{148}{figure.27.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {27.1}{\ignorespaces Summary of Cryptographic Protections for Core Internet Infrastructure.}}{149}{table.27.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {28}Web, API \& Identity Cryptography: OAuth 2.0 PKCE, JWT \& WebAuthn}{151}{chapter.28}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:web_identity}{{28}{151}{Web, API \& Identity Cryptography: OAuth 2.0 PKCE, JWT \& WebAuthn}{chapter.28}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {28.1}Browser Origin Isolation, OAuth 2.0 PKCE \& OpenID Connect}{151}{section.28.1}\protected@file@percent }
+\newlabel{sec:oauth_pkce}{{28.1}{151}{Browser Origin Isolation, OAuth 2.0 PKCE \& OpenID Connect}{section.28.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {28.1.1}OAuth 2.0 Authorization Code Flow with PKCE (RFC 7636)}{151}{subsection.28.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {28.1}{\ignorespaces OAuth 2.0 Authorization Code + PKCE (\texttt  {S256}) Flow Preventing Redirect Interception.}}{151}{figure.28.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {28.2}JSON Web Tokens (JWT) \& Classic Cryptographic Flaws}{152}{section.28.2}\protected@file@percent }
+\newlabel{sec:jwt}{{28.2}{152}{JSON Web Tokens (JWT) \& Classic Cryptographic Flaws}{section.28.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {28.3}FIDO2 / WebAuthn Passkeys: Phishing-Resistant Authentication}{152}{section.28.3}\protected@file@percent }
+\newlabel{sec:webauthn}{{28.3}{152}{FIDO2 / WebAuthn Passkeys: Phishing-Resistant Authentication}{section.28.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {28.3.1}WebAuthn Verification Protocol \& JWT Key-Confusion Trace}{152}{subsection.28.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {28.1}{\ignorespaces Comparison of User Authentication Mechanisms Against Phishing and Credential Stuffing.}}{153}{table.28.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {28.2}{\ignorespaces OAuth 2.0 and OpenID Connect Security Threat-to-Control Matrix.}}{153}{table.28.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {29}Hardware Entropy, DRBGs, Backdoors \& Hardware Roots of Trust}{155}{chapter.29}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:entropy_tpm}{{29}{155}{Hardware Entropy, DRBGs, Backdoors \& Hardware Roots of Trust}{chapter.29}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {29.1}TRNGs, Entropy Conditioning \& NIST SP 800-90A DRBGs}{155}{section.29.1}\protected@file@percent }
+\newlabel{sec:trng_drbg}{{29.1}{155}{TRNGs, Entropy Conditioning \& NIST SP 800-90A DRBGs}{section.29.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {29.1}{\ignorespaces Three-Stage Cryptographic Randomness Architecture (NIST SP 800-90A/B/C).}}{155}{figure.29.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {29.2}The \texttt  {Dual\_EC\_DRBG} Kleptographic Backdoor}{155}{section.29.2}\protected@file@percent }
+\newlabel{sec:dual_ec}{{29.2}{155}{The \texttt {Dual\_EC\_DRBG} Kleptographic Backdoor}{section.29.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {29.3}Hardware Roots of Trust: TPM 2.0, PCRs \& HSMs}{156}{section.29.3}\protected@file@percent }
+\newlabel{sec:tpm_hsm}{{29.3}{156}{Hardware Roots of Trust: TPM 2.0, PCRs \& HSMs}{section.29.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {29.1}{\ignorespaces Comparison of Hardware Roots of Trust and Key Custody Boundaries.}}{156}{table.29.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {29.3.1}\texttt  {HMAC\_DRBG} Algorithm \& Von Neumann Entropy Debiasing}{156}{subsection.29.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {29.2}{\ignorespaces TPM 2.0 Measured Boot Chain: Each Stage Extends PCRs Before Execution, Binding Disk Keys to Clean Boot State.}}{157}{figure.29.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {30}Formal Protocol Verification: Dolev--Yao, BAN Logic \& ProVerif/Tamarin}{159}{chapter.30}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:formal_verification}{{30}{159}{Formal Protocol Verification: Dolev--Yao, BAN Logic \& ProVerif/Tamarin}{chapter.30}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.1}The Dolev--Yao Symbolic Adversary \& Needham--Schroeder Lowe Bug}{159}{section.30.1}\protected@file@percent }
+\newlabel{sec:dolev_yao}{{30.1}{159}{The Dolev--Yao Symbolic Adversary \& Needham--Schroeder Lowe Bug}{section.30.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {30.1}{\ignorespaces Lowe's Concurrent-Session Interleaving Attack on the Needham--Schroeder Public-Key Protocol.}}{160}{figure.30.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {30.2}BAN Logic: Reasoning About Protocol Beliefs}{160}{section.30.2}\protected@file@percent }
+\newlabel{sec:ban_logic}{{30.2}{160}{BAN Logic: Reasoning About Protocol Beliefs}{section.30.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.3}Automated Tools: ProVerif, Tamarin \& CryptoVerif}{160}{section.30.3}\protected@file@percent }
+\newlabel{sec:proverif_tamarin}{{30.3}{160}{Automated Tools: ProVerif, Tamarin \& CryptoVerif}{section.30.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {30.1}{\ignorespaces Modern Automated Formal Verification Tools for Cryptographic Protocols.}}{161}{table.30.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {30.3.1}Complete BAN Logic Proof \& Applied $\pi $-Calculus Modeling}{161}{subsection.30.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {31}Privacy-Enhancing Technologies: Differential Privacy, $k$-Anonymity, PSI \& PIR}{163}{chapter.31}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:privacy_enhancing_tech}{{31}{163}{Privacy-Enhancing Technologies: Differential Privacy, $k$-Anonymity, PSI \& PIR}{chapter.31}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {31.1}Syntactic Anonymization: $k$-Anonymity, $\ell $-Diversity \& $t$-Closeness}{163}{section.31.1}\protected@file@percent }
+\newlabel{sec:k_anonymity}{{31.1}{163}{Syntactic Anonymization: $k$-Anonymity, $\ell $-Diversity \& $t$-Closeness}{section.31.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {31.2}Differential Privacy ($\epsilon , \delta $): Laplace \& Exponential Mechanisms}{164}{section.31.2}\protected@file@percent }
+\newlabel{sec:differential_privacy}{{31.2}{164}{Differential Privacy ($\epsilon , \delta $): Laplace \& Exponential Mechanisms}{section.31.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {31.1}{\ignorespaces Curator Differential Privacy Pipeline with Privacy Budget Accounting.}}{164}{figure.31.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {31.2.1}Non-Numeric Queries: The Exponential Mechanism}{165}{subsection.31.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {31.2.2}Local Differential Privacy (Randomized Response) \& Gaussian Mechanism}{165}{subsection.31.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {31.3}Private Set Intersection (PSI) \& Private Information Retrieval (PIR)}{166}{section.31.3}\protected@file@percent }
+\newlabel{sec:psi_pir}{{31.3}{166}{Private Set Intersection (PSI) \& Private Information Retrieval (PIR)}{section.31.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {31.3.1}Private Information Retrieval (PIR): Single-Server vs. Multi-Server}{166}{subsection.31.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {31.1}{\ignorespaces Comparison of Privacy-Enhancing Technologies by Trust Model and Guarantees.}}{167}{table.31.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {32}Transparent Zero-Knowledge: AIR, FRI, zk-STARKs \& Recursive Folding}{169}{chapter.32}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:zk_starks_folding}{{32}{169}{Transparent Zero-Knowledge: AIR, FRI, zk-STARKs \& Recursive Folding}{chapter.32}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {32.1}Algebraic Intermediate Representation (AIR) vs. R1CS}{169}{section.32.1}\protected@file@percent }
+\newlabel{sec:air_vs_r1cs}{{32.1}{169}{Algebraic Intermediate Representation (AIR) vs. R1CS}{section.32.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {32.1}{\ignorespaces End-to-End zk-STARK Proving Pipeline: AIR Arithmetization, Low-Degree Extension, and FRI.}}{169}{figure.32.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {32.2}FRI: Fast Reed--Solomon Interactive Oracle Proof of Proximity}{170}{section.32.2}\protected@file@percent }
+\newlabel{sec:fri}{{32.2}{170}{FRI: Fast Reed--Solomon Interactive Oracle Proof of Proximity}{section.32.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {32.2.1}DEEP-FRI Out-of-Domain Sampling \& Concrete STARK Proof-Size Budget}{171}{subsection.32.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {32.3}Comparing Groth16, PLONK, zk-STARKs \& Nova Folding}{171}{section.32.3}\protected@file@percent }
+\newlabel{sec:nova_folding}{{32.3}{171}{Comparing Groth16, PLONK, zk-STARKs \& Nova Folding}{section.32.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {32.1}{\ignorespaces Tradeoffs Across Modern Zero-Knowledge Proof Architectures.}}{172}{table.32.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {33}Post-Quantum Hash, Code-Based \& Isogeny Signatures and KEMs}{174}{chapter.33}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:pq_hash_code_isogeny}{{33}{174}{Post-Quantum Hash, Code-Based \& Isogeny Signatures and KEMs}{chapter.33}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {33.1}Hash-Based Signatures: WOTS+, Stateful XMSS/LMS \& Stateless SPHINCS+}{174}{section.33.1}\protected@file@percent }
+\newlabel{sec:hash_sigs}{{33.1}{174}{Hash-Based Signatures: WOTS+, Stateful XMSS/LMS \& Stateless SPHINCS+}{section.33.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {33.1}{\ignorespaces Stateless SPHINCS+ (SLH-DSA) Architecture Combining Few-Time FORS with a Multi-Layer WOTS+ Hypertree.}}{174}{figure.33.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {33.1.1}Stateful (XMSS / LMS) vs. Stateless (SPHINCS+ / SLH-DSA)}{175}{subsection.33.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {33.2}{\ignorespaces XMSS / Merkle Tree Authentication Path: Signing with Leaf $L_1$ Publishes $(\sigma _{\text  {WOTS+}}, L_0, N_{1,1})$ to Reconstruct Root PK.}}{175}{figure.33.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {33.2}Code-Based Cryptography: Classic McEliece \& Goppa Syndrome Decoding}{175}{section.33.2}\protected@file@percent }
+\newlabel{sec:code_based}{{33.2}{175}{Code-Based Cryptography: Classic McEliece \& Goppa Syndrome Decoding}{section.33.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {33.3}Isogeny Cryptography Intuition: SIDH/SIKE Break vs. CSIDH \& SQISign}{176}{section.33.3}\protected@file@percent }
+\newlabel{sec:isogenies}{{33.3}{176}{Isogeny Cryptography Intuition: SIDH/SIKE Break vs. CSIDH \& SQISign}{section.33.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {33.1}{\ignorespaces Key and Payload Profiles of Hash-Based, Code-Based, and Isogeny Post-Quantum Primitives.}}{177}{table.33.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {34}Mobile, Wireless \& IoT Security: 5G-AKA, WPA3-SAE, BLE \& Hardware Roots}{179}{chapter.34}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:mobile_wireless_iot}{{34}{179}{Mobile, Wireless \& IoT Security: 5G-AKA, WPA3-SAE, BLE \& Hardware Roots}{chapter.34}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {34.1}5G-AKA Mutual Authentication \& Subscriber Privacy (SUPI / SUCI)}{179}{section.34.1}\protected@file@percent }
+\newlabel{sec:5g_aka}{{34.1}{179}{5G-AKA Mutual Authentication \& Subscriber Privacy (SUPI / SUCI)}{section.34.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {34.2}Wi-Fi Security: WPA3-SAE Dragonfly Handshake vs. WPA2-PSK}{179}{section.34.2}\protected@file@percent }
+\newlabel{sec:wpa3_sae}{{34.2}{179}{Wi-Fi Security: WPA3-SAE Dragonfly Handshake vs. WPA2-PSK}{section.34.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {34.1}{\ignorespaces 5G-AKA Mutual Authentication and ECIES SUCI Concealment Flow (3GPP TS 33.501).}}{180}{figure.34.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {34.2.1}WPA3 4-Way Handshake (PTK/GTK) \& IoT Matter Commissioning}{180}{subsection.34.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {34.3}Bluetooth LE Pairing \& Mobile Hardware Security Roots}{181}{section.34.3}\protected@file@percent }
+\newlabel{sec:ble_sep}{{34.3}{181}{Bluetooth LE Pairing \& Mobile Hardware Security Roots}{section.34.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {34.3.1}BLE Legacy Pairing vs. LE Secure Connections (LESC)}{181}{subsection.34.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {34.3.2}Mobile Hardware Roots: Apple Secure Enclave (SEP) \& Android StrongBox}{181}{subsection.34.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {34.1}{\ignorespaces Comparison of Mobile Hardware Roots of Trust and Key Custody Isolation.}}{181}{table.34.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {35}Cloud KMS, Zero-Trust IAM \& Confidential Computing Attestation}{183}{chapter.35}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:cloud_kms_confidential_ai}{{35}{183}{Cloud KMS, Zero-Trust IAM \& Confidential Computing Attestation}{chapter.35}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {35.1}Cloud KMS Architecture \& Envelope Encryption (KEK / DEK Hierarchy)}{183}{section.35.1}\protected@file@percent }
+\newlabel{sec:envelope_encryption}{{35.1}{183}{Cloud KMS Architecture \& Envelope Encryption (KEK / DEK Hierarchy)}{section.35.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {35.1}{\ignorespaces Two-Tier Cloud KMS Envelope Encryption Hierarchy Separating HSM Custody from Bulk AES-GCM Throughput.}}{183}{figure.35.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {35.2}Zero-Trust IAM: BeyondCorp \& SPIFFE / SPIRE Workload Identity}{184}{section.35.2}\protected@file@percent }
+\newlabel{sec:spiffe_zerotrust}{{35.2}{184}{Zero-Trust IAM: BeyondCorp \& SPIFFE / SPIRE Workload Identity}{section.35.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {35.3}Confidential Computing \& Confidential AI Enclave Attestation}{184}{section.35.3}\protected@file@percent }
+\newlabel{sec:confidential_computing}{{35.3}{184}{Confidential Computing \& Confidential AI Enclave Attestation}{section.35.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {35.1}{\ignorespaces Hardware Confidential Computing Architectures for Data-in-Use and Confidential AI.}}{185}{table.35.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {35.3.1}Confidential AI Inference Architecture \& KMS Key-Release Policy}{185}{subsection.35.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {35.2}{\ignorespaces End-to-End Confidential AI Inference: Client Prompts and KMS-Protected Model Weights Decrypt Exclusively Inside Attested CPU/GPU TEEs.}}{185}{figure.35.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {36}Cryptographic Standards, Randomness Testing \& Threat Modeling}{187}{chapter.36}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:standards_randomness_threat}{{36}{187}{Cryptographic Standards, Randomness Testing \& Threat Modeling}{chapter.36}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {36.1}Entropy Estimation (NIST SP 800-90B) \& Statistical Tests (SP 800-22)}{187}{section.36.1}\protected@file@percent }
+\newlabel{sec:nist_randomness}{{36.1}{187}{Entropy Estimation (NIST SP 800-90B) \& Statistical Tests (SP 800-22)}{section.36.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {36.1.1}NIST SP 800-22 Statistical Test Suite (15 Hypothesis Tests)}{187}{subsection.36.1.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {36.1}{\ignorespaces Key Statistical Tests in the NIST SP 800-22 Randomness Validation Suite.}}{188}{table.36.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {36.2}Threat Modeling: STRIDE, DREAD \& Quantitative Attack Trees}{188}{section.36.2}\protected@file@percent }
+\newlabel{sec:threat_modeling}{{36.2}{188}{Threat Modeling: STRIDE, DREAD \& Quantitative Attack Trees}{section.36.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {36.1}{\ignorespaces Attack Tree for Compromising a Root CA Key Showing AND/OR Branching and Hardware Control Mitigations.}}{189}{figure.36.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {36.2.1}Complete STRIDE Data-Flow Threat Model Case Study}{189}{subsection.36.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {36.3}Cryptographic Module Certification: FIPS 140-3 Levels 1--4}{190}{section.36.3}\protected@file@percent }
+\newlabel{sec:fips_140_3}{{36.3}{190}{Cryptographic Module Certification: FIPS 140-3 Levels 1--4}{section.36.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {36.2}{\ignorespaces NIST FIPS 140-3 Cryptographic Module Security Levels 1 Through 4.}}{190}{table.36.2}\protected@file@percent }
 \gdef \LT@i {\LT@entry 
     {1}{108.73918pt}\LT@entry 
     {1}{168.49014pt}\LT@entry 
     {1}{174.18062pt}}
-\@writefile{toc}{\contentsline {chapter}{\numberline {A}Master Formula, Constants \& Protocol Reference}{76}{appendix.A}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {A}Master Formula, Constants \& Protocol Reference}{192}{appendix.A}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:reference}{{A}{76}{Master Formula, Constants \& Protocol Reference}{appendix.A}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {A.1}Complete Cryptographic Equation Summary}{76}{section.A.1}\protected@file@percent }
-\newlabel{app:eq_sheet}{{A.1}{76}{Complete Cryptographic Equation Summary}{section.A.1}{}}
+\newlabel{app:reference}{{A}{192}{Master Formula, Constants \& Protocol Reference}{appendix.A}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A.1}Complete Cryptographic Equation Summary}{192}{section.A.1}\protected@file@percent }
+\newlabel{app:eq_sheet}{{A.1}{192}{Complete Cryptographic Equation Summary}{section.A.1}{}}
 \gdef \LT@ii {\LT@entry 
     {1}{36.9102pt}\LT@entry 
     {3}{22.95pt}\LT@entry 
@@ -287,49 +673,124 @@
     {1}{24.59248pt}\LT@entry 
     {1}{24.59248pt}\LT@entry 
     {1}{24.59248pt}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.1}{Master Equation Sheet Across All CSL528 Modules.}}{77}{table.A.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.2}Complete FIPS 46-3 DES S-Boxes ($S_1$--$S_8$) \& $IP^{-1}$}{77}{section.A.2}\protected@file@percent }
-\newlabel{app:des_tables}{{A.2}{77}{Complete FIPS 46-3 DES S-Boxes ($S_1$--$S_8$) \& $IP^{-1}$}{section.A.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.1}{Master Equation Sheet Across All CSL528 Modules.}}{193}{table.A.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.2}Complete FIPS 46-3 DES S-Boxes ($S_1$--$S_8$) \& $IP^{-1}$}{193}{section.A.2}\protected@file@percent }
+\newlabel{app:des_tables}{{A.2}{193}{Complete FIPS 46-3 DES S-Boxes ($S_1$--$S_8$) \& $IP^{-1}$}{section.A.2}{}}
 \gdef \LT@iii {\LT@entry 
     {1}{66.06006pt}\LT@entry 
     {3}{87.59987pt}\LT@entry 
     {3}{87.59987pt}\LT@entry 
     {3}{87.59987pt}\LT@entry 
     {3}{87.59987pt}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.2}{All Eight Standard DES Substitution Boxes ($S_1$--$S_8$, FIPS 46-3).}}{78}{table.A.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {A.3}{\ignorespaces DES Inverse Initial Permutation ($IP^{-1}$).}}{78}{table.A.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.3}Complete FIPS-197 AES Inverse S-Box \& $\mathrm  {GF}(2^8)$ Guide}{78}{section.A.3}\protected@file@percent }
-\newlabel{app:aes_invsbox}{{A.3}{78}{Complete FIPS-197 AES Inverse S-Box \& $\GF (2^8)$ Guide}{section.A.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.4}{\ignorespaces Complete FIPS-197 AES Inverse S-Box (\texttt  {InvSubBytes}, e.g., Row \texttt  {e}, Col \texttt  {d} $\to \texttt  {53}$).}}{78}{table.A.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.4}Complete SHA-512 80 Round Constants ($K_0$--$K_{79}$)}{78}{section.A.4}\protected@file@percent }
-\newlabel{app:sha512_k}{{A.4}{78}{Complete SHA-512 80 Round Constants ($K_0$--$K_{79}$)}{section.A.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.5}{All 80 Standard 64-Bit SHA-512 Round Constants (FIPS 180-4).}}{79}{table.A.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.5}Alphabet Mapping, Small Primes \& Network Ports}{79}{section.A.5}\protected@file@percent }
-\newlabel{app:misc_ref}{{A.5}{79}{Alphabet Mapping, Small Primes \& Network Ports}{section.A.5}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.6}{\ignorespaces Standard Mod-26 Letter-to-Integer Encoding Table for Classical Ciphers.}}{79}{table.A.6}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {A.7}{\ignorespaces Primitive Roots (Generators) for Common Exam Primes.}}{80}{table.A.7}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {A.8}{\ignorespaces Essential Network Ports Referenced in Key Management and Firewall Rules.}}{80}{table.A.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {B}Comprehensive Worked Problem Bank \& Exercise Solutions}{81}{appendix.B}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.2}{All Eight Standard DES Substitution Boxes ($S_1$--$S_8$, FIPS 46-3).}}{194}{table.A.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.3}{\ignorespaces DES Inverse Initial Permutation ($IP^{-1}$).}}{194}{table.A.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.3}Complete FIPS-197 AES Inverse S-Box \& $\mathrm  {GF}(2^8)$ Guide}{194}{section.A.3}\protected@file@percent }
+\newlabel{app:aes_invsbox}{{A.3}{194}{Complete FIPS-197 AES Inverse S-Box \& $\GF (2^8)$ Guide}{section.A.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.4}{\ignorespaces Complete FIPS-197 AES Inverse S-Box (\texttt  {InvSubBytes}, e.g., Row \texttt  {e}, Col \texttt  {d} $\to \texttt  {53}$).}}{194}{table.A.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.4}Complete SHA-512 80 Round Constants ($K_0$--$K_{79}$)}{194}{section.A.4}\protected@file@percent }
+\newlabel{app:sha512_k}{{A.4}{194}{Complete SHA-512 80 Round Constants ($K_0$--$K_{79}$)}{section.A.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.5}{All 80 Standard 64-Bit SHA-512 Round Constants (FIPS 180-4).}}{195}{table.A.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.5}Alphabet Mapping, Small Primes \& Network Ports}{195}{section.A.5}\protected@file@percent }
+\newlabel{app:misc_ref}{{A.5}{195}{Alphabet Mapping, Small Primes \& Network Ports}{section.A.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.6}{\ignorespaces Standard Mod-26 Letter-to-Integer Encoding Table for Classical Ciphers.}}{195}{table.A.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.6}Modern Cryptography Formula Sheet (Chapters 12--30)}{195}{section.A.6}\protected@file@percent }
+\newlabel{app:modern_formulas}{{A.6}{195}{Modern Cryptography Formula Sheet (Chapters 12--30)}{section.A.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A.7}Complete FIPS-197 AES Forward S-Box \& Historical Attacks Ledger}{195}{section.A.7}\protected@file@percent }
+\newlabel{app:aes_fwd_cves}{{A.7}{195}{Complete FIPS-197 AES Forward S-Box \& Historical Attacks Ledger}{section.A.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.7}{\ignorespaces Primitive Roots (Generators) for Common Exam Primes.}}{196}{table.A.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.8}{\ignorespaces Essential Network Ports Referenced in Key Management and Firewall Rules.}}{196}{table.A.8}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.9}{\ignorespaces Master Reference Formulas for Chapters 12--30 (Advanced Cryptography \& Systems Security).}}{196}{table.A.9}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.10}{\ignorespaces Standardized Modern Elliptic-Curve and Post-Quantum Parameters.}}{197}{table.A.10}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.11}{\ignorespaces Complete FIPS-197 AES Forward \texttt  {SubBytes} S-Box (Row = High Nibble $x$, Col = Low Nibble $y$).}}{197}{table.A.11}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.12}{\ignorespaces Compendium of 15 Landmark Real-World Cryptographic Failures Mapped to CSL528 Topics.}}{198}{table.A.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {B}Comprehensive Worked Problem Bank \& Exercise Solutions}{199}{appendix.B}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:problems}{{B}{81}{Comprehensive Worked Problem Bank \& Exercise Solutions}{appendix.B}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.1}Unit I: Classical Ciphers, DES, Algebra, AES \& Modes (CO1)}{81}{section.B.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {B.2}Unit II: Number Theory, RSA \& ElGamal Encryption (CO2)}{83}{section.B.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {B.3}Unit III: Hash Functions, MACs \& Digital Signatures (CO3)}{84}{section.B.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {B.4}Unit IV: Key Management, PGP, Malware \& Firewalls (CO4)}{85}{section.B.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {B.5}Answer Key to End-of-Chapter Practice Exercises}{85}{section.B.5}\protected@file@percent }
-\newlabel{app:ex_solutions}{{B.5}{85}{Answer Key to End-of-Chapter Practice Exercises}{section.B.5}{}}
-\@writefile{toc}{\contentsline {chapter}{\numberline {C}CSL528 Assessment Bank \& End-to-End TLS Integration}{89}{appendix.C}\protected@file@percent }
+\newlabel{app:problems}{{B}{199}{Comprehensive Worked Problem Bank \& Exercise Solutions}{appendix.B}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.1}Unit I: Classical Ciphers, DES, Algebra, AES \& Modes (CO1)}{199}{section.B.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B.2}Unit II: Number Theory, RSA \& ElGamal Encryption (CO2)}{201}{section.B.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B.3}Unit III: Hash Functions, MACs \& Digital Signatures (CO3)}{202}{section.B.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B.4}Unit IV: Key Management, PGP, Malware \& Firewalls (CO4)}{203}{section.B.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B.5}Answer Key to End-of-Chapter Practice Exercises}{203}{section.B.5}\protected@file@percent }
+\newlabel{app:ex_solutions}{{B.5}{203}{Answer Key to End-of-Chapter Practice Exercises}{section.B.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.6}Advanced Cryptography Worked Problems (Chapters 12--30)}{206}{section.B.6}\protected@file@percent }
+\newlabel{app:adv_worked}{{B.6}{206}{Advanced Cryptography Worked Problems (Chapters 12--30)}{section.B.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.7}Answer Key to Chapters 12--30 Practice Exercises}{208}{section.B.7}\protected@file@percent }
+\newlabel{app:adv_answer_key}{{B.7}{208}{Answer Key to Chapters 12--30 Practice Exercises}{section.B.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.8}Extended Comprehensive Cryptanalysis Problem Set (Problems 32--105)}{210}{section.B.8}\protected@file@percent }
+\newlabel{app:extended_bank}{{B.8}{210}{Extended Comprehensive Cryptanalysis Problem Set (Problems 32--105)}{section.B.8}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {C}CSL528 Assessment Bank \& End-to-End TLS Integration}{217}{appendix.C}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:exams}{{C}{89}{CSL528 Assessment Bank \& End-to-End TLS Integration}{appendix.C}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.1}Comprehensive 20-Question Quiz Bank (With Explanations)}{89}{section.C.1}\protected@file@percent }
-\newlabel{app:quiz}{{C.1}{89}{Comprehensive 20-Question Quiz Bank (With Explanations)}{section.C.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.2}Mock Mid-Semester Examination (CO1 --- 20\% Weightage)}{90}{section.C.2}\protected@file@percent }
-\newlabel{app:midsem}{{C.2}{90}{Mock Mid-Semester Examination (CO1 --- 20\% Weightage)}{section.C.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.3}Mock End-Semester Examination (CO1--CO4 --- 60\% Weightage)}{92}{section.C.3}\protected@file@percent }
-\newlabel{app:endsem}{{C.3}{92}{Mock End-Semester Examination (CO1--CO4 --- 60\% Weightage)}{section.C.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.4}Capstone Integration: How TLS 1.3 Combines All Four Course Outcomes}{93}{section.C.4}\protected@file@percent }
-\newlabel{app:tls_capstone}{{C.4}{93}{Capstone Integration: How TLS 1.3 Combines All Four Course Outcomes}{section.C.4}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {C.1}{\ignorespaces TLS 1.3 Unifying Pipeline Demonstrating All Four CSL528 Course Outcomes (CO1--CO4).}}{93}{figure.C.1}\protected@file@percent }
-\gdef \@abspage@last{101}
+\newlabel{app:exams}{{C}{217}{CSL528 Assessment Bank \& End-to-End TLS Integration}{appendix.C}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.1}Comprehensive 20-Question Quiz Bank (With Explanations)}{217}{section.C.1}\protected@file@percent }
+\newlabel{app:quiz}{{C.1}{217}{Comprehensive 20-Question Quiz Bank (With Explanations)}{section.C.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.2}Mock Mid-Semester Examination (CO1 --- 20\% Weightage)}{218}{section.C.2}\protected@file@percent }
+\newlabel{app:midsem}{{C.2}{218}{Mock Mid-Semester Examination (CO1 --- 20\% Weightage)}{section.C.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.3}Mock End-Semester Examination (CO1--CO4 --- 60\% Weightage)}{220}{section.C.3}\protected@file@percent }
+\newlabel{app:endsem}{{C.3}{220}{Mock End-Semester Examination (CO1--CO4 --- 60\% Weightage)}{section.C.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.4}Capstone Integration: How TLS 1.3 Combines All Four Course Outcomes}{221}{section.C.4}\protected@file@percent }
+\newlabel{app:tls_capstone}{{C.4}{221}{Capstone Integration: How TLS 1.3 Combines All Four Course Outcomes}{section.C.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {C.1}{\ignorespaces TLS 1.3 Unifying Pipeline Demonstrating All Four CSL528 Course Outcomes (CO1--CO4).}}{221}{figure.C.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {C.5}Honors Mock Examination C: Modern Cryptography (Ch. 12--21, 100 Marks)}{221}{section.C.5}\protected@file@percent }
+\newlabel{app:mock_exam_c}{{C.5}{221}{Honors Mock Examination C: Modern Cryptography (Ch. 12--21, 100 Marks)}{section.C.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.6}Honors Mock Examination D: Systems, Network \& Formal Security (Ch. 22--30, 100 Marks)}{222}{section.C.6}\protected@file@percent }
+\newlabel{app:mock_exam_d}{{C.6}{222}{Honors Mock Examination D: Systems, Network \& Formal Security (Ch. 22--30, 100 Marks)}{section.C.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.7}Full Step-by-Step Solutions to Honors Mock Exams C \& D}{223}{section.C.7}\protected@file@percent }
+\newlabel{app:honors_solutions}{{C.7}{223}{Full Step-by-Step Solutions to Honors Mock Exams C \& D}{section.C.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.8}Capstone Integration II: End-to-End Encrypted Messaging (Signal Protocol)}{224}{section.C.8}\protected@file@percent }
+\newlabel{app:signal_capstone}{{C.8}{224}{Capstone Integration II: End-to-End Encrypted Messaging (Signal Protocol)}{section.C.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {C.2}{\ignorespaces Signal Protocol Pipeline: Combining X3DH Asynchronous Handshake, DH Ratchet (PCS), and Symmetric KDF Ratchet (PFS).}}{224}{figure.C.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {C.9}Honors Mock Examination E: PETs, STARKs, Wireless, Cloud \& Standards (Ch. 31--36, 100 Marks)}{224}{section.C.9}\protected@file@percent }
+\newlabel{app:mock_exam_e}{{C.9}{224}{Honors Mock Examination E: PETs, STARKs, Wireless, Cloud \& Standards (Ch. 31--36, 100 Marks)}{section.C.9}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {D}Cryptographic Reference Labs \& Working Implementations}{226}{appendix.D}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{app:crypto_labs}{{D}{226}{Cryptographic Reference Labs \& Working Implementations}{appendix.D}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D.1}Lab 1: 4-Round Toy SPN Differential Key-Recovery Attack (Python)}{226}{section.D.1}\protected@file@percent }
+\newlabel{lab:spn_diff}{{D.1}{226}{Lab 1: 4-Round Toy SPN Differential Key-Recovery Attack (Python)}{section.D.1}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.1}Lab 1: DDT Construction and 4-Round SPN Subkey Filtering (Python 3).}{226}{lstlisting.D.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.2}Lab 2: Miller--Rabin Primality, RSA-CRT \& Bellcore Fault Lab (Python)}{227}{section.D.2}\protected@file@percent }
+\newlabel{lab:rsa_crt_bellcore}{{D.2}{227}{Lab 2: Miller--Rabin Primality, RSA-CRT \& Bellcore Fault Lab (Python)}{section.D.2}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.2}Lab 2: Miller--Rabin Primality, CRT Signing, and Bellcore Fault Extraction.}{227}{lstlisting.D.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.3}Lab 3: Shamir $(t, n)$ Secret Sharing Over $\mathbb  {F}_p$ (Python)}{228}{section.D.3}\protected@file@percent }
+\newlabel{lab:shamir_lab}{{D.3}{228}{Lab 3: Shamir $(t, n)$ Secret Sharing Over $\mathbb {F}_p$ (Python)}{section.D.3}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.3}Lab 3: Shamir (t, n) Polynomial Share Splitting and Lagrange Reconstruction.}{228}{lstlisting.D.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.4}Lab 4: Elliptic Curve Point Arithmetic \& ECDSA Nonce-Reuse Extractor}{229}{section.D.4}\protected@file@percent }
+\newlabel{lab:ecc_lab}{{D.4}{229}{Lab 4: Elliptic Curve Point Arithmetic \& ECDSA Nonce-Reuse Extractor}{section.D.4}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.4}Lab 4: Affine Weierstrass ECC Group Operations and Sony-PS3 Style Nonce Recovery.}{229}{lstlisting.D.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.5}Lab 5: Constant-Time ChaCha20 Block Function (C99)}{229}{section.D.5}\protected@file@percent }
+\newlabel{lab:chacha_c}{{D.5}{229}{Lab 5: Constant-Time ChaCha20 Block Function (C99)}{section.D.5}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.5}Lab 5: Constant-Time RFC 8439 ChaCha20 Block Function in Portable C99.}{229}{lstlisting.D.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.6}Lab 6: Constant-Time AES $\mathrm  {GF}(2^8)$ \texttt  {MixColumns} \& Key Expansion (C99)}{230}{section.D.6}\protected@file@percent }
+\newlabel{lab:aes_c}{{D.6}{230}{Lab 6: Constant-Time AES $\GF (2^8)$ \texttt {MixColumns} \& Key Expansion (C99)}{section.D.6}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.6}Lab 6: Constant-Time xtime and AES MixColumns Column Transformation (C99).}{230}{lstlisting.D.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.7}Lab 7: HKDF-SHA256, Constant-Time Tag Compare \& Merkle Inclusion Proof (Python)}{231}{section.D.7}\protected@file@percent }
+\newlabel{lab:hkdf_merkle}{{D.7}{231}{Lab 7: HKDF-SHA256, Constant-Time Tag Compare \& Merkle Inclusion Proof (Python)}{section.D.7}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.7}Lab 7: RFC 5869 HKDF-SHA256, Constant-Time HMAC Verify, and RFC 6962 Merkle Proof.}{231}{lstlisting.D.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.8}Lab 8: Pollard's $\rho $ Integer Factorization \& Pohlig--Hellman DLP (Python)}{231}{section.D.8}\protected@file@percent }
+\newlabel{lab:pollard_pohlig}{{D.8}{231}{Lab 8: Pollard's $\rho $ Integer Factorization \& Pohlig--Hellman DLP (Python)}{section.D.8}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.8}Lab 8: Pollard Rho Factoring and Pohlig-Hellman Smooth-Order DLP Solver.}{231}{lstlisting.D.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.9}Lab 9: Schnorr $\Sigma $-Protocol \& Fiat--Shamir NIZK (Python)}{232}{section.D.9}\protected@file@percent }
+\newlabel{lab:schnorr_nizk}{{D.9}{232}{Lab 9: Schnorr $\Sigma $-Protocol \& Fiat--Shamir NIZK (Python)}{section.D.9}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.9}Lab 9: Non-Interactive Schnorr Proof of Discrete-Log Knowledge (Fiat-Shamir).}{232}{lstlisting.D.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.10}Lab 10: Paillier Additive Homomorphic Encryption (Python)}{233}{section.D.10}\protected@file@percent }
+\newlabel{lab:paillier_lab}{{D.10}{233}{Lab 10: Paillier Additive Homomorphic Encryption (Python)}{section.D.10}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.10}Lab 10: Paillier Encryption, Homomorphic Tallying, and Decryption.}{233}{lstlisting.D.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.11}Lab 11: AES-GCM $\mathrm  {GF}(2^{128})$ GHASH \& Joux Forbidden Attack (Python)}{233}{section.D.11}\protected@file@percent }
+\newlabel{lab:ghash_joux}{{D.11}{233}{Lab 11: AES-GCM $\GF (2^{128})$ GHASH \& Joux Forbidden Attack (Python)}{section.D.11}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.11}Lab 11: $\mathrm  {GF}(2^{128})$ GHASH Multiplication and Joux Nonce-Reuse Key Recovery.}{233}{lstlisting.D.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.12}Lab 12: Constant-Time X25519 Montgomery Ladder (Python)}{234}{section.D.12}\protected@file@percent }
+\newlabel{lab:x25519_ladder}{{D.12}{234}{Lab 12: Constant-Time X25519 Montgomery Ladder (Python)}{section.D.12}{}}
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {D.12}Lab 12: RFC 7748 Constant-Time Curve25519 x-Only Montgomery Ladder.}{234}{lstlisting.D.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {E}Formal Proofs Compendium \& Qualifying Cryptanalysis Workbook}{236}{appendix.E}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{app:proofs_qualifying}{{E}{236}{Formal Proofs Compendium \& Qualifying Cryptanalysis Workbook}{appendix.E}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.1}Compendium of Six Essential Cryptographic Proofs}{236}{section.E.1}\protected@file@percent }
+\newlabel{app:proofs_compendium}{{E.1}{236}{Compendium of Six Essential Cryptographic Proofs}{section.E.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.2}30 Qualifying Numerical Cryptanalysis Drills (With Solutions)}{238}{section.E.2}\protected@file@percent }
+\newlabel{app:qualifying_drills}{{E.2}{238}{30 Qualifying Numerical Cryptanalysis Drills (With Solutions)}{section.E.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.3}Extended Formal Proofs (Theorems 9--11)}{242}{section.E.3}\protected@file@percent }
+\newlabel{app:extra_proofs}{{E.3}{242}{Extended Formal Proofs (Theorems 9--11)}{section.E.3}{}}
+\gdef \@abspage@last{257}

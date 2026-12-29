@@ -1,0 +1,210 @@
+% ==============================================================================
+% CHAPTER 16: EXTERNAL SORT, HYBRID HASH JOIN & PARALLEL PARTITIONED JOINS
+% ==============================================================================
+\chapter{External Sort, Hybrid Hash Joins \& Skew-Resistant Parallelism}
+\label{ch:ext_sort_hash_join}
+
+Sorting multi-terabyte tables for \texttt{ORDER BY}, Sort-Merge Joins, and Window Functions—and executing multi-gigabyte Hash Joins when build relations overflow RAM—are the workhorses of analytical query execution. Optimizing these operators requires minimizing random disk seeks via \textbf{Replacement Selection}, \textbf{Double Buffering}, \textbf{Hybrid Hash Join}, and \textbf{Skew-Resistant Parallel Partitioning}.
+
+\section{External Merge Sort: Replacement Selection \& Double Buffering}
+
+Standard $M$-way External Merge Sort (Chapter~6) produces initial sorted runs of length $M$ pages using Quicksort in RAM, then merges $M-1$ runs per pass. Two classic engineering refinements substantially reduce I/O passes and CPU stall time:
+
+\begin{algobox}{Replacement Selection (Snowplow Algorithm) for $2M$-Length Runs}
+Instead of sorting $M$ pages at a time, maintain two min-heaps inside an $(M-2)$-page memory pool (reserving 1 input page and 1 output page):
+\begin{enumerate}
+    \item Fill the heap with tuples from the input stream.
+    \item Pop the smallest key $k_{\min} \ge \text{last\_emitted}$ and write it to the current output run.
+    \item Read the next input tuple $x$: if $x \ge k_{\min}$, insert $x$ into the \textbf{current heap}; if $x < k_{\min}$, place $x$ into the \textbf{frozen (next-run) heap}.
+    \item When the current heap empties, close the output run and unfreeze the next-run heap!
+\end{enumerate}
+\textbf{Expected Run Size:} On uniformly random data, Replacement Selection generates runs averaging $\mathbf{2M}$ pages—halving the total number of runs to merge (and producing a single sorted run on nearly-sorted inputs!).
+\end{algobox}
+
+\subsection{Blocked I/O \& Asynchronous Double Buffering}
+Reading 1 page at a time during an $(M-1)$-way merge incurs massive disk-seek latency if runs sit across scattered extents. By allocating larger \textbf{I/O Blocks} of $B_{\text{io}}$ contiguous pages (e.g., $B_{\text{io}} = 16$ pages $= 128\text{ KB}$) per input run and using \textbf{Double Buffering} (background prefetching into a shadow buffer while the CPU merges the active buffer), the effective merge fan-in drops from $M-1$ to $\lfloor M / (2 B_{\text{io}}) \rfloor - 1$, yet disk throughput improves $10\times$--$30\times$ by eliminating rotational/queueing stalls!
+
+\section{Hybrid Hash Join: Keeping Hot Partitions in Memory}
+
+Grace Hash Join (Chapter~6) unconditionally writes \emph{all} $b_R + b_S$ pages to disk partitions in Phase~1 and reads them all back in Phase~2—even when $b_R$ is only slightly larger than $M$ (e.g., $b_R = 1200$ pages, $M = 1000$ pages!). \textbf{Hybrid Hash Join (DeWitt et al., 1984)} eliminates redundant spills by keeping \textbf{Partition $0$} resident in memory:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkamber, minimum width=3.4cm] (ram) {\textbf{Buffer Pool ($M$ Frames)}\\Partition 0 Hash Table ($M - k$ frames)\\+ $k$ Output Partition Buffers};
+    \node[blkgreen, right=1.1cm of ram, yshift=0.65cm, minimum width=3.3cm] (p0) {\textbf{In-Memory Match ($P_0$)}\\Tuples hashing to $P_0$\\Join Immediately (0 Spill!)};
+    \node[blkred, right=1.1cm of ram, yshift=-0.65cm, minimum width=3.3cm] (disk) {\textbf{Disk Spills ($P_1 \dots P_k$)}\\Only overflow partitions\\Written \& Re-read in Phase 2};
+    \draw[arr] (ram.east) |- (p0.west);
+    \draw[darr] (ram.east) |- (disk.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hybrid Hash Join Memory Layout: Partition $P_0$ Joins Directly in RAM While Only $P_1 \dots P_k$ Spill to Disk.}
+\label{fig:ch16_hybrid_hash}
+\end{figure}
+
+\begin{theorybox}{Hybrid Hash Join Exact I/O Cost Formula}
+Suppose $b_R < b_S$, $f_{\text{ovh}} \approx 1.2$ is the hash-table load overhead factor, and we choose $k$ disk-spilled partitions plus 1 in-memory partition $P_0$ of size $M - k$ frames so that $(1 - q) f_{\text{ovh}} b_R \le M - k$, where $q = \frac{f_{\text{ovh}} b_R - (M - k)}{f_{\text{ovh}} b_R}$ is the fraction of tuples spilling to disk. The total I/O cost is:
+\[
+    \mathrm{Cost}_{\text{HybridHJ}} = (b_R + b_S) + 2\, q\, (b_R + b_S) = (1 + 2q)(b_R + b_S).
+\]
+When $f_{\text{ovh}} b_R \le M$, $q = 0 \implies$ cost is simply $(b_R + b_S)$ (pure in-memory Hash Join); as $b_R \gg M$, $q \to 1 \implies$ smoothly approaches Grace Hash Join $3(b_R + b_S)$!
+\end{theorybox}
+
+\begin{examplebox}{Worked Numerical Comparison: Grace vs. Hybrid Hash Join}
+Let $b_R = 1{,}000$ pages, $b_S = 5{,}000$ pages, memory $M = 800$ pages, and hash overhead $f_{\text{ovh}} = 1.0$.
+\begin{itemize}
+    \item \textbf{Grace Hash Join:} Spills 100\% of both relations to disk and re-reads them:
+    \[
+        \mathrm{Cost}_{\text{Grace}} = 3 \times (1000 + 5000) = \mathbf{18{,}000\text{ I/Os}}.
+    \]
+    \item \textbf{Hybrid Hash Join:} Choose $k = 1$ spill partition ($P_1$) consuming 1 output buffer frame, leaving $M - 1 = 799$ frames in RAM for Partition $P_0$! Wait: $P_1$ holds at least $1000 - 799 = 201$ pages of $R$ ($\le M$, fits cleanly in Phase 2!). Here $q = 201/1000 = 0.201$:
+    \[
+        \mathrm{Cost}_{\text{Hybrid}} = (1 + 2 \times 0.201)(1000 + 5000) = 1.402 \times 6000 = \mathbf{8{,}412\text{ I/Os}} \quad (\mathbf{53.3\%\text{ fewer I/Os!}}).
+    \]
+\end{itemize}
+\end{examplebox}
+
+\section{Skew-Resistant Parallel Partitioned Hash Joins}
+
+On multi-core shared-memory servers (or distributed MPP clusters like Greenplum/Spark), joining two tables $R \njoin S$ across $P$ worker threads executes either:
+\begin{itemize}
+    \item \textbf{Shared Hash Table (Lock-Free Atomic Insert):} All $P$ threads build one shared partitioned hash table using lock-free linked lists, then probe in parallel (fast when build input fits in L3/RAM, degrades on NUMA sockets).
+    \item \textbf{Radix Partitioned Hash Join:} Phase~1 splits $R$ and $S$ into $2^B$ cache-sized chunks using software write-combining buffers so Phase~2 builds and probes each mini-partition completely inside L2/L3 CPU cache!
+    \item \textbf{Skew Handling (Broadcast-Heavy-Hitters / Salted Split):} If $30\%$ of rows in $S$ share a single hot key \texttt{cust\_id = NULL} or \texttt{bot\_id = 99}, standard hash partitioning sends all $30\%$ to a single straggler worker! Skew-resistant engines detect \textbf{Heavy Hitters} via sampling: replicate the small build tuples for hot keys to \textit{all} $P$ workers and split the large probe hot-key rows round-robin across all $P$ workers!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Join / Sort Variant & Memory / Disk Bottleneck Solved & Failure Mode Without Mitigation \\
+\midrule
+Replacement Selection & Halves initial sorted runs ($2M$) on disk merge. & Degrades to $M$ if input is reverse-sorted! \\
+Double Buffering & Overlaps NVMe DMA transfer with CPU merge comparisons. & Wastes half of $M$ on shadow buffers if $M$ is tiny. \\
+Hybrid Hash Join & Avoids spilling hot Partition $0$ when $b_R \approx M$. & Poor hash skew can overflow $P_0$ unexpectedly (fix: dynamic spill!). \\
+Radix Hash Join & Fits build partitions in L2/L3 CPU cache ($< 256\text{ KB}$). & TLB thrashing if radix bits $B$ exceed page-table slots (fix: 2-pass radix). \\
+Heavy-Hitter Split & Eliminates straggler workers on Zipfian join skew. & Adds sampling overhead on uniform keys. \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of Memory, Cache, and Skew Optimizations in Sort and Join Operators.}
+\label{tab:ch16_joins}
+\end{table}
+
+\begin{pitfallbox}{Dynamic Spill Triggers in Production Hash Joins}
+Real-world optimizers frequently underestimate build-side cardinality due to correlated filters. If an in-memory Hash Join reserves $100\%$ of \texttt{work\_mem} and runs out of RAM mid-build, PostgreSQL dynamically transitions into a \textbf{Multi-Batch Grace/Hybrid Hash Join}: it doubles the batch count ($2 \to 4 \to 8$), flushes odd-numbered buckets out to temp files, and continues streaming without crashing with Out-Of-Memory!
+\end{pitfallbox}
+
+\section{Dynamic Multi-Batch Hash Join Spill \& Worst-Case Skew Bounds}
+
+When PostgreSQL or DuckDB starts an in-memory Hash Join under an underestimated row count (e.g., planner predicted $10{,}000$ build rows, actual runtime streams $2{,}000{,}000$ rows), spilling gracefully without failing requires \textbf{Dynamic Batch Expansion}:
+
+\begin{algobox}{PostgreSQL Dynamic Multi-Batch Hash Join Spill Protocol}
+\begin{enumerate}
+    \item Start with \texttt{nbatch = 1} (100\% in RAM inside \texttt{work\_mem}).
+    \item If memory reaches \texttt{work\_mem} mid-build, double \texttt{nbatch} ($1 \to 2 \to 4 \to 8 \dots$).
+    \item Scan existing in-memory hash buckets: keep tuples whose updated partition bit matches \texttt{batch 0} in RAM, and stream tuples belonging to odd batches ($1, 3, 5, \dots$) out to temporary spill files!
+    \item Continue reading remaining build tuples: tuples hashing to batch $0$ enter the trimmed RAM hash table immediately; tuples hashing to batches $\ge 1$ append directly to temp spill files.
+    \item During Probe ($S$), probe batch $0$ immediately in RAM, and spill $S$ tuples for batches $\ge 1$ to matching probe temp files; then process batches $1 \dots \texttt{nbatch}-1$ sequentially!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.6cm,
+    xlabel={Build Relation Size Ratio ($b_R / M$)},
+    ylabel={Normalized Join I/O Cost / $(b_R + b_S)$},
+    xmin=0.2, xmax=4.0, ymin=0.8, ymax=3.4,
+    grid=major,
+    legend pos=south east,
+    title={\sffamily\bfseries I/O Cost Transition: In-Memory vs. Hybrid vs. Grace Hash Join}
+]
+\addplot[domain=0.2:4.0, samples=20, ultra thick, color=dbAccent] {3.0};
+\addlegendentry{Grace Hash Join ($3(b_R + b_S)$)}
+\addplot[domain=0.2:1.0, samples=10, ultra thick, color=dbGreen] {1.0};
+\addplot[domain=1.0:4.0, samples=30, ultra thick, color=dbGreen] {1.0 + 2.0*(1.0 - 1.0/x)};
+\addlegendentry{Hybrid Hash Join ($(1 + 2q)(b_R + b_S)$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Hybrid Hash Join Smoothly Transitions from $1\times$ In-Memory Cost to $3\times$ Grace Hash Cost as $b_R$ Exceeds $M$.}
+\label{fig:ch16_io_curve}
+\end{figure}
+
+\subsection{External Sorting on NVMe SSDs vs. Spinning HDDs}
+On HDDs, random 4\,KB reads incur $\sim 8\text{ ms}$ seek penalties, forcing External Merge Sort to allocate massive $1\text{--}4\text{ MB}$ I/O blocks per run (limiting merge fan-in). On NVMe SSDs ($\sim 80\,\mu\text{s}$ random latency with deep hardware queues of 64+ commands), smaller $64\text{--}128\text{ KB}$ blocks achieve full sequential bandwidth while sustaining $100+$-way parallel merges---collapsing almost every terabyte sort to just \textbf{two passes}!
+
+\section{Parallel Partitioned Hash Join \& NUMA Cache-Line Alignment}
+
+On multi-socket servers (e.g., 2 sockets $\times$ 32 cores), remote NUMA DRAM access takes $\sim 2\times$ longer than local DRAM and halves memory bandwidth. High-performance parallel Hash Joins execute in three NUMA-aware phases:
+\begin{enumerate}
+    \item \textbf{Parallel Software Write-Combining Radix Partition:} Each core partitions its local slice of $R$ and $S$ into $2^B$ sub-buckets using 64-byte cache-line-aligned software buffers (flushing full cache lines via non-temporal \texttt{MOVNTI} stores so unused destination cache lines are never read into L1!).
+    \item \textbf{Work-Stealing Build \& Probe:} Each thread pulls a matching $(R_i, S_i)$ bucket pair small enough to fit inside its private L2/L3 cache ($< 1\text{ MB}$), builds a tight open-addressed hash table, and probes $S_i$ with zero cross-thread locks and zero DRAM hash-table misses!
+    \item \textbf{Bitmask Bloom Pushdown (Sideways Information Passing):} During build of $R$, the engine constructs a compact blocked Bloom filter over $R$'s join keys and pushes it down into the scan of $S$—discarding $80\%\text{--}95\%$ of non-matching $S$ rows \textit{before} they even enter the shuffle or radix partition!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=2.8cm] (scanr) {\textbf{Build Scan ($R$)}\\Builds Partitioned HT\\+ Blocked Bloom Filter};
+    \node[blkamber, right=0.9cm of scanr, minimum width=3.2cm] (sip) {\textbf{Bloom Pushdown (SIP)}\\Filters Probe $S$ Early\\at Leaf Scan ($10\times$ Less Shuffle!)};
+    \node[blkgreen, right=0.9cm of sip, minimum width=3.2cm] (radix) {\textbf{2-Pass Radix Split}\\L2-Cache-Sized Pairs $(R_i, S_i)$\\Zero Lock Contention!};
+    \draw[arr] (scanr)--(sip); \draw[arr] (sip)--(radix);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modern Parallel Hash Join Combining Sideways Information Passing (Bloom Pushdown) with L2-Cache Radix Partitioning.}
+\label{fig:ch16_sip_radix}
+\end{figure}
+
+\section{External Sort-Merge Join vs. Hybrid Hash Join Decision Matrix}
+
+Cost-based optimizers select between Sort-Merge Join (SMJ) and Hybrid/Grace Hash Join (HHJ) based on input sort orders, memory availability, and output ordering requirements:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Workload Condition & Optimal Physical Join & Analytical Justification \\
+\midrule
+Small $b_R \le M$, unsorted & In-Memory Hash Join & Single pass $(b_R + b_S)$ I/Os; zero temp spills. \\
+$b_R \approx 1.3 M$, unsorted & Hybrid Hash Join & Keeps $\sim 75\%$ of $R$ in RAM ($P_0$); far cheaper than Grace's $3(b_R+b_S)$. \\
+Inputs pre-sorted or \texttt{ORDER BY} needed & Sort-Merge Join & Skips sort phase (or amortizes sort into downstream \texttt{GROUP BY}/\texttt{ORDER BY}). \\
+Extreme key skew ($30\%$ \texttt{NULL}/hot) & Skew-Aware Hash Join & Broadcasts heavy-hitter keys; SMJ degrades on $n \times m$ skewed cross-products too! \\
+Non-equi join ($R.x < S.y$) & Nested Loop / Range Tree & Hash joins only support strict equality predicates ($=$)! \\
+\bottomrule
+\end{tabularx}
+\caption{Optimizer Decision Matrix Selecting Physical Join Operators Under Memory and Skew Constraints.}
+\label{tab:ch16_join_matrix}
+\end{table}
+
+\begin{examplebox}{Worked Multi-Pass External Sort Calculation with Double Buffering}
+Sort $b_R = 100{,}000$ pages ($800\text{ MB}$ at $8\text{ KB/page}$) using $M = 1{,}000$ frames ($8\text{ MB}$) and $B_{\text{io}} = 16$ pages per I/O block with double buffering:
+\begin{enumerate}
+    \item \textbf{Pass 0 (Run Generation):} Replacement Selection generates $\approx \frac{100{,}000}{2 \times 1{,}000} = 50$ sorted runs of $2{,}000$ pages each (reading $100\text{K}$ + writing $100\text{K} = 200{,}000$ page I/Os).
+    \item \textbf{Pass 1 Merge Fan-In:} With $2 B_{\text{io}} = 32$ buffer frames per input run (double buffered!) and $32$ frames for output, maximum fan-in is $k = \lfloor (1000 - 32) / 32 \rfloor = 30$ runs per pass. Merging $50$ runs takes $\lceil \log_{30}(50) \rceil = \mathbf{2}$ merge passes!
+    \item \textbf{Total I/O:} $1$ generation pass + $2$ merge passes $= 2 \times 3 \times 100{,}000 = 600{,}000$ page I/Os, executed in large sequential $128\text{ KB}$ block bursts!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 16 Practice Exercises}
+\begin{enumerate}
+    \item Trace Replacement Selection with a 3-slot heap on input keys $[14, 9, 22, 5, 18, 3, 25, 11]$ and list the generated sorted runs.
+    \item Compute the exact I/O cost of Hybrid Hash Join vs. Grace Hash Join for $b_R = 2{,}500,\ b_S = 10{,}000,\ M = 1{,}500$ ($f_{\text{ovh}} = 1.0$, $k=2$ spill partitions).
+    \item Why does Radix Hash Join use two passes (e.g., 6 bits then 6 bits) instead of 12 bits in one pass when partitioning $100\text{M}$ rows?
+    \item Explain how Heavy-Hitter Replication + Round-Robin Probe Splitting solves Zipfian skew in distributed Spark/MPP joins.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 16 Key Takeaways}
+\begin{itemize}
+    \item Replacement Selection doubles average sorted run length to $2M$, while Double Buffering hides NVMe/HDD latency during multi-way merges.
+    \item Hybrid Hash Join bridges in-memory Hash Join and Grace Hash Join smoothly via $(1+2q)(b_R + b_S)$ I/Os.
+    \item Radix partitioning keeps hash probes inside L2/L3 cache, while Heavy-Hitter splitting eliminates parallel stragglers on skewed keys.
+\end{itemize}
+\end{summarybox}

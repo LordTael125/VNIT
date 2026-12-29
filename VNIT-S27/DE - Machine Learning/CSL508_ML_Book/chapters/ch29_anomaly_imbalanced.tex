@@ -1,0 +1,139 @@
+% ==============================================================================
+% Chapter 29: Anomaly Detection, Imbalanced Data & Probability Calibration
+% ==============================================================================
+\chapter{Anomaly Detection, Imbalanced Learning, and Calibration}
+\label{ch:anomaly_imbalanced}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modern ML Systems | CO2, CO3, CO5)}
+\textbf{Topics Covered:} Class imbalance pitfalls and PR-AUC vs.\ ROC-AUC; Resampling (\texttt{SMOTE}, Tomek Links) \& Cost-sensitive Focal Loss; Unsupervised anomaly detection (Mahalanobis, LOF, \textbf{One-Class SVM}, \textbf{Isolation Forests}); \textbf{Probability Calibration} (Reliability Diagrams, ECE, \textbf{Platt Scaling}, Temperature Scaling, Isotonic Regression); \textbf{Conformal Prediction} coverage guarantees.\\
+\textbf{Learning Outcomes:} Select proper metrics under $1000:1$ class skew, implement Isolation Forest anomaly scoring, calibrate overconfident neural softmax outputs, and construct split conformal prediction sets.
+\end{notebox}
+
+\section{Learning Under Extreme Class Imbalance}
+
+In fraud detection ($0.1\%$ fraud), rare disease screening, or network intrusion detection, predicting the majority class yields $99.9\%$ accuracy while catching zero anomalies!
+\begin{itemize}
+    \item \textbf{ROC-AUC vs.\ PR-AUC:} Because $\text{FPR} = \frac{FP}{FP + TN}$ divides by huge $TN$, a classifier generating thousands of false positives can still achieve $\text{ROC-AUC} = 0.98$. The \textbf{Precision--Recall Curve (PR-AUC)} omits $TN$ entirely, exposing poor precision immediately.
+    \item \textbf{SMOTE (Synthetic Minority Over-sampling Technique):} Rather than duplicating minority points (which causes overfitting), SMOTE samples a minority point $\vx_i$ and one of its $k$ minority nearest neighbors $\vx_{\text{nn}}$, creating synthetic interpolated samples $\vx_{\text{new}} = \vx_i + \lambda(\vx_{\text{nn}} - \vx_i)$, $\lambda \sim \mathcal{U}(0,1)$.
+    \item \textbf{Cost-Sensitive \& Focal Loss:} Weight minority errors by $w_+ = \frac{n}{2n_+}$ or use \textbf{Focal Loss} (Lin et al., 2017): $\calL_{\text{FL}}(p_t) = -(1 - p_t)^\gamma \ln(p_t)$, down-weighting easy well-classified examples so gradients concentrate on hard minority instances.
+\end{itemize}
+
+\section{Anomaly Detection: One-Class SVM and Isolation Forests}
+
+When anomalies are unknown or novel during training, \textbf{one-class / unsupervised anomaly detectors} model normal data $\calD_{\text{normal}}$:
+\begin{itemize}
+    \item \textbf{One-Class SVM (Schölkopf et al., 2001):} Maps normal points into an RKHS via RBF kernel and finds a hyperplane $\vw^T\phi(\vx) - \rho = 0$ separating the data from the origin with maximum margin, controlled by $\nu \in (0, 1]$ (an upper bound on training outlier fraction).
+    \item \textbf{Isolation Forests (Liu et al., 2008):} Exploits the insight that anomalies are *few and different*, therefore easier to isolate! Builds an ensemble of random binary partition trees (randomly picking feature $q$ and split threshold $p$). Anomalies have significantly shorter average path lengths $E[h(\vx)]$ from root to leaf:
+    \[
+    s(\vx, n) = 2^{-\frac{E[h(\vx)]}{c(n)}}, \qquad c(n) = 2H(n-1) - \frac{2(n-1)}{n},
+    \]
+    where $H(k) \approx \ln k + 0.5772$. Scores $s \to 1$ indicate clear anomalies; $s \le 0.5$ indicates normal dense points. Runs in $O(t \psi \log \psi)$ with small subsamples $\psi = 256$.
+\end{itemize}
+
+\section{Probability Calibration and Conformal Prediction}
+
+Modern deep neural networks and SVMs produce poorly calibrated scores (deep CNNs are systematically \textbf{overconfident}). A model is \textbf{well-calibrated} if among all instances assigned confidence $\hat{p} = 0.80$, approximately $80\%$ truly belong to class $1$.
+\begin{itemize}
+    \item \textbf{Expected Calibration Error (ECE):} Bins predictions into $M$ intervals $B_m$ and computes $\mathrm{ECE} = \sum_{m=1}^M \frac{|B_m|}{n}\bigl|\mathrm{acc}(B_m) - \mathrm{conf}(B_m)\bigr|$.
+    \item \textbf{Platt Scaling \& Temperature Scaling:} Fits a logistic sigmoid on held-out validation logits $z$: $\hat{p} = \sigma(a z + b)$. For multiclass networks, \textbf{Temperature Scaling} optimizes a single scalar $T > 0$ minimizing validation NLL: $\hat{\mathbf{p}} = \softmax(\vz / T)$ ($T > 1$ softens overconfident peaks without changing top-1 accuracy!).
+    \item \textbf{Isotonic Regression:} Non-parametric monotonic piecewise-constant staircase mapping from raw scores to probabilities (requires larger calibration sets).
+    \item \textbf{Split Conformal Prediction:} Given a held-out calibration set $\{(\vx_i, y_i)\}_{i=1}^{n_{\text{cal}}}$ and non-conformity score $s(\vx, y) = 1 - \hat{p}(y\mid\vx)$, let $\hat{q}$ be the $\frac{\lceil (n_{\text{cal}}+1)(1-\alpha)\rceil}{n_{\text{cal}}}$ quantile of calibration scores. For any new exchangeable test point $\vx_{n+1}$, outputting prediction set $\mathcal{C}(\vx_{n+1}) = \{y : s(\vx_{n+1}, y) \le \hat{q}\}$ guarantees \textbf{distribution-free finite-sample coverage}: $\Pr[Y_{n+1} \in \mathcal{C}(\vx_{n+1})] \ge 1 - \alpha$!
+\end{itemize}
+
+\section{Worked Trace: SMOTE, ECE Calibration, and Conformal Sets}
+
+\begin{exbox}{Hand Calculation: SMOTE Interpolation \& Split Conformal Set}
+\textbf{Part A (SMOTE):} Given minority sample $\vx_i = [2.0, 6.0]^T$ and nearest minority neighbor $\vx_{\text{nn}} = [5.0, 12.0]^T$, draw $\lambda = 0.4 \sim \mathcal{U}(0,1)$:
+\[
+\vx_{\text{new}} = \begin{bmatrix} 2.0 \\ 6.0 \end{bmatrix} + 0.4 \begin{bmatrix} 5.0 - 2.0 \\ 12.0 - 6.0 \end{bmatrix} = \begin{bmatrix} \mathbf{3.2} \\ \mathbf{8.4} \end{bmatrix}.
+\]
+\textbf{Part B (Split Conformal Prediction, $\alpha = 0.10$):} On $n_{\text{cal}} = 9$ calibration samples, sorted non-conformity scores $s_i = 1 - \hat{p}(y_i\mid\vx_i)$ are $\{0.02, 0.05, 0.08, 0.11, 0.14, 0.19, 0.23, 0.28, 0.41\}$.
+Quantile index $\lceil (9+1)(0.90) \rceil = 9 \implies \hat{q} = s_{(9)} = \mathbf{0.41}$ (or with $n_{\text{cal}} = 19$, the 18th value). For a test point with softmax probabilities $(0.65, 0.30, 0.05)$, scores are $(0.35, 0.70, 0.95) \implies \mathcal{C}(\vx_{\text{test}}) = \{\text{Class } 1\}$. For an ambiguous point $(0.45, 0.42, 0.13)$, scores $(0.55, 0.58, 0.87)$ exceed $0.41$---if $\hat{q}=0.60$, $\mathcal{C}(\vx_{\text{test}}) = \{\text{Class } 1, \text{Class } 2\}$ cleanly abstains between the top two!
+\end{exbox}
+
+\section{Calibration Reliability Diagram \& Focal Loss Curves}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.2cm, height=5.0cm,
+    xlabel={Predicted Confidence $\hat{p}$},
+    ylabel={Empirical Fraction of Positives},
+    xmin=0, xmax=1, ymin=0, ymax=1,
+    legend pos=north west,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlGreen, dashed, ultra thick] coordinates {(0,0) (1,1)};
+    \addlegendentry{Perfect Calibration ($\mathrm{ECE}=0$)}
+    \addplot[color=mlAccent, ultra thick, mark=*] coordinates {(0.1,0.18) (0.3,0.36) (0.5,0.50) (0.7,0.61) (0.9,0.74)};
+    \addlegendentry{Uncalibrated Deep Net (Overconfident)}
+    \addplot[color=mlSecondary, ultra thick, mark=square*] coordinates {(0.1,0.11) (0.3,0.31) (0.5,0.49) (0.7,0.69) (0.9,0.88)};
+    \addlegendentry{After Temperature Scaling ($T>1$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Reliability Diagram Showing Overconfidence Correction via Temperature Scaling.}
+\label{fig:reliability_diagram}
+\end{figure}
+
+\section{Python Implementation: Split Conformal Prediction \& Calibration}
+
+\begin{lstlisting}[caption={Chapter 29: Distribution-Free Split Conformal Prediction Sets}]
+import numpy as np
+
+# Calibration softmax probs (n_cal = 19) for true classes, alpha = 0.10
+rng = np.random.default_rng(42)
+cal_true_probs = np.sort(rng.uniform(0.35, 0.99, 19))[::-1]
+scores = 1.0 - cal_true_probs  # sorted ascending
+n_cal, alpha = len(scores), 0.10
+q_idx = int(np.ceil((n_cal + 1) * (1 - alpha))) - 1
+q_hat = scores[q_idx]
+
+test_probs = np.array([[0.82, 0.12, 0.06], [0.46, 0.43, 0.11]])
+for idx, p in enumerate(test_probs):
+    pred_set = np.where((1.0 - p) <= q_hat)[0]
+    print(f"Sample {idx}: probs={p}, q_hat={q_hat:.3f}, Conformal Set={pred_set.tolist()}")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 29 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Under extreme class skew, report \textbf{PR-AUC} and \textbf{Focal Loss} rather than Accuracy or ROC-AUC.
+    \item Always apply \textbf{SMOTE} strictly inside each cross-validation training fold to avoid synthetic leakage.
+    \item \textbf{Isolation Forests} score anomalies by shorter random partition path length $E[h(\vx)]$ in $O(t\psi\log\psi)$ time.
+    \item \textbf{Temperature Scaling} ($\vz / T$) calibrates neural probabilities without altering top-1 accuracy; \textbf{Split Conformal Prediction} guarantees $\ge 1-\alpha$ coverage under exchangeability.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Reconstruction Anomaly Detection \& Calibration Pitfalls}
+
+\begin{enumerate}
+    \item \textbf{Autoencoder Reconstruction Error vs.\ Isolation Forest:} Deep Autoencoders trained strictly on normal trajectories/images learn compact normal manifolds; anomalous inputs yield elevated reconstruction error $\|\vx - \hat{\vx}\|_2^2$. However, on tabular data with mixed scales, Isolation Forests consistently match or outperform deep autoencoders with zero hyperparameter fragility.
+    \item \textbf{Prior Probability Correction After Resampling:} Undersampling the majority class or applying SMOTE shifts the model's trained log-odds toward $50/50$, inflating predicted probabilities! Restore true calibrated probabilities in production via Bayes odds adjustment:
+    \[
+    \ln \frac{P_{\text{true}}(y=1\mid\vx)}{P_{\text{true}}(y=0\mid\vx)} = \ln \frac{\hat{p}_{\text{bal}}}{1 - \hat{p}_{\text{bal}}} + \ln \frac{\pi_1}{\pi_0} - \ln \frac{\pi_{1,\text{bal}}}{\pi_{0,\text{bal}}}.
+    \]
+    \item \textbf{Adaptive Conformal Inference Under Shift:} When data streams violate exchangeability over time, \textbf{Adaptive Conformal Inference (ACI)} updates significance level $\alpha_t$ online via $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \mathrm{err}_t)$ to preserve long-run target coverage!
+\end{enumerate}
+
+\begin{exbox}{Worked Numerical Trace: Resampling Odds Correction \& Cost-Sensitive Threshold}
+Suppose true fraud prevalence is $\pi_1 = 0.01$ ($\pi_0 = 0.99$), and a classifier trained on a balanced $50/50$ undersampled dataset ($\pi_{1,\text{bal}} = \pi_{0,\text{bal}} = 0.5$) predicts $\hat{p}_{\text{bal}} = 0.80$ for a transaction:
+\begin{align*}
+\ln \frac{P_{\text{true}}(1\mid\vx)}{P_{\text{true}}(0\mid\vx)} &= \ln\frac{0.80}{0.20} + \ln\frac{0.01}{0.99} - \ln(1) = 1.3863 - 4.5951 = -3.2088 \\
+&\implies P_{\text{true}}(1\mid\vx) = \sigma(-3.2088) = \mathbf{3.88\%}.
+\end{align*}
+Even with $P_{\text{true}} = 3.88\%$, if missing a fraud costs $C_{\mathrm{FN}} = \$500$ while flagging a legitimate card costs $C_{\mathrm{FP}} = \$5$, the Bayes optimal decision threshold is $p^* = \frac{5}{5+500} = \mathbf{0.99\%} < 3.88\%$, so blocking/challenging the transaction remains cost-optimal!
+\end{exbox}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{29.\arabic*}]
+    \item Construct a confusion matrix on $10{,}000$ samples ($100$ positives, $9{,}900$ negatives) where Accuracy is $98.5\%$, ROC-AUC is high, yet Precision is only $40\%$.
+    \item Given $n=256$ subsample size in Isolation Forest, compute $c(256)$ and the anomaly score $s(\vx, 256)$ for a point isolated at average depth $E[h(\vx)] = 2.5$ vs.\ $10.0$.
+    \item Explain why Temperature Scaling ($T > 1$) preserves top-1 classification accuracy identically while reducing Expected Calibration Error.
+    \item Show how SMOTE must be applied \textit{inside} each cross-validation training fold rather than before splitting.
+    \item State the sole distributional assumption required for Split Conformal Prediction coverage guarantees.
+    \item Explain how \textbf{Focal Loss} $(1-p_t)^\gamma (-\ln p_t)$ suppresses well-classified majority gradients when $\gamma = 2$.
+    \item Compute Expected Calibration Error (ECE) for two bins: Bin 1 ($60$ samples, mean confidence $0.20$, accuracy $0.15$) and Bin 2 ($40$ samples, mean confidence $0.85$, accuracy $0.75$).
+\end{enumerate}

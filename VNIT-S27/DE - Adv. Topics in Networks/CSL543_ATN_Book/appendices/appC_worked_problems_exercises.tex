@@ -1,0 +1,557 @@
+% ==============================================================================
+% appC_worked_problems_exercises.tex
+% Complete Worked Solutions to All Chapter 1--32 End-of-Chapter Exercises (160 Problems)
+% ==============================================================================
+\chapter[Worked Problems \& Ch.\ 1--32 Solutions]{Worked Quantitative Problem Bank \& Complete Solutions to Chapter 1--32 Exercises}
+\label{app:C}
+
+This appendix provides complete, step-by-step analytical, numerical, and architectural solutions to all \textbf{160 end-of-chapter problems} across Chapters~\ref{ch:ch01}--\ref{ch:ch32}, forming a comprehensive quantitative mastery bank for CSL543 examinations and interviews.
+
+% ==============================================================================
+\section{Solutions for Part I: IP, Intra/Inter-Domain Routing, BGP Security \& IXPs (Ch.\ 1--8)}
+% ==============================================================================
+
+\subsection*{Chapter 1 Solutions (IP Architecture, CIDR \& LPM)}
+\begin{enumerate}
+    \item \textbf{QUIC over UDP/443:} Stateful middleboxes (NATs, enterprise firewalls) hardcode transport parsing for TCP (6) and UDP (17), dropping unknown IP protocol numbers. Encapsulating QUIC atop UDP/443 traverses ossified NATs/firewalls seamlessly while keeping TLS 1.3 encryption in user space.
+    \item \textbf{CIDR Supernetting:} Binary third octets: $100 = \texttt{01100100}$, $101 = \texttt{01100101}$, $102 = \texttt{01100110}$, $103 = \texttt{01100111}$. Common prefix is 22 bits ($8+8+6$) $\implies$ \texttt{198.51.100.0/22} ($4 \times 256 = 1024$ addresses, zero out-of-range leakage).
+    \item \textbf{DIR-24-8 Trace:} \texttt{10.0.0.0/8} fills \texttt{TBL24} indices $[10\cdot 2^{16} \dots 10\cdot 2^{16}+65535]$ with $\text{NH }1$; \texttt{10.20.0.0/16} overwrites $[10\cdot 2^{16}+20\cdot 256 \dots +255]$ with $\text{NH }2$; index $10\cdot 2^{16}+20\cdot 256+30$ corresponds to \texttt{10.20.30.0/24}, so its \texttt{TBL24} slot sets flag bit $1$ pointing to a 256-entry \texttt{TBLlong} chunk where $[0..127]\to\text{NH }3$ and $[128..255]\to\text{NH }4$. Reading \texttt{TBL24} (bit=1) then \texttt{TBLlong[200]} for \texttt{10.20.30.200} yields $\mathbf{\text{NH }4}$ in 2 reads.
+    \item \textbf{LPM Comparison:} TCAM ($1$ cycle, high power/cost, $O(N)$ update shifts); Binary Trie ($32$ reads, low memory, $O(32)$ updates); DIR-24-8 ($1\text{--}2$ reads, $\ge 32\text{ MiB}$ SRAM, expensive $/8$ expansion updates).
+    \item \textbf{NAT64/DNS64:} \texttt{203.0.113.45} in hex is \texttt{cb.00.71.2d}, yielding synthesized \texttt{AAAA} record \texttt{64:ff9b::\allowbreak cb00:712d}. NAT64 translates IPv6 src/dst to a pooled IPv4 source and \texttt{203.0.113.45}, mapping Hop Limit $\to$ TTL, Next Header $\to$ Protocol, and recomputing IPv4/TCP checksums.
+\end{enumerate}
+
+\subsection*{Chapter 2 Solutions (OSPF, EIGRP DUAL \& ECMP)}
+\begin{enumerate}
+    \item \textbf{OSPF Area 0 Invariant:} Summary Type-3 LSAs strip topology graphs into distance-vector-like summaries; allowing direct Area 1 $\leftrightarrow$ Area 2 exchange without Area 0 hub constraints creates inter-area distance-vector loops.
+    \item \textbf{Dijkstra SPF from $S$:} Step 0: $d(B)=2, d(A)=4$. Pick $B(2) \implies d(A)=\min(4, 2+1)=3$ via $B$, $d(D)=2+5=7$. Pick $A(3) \implies d(C)=3+3=6$. Pick $C(6) \implies d(D)=\min(7,6+1)=7, d(T)=6+4=10$. Pick $D(7) \implies d(T)=\min(10, 7+2)=\mathbf{9}$ via $S\to B\to D\to T$.
+    \item \textbf{EIGRP DUAL:} $\mathrm{FD}_R = 30$. Successor has min total distance: $N_1$ ($20+10=30$), $N_2$ ($25+15=40$), $N_3$ ($32+5=37$) $\implies$ \textbf{Successor: $N_1$}. Feasibility Condition requires $\mathrm{RD} < \mathrm{FD}_R = 30$: $N_2$ has $\mathrm{RD}_{N_2}=25 < 30$ (\textbf{Feasible Successor}), whereas $N_3$ has $32 \not< 30$ (rejected).
+    \item \textbf{Hash Polarization:} Identical \texttt{hash \% 4} at Tier 1 routes flows with \texttt{hash \% 4 == 0} exclusively to Switch $B_0$. Every packet arriving at $B_0$ still satisfies \texttt{hash \% 4 == 0}, so $B_0$ sends 100\% of traffic out its Port 0 while Ports 1--3 sit 100\% idle ($75\%$ stranded).
+    \item \textbf{OSPF Reference Bandwidth:} Default $100\text{ Mbps} / \mathrm{BW}$ yields cost $\lfloor 100/1000 \rfloor \to 1$ for $1\text{G}$, $10\text{G}$, and $100\text{G}$ links alike, making OSPF blind to $100\times$ speed differences unless raised (e.g., \texttt{auto-cost reference-bandwidth 100000}).
+\end{enumerate}
+
+\subsection*{Chapter 3 Solutions (BGP-4 Architecture)}
+\begin{enumerate}
+    \item \textbf{BGP Need for IGP:} eBGP \texttt{NEXT\_HOP} IPs remain unmodified inside iBGP; routers rely on OSPF/IS-IS to resolve reachability and compute Step-7 IGP costs to those border loopbacks.
+    \item \textbf{RR Loop Prevention:} When an RR reflects a route, it stamps the originating internal speaker's ID into \texttt{ORIGINATOR\_ID} and prepends its own Cluster ID to \texttt{CLUSTER\_LIST}; any speaker seeing its own Router ID or Cluster ID discards the route.
+    \item \textbf{Step 6 Tie-Break:} Path $Y$ (eBGP) unconditionally beats Path $X$ (iBGP) at \textbf{Step 6 (eBGP over iBGP)}, before Step 7 IGP cost is ever consulted!
+    \item \textbf{MED Comparison:} Normally compared only among paths from the \textit{same} neighbor ASN. Enabling \texttt{always-compare-med} across different neighbor ASes breaks total transitivity of BGP preference and can trigger routing oscillations across multiple RRs.
+    \item \textbf{\texttt{NO\_EXPORT} vs.\ \texttt{NO\_ADVERTISE}:} \texttt{NO\_EXPORT} keeps routes inside the local AS (never exported over eBGP); \texttt{NO\_ADVERTISE} blocks redistribution even to iBGP peers. Providers offer inbound TE communities allowing customers to lower provider \texttt{LOCAL\_PREF} on backup links.
+\end{enumerate}
+
+\subsection*{Chapter 4 Solutions (Gao--Rexford \& Hot-Potato Routing)}
+\begin{enumerate}
+    \item \textbf{Valley-Free Check:} (a) $\text{c2p}\to\text{p2p}\to\text{p2c}$ is \textbf{Valid}; (b) $\text{p2c}\to\text{c2p}$ is a \textbf{Valley Violation} (customer $C$ transiting between providers $B$ and $D$); (c) $\text{p2p}\to\text{p2p}$ is a \textbf{Valley Violation} (two peering hops).
+    \item \textbf{4-AS Dispute Wheel:} Nodes $1,2,3,4$ each prefer 2-hop counterclockwise path $[i, (i\bmod 4)+1, 0]$ over direct $[i,0]$; same contradiction as Bad Gadget proves non-existence of stable assignment (violates customer-first DAG hierarchy).
+    \item \textbf{Inbound TE Prepending Limit:} ISP-2 prefers customer routes at Step 1 (\texttt{LOCAL\_PREF}) over peer/transit paths regardless of Step 3 \texttt{AS\_PATH} length! Prepending fails for ISP-2's customers; only deaggregating into two $/24$ announcements on ISP-1 shifts traffic via LPM, bloating the global DFZ table.
+    \item \textbf{Tier-1 De-peering:} Tier-1s have zero providers and rely entirely on mutual settlement-free peering; if two Tier-1s (e.g., Cogent and Hurricane Electric) terminate peering, single-homed customers of each lose reachability to each other.
+    \item \textbf{CDN Hot vs.\ Cold Potato:} Hot-potato minimizes CDN backbone spend by handing off early at local IXPs; Cold-potato keeps video on the CDN's congestion-free private WAN until the final destination metro PoP for better QoE.
+\end{enumerate}
+
+\subsection*{Chapter 5 Solutions (BGP Security Threats)}
+\begin{enumerate}
+    \item \textbf{Sub-Prefix LPM Dominance:} Routers select the FIB entry via Longest Prefix Match \textit{independently} of BGP selection; a $/24$ never competes in the BGP 11-step ladder against a $/23$, capturing $100\%$ of traffic globally.
+    \item \textbf{RPKI Scope:} ROV validates only \texttt{(prefix, origin\_ASN)}. Against Type-3 forgery (\texttt{[M, Victim]}), the origin matches \texttt{Victim}; against Type-1 route leaks, both origin and path are valid---bypassing ROV!
+    \item \textbf{Type-1 Leak:} AS 65010 learns global routes from AS 174 (provider) and leaks them to AS 3356 (provider). Because AS 3356 assigns highest \texttt{LOCAL\_PREF} to customer links (65010), AS 3356 routes global transit through tiny 65010!
+    \item \textbf{Python Deaggregation vs.\ Hijack:} Compare \texttt{net\_obs.\allowbreak subnet\_of(net\_reg)}: if \texttt{origin\_obs == origin\_reg}, log benign TE deaggregation; else raise \texttt{SUB\_PREFIX\_\allowbreak HIJACK}.
+    \item \textbf{Stealthy MitM Hijack:} Attacker announces stolen prefix while poisoning \texttt{AS\_PATH} with the victim's upstream providers' ASNs so victim's providers drop the hijack (loop check) and keep valid return connectivity, allowing attacker to intercept third-party traffic and forward it back to the victim!
+\end{enumerate}
+
+\subsection*{Chapter 6 Solutions (RPKI \& BGPsec)}
+\begin{enumerate}
+    \item \textbf{ROV Outcomes:} (a) \texttt{/23 <= 23} \& AS 200 $\to$ \textbf{\texttt{Valid}}; (b) \texttt{/24 > 23} $\to$ \textbf{\texttt{Invalid}}; (c) AS 300 $\neq$ 200 $\to$ \textbf{\texttt{Invalid}}; (d) \texttt{203.0.113.0/24} uncovered $\to$ \textbf{\texttt{NotFound}}.
+    \item \textbf{Target-ASN Binding:} Signing the intended receiver ASN $A_{i+1}$ prevents a replay attacker $E$ from taking an authentic BGPsec update addressed to $A_{i+1}$ and re-injecting it via $E$ without breaking the signature chain.
+    \item \textbf{Partial-Deployment Cliff:} ROV confers immediate unilateral security even if 1 AS adopts it; BGPsec reverts to unauthenticated BGP-4 whenever \textit{any single hop} along the AS path lacks BGPsec support.
+    \item \textbf{RTR Offloading:} Offloads thousands of X.509 RSA/ECDSA chain checks, CRL parsing, and RRDP sync onto an inexpensive Linux Relying Party server so router control-plane CPUs only ingest compact binary VRP tuples over TCP.
+    \item \textbf{ASPA Detection:} ASPA registers each AS's authorized provider set. If a provider AS receives a route from customer $C$ containing another provider $P_2 \notin \text{Providers}(C)$ downstream of $C$, ASPA immediately flags a Type-1 valley violation!
+\end{enumerate}
+
+\subsection*{Chapter 7 Solutions (IPv6, SRv6, Anycast \& TI-LFA)}
+\begin{enumerate}
+    \item \textbf{SRv6 Core Transparency:} Transit routers inspect only the outer IPv6 \texttt{DstAddr} (the current active SID) via standard IPv6 LPM, completely ignoring the SRH extension header until the packet reaches the addressed Segment Endpoint node.
+    \item \textbf{Header Overhead:} 5 SR-MPLS labels $= 20\text{ B}$ ($1.4\%$ of $1400\text{ B}$); 5 full SRv6 SIDs + 8B SRH base $= 88\text{ B}$ ($5.9\%$). SRv6 \texttt{uSIDs} pack six 16-bit micro-SIDs inside a single 128-bit IPv6 address, slashing overhead back down to $\sim 16\text{ B}$!
+    \item \textbf{Anycast TCP vs.\ QUIC:} A BGP flap mid-flow shifts packets to a new PoP lacking the Linux kernel's TCP TCB (\texttt{RST} drop). QUIC carries an explicit Connection ID allowing edge load balancers to hash-tunnel returning packets back to the original PoP/host.
+    \item \textbf{TI-LFA on Asymmetric Ring:} Direct $(A,B)$ cost $1$ fails. Neighbor $E$ has $d(E,B) = d(E,D)+d(D,C)+d(C,B)=3$, whereas $d(E,A)+d(A,B) = 10+1=11$? Wait: actually $d(E,A)=10$ makes $E$ LFA-safe ($3 < 11$), whereas if $c(A,E)=1$ and $c(E,D)=10$ (total $12$), then $d(E,B)=12 \not< 1+1=2$ so standard LFA fails at $E$; TI-LFA pushes Adjacency/Node-SID toward $C$ (Q-space) to bridge around the failure loop-free!
+    \item \textbf{SRv6 Functions:} \texttt{End.X}: cross-connect directly out specific L3 adjacency; \texttt{End.DT4}: decapsulate IPv6/SRH and perform IPv4 VRF table lookup; \texttt{End.DX2}: decapsulate and cross-connect raw L2 Ethernet frame (EVPN VPWS).
+\end{enumerate}
+
+\subsection*{Chapter 8 Solutions (IXPs \& SDX)}
+\begin{enumerate}
+    \item \textbf{Route Server Mechanics:} Stripping its own ASN preserves true peer hop count, and leaving \texttt{NEXT\_HOP} equal to the advertising member's peering LAN IP keeps all data-plane frames flowing switch-port-to-switch-port directly across the L2 fabric.
+    \item \textbf{Session Scaling:} Bilateral full mesh requires $400 \times 399 / 2 = \mathbf{79{,}800}$ BGP sessions; dual redundant Route Servers require just $400 \times 2 = \mathbf{800}$ sessions ($100\times$ reduction).
+    \item \textbf{IXP to PNI Migration:} At multi-100G bilateral volume, dedicated dark-fiber cross-connects eliminate shared-switch port fees, microburst contention, and L2 broadcast chatter.
+    \item \textbf{SDX Hijack Prevention:} The SDX compiler intersects every member's match-action rule with its BGP-verified \texttt{Adj-RIB-Out} prefix ownership, rejecting or rewriting any rule targeting prefixes the member does not legitimately advertise.
+    \item \textbf{Topology Flattening:} Direct content-to-ISP IXP/PNI links shrink average AS path length toward $1\text{--}2$ hops, starving Tier-1 carriers of paid transit volume and forcing margin compression.
+\end{enumerate}
+
+% ==============================================================================
+\section{Solutions for Part II: QoS, Congestion, Transport, Verification \& Telemetry (Ch.\ 9--13)}
+% ==============================================================================
+
+\subsection*{Chapter 9 Solutions (QoS \& Network Calculus)}
+\begin{enumerate}
+    \item \textbf{Token Bucket Exhaustion:} Bucket drains at net rate $10 - 4 = 6\text{ Mbps}$. Full bucket $b = 100\text{ KB} = 800\text{ kb}$ empties at $t^* = 800\text{ kb} / 6000\text{ kbps} = \mathbf{0.1333\text{ s}}$. Total conforming data over $0.5\text{ s} = b + r \cdot 0.5 = 800 + 4000(0.5) = \mathbf{2800\text{ kb}\ (350\text{ KB})}$.
+    \item \textbf{Aggregate Bounds:} $\alpha_{\mathrm{agg}}(t) = 16\text{ KB} + 2\text{ Mbps}\cdot t = 128\text{ kb} + 2000t$. With $R=5000\text{ kbps}, T=2\text{ ms}$: $B_{\max} = 128 + 2000(0.002) = \mathbf{132\text{ kb}\ (16.5\text{ KB})}$; $D_{\max} = 2 + 128/5000 = \mathbf{27.6\text{ ms}}$.
+    \item \textbf{IntServ vs.\ DiffServ:} IntServ requires $O(N_{\mathrm{flows}})$ state + RSVP CAC per router (breaks at Internet core); DiffServ scales $O(1)$ per PHB class globally, though cross-AS end-to-end SLA requires peering DSCP trust agreements.
+    \item \textbf{DRR Trace:} Round 1: $\mathrm{DC}=(1000,500,500)\to q_1$ sends $700$ ($\mathrm{DC}_1=300 < 600$), $q_2$ sends $400$ ($\mathrm{DC}_2=100 < 400$), $q_3$ sends $0$ ($\mathrm{DC}_3=500 < 600$). Round 2: $\mathrm{DC}=(1300,600,1000)\to q_1$ sends $600$, $q_2$ sends $400$, $q_3$ sends $600$ then $300$.
+    \item \textbf{Strict Priority Starvation:} Unbounded EF traffic can lock out AF/BE queues completely; placing an ingress token-bucket policer ahead of the Strict Priority EF queue bounds EF's share, leaving guaranteed residual capacity for DRR queues.
+\end{enumerate}
+
+\subsection*{Chapter 10 Solutions (Congestion Control)}
+\begin{enumerate}
+    \item \textbf{Padhye Loss Limit:} $\Theta = 10^9\text{ bps}$, $\mathrm{MSS} = 11{,}680\text{ bits}$, $\mathrm{RTT} = 0.05\text{ s} \implies \sqrt{p} \approx \frac{1.22 \times 11680}{0.05 \times 10^9} = 2.85 \times 10^{-4} \implies \mathbf{p \le 8.12 \times 10^{-8}}$.
+    \item \textbf{Utilization with $B = 125\text{ KB}$:} $\mathrm{BDP} = 100\text{ Mbps} \times 0.02\text{ s} = 2\text{ Mb} = 250\text{ KB}$. Since $B = 0.5\,\mathrm{BDP} < \mathrm{BDP}$, $W_{\max} = 1.5\,\mathrm{BDP}$ halves to $0.75\,\mathrm{BDP} \implies$ utilization drops linearly from $100\%$ to $75\%$ and ramps back $\implies$ average utilization $\approx \mathbf{87.5\%}$.
+    \item \textbf{TCP CUBIC:} $K = \sqrt[3]{1000 \times 0.7 / 0.4}$? Note $\beta_{\mathrm{cubic}}$ in Linux notation for drop amount is $0.3$ (retaining $0.7W_{\max}$), so $K = \sqrt[3]{1000 \times 0.3 / 0.4} = \sqrt[3]{750} \approx \mathbf{9.086\text{ s}}$. At $t=0$: $W = 700$; at $t=K/2$: $W = 0.4(-4.543)^3 + 1000 = \mathbf{962.5}$; at $t=K$: $W = \mathbf{1000}$.
+    \item \textbf{BBR v1 vs.\ v2/v3:} BBR v1's $2\,\mathrm{BDP}$ inflight cap keeps shallow buffers persistently occupied at a standing queue where CUBIC experiences constant packet drops and starves; BBR v2/v3 reacts explicitly to ECN marks and loss thresholds to coexist fairly.
+    \item \textbf{DCTCP Update:} $F = 40/100 = 0.40$; $\alpha_{\mathrm{new}} = (1 - \frac{1}{16})(0.2) + \frac{1}{16}(0.40) = 0.1875 + 0.025 = \mathbf{0.2125}$; $\mathrm{cwnd}_{\mathrm{new}} = 100(1 - 0.2125/2) = \mathbf{89.375}$ packets.
+\end{enumerate}
+
+\subsection*{Chapter 11 Solutions (QUIC, HTTP/3 \& MPTCP)}
+\begin{enumerate}
+    \item \textbf{HoL Elimination:} TCP forces kernel byte-order delivery across all HTTP/2 streams on one socket; QUIC frames carry independent per-stream offsets so Stream 2 delivers immediately even while Stream 1 awaits retransmission.
+    \item \textbf{QUIC Amplification Guard:} Padding \texttt{Initial} packets to $1200\text{ B}$ prevents tiny spoofed UDP probes from amplifying into huge server TLS certificate chains, reinforced by the strict $3\times$ unvalidated-address byte limit.
+    \item \textbf{0-RTT Replay Risk:} Because 0-RTT early data lacks fresh server-chosen cryptographic randomness, an active on-path attacker can replay an intercepted 0-RTT packet; non-idempotent \texttt{POST} requests (e.g., bank transfers) must wait for 1-RTT.
+    \item \textbf{MPTCP Fairness:} Uncoupled Reno on 2 shared-bottleneck subflows doubles additive increase rate ($+2\text{ MSS/RTT}$), stealing $67\%$ of bandwidth from a single-path TCP flow; LIA normalizes total window growth to $\le 1\text{ MSS/RTT}$.
+    \item \textbf{Apple/Linux Mobile MPTCP:} Keeps long-lived voice/cloud sessions seamlessly alive during Wi-Fi-to-LTE handoffs while bonding bandwidth across both radios simultaneously.
+\end{enumerate}
+
+\subsection*{Chapter 12 Solutions (Formal Verification)}
+\begin{enumerate}
+    \item \textbf{HSA Subtraction:} $(1\times 0\times \cup 01\times\times) \setminus \times 101 = \{100\times,\, 1100,\, 011\times,\, 0100\}$.
+    \item \textbf{Snapshot Blindness:} HSA verifies only current FIBs; a latent OSPF/BGP policy bug (e.g., misconfigured backup route-map) activates only after a failure re-converges the control plane.
+    \item \textbf{Veriflow ECs:} Disjoint IP ranges: $[10.1.2.0\text{--}10.1.2.255]$, $[10.1.0.0\text{--}10.1.1.255 \cup 10.1.3.0\text{--}10.1.255.255]$, $[10.0.0.0\text{--}10.0.255.255 \cup 10.2.0.0\text{--}10.255.255.255]$, and remaining \texttt{0.0.0.0/0} complement.
+    \item \textbf{Batfish vs.\ Minesweeper:} Batfish must execute $\binom{|E|}{2}$ separate simulations; Minesweeper encodes link-up/down booleans symbolically in a single Z3 SMT query, proving safety across all failures in one pass.
+    \item \textbf{Waypointing:} Tag packets in HSA/SMT with a boolean \texttt{visited\_FW} bit initialized to \texttt{0} at ingress, set to \texttt{1} only upon traversing Firewall $F$, and assert \texttt{reachable\_at\_egress AND NOT visited\_FW} is empty (\texttt{UNSAT}).
+\end{enumerate}
+
+\subsection*{Chapter 13 Solutions (Telemetry \& Sketches)}
+\begin{enumerate}
+    \item \textbf{Paris Traceroute:} Varying UDP \texttt{dstPort} changes the 5-tuple ECMP hash on every TTL hop, mixing routers from parallel paths; Paris Traceroute keeps the 5-tuple fixed and varies sequence IDs inside the UDP checksum/payload padding.
+    \item \textbf{NetFlow vs.\ sFlow under SYN Flood:} Random-source SYN floods create millions of 1-packet microflows, overflowing router NetFlow state tables and CPU export; stateless $1:N$ sFlow packet sampling uses zero switch flow state.
+    \item \textbf{CMS Sizing:} $w = \lceil e/0.001 \rceil = \mathbf{2719}$, $d = \lceil \ln(100) \rceil = \mathbf{5}$ rows $\implies 5 \times 2719 \times 4\text{ B} = 54{,}380\text{ B} \approx \mathbf{53.1\text{ KiB}}$.
+    \item \textbf{HyperLogLog Harmonic Mean:} Outlier buckets with unusually long leading-zero runs skew arithmetic means violently upward; the harmonic mean suppresses large outliers and stabilizes variance at $1.04/\sqrt{m}$.
+    \item \textbf{Boolean Tomography:} Since $P_3=\{e_1, e_3\}$ has $0\%$ loss, both $e_1$ and $e_3$ are healthy; $P_1=\{e_1,e_2\}$ and $P_2=\{e_2,e_3\}$ both fail $\implies$ faulty link is unambiguously $\mathbf{e_2}$!
+\end{enumerate}
+
+% ==============================================================================
+\section{Solutions for Part III \& IV: SDN, OpenFlow, OVS, SD-WAN, P4, NFV \& Kernel Bypass (Ch.\ 14--23)}
+% ==============================================================================
+
+\subsection*{Chapter 14 Solutions (SDN Foundations)}
+\begin{enumerate}
+    \item \textbf{Distributed ONOS + Raft:} Logically centralized means applications program one global NIB graph; physically distributed across $3\text{--}5$ servers via Raft ensures consensus on switch mastership without split-brain even if a controller node crashes.
+    \item \textbf{OVSDB vs.\ OpenFlow:} OVSDB provisions structural bridge objects (creating \texttt{br0}, adding \texttt{vxlan0} tunnel ports, configuring QoS queues); OpenFlow populates per-flow match-action forwarding rules inside \texttt{br0}.
+    \item \textbf{Ryu Table-Miss:} OpenFlow 1.3 removed implicit controller fallback; without an explicit priority-0 \texttt{OFPP\_CONTROLLER} flow installed in \texttt{EventOFPSwitchFeatures}, switches silently drop all unmatched packets.
+    \item \textbf{LLDP Topology Discovery:} Controller sends \texttt{Packet-Out} carrying a switch-ID/port-ID LLDP frame out every switch port; neighboring switches lack an LLDP rule (or match EtherType \texttt{0x88cc}) and punt it via \texttt{Packet-In}, revealing the exact bidirectional physical link!
+    \item \textbf{Control-Plane Latency Mitigation:} Pre-install OpenFlow \texttt{FAST\_FAILOVER} Group Tables so switches reroute locally in $< 50\text{ ms}$ upon BFD/port-down without waiting for controller RTTs.
+\end{enumerate}
+
+\subsection*{Chapter 15 Solutions (OpenFlow 1.3 Pipelines)}
+\begin{enumerate}
+    \item \textbf{OF 1.0 vs.\ 1.3 Default Drop:} Eliminates accidental controller DoS when a switch boots before rules load and allows explicit pipeline customization (e.g., drop vs.\ controller punt).
+    \item \textbf{INDIRECT Group:} All $250{,}000$ BGP prefix rules execute \texttt{Group(id=7)}; updating the next-hop MAC requires 1 \texttt{GroupMod} message instead of $250{,}000$ \texttt{FlowMod} TCAM updates.
+    \item \textbf{Reactive Scan Storm:} $20{,}000\text{ Packet-In/s}$ floods the single TCP control channel and Ryu Python event loop. Mitigate via proactive L3 aggregation rules or edge wildcard rate-limiting meters.
+    \item \textbf{Action Set Overwrite:} \texttt{Write-Actions} merges into the Action Set, where a duplicate action type (\texttt{OUTPUT}) \textit{overwrites} the earlier one $\implies$ packet exits \textbf{Port 2}!
+    \item \textbf{Lab 3/5 Fast Failover:} Configure \texttt{Group(type=FF)} on $s_1$ with Bucket 1 (\texttt{watch\_port=4}, \texttt{output:4}) and Bucket 2 (\texttt{watch\_port=3}, \texttt{output:3}). Normally traffic to $h_3$ uses Bucket 1 ($s_4$); if port 4 drops, $s_1$ immediately activates Bucket 2 ($s_2$).
+\end{enumerate}
+
+\subsection*{Chapter 16 Solutions (OVS \& Megaflows)}
+\begin{enumerate}
+    \item \textbf{Microflow Failure:} Exact 5-tuple caching misses on every new ephemeral \texttt{tcp\_src} port, causing excessive kernel-to-user Netlink upcalls; Megaflows wildcard ephemeral fields so one rule covers thousands of connections.
+    \item \textbf{Tuple Explosion:} TSS performs 1 hash lookup per distinct bitmask $T$; if 5-tuple ACLs mix varied subnet masks (\texttt{/16}, \texttt{/20}, \texttt{/24}, \texttt{/28}) and port ranges, $T$ grows into hundreds of hash probes per packet.
+    \item \textbf{Shadowing Protection:} If a higher-priority \texttt{DROP} rule overlaps a subset of the matching lower-priority \texttt{FORWARD} rule, omitting the higher rule's discriminating bits from the Megaflow mask would allow denied packets to bypass the drop!
+    \item \textbf{VXLAN Overhead:} Outer Eth (14) + IPv4 (20) + UDP (8) + VXLAN (8) = \textbf{50 bytes} outer overhead (plus inner Eth 14B = 64B before inner IP), dropping $1500\text{-B}$ MTU effective IP payload capacity to $1450\text{ B}$ ($96.7\%$, or inner TCP MSS $1410\text{ B}$).
+    \item \textbf{VXLAN Outer UDP SrcPort:} Hashing the inner 5-tuple into outer \texttt{udp\_src} exposes flow entropy to physical Leaf/Spine ECMP switches without requiring switches to parse inside VXLAN.
+\end{enumerate}
+
+\subsection*{Chapter 17 Solutions (Consistent Updates \& Hybrid SDN)}
+\begin{enumerate}
+    \item \textbf{Loop Construction:} $C_1$: $S_1\to S_2\to S_3$; $C_2$: $S_2\to S_1\to S_3$. If $S_2$ updates to $C_2$ before $S_1$, traffic bounces $S_1 \leftrightarrow S_2$. Two-phase tagging keeps \texttt{v} on $S_1\to S_2\to S_3$ until $S_1$ flips ingress to \texttt{v+1} ($S_1\to S_3$ or $S_2\to S_1\to S_3$).
+    \item \textbf{Barrier Necessity:} TCP ACK only confirms socket kernel receipt; \texttt{OFPT\_BARRIER\_REPLY} guarantees the switch ASIC/TCAM hardware has finished committing all preceding \texttt{FlowMod} rules.
+    \item \textbf{Per-Packet vs.\ Per-Flow:} Per-packet moves active packets mid-TCP-stream safely for stateless routing; stateful NAT/LB requires per-flow consistency (\texttt{v} drains old TCP flows while \texttt{v+1} pins only new \texttt{SYN} flows to the new backend).
+    \item \textbf{Fibbing Load Splitting:} Inject two synthetic Type-5 External LSAs for the same prefix with equal computed OSPF path costs through two distinct virtual ASBR anchors mapped to the two physical paths.
+    \item \textbf{SDN-IP vs.\ RouteFlow:} SDN-IP runs BGP directly as an ONOS application pushing OpenFlow FIB rules; RouteFlow pairs an external Linux container running Quagga with virtual OpenFlow mirrors mapping Linux kernel FIB edits to switches.
+\end{enumerate}
+
+\subsection*{Chapter 18 Solutions (SD-WAN: Google B4 \& Microsoft SWAN)}
+\begin{enumerate}
+    \item \textbf{B4 95\% Utilization:} Elastic inter-DC bulk replication traffic can be throttled/queued at source servers via centralized admission, unlike unpredictable public Internet user traffic requiring huge failure headroom.
+    \item \textbf{Max-Min Fair Allocation:} Bottleneck $e_1$ ($10\text{ Gbps}$) shared by Flows 1 \& 2 $\implies f_1 = f_2 = \mathbf{5\text{ Gbps}}$; residual capacity on $e_2$ ($12 - 5 = 7\text{ Gbps}$) goes completely to Flow 3 $\implies f_3 = \mathbf{7\text{ Gbps}}$.
+    \item \textbf{SWAN Scratch Capacity:} Leaving $s=10\%$ unallocated on every link guarantees feasible intermediate states so shifting flow subsets in $T$ barriered steps never pushes transient link load above $100\%$, trading $10\%$ peak steady-state capacity for zero drops.
+    \item \textbf{B4 Shallow Buffers:} Centralized TE prevents persistent link oversubscription, eliminating the need for multi-gigabyte deep DRAM buffers and slashing switch chassis CAPEX.
+    \item \textbf{Enterprise SD-WAN Policy:} Pin Zoom Voice to lowest-jitter MPLS (with packet duplication if jitter spikes); steer Git Push over Broadband primary / MPLS failover; break out Windows Updates locally to direct Broadband Internet bypassing HQ MPLS.
+\end{enumerate}
+
+\subsection*{Chapter 19 Solutions (PISA / RMT / Tofino)}
+\begin{enumerate}
+    \item \textbf{Fixed vs.\ PISA:} Fixed ASICs bake header offsets and match keys into RTL gates; PISA replaces RTL decoders with a software-defined TCAM parser FSM and generic PHV + SRAM/TCAM MAU stages.
+    \item \textbf{PHV \& Payload Bypass:} PHV is the parallel register bus carrying parsed headers through MAUs; bypassing raw payload bytes in a dedicated FIFO saves massive wiring area and power across 12--20 pipeline stages.
+    \item \textbf{Bounded Pipeline:} Unbounded loops break the strict $1\text{ packet/clock}$ deterministic pipeline cadence; parser loops are statically bounded by max header stack entries (\texttt{header\_t[4]}).
+    \item \textbf{Recirculation Penalty:} A 15-stage dependency chain on a 12-stage ASIC requires recirculating packets through a loopback port to pass stages 13--15, halving that port's effective throughput ($50\%$).
+    \item \textbf{INT in Egress:} Queue depth (\texttt{enq\_qdepth}) and queueing latency (\texttt{egress\_ts - ingress\_ts}) do not exist until the packet traverses the Traffic Manager buffer between Ingress and Egress!
+\end{enumerate}
+
+\subsection*{Chapter 20 Solutions (P4\textsubscript{16} Language)}
+\begin{enumerate}
+    \item \textbf{Checksum \& Emit Order:} Egress modifies \texttt{hdr.ipv4.totalLen}, so checksum recomputation must run afterward; \texttt{pkt.emit(hdr.int\_hop)} is a no-op whenever \texttt{hdr.int\_hop.isValid() == false}.
+    \item \textbf{TTL=1 Clone:} In \texttt{MyIngress}, add \texttt{if (hdr.ipv4.ttl <= 1)} then call \texttt{clone(CloneType.I2E, CPU\_MIRROR\_SESSION)} and \texttt{mark\_to\_drop(std)}.
+    \item \textbf{Match Kinds:} \texttt{exact} maps to compact SRAM hash tables; \texttt{lpm} and \texttt{ternary}/\texttt{range} require expensive TCAM (or algorithmic SRAM tries).
+    \item \textbf{P4Runtime \texttt{p4info.txt}:} Encodes compiler-assigned numeric IDs for every P4 table, key, and action, letting generic gRPC controllers manipulate newly invented headers dynamically.
+    \item \textbf{MPLS Parser Loop:} Inside \texttt{state parse\_mpls}, call \texttt{pkt.extract(\allowbreak hdr.mpls.next)} and branch with \texttt{transition select(\allowbreak hdr.mpls.last.bos)} on \texttt{1: accept} vs.\ \texttt{default: parse\_mpls}.
+\end{enumerate}
+
+\subsection*{Chapter 21 Solutions (In-Network Computing)}
+\begin{enumerate}
+    \item \textbf{NetCache Write Coherence:} Routing writes through the ToR invalidates the stale register entry before forwarding to storage, avoiding race conditions between concurrent client writes and cached switch replies.
+    \item \textbf{AllReduce Traffic ($N=32, M=400\text{ MB}$):} (a) Parameter Server: $2 \times 32 \times 400 = 25.6\text{ GB}$ through switch; (b) Ring: $2(31)/32 \times 400\text{ MB} \times 32 \approx 24.8\text{ GB}$; (c) SwitchML: $32 \times 400\text{ MB}$ upload + 1 multicast copy down $\approx \mathbf{13.2\text{ GB}}$ ($\approx 2\times$ reduction + $1$-hop RTT!).
+    \item \textbf{SwitchML Shadow Pools:} Allows a worker whose multicast ACK was lost to retransmit chunk $i$ using alternating slot \texttt{pool[i \% 2]} without colliding with chunk $i+1$ in the active pool.
+    \item \textbf{P4 SYN-Cookie Proxy:} Switch hashes 4-tuple + secret into \texttt{SYN+ACK} \texttt{seq} number without allocating any memory; only real clients echo \texttt{ack = seq + 1}, verified statelessly before forwarding to backend servers.
+    \item \textbf{TLS vs.\ NetCache:} Public WAN TLS encrypts KV payloads end-to-end, hiding keys from transit switches; inside a trusted data-center rack, NetCache sits inside the TLS-termination perimeter (or inspects plaintext internal RPCs).
+\end{enumerate}
+
+\subsection*{Chapter 22 Solutions (NFV \& Service Chaining)}
+\begin{enumerate}
+    \item \textbf{NFV vs.\ SDN:} Independent yet synergistic: you can run a virtual firewall VM (NFV) connected by static VLANs (no SDN), or control hardware switches via OpenFlow (SDN) with zero virtualized middleboxes (no NFV).
+    \item \textbf{NSH Trace:} Classifier stamps \texttt{(SPI=42, SI=255)} $\to$ Firewall decrements \texttt{(42, 254)} $\to$ NAT decrements \texttt{(42, 253)} $\to$ IDS decrements \texttt{(42, 252)} and SFF strips NSH for egress.
+    \item \textbf{NSH Proxy:} Legacy unmodified VNFs crash or drop NSH-encapsulated frames; an NSH Proxy on the SFF strips NSH before entering the legacy VNF and re-attaches saved \texttt{(SPI, SI-1)} metadata upon exit.
+    \item \textbf{VNF Placement Constraints:} $\sum_i x_{i,v} \mathrm{cpu}_i \le C_v\;\forall v \in V_s$, and $\sum_{(u,v)\in E_s} y_{e} d_{u,v} + \sum_{i,v} x_{i,v} t_{\mathrm{proc},i} \le L_{\max}$.
+    \item \textbf{vCPE CAPEX/OPEX:} Shipping $1\text{M}$ cheap L2 bridges instead of $1\text{M}$ smart firewalls cuts CPE hardware CAPEX and eliminates physical technician dispatch (OPEX) for upgrades/repairs.
+\end{enumerate}
+
+\subsection*{Chapter 23 Solutions (DPDK \& eBPF/XDP)}
+\begin{enumerate}
+    \item \textbf{400G Budget:} $(128 + 20)\text{ B} \times 8 = 1184\text{ bits}$ at $400\text{ Gbps} \implies 1184 / 400 \approx \mathbf{2.96\text{ ns/packet}}$.
+    \item \textbf{Hugepages:} Standard $4\text{ KB}$ pages mapping a $2\text{ GB}$ \texttt{rte\_mempool} require $524{,}288$ page-table entries, thrashing CPU L1/L2 TLBs; $1\text{ GB}$ hugepages need only 2 TLB entries!
+    \item \textbf{eBPF Verifier:} Proves memory bounds (\texttt{ptr + size <= data\_end}) and guaranteed termination via DAG / bounded loops; unbounded \texttt{while} loops could hang the Linux kernel indefinitely.
+    \item \textbf{\texttt{XDP\_TX} vs.\ \texttt{AF\_XDP}:} \texttt{XDP\_TX} bounces rewritten packets straight back out the RX NIC (ideal for DSR load balancers); \texttt{AF\_XDP} (\texttt{XDP\_REDIRECT}) zero-copy DMAs packets directly into user-space ring buffers (ideal for Suricata IDS).
+    \item \textbf{Cilium vs.\ \texttt{iptables}:} \texttt{iptables} evaluates rules sequentially in $O(N)$ chains per packet; Cilium performs $O(1)$ eBPF hash-map lookups independent of cluster service count.
+\end{enumerate}
+
+% ==============================================================================
+\section{Solutions for Part V: DCN, CDN, ICN, IBN, NetAI \& Frontier Fabrics (Ch.\ 24--32)}
+% ==============================================================================
+
+\subsection*{Chapter 24 Solutions (DCN Topologies)}
+\begin{enumerate}
+    \item \textbf{$k=64$ Fat-Tree:} Hosts $= 64^3/4 = \mathbf{65{,}536}$; Switches $= \frac{5}{4}(64^2) = \mathbf{5{,}120}$ ($1024$ Core, $2048$ Agg, $2048$ Edge); Switch-to-switch cables $= 2 \times 64 \times 32^2 = \mathbf{131{,}072}$ links.
+    \item \textbf{VL2 VLB:} Bouncing flows via a uniformly random spine guarantees every traffic matrix maps evenly across cores, trading $2\times$ average hop path stretch for congestion-free worst-case guarantees.
+    \item \textbf{Fault Tolerance:} Fat-Tree loses capacity on affected pod uplinks (zero host disconnection unless ToR dies); $\mathrm{BCube}(4,2)$ has $k+1=3$ NICs per host across disjoint mini-switches, sustaining graceful throughput degradation even under multiple switch failures.
+    \item \textbf{TCP Incast:} Even at $5\%$ long-term average utilization, synchronized barrier workers blast $64 \times 10\text{ Gbps}$ microbursts into one $10\text{ Gbps}$ port within $100\,\mu\text{s}$, overflowing shallow buffers instantaneously.
+    \item \textbf{PFC Deadlock:} If 4 switches form a circular credit wait ($S_1\to S_2\to S_3\to S_4\to S_1$) while sending lossless \texttt{PAUSE} frames, none can drain its queue, freezing the fabric permanently until watchdog drop-recovery fires.
+\end{enumerate}
+
+\subsection*{Chapter 25 Solutions (CDNs)}
+\begin{enumerate}
+    \item \textbf{EDNS Client Subnet:} Without ECS, authoritative DNS sees \texttt{8.8.8.8} instead of the subscriber's city; ECS passes the subscriber's \texttt{/24} prefix for accurate PoP proximity, slightly exposing client subnet location to third-party DNS operators.
+    \item \textbf{Ring Trace:} Initial mapping: $5\to A(10), 22\to B(45), 45\to B(45), 70\to C(80), 95\to A(10)$. Removing $B(45)$ moves ONLY $\{22, 45\}$ to $C(80)$ $\implies 2/5 = \mathbf{40\%}$ (converges to $1/N$ with virtual nodes).
+    \item \textbf{W-TinyLFU:} Uses a compact Count-Min frequency sketch to reject 1-hit-wonder crawl keys at the cache door unless their estimated frequency beats the victim candidate in the main segmented LRU.
+    \item \textbf{Buffer-Based ABR:} Instantaneous wireless throughput fluctuates wildly every second; playout buffer depth integrates throughput smoothly, preventing oscillatory bitrate thrashing.
+    \item \textbf{Open Connect Savings:} $96\%$ hit rate offloads $0.96 \times 200 = \mathbf{192\text{ Gbps}}$ from paid upstream Tier-1 transit/peering links!
+\end{enumerate}
+
+\subsection*{Chapter 26 Solutions (ICN \& NDN)}
+\begin{enumerate}
+    \item \textbf{NDN Pipeline Trace:} $C_1$ misses CS and PIT, inserts \texttt{(name, Face 1)} in PIT, forwards 1 Interest out Face 3. $C_2$ misses CS, hits PIT, appends \texttt{Face 2} without forwarding duplicate Interest! Returning Data matches PIT, caches in CS, and fans out to both Face 1 and Face 2.
+    \item \textbf{No Destination Address:} Breadcrumb state stored in every router's PIT (\texttt{incoming Faces}) guides the returning Data packet along the exact reverse path automatically.
+    \item \textbf{Per-Data Signatures:} Decouples trust from the transport pipe or host; any untrusted cache can serve Data because the consumer verifies the producer's signature directly.
+    \item \textbf{Interest Flooding Attack:} Attacker floods non-existent names (\texttt{/victim/rand123}) filling PIT SRAM. Mitigate via per-interface PIT quotas, token buckets, and negative NACKs for unresolvable prefixes.
+    \item \textbf{Producer Mobility:} Consumer mobility simply re-sends Interests; producer mobility alters global name-prefix reachability in FIBs, requiring Indirection/Rendezvous (\texttt{Kite} / DNS-like Map-Me) updates.
+\end{enumerate}
+
+\subsection*{Chapter 27 Solutions (Intent-Based Networking)}
+\begin{enumerate}
+    \item \textbf{Declarative vs.\ Imperative:} Imperative writes explicit switch port ACLs (\texttt{dpid=1}, \texttt{nw\_dst=\allowbreak 10.1.0.0/16} $\to$ \texttt{port 3}); declarative IBN specifies a high-level goal (\textit{``Isolate Finance from Guest with $<10\text{ ms}$ RTT''}) and compiles OpenFlow/P4/BGP rules automatically.
+    \item \textbf{PGA Composition:} Intersects hierarchical EPG labels, composes non-conflicting middleboxes (\texttt{[FW]+[IDS]}), and halts compilation on contradictory \texttt{ALLOW}/\texttt{DENY} intersections.
+    \item \textbf{Digital Twin:} Simulates failure scenarios (e.g., Batfish/HSA) on newly compiled configs \textit{before} production rollout to catch post-failure policy leaks or capacity overloads.
+    \item \textbf{INT Closed-Loop:} Configure P4 INT queue-delay threshold \texttt{> 5ms} to send gRPC postcard alert to IBN Assurance, which triggers intent re-compilation shifting flows onto an alternate low-load SRv6/OpenFlow path.
+    \item \textbf{Oscillation Damping:} Switching paths immediately on transient spikes creates ping-pong flapping; EWMA smoothing + minimum hold-down hysteresis timers stabilize control loops.
+\end{enumerate}
+
+\subsection*{Chapter 28 Solutions (NetAI I)}
+\begin{enumerate}
+    \item \textbf{FlowPic Side Channels:} Encryption hides payload bytes, not packet sizes, burst counts, or inter-arrival timings; video/VoIP/chat exhibit starkly distinct 2D time-size signatures.
+    \item \textbf{Autoencoder Advantage:} Supervised classifiers fail on unseen attack classes; an autoencoder trained strictly on normal traffic flags any novel Mirai pattern via high reconstruction MSE.
+    \item \textbf{RouteNet GRU:} Queuing congestion along a path depends on the \textit{order} of traversed links (upstream bottleneck shapes burstiness seen downstream); GRUs preserve sequential order unlike commutative sums.
+    \item \textbf{Tree-to-P4 TCAM:} Each of 3 features into 4 intervals needs $\le 4$ range rules ($12$ Stage-0 entries total); 2 trees of depth 3 have $\le 8$ leaves each ($\le 16$ Stage-1 rules total).
+    \item \textbf{BGP ML Features:} Prefix announcement rate, withdrawal bursts, newly observed \texttt{(prefix, origin\_ASN)} pairs, and sudden \texttt{AS\_PATH} length variance.
+\end{enumerate}
+
+\subsection*{Chapter 29 Solutions (NetAI II)}
+\begin{enumerate}
+    \item \textbf{Aurora vs.\ Orca:} Aurora runs pure slow-epoch neural pacing lacking TCP friendliness; Orca couples microsecond kernel CUBIC with coarse $20\text{ ms}$ RL scaling $\alpha_t$ for both stability and adaptability.
+    \item \textbf{Pensieve $\mu$ Sensitivity:} Raising $\mu$ from $4.3$ to $15.0$ penalizes rebuffering $3.5\times$ harder, teaching the A3C policy to maintain larger safety buffers and step down bitrate more aggressively on fading channels.
+    \item \textbf{OOD Collapse \& Shields:} Unseen dual-link failures produce OOD telemetry inputs; a deterministic safety shield rejects actions violating link-capacity or loop invariants, falling back to shortest-path TE.
+    \item \textbf{Metis Distillation:} Samples the RL neural policy exhaustively to fit a bounded-depth Decision Tree (viper/DAgger), making every branch human-auditable and Z3-verifiable.
+    \item \textbf{VNF Placement MDP:} State $s_t$: remaining server CPU/RAM + link capacities + current VNF specs; Action $a_t$: select server $v \in V_s$ for VNF $i$; Reward: negative consolidation power + bandwidth cost minus large penalty for SLA violation.
+\end{enumerate}
+
+\subsection*{Chapter 30 Solutions (Optical, LEO \& 5G)}
+\begin{enumerate}
+    \item \textbf{Wavelength Continuity:} Without O-E-O converters, a lightpath must retain identical $\lambda_i$ across all spans; SDN RWA searches wavelength-layered graphs to pick globally available continuous channels.
+    \item \textbf{Latency ($6000\text{ km}$):} Fiber: $6000 / 204{,}000 = \mathbf{29.41\text{ ms}}$; GEO ($2 \times 35{,}786\text{ km}$ minimum vertical path): $71{,}572 / 300{,}000 \approx \mathbf{238.6\text{ ms}}$ ($8\times$ slower!).
+    \item \textbf{LEO Handover vs.\ CUBIC:} Discrete $15\text{ s}$ beam handovers cause sudden $10\text{--}20\text{ ms}$ RTT steps and micro-drops misinterpreted by CUBIC as buffer congestion; BBR or Split-TCP PEPs prevent window collapse.
+    \item \textbf{5G CUPS vs.\ SDN:} SMF programs UPF GTP-U/QFI packet forwarding rules over PFCP (N4 interface) identically to how an SDN controller programs OpenFlow/P4 switches.
+    \item \textbf{5G Slicing:} (a) Tele-robotics $\to$ \textbf{URLLC} ($<1\text{ ms}, 99.999\%$ reliability); (b) 8K sports $\to$ \textbf{eMBB} (multi-Gbps); (c) Water meters $\to$ \textbf{mMTC} ($10^6\text{ devices/km}^2$).
+\end{enumerate}
+
+\subsection*{Chapter 31 Solutions (Zero-Trust \& SASE)}
+\begin{enumerate}
+    \item \textbf{Kubernetes Ephemeral IPs:} Pods spin up/down with changing IPs every minute; SPIFFE binds cryptographic X.509 identity to service accounts (\texttt{spiffe://...}) verified mutually via Envoy/Cilium mTLS.
+    \item \textbf{WireGuard Stealth:} Binds peer public keys to allowed subnets; unauthenticated probes fail Poly1305 check and are silently dropped without replies, making WireGuard invisible to port scanners.
+    \item \textbf{RTBH vs.\ FlowSpec:} RTBH drops \textit{all} traffic to the victim IP (self-inflicted outage); FlowSpec drops \textit{only} matching attack signatures (\texttt{UDP/123, len>=400}) while keeping port 443 alive.
+    \item \textbf{Anycast Scrubbing Tunnel:} Direct public routing back to origin without encapsulation would loop back into the scrubbing PoP's own global Anycast announcement!
+    \item \textbf{Sidecar vs.\ eBPF Mesh:} Sidecars add two extra TCP/socket traversals per hop (higher tail latency \& RAM); eBPF/Cilium runs policy inside kernel \texttt{sockmap} once per connection.
+\end{enumerate}
+
+\subsection*{Chapter 32 Solutions (PTP, TSN \& DetNet)}
+\begin{enumerate}
+    \item \textbf{Transparent Clock:} Stamps exact per-switch queueing residence time into the PTP \texttt{correctionField}, allowing the slave to subtract variable queue jitter cleanly.
+    \item \textbf{Asymmetry Error:} $\hat{\theta}_{\mathrm{err}} = \Delta / 2 = 20\,\mu\text{s} / 2 = \mathbf{10\,\mu\text{s}}$ unobservable offset bias!
+    \item \textbf{TSN Guard Band ($100\text{ Mbps}, 500\,\mu\text{s}$ cycle):} Non-preemptable $1522\text{-B}$ frame needs $121.8\,\mu\text{s}$ guard band ($24.4\%$ cycle wasted!); 802.1Qbu preemption shrinks guard band to $140\text{ B} = 11.2\,\mu\text{s}$ ($2.2\%$ wasted, reclaiming $22\%$ link capacity!).
+    \item \textbf{FRER vs.\ TI-LFA:} TI-LFA triggers upon failure detection ($< 50\text{ ms}$ loss); FRER duplicates every frame preemptively over two paths for \textbf{0 ms} failover at $2\times$ bandwidth cost.
+    \item \textbf{Spanner TrueTime:} If transactions commit and wait out bounded clock uncertainty $2\epsilon$ (using GPS + atomic clocks keeping $\epsilon < 7\text{ ms}$), global timestamp ordering holds deterministically without cross-datacenter locks.
+\end{enumerate}
+
+% ==============================================================================
+\section{Standalone Honors \& GATE Quantitative Drill Bank (Problems 161--192)}
+\label{sec:appC_drill}
+% ==============================================================================
+
+\begin{enumerate}[start=161]
+    \item \textbf{DIR-24-8 Memory Footprint:} Compute total SRAM needed for \texttt{TBL24} ($2^{24}$ entries, 2B each) plus $4{,}096$ active \texttt{TBLlong} $/25\text{--}/32$ chunks ($256 \times 2\text{ B}$ each). \textit{Sol:} $32\text{ MiB} + 4096 \times 512\text{ B} = 32\text{ MiB} + 2\text{ MiB} = \mathbf{34\text{ MiB}}$.
+    \item \textbf{IPv6 Longest Prefix Match:} A router holds \texttt{2001:db8::/32} (NH A), \texttt{2001:db8:abcd::/48} (NH B), and \texttt{2001:db8:abcd:0010::/60} (NH C). Which NH matches \texttt{2001:db8:abcd:001f::1}? \textit{Sol:} \texttt{0x001f} shares top 12 bits (\texttt{0000 0000 0001}) with \texttt{0x0010} ($48+12=60$ bits) $\implies \mathbf{\text{NH C}}$.
+    \item \textbf{OSPF Metric Overflow:} With reference bandwidth $100\text{ Mbps}$, what OSPF cost is assigned to $100\text{ Mbps}$, $1\text{ Gbps}$, and $40\text{ Gbps}$ links? If reference is raised to $400\text{ Gbps}$, recompute. \textit{Sol:} Old: $1, 1, 1$ (undistinguishable); New: $4000, 400, 10$.
+    \item \textbf{EIGRP Composite Metric:} Compute simplified EIGRP FD if $\text{min BW} = 100\text{ Mbps}$ ($\mathrm{BW\_term} = 10^7/10^5 = 100$) and $\sum \text{Delay} = 1500\,\mu\text{s}$ ($\mathrm{Dly\_term}=150$) with $K_1=K_3=1, K_2=K_4=K_5=0$: $\mathrm{FD} = 256 \times (100 + 150) = \mathbf{64{,}000}$.
+    \item \textbf{iBGP Full-Mesh Scaling:} An AS grows from $25$ to $100$ BGP speakers. By what factor do iBGP TCP sessions grow without Route Reflectors vs.\ with 2 redundant RRs? \textit{Sol:} Full mesh: $300 \to 4950$ ($16.5\times$); 2 RRs: $2(23)+1=47 \to 2(98)+1=197$ ($4.2\times$, $25\times$ fewer sessions).
+    \item \textbf{BGP Decision Tie-Break:} Route 1 (\texttt{LP=100, AS=[20,30], Origin=IGP, MED=50, iBGP, IGP=5}) vs.\ Route 2 (\texttt{LP=100, AS=[40,30], Origin=IGP, MED=40, eBGP, IGP=20}). Who wins? \textit{Sol:} Different neighbor ASes (20 vs.\ 40) $\implies$ Step 5 MED skipped! Step 6 picks eBGP $\implies$ \textbf{Route 2 wins}.
+    \item \textbf{Gao--Rexford Customer Cone:} AS $P$ has 2 customers $C_1, C_2$; $C_1$ has 3 stub customers; $C_2$ peers with $X$ (which has 4 customers). What is the size of AS $P$'s customer cone? \textit{Sol:} Only downhill $\text{p2c}$ edges count ($P \to C_1, C_2 \to 3\text{ stubs}$), excluding peer $X$ $\implies \{P, C_1, C_2, S_1, S_2, S_3\} = \mathbf{6\text{ ASes}}$.
+    \item \textbf{RPKI ROA Collision:} Prefix \texttt{192.0.2.0/24} has ROA1 $\langle \text{AS } 10, /24, \text{maxLen } 24 \rangle$ and ROA2 $\langle \text{AS } 20, /24, \text{maxLen } 24 \rangle$. What is ROV state for an announcement from AS 20? \textit{Sol:} \textbf{\texttt{Valid}} (RFC 6811 requires \textit{at least one} matching ROA).
+    \item \textbf{BGPsec Signature Count:} An \texttt{UPDATE} traverses $6$ ASes ($A_1 \to \dots \to A_6$). How many ECDSA verifications must $A_6$ run on receipt? \textit{Sol:} $5$ nested hop signatures ($A_1\to A_2$ through $A_5\to A_6$).
+    \item \textbf{SRv6 uSID Savings:} A 4-hop explicit path uses standard SRv6 (SRH 8B + $4 \times 16\text{ B}$) vs.\ single-address 16-bit uSID compression (no SRH). Compute header savings per 1280B packet. \textit{Sol:} $72\text{ B}$ reduced to $0\text{ B}$ extra header (beyond base 40B IPv6), saving $72 / 1392 = \mathbf{5.17\%}$ link bandwidth!
+    \item \textbf{Statistical Multiplexing (Binomial):} 20 users share $500\text{ Kbps}$, each bursts at $100\text{ Kbps}$ with $p=0.1$. How many users can circuit switching support, and what is $P(X > 5)$? \textit{Sol:} Circuit: $5$ users; Packet: $P(X \ge 6) = 1 - \sum_{k=0}^5 \binom{20}{k}(0.1)^k(0.9)^{20-k} \approx \mathbf{0.0113\ (1.13\%)}$.
+    \item \textbf{Dual Token Bucket:} Flow has $r=2\text{ Mbps}, b=10\text{ KB}$, peak $p=10\text{ Mbps}, M=1500\text{ B}$. Find max burst duration at rate $10\text{ Mbps}$ before rate throttles to $2\text{ Mbps}$. \textit{Sol:} $t^* = (b - M)/(p - r) = (80\text{ kb} - 12\text{ kb}) / 8000\text{ kbps} = \mathbf{8.5\text{ ms}}$.
+    \item \textbf{Tandem Network Calculus:} Two hops $(R_1=40\text{ Mbps}, T_1=1\text{ ms})$ and $(R_2=10\text{ Mbps}, T_2=2\text{ ms})$ serve flow $(b=50\text{ KB}, r=5\text{ Mbps})$. Find $D_{\max}$ and $B_{\max}$ at Hop 2. \textit{Sol:} $D_{\max} = (1+2) + \frac{400\text{ kb}}{10000\text{ kbps}} = \mathbf{43\text{ ms}}$; Hop 2 arrival burst $b_1 = 400 + 5000(0.001) = 405\text{ kb} \implies B_{2,\max} = 405 + 5000(0.002) = \mathbf{415\text{ kb}}$.
+    \item \textbf{TCP Reno vs.\ BDP:} Compute required packet loss $p$ for TCP Reno ($\mathrm{MSS}=1460\text{ B}, \mathrm{RTT}=100\text{ ms}$) to achieve $100\text{ Mbps}$. \textit{Sol:} $\sqrt{p} = \frac{1.22 \times 11680}{0.1 \times 10^8} = 0.001425 \implies \mathbf{p = 2.03 \times 10^{-6}}$.
+    \item \textbf{TCP BBR ProbeBW Cycle:} Over the 8-phase ProbeBW cycle $[1.25, 0.75, 1, 1, 1, 1, 1, 1]$, what is the average pacing gain? \textit{Sol:} $(1.25 + 0.75 + 6)/8 = \mathbf{1.00}$ (zero net queue drift!).
+    \item \textbf{DCTCP Threshold $K$:} Recommended $K \approx \frac{C \cdot \mathrm{RTT}}{7}$. On a $40\text{ Gbps}$ switch port with $\mathrm{RTT} = 100\,\mu\text{s}$ and $1500\text{-B}$ packets, compute $K$ in packets. \textit{Sol:} $\mathrm{BDP} = 40\times 10^9 \times 10^{-4} / 8 = 500\text{ KB} \approx 333\text{ pkts} \implies K \approx 333/7 \approx \mathbf{48\text{ packets}}$.
+    \item \textbf{QUIC vs.\ TCP Goodput:} A browser opens 6 HTTP/2 objects over 1 TCP socket vs.\ 6 HTTP/3 QUIC streams on a $100\text{ ms}$ RTT link when packet \#3 (Stream 1) drops. How long are Streams 2--6 stalled in TCP vs.\ QUIC? \textit{Sol:} TCP stalls Streams 2--6 for $\ge 1\text{ RTT} = \mathbf{100\text{ ms}}$; QUIC stalls them for $\mathbf{0\text{ ms}}$.
+    \item \textbf{Count-Min Sketch False Positive:} For total traffic $N = 10^7$ packets, $w = 2000, d = 5$, what error bound $\varepsilon$ and confidence $1-\delta$ hold? \textit{Sol:} $\varepsilon = e/2000 = \mathbf{0.00136}$ ($\le 13{,}600\text{ pkts}$), $\delta = e^{-5} = \mathbf{0.0067}$ ($99.33\%$ confidence).
+    \item \textbf{OpenFlow 1.3 Rule Reduction:} A switch enforces $500$ VLAN checks, $10{,}000$ IPv4 LPM routes, and $100$ L4 ACLs. Compare flat OF 1.0 vs.\ 3-table OF 1.3 rule counts. \textit{Sol:} OF 1.0 worst case $= 5\times 10^8$; OF 1.3 $= 500 + 10{,}000 + 100 = \mathbf{10{,}600}$ rules!
+    \item \textbf{OVS Megaflow Upcalls:} 50{,}000 short HTTPS connections arrive from 50{,}000 distinct client ports to \texttt{10.1.0.5:443} under rule \texttt{ipv4\_dst=10.1.0.0/24, tcp\_dst=443 -> output:2}. How many Netlink upcalls occur? \textit{Sol:} \textbf{Exactly 1 upcall} (first SYN creates wildcard Megaflow ignoring \texttt{srcIP} and \texttt{srcPort}; next 49{,}999 hit Tier 2!).
+    \item \textbf{Two-Phase TCAM Overhead:} A switch with $16{,}384$ TCAM entries currently holds $9{,}500$ active rules. Can Reitblatt's Two-Phase Update run safely on a full route replacement? \textit{Sol:} \textbf{No} ($2 \times 9500 = 19{,}000 > 16{,}384$); must use Dionysus DAG incremental updates!
+    \item \textbf{SWAN Transition Load:} Link $L$ ($10\text{ Gbps}$) carries Flow $A=6\text{ Gbps}$, Flow $B=3\text{ Gbps}$. We wish to swap $B$ out and move $C=4\text{ Gbps}$ in. Can it happen in 1 step? If not, give a 2-step congestion-free plan. \textit{Sol:} 1 step risks $6+3+4=13 > 10\text{ Gbps}$. Step 1: reduce/evict $B$ (load $6\text{ Gbps}$), Barrier; Step 2: admit $C=4\text{ Gbps}$ (total $10\text{ Gbps}$).
+    \item \textbf{P4 Stage Dependency:} Tables $T_1, T_2$ are independent; $T_3$ reads $T_1$ output; $T_4$ reads $T_2$ and $T_3$ outputs. Find minimum MAU stage depth. \textit{Sol:} Stage 0: $\{T_1, T_2\}$; Stage 1: $\{T_3\}$; Stage 2: $\{T_4\} \implies \mathbf{3\text{ stages}}$.
+    \item \textbf{VNF Placement Bottleneck:} Each vFirewall core handles $4\text{ Mpps}$, a PoP server has 16 cores, and ingress peak is $50\text{ Mpps}$. Minimum vFirewall instances? \textit{Sol:} $\lceil 50 / 4 \rceil = 13$ cores $\implies$ fits on \textbf{1 server} (leaving 3 cores for vRouter/OS).
+    \item \textbf{DPDK vs.\ Kernel Cycle Budget:} At $3.0\text{ GHz}$ CPU clock and $100\text{ Gbps}$ ($148.8\text{ Mpps}$), how many CPU clock cycles exist per packet on 1 core? \textit{Sol:} $3 \times 10^9 / 1.488 \times 10^8 \approx \mathbf{20.16\text{ cycles/packet}}$ (necessitating multi-core RSS + batching!).
+    \item \textbf{Fat-Tree Cable Count:} How many copper/optical cables connect switches to servers AND switches to switches in a $k=8$ Fat-Tree? \textit{Sol:} Hosts $= 8^3/4 = 128$ host-to-edge cables; Edge-to-Agg $= 8 \times 4 \times 4 = 128$; Agg-to-Core $= 8 \times 4 \times 4 = 128 \implies \mathbf{384\text{ cables total}}$.
+    \item \textbf{DCell Capacity:} $\mathrm{DCell}(k, n)$ with $n=4$ hosts per level-0 mini-switch: find host count $t_1$ and $t_2$. \textit{Sol:} $t_0 = n = 4$; $t_1 = t_0(t_0 + 1) = 4(5) = \mathbf{20}$; $t_2 = t_1(t_1 + 1) = 20(21) = \mathbf{420}$ hosts!
+    \item \textbf{CDN Consistent Hashing Variance:} With $N=8$ servers and $V=100$ virtual nodes/server, how many ring points exist, and what fraction of objects move when 1 server is added? \textit{Sol:} $800$ points; $\approx 1/9 = \mathbf{11.1\%}$ of keys migrate to the new 9th server.
+    \item \textbf{NDN PIT Sizing:} If a router sees $10\text{ Mpps}$ Interests with average RTT $50\text{ ms}$ and $20\%$ Interest aggregation, estimate concurrent PIT entries. \textit{Sol:} Little's Law: $0.8 \times 10^7\text{ Interests/s} \times 0.05\text{ s} = \mathbf{400{,}000\text{ PIT entries}}$.
+    \item \textbf{Pensieve QoE Delta:} Given $q(R_n) = \ln(R_n / 0.3)$, $\mu = 4.3$, bitrates $\{0.3, 1.2, 2.85\}$, compare $[1.2, 1.2]$ (0 stalls) vs.\ $[2.85, 0.3]$ ($0.8\text{ s}$ stall). \textit{Sol:} $[1.2, 1.2]$: $2\ln(4) = \mathbf{2.77}$; $[2.85, 0.3]$: $\ln(9.5)+0 - 4.3(0.8) - \ln(9.5) = \mathbf{-3.44}$.
+    \item \textbf{LEO vs.\ Subsea Fiber Break-Even:} Above what straight-line distance $d$ does a LEO shell at $h=550\text{ km}$ beat straight-line glass fiber ($n=1.47$, detour factor $1.0$)? \textit{Sol:} $(d + 2h)/c_0 < d/(c_0/1.47) \implies d + 1100 < 1.47 d \implies 0.47 d > 1100 \implies \mathbf{d > 2{,}340\text{ km}}$.
+    \item \textbf{PTP Clock Drift:} If a slave oscillator drifts at $20\text{ ppm}$ ($20\,\mu\text{s/s}$) and PTP \texttt{Sync} interval is $125\text{ ms}$ ($8\text{ Hz}$), what peak clock drift accumulates between syncs? \textit{Sol:} $20\,\mu\text{s/s} \times 0.125\text{ s} = 2.5\,\mu\text{s}$ (unless frequency-syntonized via SyncE/servo!).
+\end{enumerate}
+
+% ==============================================================================
+\section{Solutions to Extended Chapter Exercises 6 \& 7 (Ch.\ 2--32)}
+\label{sec:appC_ext_sols}
+% ==============================================================================
+
+\begin{enumerate}[start=193]
+    \item \textbf{Ch.\ 2 Ex.\ 6 (OSPF Areas):} Stub drops Type-5 LSAs; Totally Stubby drops Type-3 and Type-5 LSAs; NSSA permits Type-7 external LSAs converted to Type-5 at the ABR, cutting branch LSDB memory by $>80\%$.
+    \item \textbf{Ch.\ 2 Ex.\ 7 (LFA Downstream):} $d(S,D)=12$. $N_1$: $d(N_1,D)=6 < 12$ (\textbf{Qualifies}); $N_2$: $d(N_2,D)=13 \not< 12$ (fails Downstream, and $13 \not< 4+12=16$? Wait: $13 < 16$ satisfies normal LFA, fails strict Downstream!).
+    \item \textbf{Ch.\ 3 Ex.\ 6 (ADD-PATH):} Attaches a 4-byte Path ID to each NLRI so an RR advertises multiple diverse next-hop paths simultaneously instead of hiding non-best routes.
+    \item \textbf{Ch.\ 3 Ex.\ 7 (RIB Memory):} $950{,}000 \times (4 + 2) = \mathbf{5.7\text{ million}}$ candidate RIB paths in \texttt{Adj-RIB-In}.
+    \item \textbf{Ch.\ 4 Ex.\ 6 (95th Percentile Billing):} Top $5\%$ of $8640$ is $432$ discarded samples. Samples $1\text{--}400$ are $90\text{ Gbps}$; samples $401\text{--}500$ are $60\text{ Gbps}$, so the 433rd sample is $\mathbf{60\text{ Gbps}}$!
+    \item \textbf{Ch.\ 4 Ex.\ 7 (Large Community Route-Map):} Match \texttt{large-community-list} \texttt{65100:1:100} on export route-map to peers/providers; deny all else (valley-free).
+    \item \textbf{Ch.\ 5 Ex.\ 6 (Peer-Lock):} Forbids non-Tier-1 customers from announcing any \texttt{AS\_PATH} containing Tier-1 ASNs, blocking forged shortcuts and leaked Tier-1 tables.
+    \item \textbf{Ch.\ 5 Ex.\ 7 (/24 Filter Limit):} DFZ routers drop IPv4 prefixes longer than $/24$ to cap FIB explosion; thus victims cannot defend against a $/24$ hijack by announcing $/25$s globally.
+    \item \textbf{Ch.\ 6 Ex.\ 6 (Soft De-Pref Failure):} LPM selects $/24$ over $/22$ \textit{before} BGP \texttt{LOCAL\_PREF} is evaluated; only strict \texttt{Invalid} drops stop sub-prefix hijacks.
+    \item \textbf{Ch.\ 6 Ex.\ 7 (RRDP vs.\ rsync):} RRDP uses CDN-friendly HTTPS incremental XML deltas (\texttt{serial} updates) instead of CPU-heavy full-tree \texttt{rsync} crawls.
+    \item \textbf{Ch.\ 7 Ex.\ 6 (Flex-Algo):} Each Flex-Algo advertises its own SRv6 Locator prefix (\texttt{fcbb:bb01::/32}) and computes an independent SPF optimizing its custom metric (\texttt{min-delay} vs.\ IGP cost).
+    \item \textbf{Ch.\ 7 Ex.\ 7 (NDP Solicited-Node):} Limits multicast wakeup strictly to hosts sharing the last 24 bits of target IPv6 address instead of interrupting all hosts on the LAN.
+    \item \textbf{Ch.\ 8 Ex.\ 6 (IXP L2 Hygiene):} Prevents rogue customer bridges/routers from forming global L2 loops (STP) or hijacking default gateways across peers via rogue RAs.
+    \item \textbf{Ch.\ 8 Ex.\ 7 (Local vs.\ Remote Peering):} Local peering yields $< 2\text{ ms}$ RTT and full port isolation; Remote Peering adds $50\text{--}120\text{ ms}$ pseudowire RTT and shares reseller trunk fate.
+    \item \textbf{Ch.\ 9 Ex.\ 6 (Blind Mux Leftover):} $R_1 = 10 - 3 = \mathbf{7\text{ Mbps}}$; $T_1 = 2\text{ ms} + \frac{80\text{ kb} + 3000(0.002)}{7000\text{ kbps}} = 2 + 12.29 = \mathbf{14.29\text{ ms}}$.
+    \item \textbf{Ch.\ 9 Ex.\ 7 (FQ-CoDel Sojourn):} Measuring packet sojourn time in milliseconds automatically adapts queue depth across variable wireless rates where static byte limits fail.
+    \item \textbf{Ch.\ 10 Ex.\ 6 (Appenzeller $\sqrt{N}$):} $N = 10{,}000$ desynchronized TCP sawtooths reduce aggregate queue variance by $\sqrt{10{,}000} = 100\times$.
+    \item \textbf{Ch.\ 10 Ex.\ 7 (L4S DualQ):} Coupled probability ensures classic CUBIC flows achieve equal throughput in the classic queue while L4S ECT(1) flows enjoy $< 1\text{ ms}$ delay in the L4S queue.
+    \item \textbf{Ch.\ 11 Ex.\ 6 (QUIC Monotonic PNs):} Never reusing packet numbers lets ACK frames pinpoint whether the initial or retransmitted transmission triggered the ACK, eliminating Karn ambiguity.
+    \item \textbf{Ch.\ 11 Ex.\ 7 (QUIC Flow Control):} \texttt{MAX\_STREAM\_DATA} isolates per-tab memory; \texttt{MAX\_DATA} bounds total connection buffer across all streams.
+    \item \textbf{Ch.\ 12 Ex.\ 6 (Veriflow Scaling):} Multi-dimensional trie slices only the handful of Equivalence Classes intersecting the new rule, updating sub-graphs in $< 1\text{ ms}$.
+    \item \textbf{Ch.\ 12 Ex.\ 7 (Static + Active):} Minesweeper proves config correctness, while Pingmesh/INT detects firmware bugs, TCAM corruption, and silent optical gray failures.
+    \item \textbf{Ch.\ 13 Ex.\ 6 (HWM Telemetry):} Polling SNMP every 30s blurs away $200\,\mu\text{s}$ bursts; ASIC HWM latches peak per-ms queue depth directly in hardware.
+    \item \textbf{Ch.\ 13 Ex.\ 7 (Elastic vs.\ CMS):} Elastic Sketch isolates elephants exactly in an eviction table and summarizes mice in CMS, recovering full flow-size distribution cleanly.
+    \item \textbf{Ch.\ 14 Ex.\ 6 (OF Role \texttt{generation\_id}):} Switch rejects stale \texttt{FlowMod}s carrying a \texttt{generation\_id} older than the newly elected Master's monotonic ID.
+    \item \textbf{Ch.\ 14 Ex.\ 7 (In-Band Pinning):} Prevents a general flow-table flush from severing the switch's own TCP connection to port 6653.
+    \item \textbf{Ch.\ 15 Ex.\ 6 (Reactive Avg Latency):} $\overline{T} = (3.5\text{ ms} + 9 \times 0.001\text{ ms}) / 10 = \mathbf{0.351\text{ ms}}$.
+    \item \textbf{Ch.\ 15 Ex.\ 7 (Polling vs.\ FlowRemoved):} Active polling burdens CPU/control channel; \texttt{OFPFF\_SEND\_FLOW\_REM} pushes zero-overhead summaries upon flow expiration.
+    \item \textbf{Ch.\ 16 Ex.\ 6 (OVN DLR):} Executes L3 MAC rewrite + TTL decrement locally inside the source hypervisor's OVS before Geneve tunneling straight to the destination host.
+    \item \textbf{Ch.\ 16 Ex.\ 7 (OVS Conntrack):} \texttt{ct()} sends packet to Linux Netfilter tracking connection state, returning \texttt{ct\_state} bits for stateful Megaflow matching.
+    \item \textbf{Ch.\ 17 Ex.\ 6 (Dionysus Speedup):} Dispatches independent DAG updates asynchronously upon per-switch barriers instead of blocking on the slowest global switch.
+    \item \textbf{Ch.\ 17 Ex.\ 7 (Fibbing Failover):} Synthetic Type-5 LSA must yield lower total SPF cost than real exit; if Fibbing dies, OSPF LSA age-out restores default distributed routing safely.
+    \item \textbf{Ch.\ 18 Ex.\ 6 (B4 Bucket Quantization):} Switch ECMP hardware groups restrict bucket counts ($16$--$64$), requiring continuous LP ratios to round to small integer weights.
+    \item \textbf{Ch.\ 18 Ex.\ 7 (SD-WAN FEC):} Overhead $= 2/8 = \mathbf{25\%}$ ($1\text{ Mbps}$ parity, total $5\text{ Mbps}$); recovers up to \textbf{2 lost packets} per 10-packet block.
+    \item \textbf{Ch.\ 19 Ex.\ 6 (Multi-Pipe Tofino):} Registers are physically local to each 3.2T pipeline; symmetric hashing or port pinning keeps flow state on one pipe.
+    \item \textbf{Ch.\ 19 Ex.\ 7 (FPGA vs.\ PISA):} FPGAs offer flexible payload/crypto RTL at $100\text{--}400\text{ Gbps}$; PISA hits $25.6\text{ Tbps}$ for header-level match-action at lower cost/W.
+    \item \textbf{Ch.\ 20 Ex.\ 6 (\texttt{isValid()} Guard):} Reading invalid PHV slots yields uninitialized/stale bits from prior packets in hardware registers!
+    \item \textbf{Ch.\ 20 Ex.\ 7 (P4 \texttt{direct\_meter}):} Declare \texttt{direct\_meter<MeterColor>(MeterType.bytes) m;} inside table \texttt{meters = m;} and drop if \texttt{color == RED}.
+    \item \textbf{Ch.\ 21 Ex.\ 6 (NetLock):} Processes lock acquire/release queues in switch ASIC SRAM at $< 2\,\mu\text{s}$ without server OS context switches.
+    \item \textbf{Ch.\ 21 Ex.\ 7 (NetCache Stages):} $512\text{ B} = 4096\text{ bits} / 128\text{ b/stage} = 32$ stages (exceeds 12--20 ASIC stages $\implies$ keep $> 1\text{ KB}$ values on servers!).
+    \item \textbf{Ch.\ 22 Ex.\ 6 (NUMA Penalty):} Cross-socket DMA traverses UPI/PCIe bridges, saturating inter-socket memory bandwidth and inflating cache-miss stalls $> 40\%$.
+    \item \textbf{Ch.\ 22 Ex.\ 7 (VNFs vs.\ CNFs):} CNFs eliminate redundant guest kernels, booting in $< 500\text{ ms}$ with $3\text{--}5\times$ higher core density.
+    \item \textbf{Ch.\ 23 Ex.\ 6 (Cilium \texttt{SOCKHASH}):} Copies payload straight from sender socket buffer to receiver socket buffer in kernel, skipping TCP/IP/veth entirely.
+    \item \textbf{Ch.\ 23 Ex.\ 7 (\texttt{PERCPU\_HASH} vs.\ Global):} Per-CPU maps eliminate atomic spinlocks/cache-line bouncing across 32 XDP cores.
+    \item \textbf{Ch.\ 24 Ex.\ 6 (RFC 7938 BGP Clos):} Unique Rack ASNs + uniform Spine ASNs localize link flaps and use \texttt{AS\_PATH} loop checks to prevent valley bouncing automatically.
+    \item \textbf{Ch.\ 24 Ex.\ 7 (CONGA / LetFlow):} Re-hashes only across idle flowlet gaps ($> \Delta \mathrm{RTT}_{\max}$), avoiding TCP packet reordering.
+    \item \textbf{Ch.\ 25 Ex.\ 6 (Origin Shield):} Coalesces simultaneous misses at the edge and mid-tier shield so 200 PoP expirations trigger only 1--3 origin fetches.
+    \item \textbf{Ch.\ 25 Ex.\ 7 (S3-FIFO):} 1-hit wonders never earn \texttt{freq > 0} inside the $10\%$ Small queue and are evicted cleanly without touching the $90\%$ Main queue.
+    \item \textbf{Ch.\ 26 Ex.\ 6 (NDN Binary Search):} Binary search across component depth $l \in [1..L]$ resolves longest name match in $O(\log L)$ hash lookups.
+    \item \textbf{Ch.\ 26 Ex.\ 7 (Trust Schema vs.\ WebPKI):} Trust Schemas bind hierarchical namespace prefixes directly to authorized organizational keys via regex without trusting global CAs.
+    \item \textbf{Ch.\ 27 Ex.\ 6 (Config vs.\ SLA Drift):} Config drift = out-of-band CLI edits (caught via FIB snapshot diff); SLA drift = physical latency/loss breach (caught via INT/gNMI).
+    \item \textbf{Ch.\ 27 Ex.\ 7 (PGA Commutativity):} \texttt{[FW] -> [NAT]} behaves differently from \texttt{[NAT] -> [FW]} (internal vs.\ translated IPs); PGA enforces ordered composition.
+    \item \textbf{Ch.\ 28 Ex.\ 6 (Kitsune Damping):} Incremental $2^{-\lambda \Delta t}$ exponentially weighted counters require constant $O(1)$ RAM per flow key without packet buffers.
+    \item \textbf{Ch.\ 28 Ex.\ 7 (Base-Rate Precision):} Out of $10^6$ flows: $100$ true attacks ($\approx 99$ TP) and $999{,}900$ benign ($1\%$ FP $\approx 9{,}999$ FP) $\implies$ Precision $= 99 / (99 + 9999) \approx \mathbf{0.98\%}$!
+    \item \textbf{Ch.\ 29 Ex.\ 6 (Sim-to-Real):} Training over diverse Mahimahi trace episodes prevents policies from memorizing unrealistic constant-RTT synthetic simulators.
+    \item \textbf{Ch.\ 29 Ex.\ 7 (Orca Clamp):} Bounding $\alpha_t \in [-1, +1]$ constrains $\mathrm{cwnd}$ within $[0.5\times, 2\times]$ of baseline CUBIC, preventing starvation or runaway explosion.
+    \item \textbf{Ch.\ 30 Ex.\ 6 (1+1 vs.\ Mesh):} 1+1 sends duplicate optical power continuously ($< 50\text{ ms}$ protection, $2\times$ wavelengths); Mesh shares backup $\lambda$s at $50\text{--}200\text{ ms}$ restoration.
+    \item \textbf{Ch.\ 30 Ex.\ 7 (7.2x Fronthaul):} Splits PHY timing-critical IQ samples over Ethernet between RU and DU requiring $< 100\,\mu\text{s}$ latency and $\pm 1.5\,\mu\text{s}$ PTP sync.
+    \item \textbf{Ch.\ 31 Ex.\ 6 (PDP vs.\ PEP):} PDP computes dynamic authorization policy decisions; PEP (Envoy/Cilium/SASE) enforces allow/drop inline on packets.
+    \item \textbf{Ch.\ 31 Ex.\ 7 (Short-Lived SVIDs):} Hourly rotated SPIFFE certificates limit stolen-credential blast radius without brittle CRL/OCSP revocation overhead.
+    \item \textbf{Ch.\ 32 Ex.\ 6 (BMCA Failover):} If GPS GM loses lock, its \texttt{ClockClass} degrades from 6, causing switches to deterministically promote the next-best atomic GM.
+    \item \textbf{Ch.\ 32 Ex.\ 7 (No-Wait TSN):} Staggered gate-open offsets $\phi_i$ match exact link propagation + switch residence times so frames never encounter an occupied express queue.
+\end{enumerate}
+
+% ==============================================================================
+\section{Advanced Multi-Step Synthesis Problems (Problems 255--278)}
+\label{sec:appC_synthesis}
+% ==============================================================================
+
+\begin{enumerate}[start=255]
+    \item \textbf{End-to-End Delay + Serialization:} A 1500B packet traverses 3 switches over $100\text{ Mbps}$ links ($200\text{ km}$ total fiber at $2\times 10^8\text{ m/s}$, store-and-forward, $50\,\mu\text{s}$ queue per switch). Total delay? \textit{Sol:} $T_{\mathrm{trans}} = 12000 / 10^8 = 120\,\mu\text{s}$ per hop (4 transmissions = $480\,\mu\text{s}$) + $T_{\mathrm{prop}} = 2\times 10^5 / 2\times 10^8 = 1000\,\mu\text{s}$ + $150\,\mu\text{s}$ queue $= \mathbf{1.63\text{ ms}}$.
+    \item \textbf{CIDR Disaggregation Boundary:} How many $/24$ routes result if an ISP deaggregates \texttt{192.0.0.0/18} completely? \textit{Sol:} $2^{24-18} = 2^6 = \mathbf{64}$ $/24$ prefixes.
+    \item \textbf{OSPF Area Count Scaling:} If an enterprise backbone has 600 routers in a flat Area 0 vs.\ 10 areas of 60 routers, estimate reduction in per-router SPF work ($O(E \log V)$). \textit{Sol:} $600 \log_2 600 \approx 5537$ vs.\ $60 \log_2 60 \approx 354$ ($\sim \mathbf{15.6\times}$ SPF CPU speedup).
+    \item \textbf{BGP 11-Step Tie-Break:} Two eBGP paths from neighbor AS 400 have identical \texttt{LP=100}, \texttt{AS\_PATH=[400, 100]}, \texttt{Origin=IGP}, \texttt{MED=0}, \texttt{Age=12h} vs.\ \texttt{Age=2h}, Router IDs \texttt{9.9.9.9} vs.\ \texttt{1.1.1.1}. Winner? \textit{Sol:} Step 9 (oldest eBGP route, when deterministic-router-id compare is off) picks \textbf{12h} path; if \texttt{bestpath compare-routerid} is on, Step 10 picks \texttt{1.1.1.1}.
+    \item \textbf{Gao--Rexford Peer Loop Check:} AS $A$ peers with $B$, $B$ is a customer of $C$, $C$ peers with $D$. Can $A$ reach $D$ via $A - B - C - D$? \textit{Sol:} Path is $\text{p2p} \to \text{c2p} \to \text{p2p}$: \textbf{No!} Violates Valley-Free Theorem ($B$ cannot advertise peer $A$ up to provider $C$, and $C$ cannot forward customer route $B$? Actually $C$ CAN advertise customer $B$ to peer $D$, wait: $B$ never exported peer $A$ to provider $C$!).
+    \item \textbf{RPKI ROA Collision \& Strict Drop:} Prefix \texttt{10.10.0.0/22} has ROA $\langle \text{AS } 50, /22, \text{maxLen } 22\rangle$. Attacker AS 99 announces \texttt{10.10.1.0/24} with forged path \texttt{[99, 50]}. What is ROV verdict? \textit{Sol:} Origin is \texttt{50}, BUT prefix length $24 > \mathrm{maxLen}\ 22 \implies$ \textbf{\texttt{Invalid}} (dropped!).
+    \item \textbf{SRv6 MTU Check:} Inner TCP payload $= 1400\text{ B}$ + 20B TCP + 40B inner IPv6 + 40B outer IPv6 + 40B SRH (2 SIDs). Fits in $1500\text{ B}$ Ethernet MTU? \textit{Sol:} $1400+20+40+40+40 = 1540\text{ B} > 1500\text{ B}$ (\textbf{Exceeds MTU}; requires reducing TCP MSS to $1360\text{ B}$ or using uSIDs!).
+    \item \textbf{IXP Savings Break-Even:} Transit costs \$0.50/Mbps; a 100G IXP port costs \$2,500/mo fixed. Minimum Gbps offloaded onto the IXP port to break even? \textit{Sol:} $2500 / 0.50 = 5{,}000\text{ Mbps} = \mathbf{5\text{ Gbps}}$ ($5\%$ of port capacity!).
+    \item \textbf{Network Calculus Shaper Burst:} A greedy source transmits at $p = 50\text{ Mbps}$ into a token bucket shaper $(r=10\text{ Mbps}, b=20\text{ KB})$. What is the max shaper queue backlog if burst lasts $10\text{ ms}$? \textit{Sol:} Arrived $= 500\text{ kb}$, Departed $= b + r(0.01) = 160 + 100 = 260\text{ kb} \implies$ Backlog $= 500 - 260 = \mathbf{240\text{ kb}\ (30\text{ KB})}$.
+    \item \textbf{TCP CUBIC vs.\ Reno Window:} At $100\text{ Gbps}, 100\text{ ms}$ RTT ($\mathrm{MSS}=1460\text{ B}$), how many RTTs does Reno take to recover from $0.5 W_{\max}$ to $W_{\max} = 856{,}164$ segments? \textit{Sol:} $428{,}082$ RTTs $= 42{,}808\text{ s} \approx \mathbf{11.9\text{ hours}}$!
+    \item \textbf{TCP BBR Buffer Drain Time:} During BBR \texttt{Startup} ($2.89\times$ gain), queue builds to $\approx 1.89\,\mathrm{BDP}$. How long does \texttt{Drain} (pacing $1/2.89 \approx 0.346 \cdot \mathrm{BtlBw}$, net drain rate $0.654 \cdot \mathrm{BtlBw}$) take to clear the queue? \textit{Sol:} $1.89\,\mathrm{BDP} / (0.654\,\mathrm{BtlBw}) \approx \mathbf{2.89\,\mathrm{RTprop}}$.
+    \item \textbf{QUIC 0-RTT Bandwidth:} Client has $\mathrm{RTT}=60\text{ ms}$ and downloads a $3\text{ KB}$ JSON API response. Compare total latency (handshake + request + response) for TCP+TLS 1.3 vs.\ QUIC 0-RTT. \textit{Sol:} TCP+TLS 1.3: $2\text{ RTT (setup)} + 1\text{ RTT (data)} = \mathbf{180\text{ ms}}$; QUIC 0-RTT: $0 + 1\text{ RTT} = \mathbf{60\text{ ms}}$ ($3\times$ faster!).
+    \item \textbf{HSA Header Space Algebra:} In 5-bit space, find $(10\times 1\times) \cap (\times 01\times 0)$. \textit{Sol:} Bitwise intersection: \texttt{1 \& x = 1}, \texttt{0 \& 0 = 0}, \texttt{x \& 1 = 1}, \texttt{1 \& x = 1}, \texttt{x \& 0 = 0} $\implies \mathbf{10110}$.
+    \item \textbf{Count-Min Sketch Error Probability:} How many hash rows $d$ are needed to drop CMS failure probability $\delta$ from $0.01$ to $10^{-6}$? \textit{Sol:} $d = \lceil \ln(10^6) \rceil = \lceil 13.815 \rceil = \mathbf{14\text{ rows}}$ ($2.8\times$ memory for $10{,}000\times$ higher confidence!).
+    \item \textbf{OpenFlow Group Table Failover:} Switch $S_1$ has 100{,}000 L3 routes pointing to \texttt{INDIRECT} Group 10, which points to \texttt{FAST\_FAILOVER} Group 20 (\texttt{port 1} primary, \texttt{port 2} backup). When \texttt{port 1} fiber cuts, how many \texttt{FlowMod}s must controller send? \textit{Sol:} \textbf{Zero (\texttt{0}) \texttt{FlowMod}s!} Switch dataplane flips Group 20 to \texttt{port 2} locally in $< 5\text{ ms}$.
+    \item \textbf{OVS Megaflow Cardinaility:} 10{,}000 VMs share 50 security groups. If OVS did not wildcard \texttt{tcp\_src}, how many EMC slots are needed per second at $5{,}000\text{ conn/s}$? \textit{Sol:} $> 5{,}000$ new rules/sec thrashing the 8{,}192-slot EMC; Megaflows compress all 10{,}000 connections into $\sim 50$ kernel TSS entries!
+    \item \textbf{Reitblatt Update Memory:} A Tofino switch holds $40{,}000$ LPM rules out of $65{,}536$ TCAM capacity. Can Two-Phase Update replace all $40{,}000$ rules atomically? \textit{Sol:} \textbf{No} ($80{,}000 > 65{,}536$); partition into two $20{,}000$-prefix batches or use Dionysus DAG ordering.
+    \item \textbf{B4 Link Utilization Gain:} Upgrading a $4\times 100\text{ Gbps}$ WAN corridor from $35\%$ distributed utilization to $95\%$ B4 utilization avoids buying how many extra $100\text{ Gbps}$ links for $380\text{ Gbps}$ demand? \textit{Sol:} At $35\%$, need $\lceil 380 / 35 \rceil = 11$ links; at $95\%$, need $\mathbf{4\text{ links}}$ (saving \textbf{7 long-haul 100G links}!).
+    \item \textbf{PISA PHV Bit Efficiency:} Pack 2 MACs ($96\text{ b}$), 2 IPv4s ($64\text{ b}$), 2 TCP ports ($32\text{ b}$), and 1 INT hop ($112\text{ b}$) into 32b/16b/8b PHV containers. Minimum total bits? \textit{Sol:} $96 + 64 + 32 + 112 = \mathbf{304\text{ bits}}$ ($< 8\%$ of a $4096\text{-bit}$ PHV bus!).
+    \item \textbf{SwitchML Throughput Gain:} 16 workers send $100\text{ MB}$ gradient tensors over $100\text{ Gbps}$ links. Time per AllReduce iteration under Ring-AllReduce vs.\ SwitchML? \textit{Sol:} Ring sends $2(15/16) \times 100\text{ MB} = 187.5\text{ MB}$ at $100\text{ Gbps} \approx 15\text{ ms}$ (+ $30$ hop RTTs); SwitchML sends $100\text{ MB}$ up + $100\text{ MB}$ multicast down overlapping full duplex in $\approx \mathbf{8\text{ ms}}$!
+    \item \textbf{DPDK Batching Amortization:} Processing 1 packet takes $120\text{ ns}$ cache miss per descriptor; batching 32 packets amortizes descriptor fetch to $15\text{ ns/pkt}$. Core rate? \textit{Sol:} $1 / 15\text{ ns} \approx \mathbf{66.7\text{ Mpps}}$ vs.\ $8.3\text{ Mpps}$ unbatched!
+    \item \textbf{Fat-Tree Oversubscription:} What is the oversubscription ratio if a $k=16$ Pod Edge switch connects 12 servers (instead of 8) down and 4 uplinks up? \textit{Sol:} $12 : 4 = \mathbf{3:1}$ oversubscribed.
+    \item \textbf{NDN Cache Hit Bandwidth Savings:} A Zipf cache at an ISP edge absorbs $75\%$ of requests for a $40\text{ Gbps}$ video stream. Upstream peering savings? \textit{Sol:} $0.75 \times 40 = \mathbf{30\text{ Gbps}}$ saved.
+    \item \textbf{White Rabbit vs.\ PTP Budget:} A 5G TDD boundary allows $\pm 1.5\,\mu\text{s}$ total error across 10 switch hops. Max per-hop uncompensated asymmetry allowed? \textit{Sol:} $10 \times (\Delta / 2) \le 1.5\,\mu\text{s} \implies \Delta_{\mathrm{hop}} \le \mathbf{300\text{ ns}}$ ($< 60\text{ m}$ fiber difference!).
+\end{enumerate}
+
+% ==============================================================================
+\section{Deep Quantitative Calculation Drills (Problems 279--308)}
+\label{sec:appC_deep_quant}
+% ==============================================================================
+
+\begin{enumerate}[start=279]
+    \item \textbf{Multi-Bit Stride Memory Calculation:} A 2-level multibit trie uses stride $16$ at level 1 and stride $8$ at level 2 (covering $/24$ routes, 4B/entry). What is the root memory plus memory for 500 populated level-2 nodes? \textit{Sol:} Root $= 2^{16} \times 4\text{ B} = 256\text{ KiB}$; Level 2 $= 500 \times 2^8 \times 4\text{ B} = 500\text{ KiB} \implies \mathbf{756\text{ KiB}}$.
+    \item \textbf{IPv6 SLAAC EUI-64 Synthesis:} Convert MAC \texttt{00:1a:2b:3c:4d:5e} under prefix \texttt{2001:db8:1::/64} into its SLAAC IPv6 address (flip 7th universal/local bit). \textit{Sol:} First byte \texttt{0x00} $\oplus$ \texttt{0x02} = \texttt{0x02}, insert \texttt{ff:fe} in middle $\implies$ \texttt{2001:db8:1::\allowbreak 021a:2bff:\allowbreak fe3c:4d5e}.
+    \item \textbf{OSPF Dijkstra Tie-Break:} Two equal-cost paths $S \to A \to D$ (cost 10) and $S \to B \to D$ (cost 10) exist in Area 0. What does OSPF install in the FIB? \textit{Sol:} Both next hops $\{A, B\}$ via ECMP (up to \texttt{maximum-paths}).
+    \item \textbf{BGP Route Reflector Cluster Loop:} RR1 (Cluster 10) sends a route to RR2 (Cluster 10, same cluster ID!). What does RR2 do? \textit{Sol:} Sees its own Cluster ID \texttt{10} inside \texttt{CLUSTER\_LIST} and drops the update immediately!
+    \item \textbf{Gao--Rexford Customer Cone Counting:} AS 10 is Tier-1; AS 10 has customers $\{20, 30\}$; AS 20 has customer $\{40\}$ and peer $\{50\}$; AS 50 has customer $\{60\}$. List AS 10's customer cone. \textit{Sol:} $\{10, 20, 30, 40\}$ ($4$ ASes; AS 50 \& 60 are excluded across the peer edge).
+    \item \textbf{Pakistan--YouTube Sub-Prefix Math:} Victim announces \texttt{/22} ($1024$ IPs); hijacker announces \texttt{/24} ($256$ IPs) covering the web VIP. What fraction of VIPs are hijacked? \textit{Sol:} \textbf{$100\%$ of VIP traffic} inside the \texttt{/24}!
+    \item \textbf{RPKI RTR Bandwidth:} $500{,}000$ IPv4 VRPs at $20\text{ bytes/PDU}$ plus $100{,}000$ IPv6 VRPs at $32\text{ bytes/PDU}$ sync on initial \texttt{Reset Query}. Total payload size? \textit{Sol:} $10\text{ MB} + 3.2\text{ MB} = \mathbf{13.2\text{ MB}}$ ($\approx 1\text{ s}$ over 100M link).
+    \item \textbf{BGPsec Update Bloat:} If each ECDSA P-256 signature adds $72\text{ bytes}$ plus $8\text{ B}$ metadata ($80\text{ B/hop}$), find \texttt{BGPsec\_PATH} size for a 5-AS path. \textit{Sol:} $4 \times 80 = \mathbf{320\text{ bytes}}$ per prefix announcement.
+    \item \textbf{SRv6 Link MTU Efficiency:} With 3 128-bit SIDs in SRH ($8 + 48 = 56\text{ B}$) + 40B outer IPv6, total overhead is $96\text{ B}$. Find payload efficiency for $1400\text{-B}$ inner packets. \textit{Sol:} $1400 / 1496 = \mathbf{93.58\%}$.
+    \item \textbf{IXP Route Server RAM Savings:} 600 peers each receive $100{,}000$ routes. Compare naive per-peer Loc-RIB ($600 \times 100\text{K}$) vs.\ shared master table ($100\text{K}$ + pointers). \textit{Sol:} $60\text{M}$ full route structs vs.\ $100\text{K}$ unique entries ($\sim 50\times$ RAM reduction).
+    \item \textbf{Token Bucket Peak Shaper:} Dual-rate shaper $(r=5\text{ Mbps}, b=50\text{ KB}, p=25\text{ Mbps}, M=1500\text{ B})$. Compute burst duration $t^*$ at $25\text{ Mbps}$. \textit{Sol:} $(400\text{ kb} - 12\text{ kb}) / (25{,}000 - 5{,}000) = \mathbf{19.4\text{ ms}}$.
+    \item \textbf{Network Calculus 4-Hop Delay:} Flow $(b=10\text{ KB}, r=1\text{ Mbps})$ traverses 4 hops with $(R=10\text{ Mbps}, T=1\text{ ms})$ each. Tight $D_{\max}$? \textit{Sol:} $4(1\text{ ms}) + \frac{80\text{ kb}}{10{,}000\text{ kbps}} = 4 + 8 = \mathbf{12\text{ ms}}$.
+    \item \textbf{WFQ Virtual Finish Time:} Link $10\text{ Mbps}$, 2 queues $w_1=0.8, w_2=0.2$, arrival at $t=0$ of $1000\text{-B}$ ($8000\text{-b}$) packets simultaneously. Compute $F_1$ and $F_2$. \textit{Sol:} $F_1 = 8000/0.8 = 10{,}000$; $F_2 = 8000/0.2 = 40{,}000$ (Queue 1 transmits first 4 packets before Queue 2 transmits 1!).
+    \item \textbf{TCP Reno vs.\ CUBIC Loss Tolerance:} For $10\text{ Gbps}$, $\mathrm{RTT}=80\text{ ms}$, $\mathrm{MSS}=1460\text{ B}$ ($\mathrm{BDP} \approx 68{,}493$ pkts), compare max loss $p$ for Reno vs.\ CUBIC. \textit{Sol:} Reno: $p \approx (\frac{1.22 \times 11680}{0.08 \times 10^{10}})^2 \approx 3.17\times 10^{-10}$; CUBIC tolerates $\sim 100\times$ higher loss ($p \sim 10^{-7}$).
+    \item \textbf{BBR \texttt{ProbeRTT} Duty Cycle:} Every $10\text{ s}$, BBR drops inflight to $4\text{ packets}$ for $200\text{ ms}$. Max steady-state throughput overhead of \texttt{ProbeRTT}? \textit{Sol:} $0.2 / 10 = \mathbf{2\%}$ max cycle share.
+    \item \textbf{DCTCP $\alpha$ Convergence:} Starting from $\alpha=0$, $F=1.0$ (100\% ECN marks) with $g = 1/16$, what is $\alpha$ after 2 RTTs? \textit{Sol:} RTT 1: $1/16 = 0.0625$; RTT 2: $(15/16)(0.0625) + 0.0625 = \mathbf{0.121}$.
+    \item \textbf{QUIC 3x Amplification Guard:} Client sends a $1200\text{-B}$ \texttt{Initial} packet from an unverified IP. Maximum bytes server may transmit before validating client IP? \textit{Sol:} $3 \times 1200 = \mathbf{3{,}600\text{ bytes}}$.
+    \item \textbf{HSA Ternary Difference:} Compute $(1\times 10) \setminus (11\times 0)$. \textit{Sol:} Only \texttt{1010} remains ($\mathbf{1010}$).
+    \item \textbf{HyperLogLog Standard Error:} Desired standard error is $\le 1.0\%$. Minimum number of registers $m = 2^p$ required? \textit{Sol:} $1.04 / \sqrt{m} \le 0.01 \implies \sqrt{m} \ge 104 \implies m \ge 10{,}816 \implies m = 2^{14} = \mathbf{16{,}384}$ registers ($12\text{ KiB}$).
+    \item \textbf{OpenFlow Table Scaling:} 200 tenants $\times$ 50 subnets $\times$ 40 ACL ports. Compare flat OF 1.0 vs.\ 3-table OF 1.3 rules. \textit{Sol:} Flat: $400{,}000$; 3-table: $200 + 50 + 40 = \mathbf{290}$ rules ($1379\times$ smaller!).
+    \item \textbf{OVS Megaflow Upcall Rate:} A port scanner sends $10{,}000$ SYNs to 10{,}000 distinct destination ports (\texttt{tcp\_dst=1..10000}) matching a broad \texttt{ipv4\_dst=10.0.0.0/24 -> DROP} rule (no higher port rules!). How many upcalls occur? \textit{Sol:} \textbf{1 upcall!} Because no L4 rule exists in OpenFlow tables, OVS wildcards \texttt{tcp\_dst} in the Megaflow too!
+    \item \textbf{Google B4 CAPEX Savings:} Replacing 12 leased 100G transpacific wavelengths running at $33\%$ utilization with B4 at $92\%$ utilization frees how many 100G wavelengths? \textit{Sol:} Demand $= 12 \times 33 = 396\text{ Gbps} \implies \lceil 396 / 92 \rceil = 5$ wavelengths needed (saves \textbf{7 wavelengths}!).
+    \item \textbf{SWAN Scratch Trade-Off:} On a $40\text{ Gbps}$ link with $10\%$ scratch, max steady-state allocated flow is $36\text{ Gbps}$. If Flow $X=18\text{G}$ leaves while Flow $Y=18\text{G}$ enters concurrently, does peak transient load exceed $40\text{G}$? \textit{Sol:} $18 + 18 = 36\text{G} \le 40\text{G}$ (safe in 1 step? Actually if existing $A=18\text{G}$ stays + $X=18\text{G}$ + $Y=18\text{G} \implies 54\text{G} > 40\text{G}$, so SWAN splits $X/Y$ into $4\text{G}$ micro-steps!).
+    \item \textbf{P4 ASIC Clock Budget:} At $1.25\text{ GHz}$ single-pipe clock, how many packets/sec per pipeline? For 4 pipelines? \textit{Sol:} $1.25\text{ Bpps/pipe} \implies \mathbf{5.0\text{ Bpps}}$ across 4 pipes!
+    \item \textbf{SwitchML Precision:} Converting FP32 gradients into 16-bit vs.\ 32-bit fixed-point doubles packet payload density. How many 32-bit ints fit in a $256\text{-B}$ gradient payload? \textit{Sol:} $256 / 4 = \mathbf{64}$ gradient elements per packet.
+    \item \textbf{NFV Server Consolidation:} 8 proprietary firewalls peaking at $20\%$ utilization each at different times (peak combined $45\%$) consolidate onto shared NFVI. Minimum server capacity reduction? \textit{Sol:} $8$ dedicated boxes $\to$ $4$ shared servers ($50\%+$ CAPEX cut).
+    \item \textbf{eBPF XDP Cache Budget:} At $30\text{ Mpps/core}$ on a $3.0\text{ GHz}$ CPU, what is the cycle budget per packet? \textit{Sol:} $3 \times 10^9 / 30 \times 10^6 = \mathbf{100\text{ cycles/packet}}$.
+    \item \textbf{Clos 5-Stage (F16-like) Scaling:} Using 16-port switches in a 3-stage Fat-Tree supports $16^3/4 = 1024$ hosts. How many hosts does a 5-stage Clos built from 32-port switches support? \textit{Sol:} $32 \times (16)^4 / 2$ scale $\implies (k/2)^4 \times 2 = \mathbf{131{,}072}$ ports (or $65{,}536$ servers with 2 uplinks)!
+    \item \textbf{CDN Anycast PoP Outage:} 10 global PoPs absorb a $1\text{ Tbps}$ DDoS equally ($100\text{ Gbps}$ each). If 2 PoPs go offline for maintenance, what load hits each remaining PoP? \textit{Sol:} $1000 / 8 = \mathbf{125\text{ Gbps/PoP}}$ ($+25\%$).
+    \item \textbf{TSN Guard Band Cycle Overhead:} On a $1\text{ Gbps}$ link with $250\,\mu\text{s}$ TSN cycle, compare $12.18\,\mu\text{s}$ guard band (no preemption) vs.\ $1.12\,\mu\text{s}$ (802.1Qbu preemption) efficiency. \textit{Sol:} Overhead drops from $4.87\%$ to $\mathbf{0.45\%}$ per cycle!
+\end{enumerate}
+
+% ==============================================================================
+\section{Conceptual Misconceptions \& True/False Justification Bank (Items 309--338)}
+\label{sec:appC_tf}
+% ==============================================================================
+
+\begin{enumerate}[start=309]
+    \item \textit{``IPv6 removes the IP header checksum because optical fibers never corrupt bits.''} \textbf{False.} Link-layer CRC (Ethernet FCS) and L4 TCP/UDP pseudo-header checksums already cover frame and endpoint integrity; dropping IPv6's header checksum simply eliminates redundant hop-by-hop recomputation when Hop Limit decrements.
+    \item \textit{``OSPF routers in Area 1 store the full Type-1 Router LSAs of routers inside Area 2.''} \textbf{False.} Type-1/2 LSAs never cross ABR boundaries; Area 1 routers only receive summarized Type-3 LSAs across Area 0.
+    \item \textit{``In EIGRP DUAL, any neighbor offering a shorter total path than FD can be a Feasible Successor.''} \textbf{False.} Only a neighbor whose \textit{Reported Distance} satisfies $\mathrm{RD}_v < \mathrm{FD}_u$ guarantees loop freedom without diffusing queries.
+    \item \textit{``BGP always selects the path with the shortest \texttt{AS\_PATH}.''} \textbf{False.} Local \texttt{WEIGHT} (Step 0) and \texttt{LOCAL\_PREF} (Step 1) unconditionally override \texttt{AS\_PATH} length (Step 3).
+    \item \textit{``An AS running Gao--Rexford policies will happily transit traffic between two settlement-free peers if paid extra.''} \textbf{False.} Under settlement-free peering, exporting routes learned from Peer A to Peer B violates the Valley-Free export invariant.
+    \item \textit{``Deploying RPKI Route Origin Validation (ROV) stops all BGP hijacks and route leaks.''} \textbf{False.} ROV validates origin ASN and maxLength only; it cannot stop Type-3 AS-Path forgery or RFC 7908 valley-violating route leaks (which require BGPsec/ASPA/OTC).
+    \item \textit{``An IXP Route Server modifies the BGP \texttt{NEXT\_HOP} attribute to its own IP address.''} \textbf{False.} Transparent IXP Route Servers leave \texttt{NEXT\_HOP} set to the advertising peer's IP and strip their own ASN so data traffic flows directly across the Layer-2 switch.
+    \item \textit{``Traffic shaping drops excess burst packets immediately to avoid adding delay.''} \textbf{False.} Policing drops/remarks bursts with zero queuing delay; shaping buffers and smooths bursts at the cost of queueing delay.
+    \item \textit{``Steady-state TCP Reno always achieves 75\% bottleneck link utilization.''} \textbf{False.} With router buffer $B \ge \mathrm{BDP}$, TCP achieves $100\%$ utilization because $W_{\max}/2 = \mathrm{BDP}$ keeps the pipe saturated while the queue drains.
+    \item \textit{``HTTP/2 over TCP eliminates Head-of-Line blocking at both application and transport layers.''} \textbf{False.} HTTP/2 fixes application-layer HoL, yet a single lost TCP packet stalls all multiplexed streams inside the OS kernel socket buffer (solved only by QUIC).
+    \item \textit{``Veriflow verifies router OSPF and BGP configuration files offline.''} \textbf{False.} Batfish/Minesweeper verify control-plane configs; Veriflow checks real-time SDN OpenFlow \texttt{FlowMod} data-plane rules incrementally.
+    \item \textit{``Standard \texttt{traceroute} reveals true physical paths across ECMP fabrics.''} \textbf{False.} Varying UDP destination ports changes 5-tuple ECMP hashes per hop, mixing distinct parallel paths unless Paris Traceroute holds the 5-tuple fixed.
+    \item \textit{``OpenFlow 1.3 forwards unmatched packets to the SDN controller by default.''} \textbf{False.} OpenFlow 1.3 drops unmatched packets silently unless the controller explicitly installs a priority-0 table-miss rule.
+    \item \textit{``Every incoming packet in Open vSwitch traverses \texttt{ovs-vswitchd} in user space.''} \textbf{False.} Only the first packet of an unseen Megaflow triggers a Netlink upcall; $99\%+$ of packets hit Tier-1 EMC or Tier-2 kernel Megaflows.
+    \item \textit{``Reitblatt Two-Phase SDN updates require zero extra TCAM space.''} \textbf{False.} Temporarily maintaining both version $v$ and $v+1$ rules consumes $2\times$ TCAM entries during transition.
+    \item \textit{``Microsoft SWAN allows $100\%$ link utilization during live tunnel transitions.''} \textbf{False.} SWAN reserves $10\%$ scratch headroom so intermediate $T$-step states stay congestion-free under asynchronous rule writes.
+    \item \textit{``A P4 ingress pipeline can directly read exact switch egress queue depth.''} \textbf{False.} Queuing occurs inside the Traffic Manager \textit{after} Ingress; queue depth (\texttt{enq\_qdepth}) is only visible in the Egress pipeline.
+    \item \textit{``P4\textsubscript{16} switch ASICs support unbounded \texttt{while} loops and IEEE-754 floating-point ALUs.''} \textbf{False.} PISA pipelines enforce fixed clock budgets (no unbounded loops in MAUs, integer-only ALUs).
+    \item \textit{``NetCache stores terabytes of cold objects inside switch ASIC SRAM.''} \textbf{False.} Switch SRAM holds only tens of megabytes ($\sim 10\text{K--}64\text{K}$ hot Zipfian items), redirecting cold reads and writes to backend servers.
+    \item \textit{``Deploying NFV automatically requires deploying an OpenFlow SDN controller.''} \textbf{False.} NFV (virtualizing middleboxes on COTS servers) and SDN (disaggregating forwarding control) are independent yet synergistic.
+    \item \textit{``eBPF/XDP requires allocating a kernel \texttt{sk\_buff} structure before dropping a packet.''} \textbf{False.} Native XDP executes inside the NIC driver RX ring \textit{ahead} of \texttt{sk\_buff} allocation.
+    \item \textit{``A $k$-ary Fat-Tree requires more expensive high-radix core switches than edge switches.''} \textbf{False.} All $\frac{5}{4}k^2$ switches in a $k$-ary Fat-Tree are identical uniform $k$-port commodity switches.
+    \item \textit{``Consistent Hashing forces $90\%$ of keys to remap when 1 out of 10 servers fails.''} \textbf{False.} Modulo hashing remaps $\sim 90\%$; Consistent Hashing remaps only $\approx 1/10 = 10\%$.
+    \item \textit{``NDN Data packets require a destination consumer IP address to return along the reverse path.''} \textbf{False.} NDN routers match returning Data packets against breadcrumb state stored in the Pending Interest Table (PIT).
+    \item \textit{``Policy Graph Abstraction (PGA) resolves conflicting ACL rules by randomly picking one.''} \textbf{False.} PGA intersects endpoint labels, composes commutative middleboxes, and raises explicit conflicts for contradictory \texttt{ALLOW}/\texttt{DENY} predicates.
+    \item \textit{``RouteNet GNNs cannot generalize to network topologies unseen during training.''} \textbf{False.} Bipartite path-link message passing decouples state updates from fixed adjacency dimensions, generalizing across unseen graphs.
+    \item \textit{``LEO satellite laser links propagate slower than terrestrial glass fiber.''} \textbf{False.} Vacuum laser ISLs travel at $c_0 \approx 300{,}000\text{ km/s}$, nearly $47\%$ faster than glass fiber ($c_0/1.47 \approx 204{,}000\text{ km/s}$).
+    \item \textit{``BGP Remote Triggered Blackhole (RTBH) drops only attack ports while sparing HTTPS.''} \textbf{False.} RTBH drops \textit{all} traffic to the destination IP prefix; surgical port/length filtering requires BGP FlowSpec.
+    \item \textit{``IEEE 802.1Qbu Frame Preemption increases TSN guard-band waste.''} \textbf{False.} Preemption shrinks guard bands from a full $1522\text{-B}$ frame ($12.2\,\mu\text{s}$ at 1G) down to $\sim 128\text{ B}$ ($1\,\mu\text{s}$).
+    \item \textit{``PTP Transparent Clocks terminate the PTP state machine like Boundary Clocks.''} \textbf{False.} Transparent Clocks do not run Master/Slave servos; they simply stamp exact switch residence latency into the \texttt{correctionField}.
+\end{enumerate}
+
+% ==============================================================================
+\section{Scenario \& Architecture Synthesis Drills (Problems 339--356)}
+\label{sec:appC_scenarios}
+% ==============================================================================
+
+\begin{enumerate}[start=339]
+    \item \textbf{Multi-AS Hijack Forensics:} An ISP receives \texttt{203.0.113.0/24} from a customer with \texttt{AS\_PATH = [65100, 174, 3356, 400]} while ROA states $\langle \text{AS } 400, \texttt{203.0.113.0/24}, \text{maxLen } 24\rangle$. What attack occurred and why does RPKI ROV pass it? \textit{Sol:} RFC 7908 Type-1/Type-4 Route Leak (customer 65100 leaking Tier-1 routes 174/3356!). ROV passes because origin 400 matches the ROA; RFC 9234 \texttt{OTC} or ASPA catches it immediately!
+    \item \textbf{Sub-Prefix Self-Defense:} Your bank owns \texttt{198.51.100.0/22} and notices AS 999 hijacking \texttt{198.51.100.0/24}. Why should you immediately announce \texttt{198.51.100.0/24} from your own routers (if RPKI ROA permits)? \textit{Sol:} Fighting LPM with LPM splits the tie back to \texttt{AS\_PATH} / \texttt{LOCAL\_PREF}, reclaiming traffic from topologically closer ISPs while legal/NOC teams contact AS 999's upstreams.
+    \item \textbf{IXP Route Server vs.\ Transit Peer:} Why does an IXP member tag routes sent to the Route Server with community \texttt{0:peer\_ASN}? \textit{Sol:} Instructs the Route Server's outbound filter to suppress advertising that prefix to specific non-peering members while still sharing with all open-peering members.
+    \item \textbf{Network Calculus Shaper + Policer:} Why place a Token Bucket \textit{shaper} at an enterprise WAN egress before an ISP's Token Bucket \textit{policer}? \textit{Sol:} The shaper buffers bursty TCP microbursts into a smooth $(r, b)$-conforming stream so the ISP policer never drops packets mid-flight.
+    \item \textbf{BBR vs.\ CUBIC Buffer Sizing:} Why does migrating a video CDN edge cluster from CUBIC to BBR slash 99th-percentile RTT without losing throughput? \textit{Sol:} CUBIC continuously fills deep access-ISP buffers to overflow (bufferbloat), whereas BBR paces at $\mathrm{BtlBw}$ maintaining $\sim 1\,\mathrm{BDP}$ inflight and near-empty queues.
+    \item \textbf{QUIC on Corporate Firewalls:} A financial firm's firewall blocks UDP/443 by default. Trace how a Chrome browser loads an HTTP/3 website seamlessly. \textit{Sol:} Chrome launches QUIC over UDP/443 and simultaneously races a TCP/443 TLS 1.3 fallback after $50\text{--}250\text{ ms}$ (Happy Eyeballs), succeeding via HTTP/2 over TCP transparently.
+    \item \textbf{Batfish vs.\ Veriflow Rollout:} Why should a cloud operator run Batfish \textit{before} pushing BGP changes and Veriflow \textit{during} SDN OpenFlow runtime? \textit{Sol:} Batfish catches static distributed routing policy errors prior to deployment; Veriflow validates incremental dynamic controller \texttt{FlowMod} writes in $< 1\text{ ms}$ at runtime.
+    \item \textbf{Count-Min Sketch vs.\ Heavy-Hitter Heap:} How do switches enumerate the top-10 heavy hitter IPs if Count-Min Sketch only answers point queries $\hat{f}(x)$? \textit{Sol:} Pair CMS with a small $k$-entry min-heap (or hardware heavy-hitter table) updated only when a packet's CMS estimate $\hat{f}(x)$ exceeds threshold $\tau$ (as in Elastic Sketch / HashPipe).
+    \item \textbf{OpenFlow 1.3 Group Scaling:} A core switch forwards $500{,}000$ IPv4 routes over a 4-port LAG. Show why referencing one \texttt{SELECT} Group ID from all $500{,}000$ LPM rules prevents $500{,}000$-rule churn when 1 LAG port fails. \textit{Sol:} Removing the failed port from the single \texttt{SELECT} Group updates $500{,}000$ routes in \textbf{1 atomic \texttt{GroupMod}}.
+    \item \textbf{OVS Megaflow Security Hazard:} Why could an aggressive naive wildcard compression that ignores non-matching higher-priority DROP rules cause a security breach? \textit{Sol:} Subsequent flows matching the overly broad cached Megaflow would forward straight through the kernel datapath, bypassing the higher-priority ACL drop rule!
+    \item \textbf{Google B4 Failure Resilience:} What happens if B4's central Paxos TE Server becomes unreachable for 10 minutes due to a control-plane bug? \textit{Sol:} Switches retain existing OpenFlow group weights for stable paths while local Quagga IS-IS/BGP daemons handle link-down rerouting autonomously without traffic blackholes.
+    \item \textbf{PISA P4 Integer Constraint:} How does a P4 switch compute an EWMA queue latency without floating-point division? \textit{Sol:} Use power-of-two bit shifts: $\bar{q}_{\mathrm{new}} = \bar{q} - (\bar{q} \gg 4) + (q \gg 4)$ for $\alpha = 1/16$ in a single integer MAU cycle!
+    \item \textbf{SwitchML vs.\ AllGather:} Why does SwitchML scale bandwidth better than Ring-AllReduce on multi-rack GPU clusters? \textit{Sol:} SwitchML uses hardware multicast inside the spine/ToR switch to fan out the summed tensor simultaneously, halving total fabric traffic and eliminating $2(N-1)$ sequential ring hops.
+    \item \textbf{NFV Service Chaining Loop Prevention:} How does NSH prevent an infinite loop if a misconfigured Service Function Forwarder (SFF) routes a packet back into the same Firewall VNF? \textit{Sol:} Each VNF decrements the 8-bit Service Index (\texttt{SI}) by 1; if \texttt{SI == 0}, the SFF drops the packet and logs an SFC loop error.
+    \item \textbf{DPDK vs.\ XDP Hybrid Cloud:} Why might a 5G telecom vendor run XDP on its host edge for DDoS scrubbing while running DPDK inside a vUPF container? \textit{Sol:} XDP drops volumetric floods at the physical NIC driver with zero idle CPU burn before passing clean slices to dedicated pinned DPDK vUPF workers.
+    \item \textbf{Fat-Tree Bisection Failure:} If 1 out of 4 Core switches dies in a $k=4$ Fat-Tree ($16$ hosts), what fraction of bisection bandwidth remains? \textit{Sol:} 3 out of 4 Core planes remain live $\implies \mathbf{75\%}$ non-blocking bisection survives gracefully!
+    \item \textbf{NDN Producer vs.\ Consumer Security:} Why can an NDN consumer trust a cached video segment retrieved from a stranger's home Wi-Fi router? \textit{Sol:} The segment carries the origin studio's cryptographic digital signature over \texttt{(Name, Content)}, verified directly against the studio's public key (\texttt{KeyLocator}).
+    \item \textbf{TSN 802.1Qbv + PTP Coupling:} What happens to TSN deterministic bounded jitter if a switch loses PTP clock synchronization? \textit{Sol:} Its Time-Aware Shaper Gate Control List drifts relative to upstream switches, misaligning express windows and injecting unscheduled queuing jitter until PTP locks back onto the Grandmaster!
+\end{enumerate}
+\clearpage

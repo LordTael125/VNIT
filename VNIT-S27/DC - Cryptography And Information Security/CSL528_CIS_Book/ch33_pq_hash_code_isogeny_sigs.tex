@@ -1,0 +1,164 @@
+% ==============================================================================
+% CHAPTER 33: POST-QUANTUM HASH, CODE-BASED & ISOGENY CRYPTOGRAPHY
+% ==============================================================================
+\chapter{Post-Quantum Hash, Code-Based \& Isogeny Signatures and KEMs}
+\label{ch:pq_hash_code_isogeny}
+
+\begin{corebox}{Diversifying Beyond Lattices: Conservative Hash, Coding \& Isogeny Assumptions}
+While NIST standardized lattice schemes ML-KEM and ML-DSA (Chapter 18), relying solely on structured lattice assumptions risks single-point mathematical failure. Fortunately, three independent post-quantum families offer orthogonal hardness guarantees: (1) \textbf{Hash-Based Signatures} (\texttt{XMSS}, \texttt{LMS}, and NIST FIPS 205 \texttt{SLH-DSA / SPHINCS+}), relying purely on hash preimage/second-preimage resistance; (2) \textbf{Code-Based KEMs} (\texttt{Classic McEliece} and \texttt{HQC}), grounded since 1978 in NP-hard Syndrome Decoding; and (3) \textbf{Isogeny Cryptography}, walking expander graphs of elliptic curves—where \texttt{SIDH/SIKE} fell in 2022 while \texttt{CSIDH} and \texttt{SQISign} inspire ongoing research.
+\end{corebox}
+
+% ==============================================================================
+\section{Hash-Based Signatures: WOTS+, Stateful XMSS/LMS \& Stateless SPHINCS+}
+\label{sec:hash_sigs}
+% ==============================================================================
+
+Lamport (1979) proved a one-time signature needs only a one-way function $H$, but signing $256$ bits required $512$ hash outputs ($\sim 16\text{ KB}$ per signature!). \textbf{WOTS+ (Winternitz One-Time Signature Plus)} shrinks sizes dramatically by chaining hashes $w - 1$ times (typically Winternitz parameter $w = 16$, i.e., 4-bit nibbles):
+
+\begin{algobox}{WOTS+ Key Generation, Signing \& Checksum Verification}
+Let message digest $m$ have $n$ bits split into $\ell_1 = \lceil n / \log_2 w \rceil$ base-$w$ digits $m_1, \dots, m_{\ell_1} \in \{0, \dots, w-1\}$, plus checksum $C = \sum_{i=1}^{\ell_1} (w - 1 - m_i)$ encoded in $\ell_2$ digits ($\ell = \ell_1 + \ell_2$ chains):
+\begin{algorithmic}[1]
+\State \textbf{KeyGen:} Sample $\ell$ secret seeds $\mathbf{sk}_i \xleftarrow{\$} \{0,1\}^n$; compute public endpoint $\mathbf{pk}_i = F^{w-1}(\mathbf{sk}_i)$ (using tweakable bitmasks per step) and compress $\mathrm{PK} = H(\mathbf{pk}_1 \parallel \dots \parallel \mathbf{pk}_\ell)$.
+\State \textbf{Sign:} For each digit $d_i \in \{0..w-1\}$ of $(m \parallel C)$, publish $\sigma_i = F^{d_i}(\mathbf{sk}_i)$.
+\State \textbf{Verify:} Complete each chain the remaining steps: compute $\tilde{\mathbf{pk}}_i = F^{w - 1 - d_i}(\sigma_i)$ and check $H(\tilde{\mathbf{pk}}_1 \parallel \dots \parallel \tilde{\mathbf{pk}}_\ell) \stackrel{?}{=} \mathrm{PK}$!
+\end{algorithmic}
+\textbf{Why the Checksum Is Mandatory:} Without $C$, a forger given $\sigma_i = F^{d_i}(\mathbf{sk}_i)$ could advance any chain forward to $d_i' > d_i$! Including $C = \sum (w - 1 - m_i)$ ensures increasing any $m_i$ \textit{decreases} $C$, forcing the attacker to invert $F$ backwards along a checksum chain!
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, minimum width=2.5cm] (fors) {\textbf{FORS Few-Time}\\$k$ trees of depth $a$\\Signs message digest\\(No state needed!)};
+    \node[blkamber, right=0.6cm of fors, minimum width=2.7cm] (wots) {\textbf{Bottom WOTS+}\\Signs FORS root\\Selected by digest index};
+    \node[blkpurple, right=0.6cm of wots, minimum width=2.9cm] (hyper) {\textbf{Hypertree ($d$ layers)}\\$d$ stacked XMSS trees\\Each signs layer below};
+    \node[blkgreen, right=0.6cm of hyper, minimum width=2.5cm] (root) {\textbf{32/64-B Public Key}\\Root of top tree\\(FIPS 205 SLH-DSA)};
+
+    \draw[arr] (fors)--(wots);
+    \draw[arr] (wots)--(hyper);
+    \draw[arr] (hyper)--(root);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Stateless SPHINCS+ (SLH-DSA) Architecture Combining Few-Time FORS with a Multi-Layer WOTS+ Hypertree.}
+\end{figure}
+
+\subsection{Stateful (XMSS / LMS) vs. Stateless (SPHINCS+ / SLH-DSA)}
+\begin{itemize}
+    \item \textbf{Stateful Merkle Trees (XMSS RFC 8391, LMS RFC 8554):} Places $2^h$ WOTS+ keys as leaves of a binary Merkle tree. Signatures are compact ($\sim 2.5\text{ KB}$) and fast, yet the signer \textbf{must never reuse a leaf index}! To verify signature $(\text{idx}, \sigma_{\text{WOTS+}}, \text{AuthPath})$ where $\text{AuthPath} = (A_0, \dots, A_{h-1})$ holds the $h$ sibling hashes along the root-to-leaf path, the verifier computes leaf digest $L_{\text{idx}}$ from $\sigma_{\text{WOTS+}}$ and hashes upward left/right according to the bits of $\text{idx}$ until recovering the public root!
+    \item \textbf{Stateless SPHINCS+ (NIST FIPS 205 SLH-DSA):} Replaces deterministic leaf counters with a huge virtual hypertree of height $h \approx 64$ ($2^{64}$ leaves!) whose bottom leaves sign a \textbf{FORS (Forest of Random Subsets)} few-time signature ($k$ trees of depth $a$, revealing $k$ secret leaf preimages + $k a$ authentication hashes per signature). Signing hashes randomized $R = \mathrm{PRF}(sk, m)$ to pick a leaf uniformly at random—eliminating mutable state at the cost of larger signatures ($7.8$--$49.8\text{ KB}$).
+    \item \textbf{Small vs. Fast Profiles (SLH-DSA-128s vs. 128f):} NIST FIPS 205 ships two tuning points per security level: \texttt{128s} (\textit{small}: $d = 7$ layers, $7{,}856\text{ B}$ signature, slower signing) vs. \texttt{128f} (\textit{fast}: $d = 22$ layers, $17{,}088\text{ B}$ signature, $\sim 20\times$ faster signing)!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blkgreen, minimum width=2.2cm] (root) {\textbf{Root PK}};
+    \node[blkamber, below left=0.6cm and 1.3cm of root, minimum width=1.9cm] (n0) {$N_{1,0}$};
+    \node[blkblue, below right=0.6cm and 1.3cm of root, minimum width=1.9cm] (n1) {$N_{1,1}$ (\texttt{Auth[1]})};
+    \node[blkblue, below left=0.6cm and 0.4cm of n0, minimum width=1.6cm] (l0) {$L_0$ (\texttt{Auth[0]})};
+    \node[blkpurple, below right=0.6cm and 0.4cm of n0, minimum width=1.6cm] (l1) {\textbf{Leaf $L_1$ (Used)}};
+    \node[blk, below left=0.6cm and 0.2cm of n1, minimum width=1.3cm] (l2) {$L_2$};
+    \node[blk, below right=0.6cm and 0.2cm of n1, minimum width=1.3cm] (l3) {$L_3$};
+
+    \draw[arr] (l0)--(n0); \draw[arr] (l1)--(n0);
+    \draw[arr] (l2)--(n1); \draw[arr] (l3)--(n1);
+    \draw[arr] (n0)--(root); \draw[arr] (n1)--(root);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{XMSS / Merkle Tree Authentication Path: Signing with Leaf $L_1$ Publishes $(\sigma_{\text{WOTS+}}, L_0, N_{1,1})$ to Reconstruct Root PK.}
+\end{figure}
+
+\begin{examplebox}{Worked Toy WOTS+ Signature \& Checksum Trace ($w = 4$, 2-Bit Digits)}
+Suppose $w = 4$, message $m$ has $\ell_1 = 2$ base-4 digits $(m_1, m_2) = (2, 1)$, so $C = (3 - 2) + (3 - 1) = 3$ ($\ell_2 = 1$ digit $c_1 = 3$). Let toy one-way function $F(x) = (x^2 + 3) \bmod 19$ with secret seeds $(\mathbf{sk}_1, \mathbf{sk}_2, \mathbf{sk}_3) = (2, 5, 4)$:
+\begin{enumerate}
+    \item \textbf{Public Key:} $\mathbf{pk}_1 = F^3(2)$: $2 \to 7 \to 14 \to \mathbf{9}$; $\mathbf{pk}_2 = F^3(5)$: $5 \to 9 \to 8 \to \mathbf{10}$; $\mathbf{pk}_3 = F^3(4)$: $4 \to 0 \to 3 \to \mathbf{12}$.
+    \item \textbf{Sign $(2, 1, 3)$:} $\sigma_1 = F^2(2) = \mathbf{14}$; $\sigma_2 = F^1(5) = \mathbf{9}$; $\sigma_3 = F^3(4) = \mathbf{12}$.
+    \item \textbf{Verify:} Advance $\sigma_1$ by $3 - 2 = 1$ step: $F(14) = \mathbf{9} = \mathbf{pk}_1$; advance $\sigma_2$ by $3 - 1 = 2$ steps: $9 \to 8 \to \mathbf{10} = \mathbf{pk}_2$; advance $\sigma_3$ by $3 - 3 = 0$ steps: $\mathbf{12} = \mathbf{pk}_3$!
+    \item \textbf{Forgery Failure:} If Mallory changes $(2, 1) \to (3, 1)$, $C$ drops from $3$ to $2$—requiring Mallory to invert $F^{-1}(12) = 3$ in chain 3!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Code-Based Cryptography: Classic McEliece \& Goppa Syndrome Decoding}
+\label{sec:code_based}
+% ==============================================================================
+
+Robert McEliece (1978) built the oldest post-quantum cryptosystem from binary error-correcting codes, later streamlined into the \textbf{Niederreiter} dual (standardized in \textbf{Classic McEliece}):
+\begin{itemize}
+    \item \textbf{Private Key:} A secret irreducible binary Goppa code of length $n$, dimension $k$, correcting $t$ errors, specified by secret support $(\alpha_1, \dots, \alpha_n)$ and Goppa polynomial $g(z)$ of degree $t$ over $\GF(2^m)$ ($n \le 2^m$).
+    \item \textbf{Public Key:} Systematic parity-check matrix $\mathbf{H}_{\text{pub}} = [\mathbf{I}_{n-k} \mid \mathbf{T}] \in \mathbb{F}_2^{(n-k) \times n}$ computed via row reduction (Gaussian elimination) of the secret Goppa parity matrix $\mathbf{H}$—hiding the algebraic Goppa structure so $\mathbf{H}_{\text{pub}}$ looks like an unstructured random linear code!
+    \item \textbf{Encapsulation (Niederreiter):} Sender picks random weight-$t$ error vector $\mathbf{e} \in \mathbb{F}_2^n$ ($\mathrm{wt}(\mathbf{e}) = t$), computes syndrome ciphertext $\mathbf{s} = \mathbf{H}_{\text{pub}} \mathbf{e}^\top \in \mathbb{F}_2^{n-k}$, and derives session key $K = H(1 \parallel \mathbf{e} \parallel \mathbf{s})$.
+    \item \textbf{Decapsulation:} Bob maps $\mathbf{s}$ back to the secret Goppa syndrome, runs \textbf{Patterson's algebraic decoding algorithm} to recover the unique weight-$t$ vector $\mathbf{e}$ in polynomial time, and outputs $K$.
+\end{itemize}
+
+\begin{examplebox}{Toy Binary Syndrome Decoding ($n = 7, k = 4, t = 1$ Hamming Code)}
+Consider systematic parity-check matrix $\mathbf{H}_{\text{pub}} = \begin{pmatrix} 1 & 0 & 0 & 1 & 1 & 0 & 1 \\ 0 & 1 & 0 & 1 & 0 & 1 & 1 \\ 0 & 0 & 1 & 0 & 1 & 1 & 1 \end{pmatrix}$.
+Sender encodes secret weight-1 error $\mathbf{e} = (0, 0, 0, 0, 1, 0, 0)^\top$ (bit 5 flipped) as syndrome:
+\[
+    \mathbf{s} = \mathbf{H}_{\text{pub}} \mathbf{e}^\top = \text{Column } 5 \text{ of } \mathbf{H}_{\text{pub}} = \begin{pmatrix} 1 \\ 0 \\ 1 \end{pmatrix}.
+\]
+Without knowing the secret trapdoor on a large Goppa code ($n = 3488, t = 64$), finding a low-weight $\mathbf{e}$ satisfying $\mathbf{H}_{\text{pub}}\mathbf{e}^\top = \mathbf{s}$ requires exponential \textbf{Information Set Decoding (ISD)}!
+\end{examplebox}
+
+% ==============================================================================
+\section{Isogeny Cryptography Intuition: SIDH/SIKE Break vs. CSIDH \& SQISign}
+\label{sec:isogenies}
+% ==============================================================================
+
+Instead of arithmetic inside one elliptic curve $E(\mathbb{F}_p)$ (broken by Shor's algorithm), \textbf{isogeny cryptography} walks a graph whose vertices are isomorphism classes of \textbf{supersingular elliptic curves} (labeled by $j$-invariants over $\mathbb{F}_{p^2}$) and whose edges are degree-$\ell$ algebraic group homomorphisms (\textbf{isogenies} $\phi: E \to E/\langle R \rangle$, evaluated via Vélu's formulas):
+\begin{itemize}
+    \item \textbf{Castryck--Decru Break of SIDH/SIKE (2022):} To enable non-commutative Diffie--Hellman, SIDH published auxiliary torsion-point images $\phi_A(P_B), \phi_A(Q_B)$ alongside $E_A$. Castryck and Decru (building on Kani's theorem over genus-2 abelian surfaces) showed how those torsion points recover Alice's secret isogeny in minutes on a single laptop!
+    \item \textbf{Surviving Designs:} \textbf{CSIDH} avoids torsion-point leakage by restricting to commutative class-group actions on $\mathbb{F}_p$-curves (though vulnerable to subexponential Kuperberg quantum sieve), while \textbf{SQISign} achieves tiny $\sim 177$-byte PQ signatures via Deuring correspondence without exposing torsion points!
+\end{itemize}
+
+\begin{examplebox}{Toy Supersingular $2$-Isogeny Walk Using Vélu's Formula ($p = 431$)}
+Over $\mathbb{F}_{431}$ ($p \equiv 3 \pmod 4$, so $y^2 = x^3 + x$ is supersingular with $j = 1728$):
+\begin{enumerate}
+    \item Take Montgomery curve $E_0: y^2 = x^3 + 6x^2 + x$ ($A_0 = 6$) and a 2-torsion point $R = (x_R, 0) \neq (0, 0)$ satisfying $x_R^2 + 6x_R + 1 \equiv 0 \pmod{431}$.
+    \item By Vélu's 2-isogeny formula on Montgomery curves, the quotient curve $E_1 = E_0 / \langle R \rangle$ has updated coefficient $A_1 = 2(1 - 2x_R^2) \bmod 431$ and maps any point $(x, y) \in E_0$ to $x' = x \frac{x x_R - 1}{x - x_R} \bmod 431$.
+    \item Walking $k$ random non-backtracking 2-isogeny steps traverses a $3$-regular Ramanujan expander graph of size $\approx p/12$: finding an explicit path between two random $j$-invariants $j(E_0)$ and $j(E_k)$ without torsion-point hints remains hard even for quantum computers!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+Scheme & Type & PK Size & Sig / CT Size & Core Hardness / Notes \\
+\midrule
+XMSS / LMS & Stateful Sig & $32$--$64\text{ B}$ & $\sim 2.5\text{ KB}$ & Pure hash security; strict index state required \\
+SLH-DSA (SPHINCS+) & Stateless Sig & $32$--$64\text{ B}$ & $7.8$--$49.8\text{ KB}$ & NIST FIPS 205; slower signing, zero state \\
+Classic McEliece & Code KEM & $261\text{ KB}$--$1.3\text{ MB}$ & $96$--$240\text{ B}$ & 45+ yr Syndrome Decoding; tiny ciphertexts \\
+SQISign & Isogeny Sig & $\sim 64\text{ B}$ & $\sim 177\text{ B}$ & Smallest PQ sig+pk combined; slower signing \\
+\bottomrule
+\end{tabularx}
+\caption{Key and Payload Profiles of Hash-Based, Code-Based, and Isogeny Post-Quantum Primitives.}
+\end{table}
+
+\begin{securitybox}{Operational Catastrophes: Stateful VM Rollback \& Side-Channel Decoding}
+\begin{enumerate}
+    \item \textbf{XMSS/LMS State Reuse (VM Snapshot Rollback):} If a virtual machine or HSM restores a disk snapshot after signing, reusing a WOTS+ leaf on two distinct messages exposes segments of secret chains $\mathbf{sk}_i$, allowing signature forgery in milliseconds! Hardware monotonic counters or stateless SLH-DSA prevent this entirely.
+    \item \textbf{McEliece Timing Side Channels:} Patterson's Goppa decoding and syndrome matrix products must execute in strictly constant time (no secret-dependent error-locator degree branching) or decryption failure timing leaks $\mathbf{e}$.
+    \item \textbf{Torsion-Point Oracle Risk:} Any protocol publishing auxiliary images $\phi(P), \phi(Q)$ of known-order torsion bases must be audited against higher-dimensional Kani/Richelot attacks.
+\end{enumerate}
+\end{securitybox}
+
+\section*{Chapter 33 Practice Exercises}
+\begin{enumerate}
+    \item Explain why WOTS+ requires a Winternitz checksum $C = \sum (w - 1 - m_i)$ appended to the message digits.
+    \item Contrast XMSS/LMS against SPHINCS+ (SLH-DSA) regarding signature size, signing latency, and VM snapshot safety.
+    \item Why does Classic McEliece have huge public keys ($>260\text{ KB}$) yet tiny ciphertexts ($<250\text{ B}$), and where is that trade-off advantageous?
+    \item What mathematical extra information published in SIDH/SIKE enabled the 2022 Castryck--Decru classical key-recovery break?
+    \item For WOTS+ with $n = 256$ bits and $w = 16$, calculate the number of message chains $\ell_1$, maximum checksum value, checksum chains $\ell_2$, and total chains $\ell$.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 33 Key Takeaways}
+\begin{itemize}
+    \item Hash-based signatures (XMSS, LMS, SLH-DSA) rely strictly on hash security; stateful schemes demand strict monotonic leaf counters, while SLH-DSA eliminates state via FORS + hypertrees.
+    \item Classic McEliece achieves ultra-conservative code-based security and compact ciphertexts at the expense of large public-key matrices.
+    \item Isogeny cryptography walks supersingular $j$-invariant expander graphs; omitting auxiliary torsion-point hints avoids the Castryck--Decru attack.
+\end{itemize}
+\end{summarybox}

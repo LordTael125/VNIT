@@ -1,0 +1,150 @@
+% ==============================================================================
+% CHAPTER 35: CLOUD KMS, ZERO-TRUST IAM & CONFIDENTIAL COMPUTING (TEE / AI)
+% ==============================================================================
+\chapter{Cloud KMS, Zero-Trust IAM \& Confidential Computing Attestation}
+\label{ch:cloud_kms_confidential_ai}
+
+\begin{corebox}{Securing Multi-Tenant Clouds When the Hypervisor and Perimeter Are Untrusted}
+Modern cloud workloads run on shared multi-tenant servers managed by hypervisors, orchestration planes, and ephemeral containers. Perimeter firewalls collapse under east--west lateral movement, while copying a 10\,GB database to an HSM for encryption is impossible over network links. Cloud cryptography solves these problems via three pillars: (1) \textbf{Envelope Encryption} in Cloud KMS (\texttt{KEK/DEK} hierarchy), (2) \textbf{Zero-Trust Workload Identity} (\textbf{SPIFFE / SPIRE} and \textbf{BeyondCorp}), and (3) \textbf{Confidential Computing} (\textbf{Intel SGX/TDX}, \textbf{AMD SEV-SNP}, and \textbf{Confidential AI GPUs}), isolating data-in-use even from a malicious cloud administrator!
+\end{corebox}
+
+% ==============================================================================
+\section{Cloud KMS Architecture \& Envelope Encryption (KEK / DEK Hierarchy)}
+\label{sec:envelope_encryption}
+% ==============================================================================
+
+Cloud Key Management Services (AWS KMS, GCP Cloud KMS, Azure Key Vault) store root \textbf{Key Encryption Keys (KEKs)} inside FIPS 140-3 Level 3 HSM clusters that never export plaintext root keys. Instead of streaming gigabytes to the HSM, applications perform \textbf{Envelope Encryption}:
+\begin{enumerate}
+    \item Application calls \texttt{KMS.GenerateDataKey(KEK\_ID)} over authenticated IAM/mTLS.
+    \item KMS generates a fresh 256-bit \textbf{Data Encryption Key (DEK)} inside its HSM, returns both $(\mathrm{DEK}_{\text{plain}},\ \mathrm{EDEK} = \mathrm{AEAD}_{KEK}(\mathrm{DEK}_{\text{plain}}, \mathrm{Ctx}))$, where $\mathrm{Ctx}$ is authenticated \textbf{Encryption Context} (e.g., \texttt{tenant=vnit, table=grades}).
+    \item Application encrypts the 10\,GB payload locally with $\mathrm{DEK}_{\text{plain}}$ (AES-256-GCM), stores $(\mathrm{Ciphertext} \parallel \mathrm{EDEK})$ together, and zeroes $\mathrm{DEK}_{\text{plain}}$ from RAM!
+    \item During decryption, the application sends only the tiny 64-byte $\mathrm{EDEK}$ and expected $\mathrm{Ctx}$ to \texttt{KMS.Decrypt}—enforcing IAM policies, audit logging, and instant cryptographic erasure via KEK destruction!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.75cm]
+    \node[blkamber, minimum width=2.7cm] (hsm) {\textbf{Cloud KMS HSM}\\Root \texttt{KEK} (non-exportable)\\Checks IAM + Context $\mathrm{Ctx}$};
+    \node[blkblue, right=0.8cm of hsm, minimum width=2.9cm] (dek) {\textbf{256-bit DEK Pair}\\Plaintext $\mathrm{DEK}$ (RAM only)\\Wrapped $\mathrm{EDEK} = E_{KEK}(\mathrm{DEK})$};
+    \node[blkpurple, right=0.8cm of dek, minimum width=2.9cm] (app) {\textbf{App AES-256-GCM}\\Encrypts 10\,GB object locally\\Zeroes $\mathrm{DEK}$ immediately};
+    \node[blkgreen, right=0.8cm of app, minimum width=2.6cm] (blob) {\textbf{Cloud Object Store}\\Stores $\mathrm{EDEK} \parallel \mathrm{CT} \parallel \mathrm{Tag}$\\Instant crypto-shredding};
+
+    \draw[arr] (hsm)--(dek);
+    \draw[arr] (dek)--(app);
+    \draw[arr] (app)--(blob);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Tier Cloud KMS Envelope Encryption Hierarchy Separating HSM Custody from Bulk AES-GCM Throughput.}
+\end{figure}
+
+\begin{examplebox}{Envelope Encryption Key-Rotation \& Crypto-Shredding Economics}
+Suppose a cloud lake stores $1{,}000{,}000$ encrypted Parquet files (500\,TB total), each wrapped under its own 256-bit DEK encrypted by one tenant \texttt{KEK\_v1}:
+\begin{itemize}
+    \item \textbf{Rotating Only the KEK:} Re-encrypting the $1{,}000{,}000$ small 64-byte $\mathrm{EDEK}$ headers under \texttt{KEK\_v2} transfers only $64\text{ MB}$ of metadata to KMS—avoiding touching 500\,TB of cold S3 storage!
+    \item \textbf{Encryption Context Binding:} Suppose an attacker swaps \texttt{EDEK} from \texttt{tenant=A} onto \texttt{tenant=B}'s database row. Because KMS binds \texttt{AAD = "tenant=B"} inside AEAD decryption of $\mathrm{EDEK}$, tag verification fails immediately (\textbf{Confused Deputy protection})!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Zero-Trust IAM: BeyondCorp \& SPIFFE / SPIRE Workload Identity}
+\label{sec:spiffe_zerotrust}
+% ==============================================================================
+
+Legacy corporate VPNs trusted any packet arriving from an internal RFC 1918 IP address (\textit{castle-and-moat}). \textbf{Zero-Trust Architecture (NIST SP 800-207 / Google BeyondCorp)} assumes the internal network is compromised: every single RPC is mutually authenticated, authorized per request, and cryptographically bound to workload and device identity rather than IP addresses!
+
+\begin{algobox}{SPIFFE / SPIRE Short-Lived X.509 SVID Workload Attestation}
+\textbf{SPIFFE} assigns every microservice a URI identity (e.g., \texttt{spiffe://vnit.ac.in/\allowbreak ns/prod/\allowbreak sa/billing}) backed by a short-lived ($\sim 1\text{ hr}$) \textbf{SVID} (X.509 certificate or JWT) minted automatically without static API secrets:
+\begin{algorithmic}[1]
+\State \textbf{Node Attestation:} Host \texttt{spire-agent} proves node identity to \texttt{spire-server} via cloud instance identity docs (AWS Nitro/IID) or TPM 2.0 Quote.
+\State \textbf{Workload Attestation:} When a container calls the local Unix Domain Socket (\texttt{/run/spire/sockets/agent.sock}), the agent queries the Linux kernel (\texttt{SO\_PEERCRED} PID, UID, cgroup/Kubernetes pod labels, container image SHA-256) to verify \textit{which} binary is calling.
+\State \textbf{SVID Issuance \& Rotation:} \texttt{spire-agent} pushes a fresh ECDSA P-256 X.509 SVID (with SAN URI = SPIFFE ID) in RAM over the socket and auto-rotates before expiry; microservices establish \textbf{mTLS} verifying SAN URIs directly!
+\end{algorithmic}
+\end{algobox}
+
+% ==============================================================================
+\section{Confidential Computing \& Confidential AI Enclave Attestation}
+\label{sec:confidential_computing}
+% ==============================================================================
+
+Even with envelope encryption at rest and SPIFFE mTLS in transit, cloud servers historically decrypted customer prompts, medical datasets, and AI model weights inside plaintext DRAM—visible to a rogue cloud sysadmin dumping hypervisor memory or probing DIMM buses! \textbf{Confidential Computing (CC)} uses hardware \textbf{Trusted Execution Environments (TEEs)} to encrypt RAM in-flight inside the CPU/GPU memory controller.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+TEE Platform & Isolation Boundary & Memory Protection & Key Architectural Feature \\
+\midrule
+Intel SGX & Process enclave & AES-XTS + Merkle integrity tree & Smallest TCB (excludes guest OS); requires enclave-aware code \\
+Intel TDX & Full Confidential VM & MKTME per-VM AES-XTS keys & Unmodified Linux VMs; SEAM module isolates from hypervisor \\
+AMD SEV-SNP & Full Confidential VM & ASID-tagged AES + RMP table & Reverse Map Table stops hypervisor memory remapping/replay \\
+NVIDIA H100 CC & GPU TEE + CPU TDX/SEV & Encrypted PCIe bounce buffers & Protects LLM weights \& private prompts inside GPU HBM! \\
+\bottomrule
+\end{tabularx}
+\caption{Hardware Confidential Computing Architectures for Data-in-Use and Confidential AI.}
+\end{table}
+
+\begin{mathbox}{Remote Attestation Protocol \& Key Release (Relying Party $\leftrightarrow$ TEE)}
+Before releasing a KMS decryption key or proprietary AI weights to a cloud VM, a verifier checks a hardware-signed \textbf{Attestation Quote}:
+\begin{enumerate}
+    \item Verifier generates fresh 256-bit challenge nonce $N$ and sends it to the enclave.
+    \item CPU hardware constructs a \textbf{Measurement Report} containing cryptographic hashes (\texttt{MRENCLAVE} / \texttt{MRTD}) of the exact initial firmware, kernel, and container code loaded into the TEE, plus $N$ inside \texttt{REPORTDATA}, signed by the chip's fused endorsement key (Rooted in Intel/AMD CA via ECDSA certificate chain!).
+    \item Verifier validates (a) signature chain up to Intel/AMD Root CA, (b) matching $N$ (anti-replay), (c) expected clean software hash and patched microcode SVN, and (d) encrypts secret $K_{\text{model}}$ under an ephemeral public key bound inside \texttt{REPORTDATA} (preventing MitM relay!).
+\end{enumerate}
+\end{mathbox}
+
+\subsection{Confidential AI Inference Architecture \& KMS Key-Release Policy}
+In production \textbf{Confidential AI} (e.g., private medical diagnostics or enterprise LLM inference), neither the cloud provider nor the GPU host OS sees user prompts or model weights. A \textbf{KMS Attestation Policy} releases the model decryption key \texttt{DEK} \textit{only} when the incoming Nitro/TDX/SEV-SNP attestation quote presents signed PCR/measurement hashes matching an audited, reproducible container build!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, minimum width=2.4cm] (cli) {\textbf{Enterprise Client}\\Verifies TDX+GPU Quote\\HPKE-encrypts prompt};
+    \node[blkamber, right=0.65cm of cli, minimum width=2.7cm] (host) {\textbf{Untrusted Cloud Host}\\Forwards ciphertexts only\\Sees zero plaintext RAM!};
+    \node[blkpurple, right=0.65cm of host, minimum width=2.9cm] (tee) {\textbf{TDX VM + H100 CC}\\Decrypts weights \& prompt\\Runs inference in GPU HBM};
+    \node[blkgreen, right=0.65cm of tee, minimum width=2.5cm] (kms) {\textbf{Cloud KMS Policy}\\Checks \texttt{MRTD} + \texttt{REPORTDATA}\\Releases model DEK via HPKE};
+
+    \draw[arr] (cli)--(host);
+    \draw[arr] (host)--(tee);
+    \draw[biarr] (tee)--(kms);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End Confidential AI Inference: Client Prompts and KMS-Protected Model Weights Decrypt Exclusively Inside Attested CPU/GPU TEEs.}
+\end{figure}
+
+\begin{examplebox}{AWS Nitro / TDX KMS Attestation Policy Verification Trace}
+Suppose an enclave boots an LLM inference container and requests \texttt{KMS.Decrypt(EDEK, Recipient=HPKE\_PubKey)}:
+\begin{enumerate}
+    \item The Nitro Hypervisor (or Intel TDX SEAM) computes \texttt{PCR0} (enclave image EIF hash), \texttt{PCR1} (Linux kernel), and \texttt{PCR2} (application binary), plus embeds $\mathrm{SHA256}(\texttt{HPKE\_PubKey})$ inside \texttt{UserData / REPORTDATA}, returning a COSE-signed attestation document.
+    \item AWS KMS checks its IAM policy condition \texttt{kms:RecipientAttestation:PCR0 == "a94f..."} and validates the Nitro Root CA certificate signature.
+    \item Crucially, KMS never returns the plaintext DEK over TLS! Instead, KMS encrypts the plaintext DEK under \texttt{HPKE\_PubKey} so \textit{only} the verified enclave holding \texttt{HPKE\_PrivKey} in encrypted memory can unwrap it!
+\end{enumerate}
+\end{examplebox}
+
+\begin{securitybox}{Cloud \& TEE Pitfalls: Cross-Tenant Confused Deputy \& Microarchitectural Leaks}
+\begin{enumerate}
+    \item \textbf{Hypervisor Replay \& Page Remapping (Pre-SNP SEV):} Early AMD SEV encrypted memory without tracking guest-physical-to-host-physical ownership, allowing a rogue hypervisor to swap ciphertext pages or replay stale encrypted blocks! SEV-SNP's \textbf{Reverse Map Table (RMP)} locks each physical page to a single ASID and guest GPA.
+    \item \textbf{Speculative \& Cache Side Channels (\texttt{Foreshadow / \AE{}PIC Leak}):} Intel SGX suffered speculative L1 cache reads and APIC MMIO stale data leaks, proving TEEs still require constant-time crypto and up-to-date microcode (TCB Recovery) checked during attestation!
+    \item \textbf{Missing \texttt{REPORTDATA} Key Binding:} If an enclave proves its code measurement yet fails to bind its ephemeral TLS/HPKE public key inside \texttt{REPORTDATA}, an attacker can relay a legitimate enclave's quote while substituting their own key!
+\end{enumerate}
+\end{securitybox}
+
+\section*{Chapter 35 Practice Exercises}
+\begin{enumerate}
+    \item Explain why Cloud KMS uses two-tier Envelope Encryption (KEK + DEK) instead of encrypting gigabyte objects directly inside the KMS HSM.
+    \item How does passing an \texttt{EncryptionContext} (\texttt{AAD}) into \texttt{KMS.Decrypt} stop cross-tenant ciphertext-swapping (confused deputy) attacks?
+    \item Trace how \texttt{spire-agent} authenticates a Kubernetes microservice without storing any static secret inside the container image.
+    \item What specific hypervisor attacks did AMD SEV-SNP's Reverse Map Table (RMP) close compared to first-generation AMD SEV?
+    \item Why must a Confidential AI verifier require the GPU/CPU TEE's ephemeral HPKE public key hash to appear inside the hardware-signed \texttt{REPORTDATA} field?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 35 Key Takeaways}
+\begin{itemize}
+    \item Cloud KMS combines HSM-resident KEKs with per-object AES-GCM DEKs for high throughput, bound authorization context, and instant cryptographic erasure.
+    \item Zero-Trust IAM replaces static secrets and IP allowlists with kernel-attested short-lived SPIFFE/SPIRE X.509 SVIDs and mutual TLS.
+    \item Confidential Computing (TDX, SEV-SNP, GPU CC) encrypts RAM/HBM in hardware and proves code + key integrity via hardware-rooted remote attestation quotes.
+\end{itemize}
+\end{summarybox}

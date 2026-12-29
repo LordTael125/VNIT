@@ -167,3 +167,53 @@ Function / Clause & Category & Behavior \& Exam Note \\
 \end{tabularx}
 \caption{Complete Reference of SQL Analytical and Statistical Functions (Labs 1--2).}
 \end{table}
+
+% ==============================================================================
+\section{Modern Storage, Vector, Distributed \& Streaming Formulas (Chapters 12--30)}
+\label{app:modern_formulas}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.6cm} p{5.1cm} X}
+\toprule
+Subsystem / Concept & Governing Formula & Notes \& Typical Range \\
+\midrule
+HyperLogLog Distinct Count & $\hat{V} = \alpha_m m^2 \left(\sum_{j=0}^{m-1} 2^{-M[j]}\right)^{-1},\; \sigma \approx \frac{1.04}{\sqrt{m}}$ & $m = 2^p$; $p=12 \implies 3\text{ KB}$ RAM, $\sigma \approx 1.63\%$. \\
+Cuckoo Filter Fingerprint & $f \ge \lceil \log_2(2b / p) \rceil$, bits/key $= f / \alpha$ & $b=4$, $\alpha \approx 0.95$; supports $O(1)$ deletions. \\
+Hybrid Hash Join Cost & $\mathrm{Cost} = (1 + 2q)(b_R + b_S)$ & $q$: fraction spilling to disk ($0 \le q \le 1$). \\
+LSM-Tree (Leveled, ratio $T$) & $\mathrm{SAF} \approx 1 + \frac{1}{T-1},\; \mathrm{WAF} = \bigO(T \cdot L)$ & $T=10 \implies \mathrm{SAF} \approx 1.11\times$, $\mathrm{RAF}^{\text{miss}} = L \cdot p$. \\
+Spanner TrueTime Commit & Sleep until $\texttt{TT.now().earliest} > s$ ($\le 2\varepsilon$) & $\varepsilon \in [1, 7]\text{ ms}$; enforces External Consistency. \\
+HNSW Graph Memory & $\mathrm{RAM} \approx N \cdot (4d + 4 \cdot 2M_{\max}\text{ B})$ & \texttt{fp32}; halve vector bytes via \texttt{halfvec} (\texttt{fp16}). \\
+IVF-PQ Compression & $M$ sub-vectors $\times 8\text{ bits} = M\text{ bytes/vec}$ & $d=1536, M=96 \implies 64\times$ compression. \\
+Gorilla Timestamp Cost & $D = (t_n - t_{n-1}) - (t_{n-1} - t_{n-2})$ & $D=0 \implies 1\text{ bit}$; avg $\sim 1.37\text{ B/point}$. \\
+DP Sequential Composition & $\varepsilon_{\text{total}} = \sum_{i=1}^k \varepsilon_i$, scale $b = \Delta f / \varepsilon$ & Parallel disjoint slices do not add $\varepsilon_i$. \\
+WCOJ Triangle Bound (AGM) & $\mathrm{Work} = \bigO(E^{3/2})$ vs. binary join $\Theta(E^2)$ & Achieved via Leapfrog Triejoin attribute-by-attribute. \\
+\bottomrule
+\end{tabularx}
+\caption{Master Formula Sheet for Modern Distributed, Analytical, Vector, and Privacy Systems (Ch. 12--30).}
+\label{tab:appA_modern}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.1cm} p{2.6cm} X X}
+\toprule
+System / Engine & Category & Storage & Concurrency & Primary Sweet Spot \\
+\midrule
+CockroachDB & NewSQL & Pebble LSM (64\,MB Ranges) & Multi-Raft + HLC + Parallel Commits & Geo-distributed strongly consistent OLTP. \\
+Google Spanner & NewSQL & Paxos + Colossus & 2PL + 2PC + TrueTime $2\varepsilon$ Wait & Global linearizable financial/ad ledgers. \\
+DuckDB & Embedded OLAP & Columnar + Parquet & Push-based Morsel + Vectorized (2048) & Single-node sub-second lakehouse analytics. \\
+Apache Flink & Streaming & RocksDB + S3 Checkpoints & Chandy--Lamport ABS + Watermarks & Stateful exactly-once event-time CEP. \\
+Snowflake & Cloud DW & S3 Micro-Partitions & Multi-Cluster Elastic Warehouses & Decoupled multi-tenant enterprise BI. \\
+Qdrant / \texttt{pgvector} & Vector DB & HNSW / DiskANN + PQ & Filtered Iterative Graph Scan & High-recall RAG semantic + metadata search. \\
+TiDB + TiFlash & HTAP & TiKV Row + TiFlash Column & Percolator 2PC + Raft Learner & Real-time BI over live OLTP state. \\
+\bottomrule
+\end{tabularx}
+\caption{Architecture Matrix of Modern Database Paradigms Covered in Chapters 12--30.}
+\label{tab:appA_engines}
+\end{table}

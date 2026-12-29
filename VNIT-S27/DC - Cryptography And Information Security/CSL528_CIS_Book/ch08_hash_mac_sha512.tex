@@ -304,6 +304,60 @@ GMAC & AES-CTR + GHASH & 128/192/256b & Ultra-fast parallelizable $\GF(2^{128})$
 \end{enumerate}
 \end{securitybox}
 
+\subsection{SHA-3 (Keccak Sponge Construction) vs. SHA-2 Length Extension}
+While SHA-2 (SHA-256 / SHA-512) uses the Merkle--Damg\aa rd iterative Davies--Meyer compression structure, NIST standardized \textbf{SHA-3 (FIPS 202, 2015)} based on the radically different \textbf{Sponge Construction} (\textbf{Keccak}) over a $1600$-bit ($5 \times 5 \times 64$) permutation $f = \text{Keccak-}p[1600, 24]$.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blk, minimum width=1.8cm] (init) {State $S_0 = 0^{1600}$\\($r$ rate $\parallel$ $c$ cap.)};
+    \node[op, right=0.55cm of init] (x1) {$\oplus$};
+    \node[blkblue, above=0.45cm of x1, minimum width=1.5cm] (m1) {$P_0$ ($r$ bits)};
+    \node[blkamber, right=0.45cm of x1, minimum width=1.2cm] (f1) {$f$};
+    \node[op, right=0.55cm of f1] (x2) {$\oplus$};
+    \node[blkblue, above=0.45cm of x2, minimum width=1.5cm] (m2) {$P_1$ ($r$ bits)};
+    \node[blkamber, right=0.45cm of x2, minimum width=1.2cm] (f2) {$f$};
+    \node[blkgreen, right=0.55cm of f2, minimum width=1.8cm] (z1) {Extract $Z_0$\\($r$ bits)};
+    \node[blkamber, right=0.45cm of z1, minimum width=1.2cm] (f3) {$f$};
+    \node[blkgreen, right=0.45cm of f3, minimum width=1.8cm] (z2) {Extract $Z_1$\\($d$ bits total)};
+
+    \draw[arr] (init)--(x1); \draw[arr] (m1)--(x1); \draw[arr] (x1)--(f1);
+    \draw[arr] (f1)--(x2); \draw[arr] (m2)--(x2); \draw[arr] (x2)--(f2);
+    \draw[arr] (f2)--(z1); \draw[arr] (z1)--(f3); \draw[arr] (f3)--(z2);
+    \node[below=0.35cm of f1, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Absorbing Phase};
+    \node[below=0.35cm of f3, font=\footnotesize\sffamily\bfseries\color{cisGreen}] {Squeezing Phase};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Keccak / SHA-3 Sponge Construction: Absorbing Input Blocks at Rate $r$ While Keeping Capacity $c = 2d$ Hidden.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{l c c c X}
+\toprule
+\textbf{SHA-3 / XOF Instance} & \textbf{Rate $r$} & \textbf{Capacity $c$} & \textbf{Digest $d$} & \textbf{Round Steps \& Security Properties} \\
+\midrule
+SHA3-256 & $1088$ bits & $512$ bits & $256$ bits & 24 rounds ($\theta, \rho, \pi, \chi, \iota$); $2^{128}$ collision, $2^{256}$ preimage. \\
+SHA3-512 & $576$ bits & $1024$ bits & $512$ bits & 24 rounds; $2^{256}$ collision, $2^{512}$ preimage. \\
+SHAKE128 / SHAKE256 & $1344 / 1088$ & $256 / 512$ & Variable XOF & Extendable-Output Function; immune to length-extension! \\
+\bottomrule
+\end{tabularx}
+\caption{FIPS 202 SHA-3 Sponge Parameters ($r + c = 1600$ bits).}
+\end{table}
+
+\begin{examplebox}{Concrete SHA-256 Length-Extension Attack vs. SHA-3 Immunity}
+Suppose a legacy web API authenticates cookie parameters using $T = \mathrm{SHA256}(K \parallel \texttt{"user=alice"})$ where $|K| = 16$ bytes:
+\begin{enumerate}
+    \item Original input length is $16 + 10 = 26$ bytes ($208$ bits). SHA-256 pads this to 64 bytes by appending \texttt{0x80}, thirty-five \texttt{0x00} bytes, and the 64-bit big-endian bit length \texttt{0x00000000000000D0}.
+    \item The attacker does \emph{not} know $K$, yet knows $T = \mathrm{SHA256}(K \parallel \texttt{"user=alice"})$ equals the exact 8 internal 32-bit chaining registers $(H_0 \dots H_7)$ after Block 1!
+    \item Initializing a SHA-256 engine with $(H_0 \dots H_7) \leftarrow T$ and counter $= 64$ bytes, the attacker hashes \texttt{"\&role=admin"} to obtain $T^* = \mathrm{SHA256}(K \parallel \texttt{"user=alice"} \parallel \text{pad}_1 \parallel \texttt{"\&role=admin"})$ without knowing $K$!
+    \item \textbf{Why SHA-3 Prevents This:} Because SHA3-256 outputs only $256$ bits out of the $1600$-bit state, the $512$-bit capacity $c$ remains secret and unrevealed, defeating length extension natively even for $\mathrm{SHA3}(K \parallel M)$ (and \texttt{KMAC} standardizes keyed Keccak)!
+\end{enumerate}
+\end{examplebox}
+
 \section*{Chapter 8 Practice Exercises}
 \begin{enumerate}
     \item Compute the exact number of padding bits (zero bits + length bits) and total 1024-bit blocks needed in SHA-512 for messages of length $895$, $896$, and $2000$ bits.

@@ -1,0 +1,190 @@
+% ==============================================================================
+% Chapter 20: Dimensionality Reduction & Feature Extraction (PCA, LDA, t-SNE, VAE)
+% ==============================================================================
+\chapter{Dimensionality Reduction: PCA, LDA, Manifold Learning, and VAEs}
+\label{ch:dimensionality_reduction}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 5 Extension | CO1, CO3, CO5)}
+\textbf{Topics Covered:} Curse of dimensionality and feature extraction vs.\ selection; \textbf{Principal Component Analysis (\texttt{PCA})} (Maximum-variance \& Minimum-reconstruction derivations, SVD equivalence, Full 2D Numerical Matrix Trace); Kernel PCA; \textbf{Fisher Linear Discriminant Analysis (\texttt{LDA})} (Between-class vs.\ Within-class scatter); Nonlinear manifolds (\texttt{t-SNE}, \texttt{UMAP}); Linear vs.\ Deep Autoencoders \& Variational Autoencoders (\texttt{VAE} ELBO).\\
+\textbf{Learning Outcomes:} Derive PCA via Rayleigh quotients, compute exact eigenvectors and projections of a covariance matrix by hand, contrast unsupervised PCA vs.\ supervised LDA, and explain VAE reparameterization.
+\end{notebox}
+
+\section{Motivation: Feature Selection vs.\ Feature Extraction}
+
+High-dimensional datasets ($d \gg 10^3$) inflate storage, slow training, degrade distance metrics ($k$-NN), and induce variance-driven overfitting.
+\begin{itemize}
+    \item \textbf{Feature Selection:} Retains a subset of $k < d$ original coordinates (e.g., Filter methods via Mutual Information, Wrapper methods like RFE, Embedded methods like Lasso $L_1$).
+    \item \textbf{Feature Extraction:} Projects $\vx \in \R^d$ into a lower-dimensional latent representation $\vz = f(\vx) \in \R^k$ ($k \ll d$) capturing maximal variance, discriminative structure, or manifold topology.
+\end{itemize}
+
+\section{Principal Component Analysis (PCA)}
+
+Assume zero-centered data $\tilde{\vx}_i = \vx_i - \bar{\vx}$ ($\bar{\vx} = \frac{1}{n}\sum_{i=1}^n \vx_i$) stacked in matrix $\tilde{\mX} \in \R^{n \times d}$, with sample covariance matrix:
+\[
+\mSigma = \frac{1}{n-1}\tilde{\mX}^T \tilde{\mX} \in \R^{d \times d} \quad (\text{or } \tfrac{1}{n}\tilde{\mX}^T\tilde{\mX}).
+\]
+
+\begin{thmbox}{Dual Equivalent Formulations of PCA}
+We seek unit projection direction $\mathbf{u}_1 \in \R^d$ ($\|\mathbf{u}_1\|_2 = 1$):
+\begin{enumerate}
+    \item \textbf{Maximum Variance Formulation:} Projected variance is $\frac{1}{n}\sum_{i=1}^n (\mathbf{u}_1^T \tilde{\vx}_i)^2 = \mathbf{u}_1^T \mSigma \mathbf{u}_1$. Maximizing $\mathbf{u}_1^T \mSigma \mathbf{u}_1 - \lambda_1(\mathbf{u}_1^T\mathbf{u}_1 - 1)$ and setting gradient to zero gives:
+    \[
+    \mSigma \mathbf{u}_1 = \lambda_1 \mathbf{u}_1.
+    \]
+    Thus $\mathbf{u}_1$ is the \textbf{eigenvector of $\mSigma$ corresponding to its largest eigenvalue $\lambda_1$}, and the projected variance equals $\lambda_1$!
+    \item \textbf{Minimum Reconstruction Error:} Projecting onto $k$ orthonormal vectors $\mathbf{U}_k = [\mathbf{u}_1, \dots, \mathbf{u}_k]$ gives reconstruction $\hat{\vx}_i = \bar{\vx} + \mathbf{U}_k \mathbf{U}_k^T (\vx_i - \bar{\vx})$. Minimizing $\sum_{i=1}^n \|\vx_i - \hat{\vx}_i\|_2^2$ yields the exact same top-$k$ eigenvectors, with residual error $\sum_{j=k+1}^d \lambda_j$.
+\end{enumerate}
+\textbf{Explained Variance Ratio:} Fraction of total variance captured by $k$ components is $\frac{\sum_{j=1}^k \lambda_j}{\sum_{j=1}^d \lambda_j}$.
+\end{thmbox}
+
+\textbf{PCA via SVD (Numerically Preferred):} Factorizing $\tilde{\mX} = \mathbf{U} \mathbf{S} \mathbf{V}^T$ avoids explicitly squaring condition numbers in $\tilde{\mX}^T \tilde{\mX}$: the right singular vectors $\mathbf{V}$ are exact principal directions, and $\lambda_j = \frac{s_j^2}{n-1}$.
+
+\begin{exbox}{Complete Hand Trace: 2D PCA Eigenvalue \& Projection Calculation}
+Given 4 centered data points: $\vx_1 = (-2, -1)^T$, $\vx_2 = (-1, -1)^T$, $\vx_3 = (1, 1)^T$, $\vx_4 = (2, 1)^T$. (Note $\bar{\vx} = (0, 0)^T$ already.)
+\begin{enumerate}
+    \item \textbf{Covariance Matrix ($\frac{1}{n}$ convention):}
+    \[
+    \tilde{\mX}^T \tilde{\mX} = \begin{bmatrix} 4+1+1+4 \& 2+1+1+2 \\ 2+1+1+2 \& 1+1+1+1 \end{bmatrix} = \begin{bmatrix} 10 \& 6 \\ 6 \& 4 \end{bmatrix}
+    \implies \mSigma = \frac{1}{4}\begin{bmatrix} 10 \& 6 \\ 6 \& 4 \end{bmatrix} = \begin{bmatrix} 2.5 \& 1.5 \\ 1.5 \& 1.0 \end{bmatrix}.
+    \]
+    \item \textbf{Characteristic Equation $\det(\mSigma - \lambda \mathbf{I}) = 0$:}
+    \[
+    (2.5 - \lambda)(1.0 - \lambda) - 2.25 = \lambda^2 - 3.5\lambda + 0.25 = 0.
+    \]
+    \[
+    \lambda = \frac{3.5 \pm \sqrt{12.25 - 1.0}}{2} = \frac{3.5 \pm 3.354}{2} \implies \lambda_1 = \mathbf{3.427}, \quad \lambda_2 = \mathbf{0.073}.
+    \]
+    Variance retained by PC1 alone: $\frac{3.427}{3.427 + 0.073} = \mathbf{97.9\%}$!
+    \item \textbf{First Principal Eigenvector $\mathbf{u}_1$:} Solve $(2.5 - 3.427)v_1 + 1.5 v_2 = 0 \implies -0.927 v_1 + 1.5 v_2 = 0 \implies v_2 = 0.618 v_1$. Normalizing gives:
+    \[
+    \mathbf{u}_1 = \frac{1}{\sqrt{1 + 0.618^2}}\begin{bmatrix} 1 \\ 0.618 \end{bmatrix} = \begin{bmatrix} 0.851 \\ 0.526 \end{bmatrix}.
+    \]
+    \item \textbf{1D Projections ($z_i = \mathbf{u}_1^T \vx_i$):} $z_1 = -2.228$, $z_2 = -1.377$, $z_3 = +1.377$, $z_4 = +2.228$.
+\end{enumerate}
+\end{exbox}
+
+\section{Kernel PCA and Fisher Linear Discriminant Analysis (LDA)}
+
+\begin{itemize}
+    \item \textbf{Kernel PCA:} Performs PCA inside an implicit RKHS $\phi(\vx)$ by diagonalizing the centered $n \times n$ Gram matrix $\tilde{\mathbf{K}} = \mathbf{H}\mathbf{K}\mathbf{H}$ ($\mathbf{H} = \mathbf{I} - \frac{1}{n}\mathbf{1}\mathbf{1}^T$), extracting nonlinear manifold coordinates without computing $\phi(\vx)$.
+    \item \textbf{Linear Discriminant Analysis (LDA):} Unlike PCA (unsupervised, ignores class labels), \textbf{LDA} is *supervised*: it finds projection $\mathbf{w}$ maximizing \textbf{between-class scatter} $\mathbf{S}_B = \sum_{c=1}^C N_c(\vmu_c - \vmu)(\vmu_c - \vmu)^T$ relative to \textbf{within-class scatter} $\mathbf{S}_W = \sum_{c=1}^C \sum_{\vx_i \in C_c}(\vx_i - \vmu_c)(\vx_i - \vmu_c)^T$:
+    \[
+    J_{\text{Fisher}}(\vw) = \frac{\vw^T \mathbf{S}_B \vw}{\vw^T \mathbf{S}_W \vw} \implies \mathbf{S}_W^{-1} \mathbf{S}_B \vw = \lambda \vw.
+    \]
+    Note that $\mathrm{rank}(\mathbf{S}_B) \le C - 1$, so LDA extracts at most $C - 1$ discriminant axes (e.g., 1 axis for binary classification).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=0.95]
+    % PCA vs LDA illustration
+    \draw[->, gray] (-0.2,0) -- (5.5,0) node[right, black, font=\scriptsize] {$x_1$};
+    \draw[->, gray] (0,-0.2) -- (0,3.8) node[above, black, font=\scriptsize] {$x_2$};
+    % Two elongated parallel classes
+    \foreach \t in {0.8,1.4,2.0,2.6,3.2} {
+        \fill[mlSecondary] (\t, {0.7*\t + 0.3}) circle (2.8pt);
+        \fill[mlAccent] ({\t+0.8}, {0.7*\t - 0.1}) circle (2.8pt);
+    }
+    \draw[ultra thick, mlGreen, ->] (0.5,0.2) -- (4.5,3.0) node[right, font=\scriptsize\bfseries] {PCA PC1 (Max Variance)};
+    \draw[ultra thick, mlPurple, ->] (3.2,0.5) -- (1.8,2.5) node[above, font=\scriptsize\bfseries] {LDA (Max Separation)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PCA (Maximum Total Variance) vs.\ Supervised LDA (Maximum Class Separation) on Parallel Elongated Classes.}
+\label{fig:pca_vs_lda}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.4cm, height=4.6cm,
+    xlabel={Principal Component Index $k$},
+    ylabel={Variance Retained (\%)},
+    xmin=0.5, xmax=6.5, ymin=0, ymax=108,
+    xtick={1,2,3,4,5,6},
+    legend pos=south east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlPrimary, ultra thick, mark=*] coordinates {(1,52) (2,24) (3,13) (4,6) (5,3) (6,2)};
+    \addlegendentry{Individual PC Variance (\%)}
+    \addplot[color=mlGreen, ultra thick, dashed, mark=square*] coordinates {(1,52) (2,76) (3,89) (4,95) (5,98) (6,100)};
+    \addlegendentry{Cumulative Variance (\%)}
+    \draw[dotted, thick, mlAccent] (axis cs:0.5,90) -- (axis cs:6.5,90);
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PCA Scree Plot and Cumulative Explained Variance Curve (90\% Retention Threshold at $k=3\text{--}4$).}
+\label{fig:pca_scree}
+\end{figure}
+
+\section{Manifold Learning (t-SNE, UMAP) and Autoencoders / VAEs}
+
+\begin{itemize}
+    \item \textbf{t-SNE (van der Maaten \& Hinton, 2008):} Converts high-dimensional Euclidean distances into Gaussian conditional probabilities $p_{j|i}$, and low-dimensional (2D/3D) distances into heavy-tailed \textbf{Student-$t$ (1 dof)} probabilities $q_{ij}$ to prevent the ``crowding problem'', minimizing $\KL(P \,\|\, Q)$ via gradient descent. Ideal for 2D cluster visualization (distances between separated clusters are not metric!).
+    \item \textbf{UMAP:} Models data as a fuzzy simplicial topological graph optimizing cross-entropy; preserves both local neighborhoods and global structure faster than t-SNE.
+    \item \textbf{Autoencoders \& VAEs:} A linear autoencoder with MSE loss spans the exact same subspace as PCA. Nonlinear deep autoencoders learn curved manifolds via bottleneck $\vz = E_\phi(\vx)$, $\hat{\vx} = D_\theta(\vz)$. \textbf{Variational Autoencoders (VAEs)} impose a Gaussian prior $p(\vz) = \mathcal{N}(\mathbf{0}, \mathbf{I})$ and maximize the ELBO using the \textbf{reparameterization trick} $\vz = \vmu_\phi(\vx) + \boldsymbol{\sigma}_\phi(\vx) \odot \boldsymbol{\epsilon}$ ($\boldsymbol{\epsilon} \sim \mathcal{N}(\mathbf{0}, \mathbf{I})$), enabling gradient flow and generative sampling!
+\end{itemize}
+
+\section{Worked Trace: Supervised Fisher LDA in 2D}
+
+\begin{exbox}{Hand Calculation: 2-Class Fisher LDA Projection Vector}
+Suppose Class $1$ has points $\{(1,2), (2,3), (3,3)\}$ ($\vmu_1 = (2, 2.67)^T$) and Class $2$ has $\{(2,1), (3,1), (4,2)\}$ ($\vmu_2 = (3, 1.33)^T$).
+\begin{enumerate}
+    \item \textbf{Within-Class Scatter Matrices $\mathbf{S}_1, \mathbf{S}_2$:}
+    Centered Class 1: $(-1, -0.67), (0, 0.33), (1, 0.33) \implies \mathbf{S}_1 = \begin{bmatrix} 2.00 \& 0.67 \\ 0.67 \& 0.67 \end{bmatrix}$.
+    Centered Class 2: $(-1, -0.33), (0, -0.33), (1, 0.67) \implies \mathbf{S}_2 = \begin{bmatrix} 2.00 \& 0.67 \\ 0.67 \& 0.67 \end{bmatrix}$.
+    Sum: $\mathbf{S}_W = \mathbf{S}_1 + \mathbf{S}_2 = \begin{bmatrix} 4.00 \& 1.33 \\ 1.33 \& 1.33 \end{bmatrix}$.
+    \item \textbf{Fisher Optimal Direction $\vw^* \propto \mathbf{S}_W^{-1}(\vmu_1 - \vmu_2)$:}
+    Here $\vmu_1 - \vmu_2 = [-1.00, +1.33]^T$, $\det(\mathbf{S}_W) = 5.33 - 1.78 = 3.55$:
+    \[
+    \mathbf{S}_W^{-1} = \frac{1}{3.55}\begin{bmatrix} 1.33 \& -1.33 \\ -1.33 \& 4.00 \end{bmatrix} \implies \vw^* \propto \begin{bmatrix} 1.33(-1) - 1.33(1.33) \\ -1.33(-1) + 4.00(1.33) \end{bmatrix} = \begin{bmatrix} -3.11 \\ +6.67 \end{bmatrix}.
+    \]
+    Normalizing gives unit discriminant axis $\hat{\vw}^* = \mathbf{[-0.423, +0.906]^T}$, cleanly separating the two diagonal clusters!
+\end{enumerate}
+\end{exbox}
+
+\section{Python Implementation: PCA via SVD vs.\ Supervised LDA}
+
+\begin{lstlisting}[caption={Chapter 20: Verifying Example 20.1 PCA Eigenvalues and SVD Projection}]
+import numpy as np
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+
+X = np.array([[-2,-1], [-1,-1], [1,1], [2,1]], dtype=float)
+Sigma = (X.T @ X) / len(X)
+eigvals, eigvecs = np.linalg.eigh(Sigma)
+idx = np.argsort(eigvals)[::-1]
+print("Eigenvalues:", np.round(eigvals[idx], 3))
+print("PC1 Direction:", np.round(eigvecs[:, idx[0]], 3))
+print("1D Projections:", np.round(X @ eigvecs[:, idx[0]], 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 20 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{PCA} is unsupervised: it finds orthogonal eigenvectors of $\mSigma$ maximizing projected variance $\lambda_k$ and minimizing squared reconstruction error $\sum_{j>k} \lambda_j$.
+    \item Always center (and standardize if units differ!) data before PCA; compute via \textbf{SVD} ($\tilde{\mX} = \mathbf{U}\mathbf{S}\mathbf{V}^T$) for numerical stability.
+    \item \textbf{Fisher LDA} is supervised: it maximizes $\frac{\vw^T\mathbf{S}_B\vw}{\vw^T\mathbf{S}_W\vw}$, extracting at most $C - 1$ discriminant axes.
+    \item \textbf{t-SNE / UMAP} capture nonlinear manifolds for visualization; \textbf{VAEs} enable differentiable generative sampling via the reparameterization trick $\vz = \vmu + \boldsymbol{\sigma}\odot\boldsymbol{\epsilon}$.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Choosing \texorpdfstring{$k$}{k}, Whitening, and Posterior Collapse}
+
+\begin{enumerate}
+    \item \textbf{Dual PCA Trick when $d \gg n$ (Eigenfaces):} When $n = 200$ images have $d = 10{,}000$ pixels, forming the $10{,}000 \times 10{,}000$ covariance $\tilde{\mX}^T\tilde{\mX}$ is wasteful. Instead, find eigenvectors $\mathbf{v}_i$ of the tiny $n \times n$ matrix $\tilde{\mX}\tilde{\mX}^T$, then recover exact high-dimensional principal axes via $\mathbf{u}_i = \frac{\tilde{\mX}^T\mathbf{v}_i}{\|\tilde{\mX}^T\mathbf{v}_i\|_2}$!
+    \item \textbf{PCA Whitening vs.\ Standard PCA:} Standard PCA rotates onto uncorrelated axes with variances $\lambda_j$; \textbf{PCA Whitening} divides each projected coordinate by $\sqrt{\lambda_j + \epsilon}$ so every feature has identical unit variance ($\Cov(\vz) = \mathbf{I}$). Useful before ICA, though amplifying tiny noise eigenvalues if $\epsilon$ is too small.
+    \item \textbf{Posterior Collapse in VAEs:} If the decoder $p_\theta(\vx\mid\vz)$ is overly powerful (e.g., an autoregressive PixelCNN or Transformer), it can ignore $\vz$ entirely while the encoder collapses $q_\phi(\vz\mid\vx) \to \mathcal{N}(\mathbf{0}, \mathbf{I})$ to zero out KL divergence; fixed via KL annealing ($\beta$-VAE warmup) or free-bits thresholding.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{20.\arabic*}]
+    \item Compute the principal components and 1D projections for points $(1,2), (3,4), (5,6), (7,8)$. Why is $\lambda_2 = 0$?
+    \item Prove that a linear autoencoder with tied weights $\hat{\vx} = \mathbf{W}\mathbf{W}^T\vx$ minimizing MSE recovers the top-$k$ PCA subspace.
+    \item Explain why LDA can extract at most $C - 1$ features for a $C$-class dataset.
+    \item Contrast t-SNE and PCA with respect to linearity, global distance preservation, and out-of-sample projection capability.
+    \item Explain why the VAE reparameterization trick $\vz = \vmu + \boldsymbol{\sigma} \odot \boldsymbol{\epsilon}$ is necessary for backpropagation through stochastic sampling.
+    \item Explain why features \textbf{must be standardized} before applying PCA when variables use vastly different measurement units (e.g., meters vs.\ milligrams).
+    \item Write the exact ELBO objective of a Variational Autoencoder with Gaussian encoder $q_\phi(\vz\mid\vx) = \mathcal{N}(\vmu, \diag(\boldsymbol{\sigma}^2))$ and standard normal prior $p(\vz)$.
+\end{enumerate}

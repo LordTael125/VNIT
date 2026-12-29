@@ -1,0 +1,166 @@
+% ==============================================================================
+% ch30_optical_leo_5g.tex
+% ==============================================================================
+\chapter{Optical, LEO Satellite (Starlink) \& 5G/6G Network Fabrics}
+\label{ch:ch30}
+
+\begin{objbox}{CO1, CO2 --- DWDM Optical Switching, Dynamic LEO Constellations \& 5G SBA Slicing}
+\begin{itemize}
+    \item Architect Dense Wavelength-Division Multiplexing (\textbf{DWDM}) and \textbf{ROADM} all-optical express switching (Routing and Wavelength Assignment).
+    \item Model Low-Earth-Orbit (\textbf{LEO}) mega-constellation topologies (SpaceX Starlink) with Free-Space Optical Inter-Satellite Links (ISLs) and predict handovers.
+    \item Analyze the \textbf{5G Service-Based Architecture (SBA)} separating Control Plane (AMF/SMF) from User Plane (\textbf{UPF}) for SDN-orchestrated Network Slicing.
+    \item Contrast terrestrial fiber vs.\ LEO laser propagation latency over transcontinental paths.
+\end{itemize}
+\end{objbox}
+
+\section{Optical DWDM Fabrics \& ROADM Switching}
+\label{sec:ch30_optical}
+
+Modern long-haul WAN links (including Google B4 and transoceanic cables) carry dozens of independent $100\text{--}800\text{ Gbps}$ channels over a single strand of single-mode optical fiber using \textbf{Dense Wavelength-Division Multiplexing (DWDM)} across the C-band ($1530\text{--}1565\text{ nm}$).
+
+Terminating and converting every optical wavelength to electrical IP packets (\textbf{O-E-O conversion}) at intermediate cities consumes enormous power and expensive router ports. \textbf{Reconfigurable Optical Add-Drop Multiplexers (ROADMs)} using Wavelength Selective Switches (WSS) steer express wavelengths purely in the optical domain (\textbf{all-optical bypass}), while SDN controllers solve the \textbf{Routing and Wavelength Assignment (RWA)} problem:
+\begin{itemize}
+    \item \textbf{Wavelength Continuity Constraint:} Without costly optical wavelength converters, a lightpath must occupy the \textit{same} wavelength $\lambda_i$ across all consecutive fiber spans from ingress to egress.
+    \item \textbf{IP-over-Optical Cross-Layer SDN:} A unified SDN controller (e.g., ONOS + OpenConfig/TAPI) dynamically reconfigures optical ROADMs alongside IP routers to recover from fiber cuts or shift capacity between day/night time zones!
+\end{itemize}
+
+\section{LEO Satellite Mega-Constellations (Starlink / Kuiper)}
+\label{sec:ch30_leo}
+
+Geostationary (GEO) satellites orbit at $35{,}786\text{ km}$, inflicting a massive $\sim 500\text{--}600\text{ ms}$ RTT. Low-Earth-Orbit (\textbf{LEO}) constellations (e.g., Starlink at altitude $h \approx 550\text{ km}$) slash ground-to-satellite RTT to $\sim 20\text{--}35\text{ ms}$ while orbiting at $\approx 7.6\text{ km/s}$!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.3cm]
+    \node[blkgreen, minimum width=2.3cm] (gs1) {\textbf{User Terminal}\\(Nagpur)};
+    \node[blkblue, above right=0.9cm and 0.6cm of gs1, minimum width=2.3cm] (sat1) {\textbf{LEO Sat $A$}\\$h=550\text{ km}$};
+    \node[blkblue, right=1.8cm of sat1, minimum width=2.3cm] (sat2) {\textbf{LEO Sat $B$}\\(+Grid Grid-Mesh)};
+    \node[blkblue, right=1.8cm of sat2, minimum width=2.3cm] (sat3) {\textbf{LEO Sat $C$}};
+    \node[blkamber, below right=0.9cm and 0.6cm of sat3, minimum width=2.3cm] (gs2) {\textbf{Ground PoP}\\(London / Frankfurt)};
+
+    \draw[arr] (gs1) -- node[left, font=\scriptsize] {Ka/Ku Uplink} (sat1);
+    \draw[biarr, color=netAccent] (sat1) -- node[above, font=\scriptsize] {Laser ISL ($c_0$)} (sat2);
+    \draw[biarr, color=netAccent] (sat2) -- node[above, font=\scriptsize] {Laser ISL ($c_0$)} (sat3);
+    \draw[arr] (sat3) -- node[right, font=\scriptsize] {Downlink} (gs2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{LEO Mega-Constellation +Grid Mesh with Free-Space Optical Inter-Satellite Links (ISLs).}
+\label{fig:ch30_leo}
+\end{figure}
+
+\subsection{Why LEO Beats Terrestrial Fiber on Long Paths}
+Light travels through vacuum at $c_0 \approx 300{,}000\text{ km/s}$, whereas in silica glass fiber ($n \approx 1.47$) light slows to $v_{\mathrm{fiber}} = c_0 / 1.47 \approx \mathbf{204{,}000\text{ km/s}}$ ($47\%$ slower!). Across long intercontinental links ($> 3{,}000\text{ km}$), LEO laser Inter-Satellite Links (\textbf{ISLs}) beat even straight-line submarine fiber!
+However, because satellites pass overhead in $3$--$5\text{ minutes}$, LEO networks experience \textbf{continuous predictable topology churn}: ground terminals execute scheduled beam handovers every $15\text{ s}$ (Starlink), and centralized SDN path pre-computation avoids BGP route-flap storms across moving orbital planes.
+
+\section{5G Service-Based Architecture (SBA) \& SDN Slicing}
+\label{sec:ch30_5g}
+
+5G Core (5GC) adopts full SDN/NFV principles (\textbf{Control and User Plane Separation, CUPS}):
+\begin{itemize}
+    \item \textbf{Control Plane (SBA HTTP/2 JSON Microservices):} Access \& Mobility Management (\textbf{AMF}), Session Management (\textbf{SMF}), Policy Control (\textbf{PCF}), and Network Slice Selection (\textbf{NSSF}).
+    \item \textbf{User Plane Function (UPF):} Pure packet-forwarding data plane (implemented via DPDK, eBPF/XDP, or P4 ASICs!) encapsulating/decapsulating \textbf{GTP-U} tunnels and enforcing QoS Flow Identifiers (QFIs).
+    \item \textbf{End-to-End Network Slicing:} Partitioning shared RAN, transport (SRv6/TSN), and UPF NFVI into logically isolated virtual slices: \textbf{eMBB} (high throughput), \textbf{URLLC} ($< 1\text{ ms}$ factory robotics), and \textbf{mMTC} (millions of low-power IoT sensors).
+\end{itemize}
+
+\begin{tracebox}{Worked Latency Comparison: Vacuum LEO ISL vs.\ Silica Fiber}
+Compare one-way propagation delay between London and Tokyo ($\text{great-circle distance } d \approx 9{,}600\text{ km}$):
+\begin{itemize}
+    \item \textbf{Terrestrial/Subsea Fiber} (typical $1.25\times$ geographic detour $\Rightarrow 12{,}000\text{ km}$ at $204{,}000\text{ km/s}$):
+    \[
+    T_{\mathrm{fiber}} = \frac{12{,}000}{204{,}000} \approx \mathbf{58.8\text{ ms}} \quad (\mathrm{RTT} \approx 117.6\text{ ms}).
+    \]
+    \item \textbf{LEO Laser ISL} ($h=550\text{ km}$, arc $\approx 10{,}450\text{ km}$ + $2\times 550\text{ km}$ up/down = $11{,}550\text{ km}$ at $c_0 = 300{,}000\text{ km/s}$):
+    \[
+    T_{\mathrm{LEO}} = \frac{11{,}550}{300{,}000} \approx \mathbf{38.5\text{ ms}} \quad (\mathrm{RTT} \approx 77.0\text{ ms} \text{--- } 34\% \text{ faster!}).
+    \]
+\end{itemize}
+\end{tracebox}
+
+\section{LEO Walker-Delta Grid Topology \& 5G PFCP Session Setup}
+\label{sec:ch30_walker_5g}
+
+Mega-constellations like Starlink Phase 1 deploy \textbf{Walker-Delta} orbital shells (e.g., $72$ orbital planes $\times$ $22$ satellites per plane at $53^\circ$ inclination and $550\text{ km}$ altitude). Each satellite maintains four active laser Inter-Satellite Links (\textbf{+Grid topology}): two intra-plane links (ahead/behind in the same orbit) and two inter-plane links (east/west neighbor orbits, temporarily suspended across high-latitude polar seam crossings due to rapid relative angular velocity).
+
+In \textbf{5G Core (5GC)}, when a smartphone connects for a URLLC slice session:
+\begin{enumerate}
+    \item User Equipment (UE) signals the \textbf{AMF} over gNodeB (N1/N2), which invokes the \textbf{SMF} via HTTP/2 SBA APIs.
+    \item The \textbf{NSSF} selects the isolated slice instance; the \textbf{SMF} programs Packet Detection Rules (PDRs) and Forwarding Action Rules (FARs) onto the edge \textbf{UPF} over the \textbf{N4 (PFCP)} interface---mirroring SDN OpenFlow/P4Runtime programming---to steer GTP-U encapsulated packets onto the slice's dedicated TSN/SRv6 transport path!
+\end{enumerate}
+
+\section{Optical RWA Formulation \& LEO Handover Engineering}
+\label{sec:ch30_rwa_handover}
+
+In an SDN-controlled DWDM optical mesh $G=(V, E)$ supporting $W$ discrete wavelengths $\{\lambda_1, \dots, \lambda_W\}$ per fiber, \textbf{Routing and Wavelength Assignment (RWA)} assigns each lightpath request $(s, d)$ a physical path $p$ and wavelength $\lambda_w$ such that no two active paths sharing any fiber edge $e \in E$ use the same wavelength (\textbf{wavelength clash constraint}). \textbf{First-Fit} wavelength packing (selecting the lowest-indexed free continuous $\lambda_w$ along $p$) achieves near-optimal blocking probability ($< 1\%$) with zero global search overhead.
+
+On LEO constellations (Starlink / Kuiper), ground Dishy terminals update phased-array beamforming tracks every $15\text{ s}$ via centralized orbital ephemeris schedules (\textbf{Make-Before-Break} dual-beam handover where supported), preventing multi-second ARP/BGP blackouts while satellites sweep overhead at $27{,}000\text{ km/h}$.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.7cm} p{2.7cm} p{2.7cm} X}
+\toprule
+Transport Fabric & Propagation Speed & Typical 1-Way RTT ($10{,}000\text{ km}$) & Dominant Operational Challenge \\
+\midrule
+Subsea Glass Fiber & $\sim 204{,}000\text{ km/s}$ & $\sim 58\text{ ms}$ (with detour) & Cut repair takes weeks; DWDM wavelength continuity. \\
+GEO Satellite & $300{,}000\text{ km/s}$ & $\sim 240\text{ ms}$ (vertical) & Severe latency crippling interactive TLS/TCP handshake. \\
+LEO Constellation & $300{,}000\text{ km/s}$ & $\sim 38\text{ ms}$ (ISL mesh) & Continuous $15\text{ s}$ orbital handovers \& polar seam shifts. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Long-Haul Optical Fiber, GEO, and LEO Satellite Networks.}
+\label{tab:ch30_fabrics}
+\end{table}
+
+\section{Optical Protection (1+1 vs.\ Shared Mesh) \& OpenRAN 7.2x Split}
+\label{sec:ch30_openran}
+
+In 5G \textbf{OpenRAN (O-RAN)} architectures, the monolithic base station disaggregates into \textbf{RU} (Radio Unit), \textbf{DU} (Distributed Unit), and \textbf{CU} (Centralized Unit). The \textbf{7.2x fronthaul split} connects RU and DU over eCPRI Ethernet requiring sub-$100\,\mu\text{s}$ latency and nanosecond PTP/TSN synchronization (Chapter~\ref{ch:ch32}), while the \textbf{RIC (RAN Intelligent Controller)} applies SDN/NetAI closed-loop xApps to optimize radio resource blocks and handover thresholds dynamically!
+
+\section{Space-Terrestrial Hybrid Routing \& Doppler Compensation}
+\label{sec:ch30_doppler}
+
+Because a LEO satellite passes overhead at $7.6\text{ km/s}$, Ka/Ku RF carrier frequencies experience severe \textbf{Doppler shift} ($\Delta f / f \approx \pm 2.5 \times 10^{-5}$, or $\pm 500\text{ kHz}$ at $20\text{ GHz}$) alongside rapid path-length changes ($\pm 40\text{ km}$ over a 3-minute pass, varying RTT by $\sim 15\text{ ms}$ continuously!). Modern LEO terminals apply closed-loop ephemeris Doppler tracking and split-IP/SD-WAN multi-path bonding (Starlink + Terrestrial 5G) so critical maritime/aviation flows experience smooth sub-$40\text{ ms}$ connectivity across beam transitions.
+
+\begin{tracebox}{Worked ROADM First-Fit RWA Blocking Example}
+A 4-node optical ring $A - B - C - D - A$ supports 2 wavelengths $\{\lambda_1, \lambda_2\}$ per span. Lightpath 1 ($A \to B \to C$) occupies $\lambda_1$ on $(A,B)$ and $(B,C)$. Lightpath 2 ($C \to D \to A$) arrives: even though $\lambda_1$ is free on $(C,D)$ and $(D,A)$, First-Fit assigns $\lambda_1$ (disjoint!). Now Lightpath 3 ($B \to C \to D$) arrives: $(B,C)$ only has $\lambda_2$ free, and $(C,D)$ only has $\lambda_2$ free $\implies$ $\lambda_2$ succeeds! If Lightpath 4 ($A \to B$) now used $\lambda_2$, any future $A \to D$ span crossing $(A,B)$ would block due to the \textbf{Wavelength Continuity Constraint} unless an O-E-O wavelength converter sits at $B$!
+\end{tracebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkpurple, minimum width=2.4cm] (amf) {\textbf{AMF / NSSF}\\Control (HTTP/2)};
+    \node[blkblue, right=1.1cm of amf, minimum width=2.4cm] (smf) {\textbf{SMF}\\Session Control};
+    \node[blkgreen, right=1.3cm of smf, minimum width=3.0cm] (upf) {\textbf{UPF (DPDK/XDP/P4)}\\GTP-U + QoS Slice Enforcer};
+
+    \draw[biarr] (amf) -- node[above, font=\tiny] {N11 SBA} (smf);
+    \draw[arr, color=netPrimary] (smf) -- node[above, font=\tiny] {N4 PFCP (PDR/FAR)} (upf);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{5G Core Control-User Plane Separation (CUPS) Programming Edge UPFs via PFCP.}
+\label{fig:ch30_5gcups}
+\end{figure}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch30_exercises}
+
+All-optical ROADMs eliminate costly O-E-O hop conversions via DWDM wavelength continuity; LEO mega-constellations achieve lower transcontinental latency than glass fiber using vacuum laser ISLs despite continuous orbital handovers; and 5G SBA unifies SDN/NFV CUPS slicing across RAN, transport, and UPFs.
+
+\begin{enumerate}
+    \item Explain the \textbf{Wavelength Continuity Constraint} in ROADM optical networks and how SDN-coordinated Routing and Wavelength Assignment (RWA) resolves wavelength blocking.
+    \item Compute the one-way propagation delay of a $6{,}000\text{ km}$ path via (a) straight-line glass fiber ($n=1.47$) and (b) GEO satellite at $35{,}786\text{ km}$.
+    \item Why do LEO handovers every 15 seconds break naive TCP CUBIC congestion estimators, and how does BBR or Split-TCP PEP mitigate handover jitter?
+    \item Contrast 5G \textbf{CUPS} (SMF $\to$ UPF over PFCP) with SDN OpenFlow (Controller $\to$ Switch).
+    \item Assign 5G slice classes (eMBB, URLLC, mMTC) to: (a) autonomous surgical tele-robotics, (b) 8K mobile sports broadcast, and (c) smart city water-meter telemetry, justifying latency and density requirements.
+    \item Compare \textbf{1+1 Dedicated Optical Protection} (transmitting simultaneously over two disjoint fibers) against \textbf{Shared Mesh Restoration} in terms of failover speed and DWDM wavelength efficiency.
+    \item Explain why the 5G OpenRAN \textbf{7.2x fronthaul split} requires TSN/PTP nanosecond synchronization between Radio Units (RUs) and Distributed Units (DUs).
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Optical RWA, LEO Propagation \& 5G CUPS}
+Compute straight-line fiber delay via $d / (c/1.47)$ vs.\ vacuum LEO ISL delay via $d/c$, remember the ROADM Wavelength Continuity Constraint, and contrast 5G CUPS (\texttt{SMF $\to$ UPF} via N4 PFCP) with SDN OpenFlow.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 30)}
+\textbf{Seminal Papers \& Standards:} Bhattacherjee et al.\ (HotNets 2018 / CoNEXT 2019), \textit{Gearing up for the 21st Century Space Race} \& \textit{Network Topology Design at 27,000 km/hour}; 3GPP TS 23.501 (5G System Architecture \& CUPS); ONF OpenConfig/TAPI Optical SDN.
+\end{netbox}
+\clearpage

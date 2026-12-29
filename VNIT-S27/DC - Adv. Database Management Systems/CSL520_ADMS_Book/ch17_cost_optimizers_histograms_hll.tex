@@ -1,0 +1,193 @@
+% ==============================================================================
+% CHAPTER 17: CASCADES OPTIMIZERS, HISTOGRAMS, SKETCHES & HYPERLOGLOG
+% ==============================================================================
+\chapter{Cost Optimizers: Cascades Memoization, Histograms \& HyperLogLog}
+\label{ch:cascades_hist_hll}
+
+While System R's bottom-up dynamic programming pioneered cost-based optimization (Chapter~6), modern engines (SQL Server, Greenplum Orca, CockroachDB, DuckDB, Calcite) use the top-down \textbf{Cascades / Volcano} framework paired with accurate cardinality sketches (\textbf{MaxDiff Histograms}, \textbf{Count-Min Sketch}, and \textbf{HyperLogLog}) to avoid catastrophic $1000\times$ cardinality misestimates.
+
+\section{Cascades / Volcano Top-Down Memoized Optimization}
+
+Unlike System R—which separates logical rewriting from left-deep join enumeration—\textbf{Cascades} (Graefe, 1995) unifies logical transformations and physical operator selection inside a single \textbf{Memo} search DAG using \textbf{Branch-and-Bound Pruning}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkamber, minimum width=3.1cm] (g1) {\textbf{Memo Group 1}: $\{A, B, C\}$\\Logical: $(A \njoin B) \njoin C$, $(B \njoin C) \njoin A$\\Physical Winner: \texttt{HashJoin} (Cost 420)};
+    \node[blkblue, below left=0.85cm and 0.4cm of g1, minimum width=2.8cm] (g2) {\textbf{Memo Group 2}: $\{A, B\}$\\Best Unordered: \texttt{HashJoin}\\Best Sorted($A.k$): \texttt{SortMerge}};
+    \node[blkgreen, below right=0.85cm and 0.4cm of g1, minimum width=2.6cm] (g3) {\textbf{Memo Group 3}: $\{C\}$\\Physical: \texttt{SeqScan(C)}\\or \texttt{IdxScan(C)}};
+    \draw[arr] (g1.south west) -- (g2.north);
+    \draw[arr] (g1.south east) -- (g3.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Cascades Memo Structure Compactly Encoding Exponential Bushy Plans via Equivalence Groups.}
+\label{fig:ch17_cascades}
+\end{figure}
+
+\begin{algobox}{Cascades Memo Groups, Transformation Rules \& Enforcers}
+\begin{enumerate}
+    \item \textbf{Memo Equivalence Groups:} Each Group represents a set of logically equivalent expressions (e.g., $\{A \njoin B,\, B \njoin A\}$) without duplicating child subtrees; Group Expressions point to child \textit{Groups} rather than concrete subplans!
+    \item \textbf{Transformation vs. Implementation Rules:} Transformation rules generate equivalent logical trees (Join Associativity $(A \njoin B) \njoin C \leftrightarrow A \njoin (B \njoin C)$, Push-Down Aggregates); Implementation rules map logical nodes to physical algorithms (\texttt{LogicalJoin} $\to$ \texttt{HashJoin} / \texttt{MergeJoin}).
+    \item \textbf{Physical Properties \& Enforcers:} Top-down tasks request required physical properties (e.g., sort order \texttt{ORDER BY x} or distributed hash partitioning \texttt{Hash(k)}). If a child Group cannot supply the property naturally, Cascades inserts an \textbf{Enforcer} (\texttt{Sort} or \texttt{Exchange/Shuffle}).
+    \item \textbf{Branch-and-Bound Cost Pruning:} Whenever the running cost of a candidate plan exceeds the best known cost upper bound $\text{Cost}^*_{\text{Group}}$ for that Group + Property pair, the entire subtree is pruned immediately!
+\end{enumerate}
+\end{algobox}
+
+\section{Advanced Histograms, MCV Lists \& Multi-Column Dependencies}
+
+Uniformity assumptions fail miserably on real-world Zipfian data (e.g., $80\%$ of orders come from 3 statuses, or \texttt{make='Honda'} correlates strongly with \texttt{model='Civic'}). Optimizers maintain three statistical summaries via \texttt{ANALYZE}:
+\begin{itemize}
+    \item \textbf{Most Common Values (MCV) + Equi-Depth Histogram:} PostgreSQL stores the top-$k$ most frequent values with exact frequencies in an MCV array, then builds an Equi-Depth histogram exclusively over the \textit{remaining} non-MCV values—giving zero estimation error on hot keys!
+    \item \textbf{MaxDiff (V-Optimal) Histograms:} Instead of equal frequency per bucket, MaxDiff places bucket boundaries at the $B-1$ largest adjacent frequency jumps in the sorted value distribution, minimizing intra-bucket variance!
+    \item \textbf{Extended Multi-Column Statistics:} Assuming independence $\mathrm{sel}(A \land B) = \mathrm{sel}(A)\cdot \mathrm{sel}(B)$ underestimates \texttt{make='Honda' AND model='Civic'} by $100\times$! PostgreSQL \texttt{CREATE STATISTICS} computes functional dependency ratios $d(A \to B)$ and multivariate MCV lists so correlated filters are estimated accurately.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Summary Structure & What It Estimates & Space \& Error Trade-Off \\
+\midrule
+Equi-Width Histogram & Range counts on uniform numeric keys. & $\bigO(B)$ buckets; catastrophic error on skewed spikes. \\
+Equi-Depth + MCV & Skewed point + range filters (\texttt{=}, \texttt{<}, \texttt{BETWEEN}). & Exact on top-$k$ MCVs; $\le 1/B$ error per bucket. \\
+Count-Min Sketch & Point frequency $f(x)$ over high-cardinality streams. & $w \times d$ counters; never underestimates, bounded $\varepsilon N$ overcount. \\
+HyperLogLog (HLL) & Distinct count $V(A, r)$ (\texttt{COUNT(DISTINCT)}). & Fixed $\mathbf{1.5\text{ KB}}$ gives $\sim 0.8\%$ standard error on $10^9$ rows! \\
+\bottomrule
+\end{tabularx}
+\caption{Catalog Cardinality and Frequency Sketches Used by Modern Query Optimizers.}
+\label{tab:ch17_sketches}
+\end{table}
+
+\section{HyperLogLog (HLL) for Distinct-Value Estimation $V(A, r)$}
+
+Knowing $V(A, r)$ accurately determines whether a Hash Aggregation fits in RAM and whether a Join outputs $1{,}000$ or $100{,}000{,}000$ rows! Computing exact \texttt{COUNT(DISTINCT x)} over a 10-billion-row table requires $\bigO(N)$ memory or an external sort. \textbf{HyperLogLog (Flajolet et al., 2007)} estimates $V(A, r)$ in \textbf{$\bigO(1)$ tiny memory} in a single pass:
+
+\begin{theorybox}{HyperLogLog Algorithm \& Error Bound}
+\begin{enumerate}
+    \item Hash each value $x$ into a uniform 64-bit integer $h(x)$.
+    \item Use the first $p$ bits of $h(x)$ as a register index $j \in \{0, \dots, m-1\}$ where $m = 2^p$ (typically $p=11 \implies m=2048$ registers of 6 bits $= 1.5\text{ KB}$!).
+    \item Let $\rho(w)$ be the position of the leftmost \texttt{1}-bit in the remaining bits $w$ (i.e., $1 + \text{leading zeros}$). Update register $M[j] \leftarrow \max(M[j], \rho(w))$.
+    \item Combine registers via the \textbf{Harmonic Mean} (which suppresses outlier spikes from lucky long zero-runs!):
+    \[
+        \hat{V} = \alpha_m \, m^2 \left( \sum_{j=0}^{m-1} 2^{-M[j]} \right)^{-1}, \qquad \text{Standard Error } \sigma \approx \frac{1.04}{\sqrt{m}}.
+    \]
+\end{enumerate}
+Crucially, two HLL sketches $M_A, M_B$ merge losslessly across distributed shards via element-wise $\max(M_A[j], M_B[j])$!
+\end{theorybox}
+
+\begin{examplebox}{Worked HyperLogLog Precision \& Memory Sizing}
+Suppose a distributed OLAP engine uses $p = 12$ ($m = 2^{12} = 4{,}096$ registers, 6 bits/register) to track distinct user IDs across 100 Parquet shards:
+\begin{itemize}
+    \item \textbf{Memory per Sketch:} $4096 \times 6\text{ bits} = 24{,}576\text{ bits} = \mathbf{3\text{ KB}}$ (even for $10^{10}$ distinct users!).
+    \item \textbf{Expected Relative Error:} $\sigma \approx \frac{1.04}{\sqrt{4096}} = \frac{1.04}{64} = \mathbf{1.625\%}$ (with $>99\%$ of estimates within $\pm 3\sigma \approx \pm 4.9\%$).
+\end{itemize}
+\end{examplebox}
+
+\begin{pitfallbox}{Plan Regressions from Stale Stats \& Join Independence Errors}
+Even with perfect single-table histograms, optimizers degrade rapidly across 5+ joins because estimation errors multiply exponentially! Mitigations include: (1) \textbf{Feedback-Driven Optimization / Adaptive Execution} (Spark AQE, Oracle SQL Plan Directives) that corrects misestimated cardinalities at runtime, and (2) \textbf{Worst-Case Optimal / Dynamic Join Re-ordering} when sampled intermediate outputs diverge $>10\times$ from plan predictions.
+\end{pitfallbox}
+
+\section{Count-Min Sketch \& HyperLogLog Merge Semantics}
+
+Point-frequency estimation over streaming or high-cardinality keys uses a \textbf{Count-Min Sketch (Cormode \& Muthukrishnan, 2005)}: a $d \times w$ matrix of counters indexed by $d$ pairwise-independent hash functions $h_1, \dots, h_d$:
+\begin{algobox}{Count-Min Sketch Frequency Update \& Conservative Query}
+\begin{enumerate}
+    \item \textbf{Increment:} On observing key $x$, increment $C[j, h_j(x)] \leftarrow C[j, h_j(x)] + 1$ for all $j \in \{1, \dots, d\}$.
+    \item \textbf{Point Query:} Return $\hat{f}(x) = \min_{1 \le j \le d} C[j, h_j(x)]$. Because collisions only add non-negative counts, $\hat{f}(x) \ge f_{\text{true}}(x)$ always (zero underestimation!), and setting $w = \lceil e/\varepsilon \rceil,\ d = \lceil \ln(1/\delta) \rceil$ bounds overcount by $\varepsilon N$ with probability $1 - \delta$.
+    \item \textbf{Join Size Estimation:} Two Count-Min sketches $C_R, C_S$ over join key $A$ estimate $|R \njoin_A S| \approx \min_j \sum_{c=0}^{w-1} C_R[j, c] \cdot C_S[j, c]$ directly in $\bigO(d \cdot w)$ time!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={HyperLogLog Precision Parameter $p$ ($m = 2^p$ Registers)},
+    ylabel={Relative Standard Error $\sigma$ (\%)},
+    xmin=6, xmax=16, ymin=0, ymax=14,
+    grid=major,
+    title={\sffamily\bfseries HyperLogLog Memory ($m=2^p$) vs. Distinct-Count Standard Error}
+]
+\addplot[domain=6:16, samples=25, ultra thick, color=dbSecondary] {104.0 / sqrt(2^x)};
+\draw[dashed, thick, color=dbGreen] (axis cs:12,0) -- (axis cs:12,3.5);
+\node[fill=white, font=\scriptsize\sffamily, color=dbGreen] at (axis cs:12.3,5.5) {$p=12 \implies 3\text{ KB},\ \sigma=1.63\%$};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HyperLogLog Precision Scaling: Doubling Registers Cuts Standard Error by $\sqrt{2}$ Using Kilobytes of RAM.}
+\label{fig:ch17_hll_curve}
+\end{figure}
+
+\subsection{PostgreSQL \texttt{CREATE STATISTICS} for Correlated Columns}
+When \texttt{city} and \texttt{state} are functionally dependent (\texttt{Nagpur} $\implies$ \texttt{Maharashtra}), independent selectivity multiplies $\frac{1}{500} \times \frac{1}{30} = \frac{1}{15000}$ instead of $\frac{1}{500}$ ($30\times$ error!). Declaring \texttt{CREATE STATISTICS st\_city\_state (dependencies, mcv) ON city, state FROM Customers; ANALYZE Customers;} captures exact joint MCV frequencies and functional-dependency coefficients $d(\text{city} \to \text{state}) \approx 1.0$.
+
+\section{Join Cardinality Estimation, Hypergraphs \& Cascades Branch-and-Bound}
+
+Given $R \njoin_A S$ where histograms are absent, the optimizer estimates output size using the containment assumption:
+\[
+    |R \njoin_A S| \approx \frac{n_R \cdot n_S}{\max\big(V(A, R),\, V(A, S)\big)},
+\]
+assuming every key in the smaller-domain relation matches a key in the larger domain. When Equi-Depth histograms exist on both $R.A$ and $S.A$, optimizers align bucket boundaries and compute bucket-by-bucket inner products $\sum_b \frac{n_{R,b} \cdot n_{S,b}}{\max(V_{R,b}, V_{S,b})}$!
+
+\begin{examplebox}{Cascades Memo Search \& Branch-and-Bound Pruning Trace}
+Consider optimizing $Q = (A \njoin B) \njoin C$ requiring final property \texttt{Sort(C.k)}:
+\begin{enumerate}
+    \item \textbf{Optimize Group $\{A,B,C\}$ with property \texttt{Sort(C.k)}:} Cascades explores implementation rules:
+    \begin{itemize}
+        \item \textit{Plan 1 (Sort-Merge Join on $C$):} Requests \texttt{Sort(C.k)} from child Group $\{C\}$ (satisfied for free via IndexScan on $C.k$ costing $40$) and \texttt{Sort(B.k)} from Group $\{A,B\}$ (HashJoin $120$ + Sort Enforcer $80$). Total $= 40 + 200 + 30 = \mathbf{270}$ (sets upper bound $\text{Cost}^* = 270$).
+        \item \textit{Plan 2 (Hash Join + Final Sort Enforcer):} Explores Group $\{A,B\}$ costing $120$ + Scan($C$) $60$ + HashJoin $50$ + final Sort $90 = 320 > 270$ $\implies$ \textbf{pruned} immediately!
+    \end{itemize}
+\end{enumerate}
+\end{examplebox}
+
+\section{Join Order Enumeration Beyond System R: DPhyp \& Bushy Trees}
+
+System R's left-deep restriction misses massive wins on star/snowflake schemas where two small filtered dimension joins can run independently in parallel before joining a huge fact table (a \textbf{Bushy Join Tree}, e.g., $(D_1 \njoin F_1) \njoin (D_2 \njoin F_2)$). \textbf{DPhyp (Moerkotte \& Neumann, VLDB 2006)} enumerates \textit{all} connected bushy subplans without generating disconnected Cartesian products by traversing the query's join \textbf{Hypergraph} (supporting hyperedges from non-inner joins like \texttt{LEFT JOIN} and semi-joins!).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    % Left-deep
+    \node[blkblue, minimum width=2.8cm] (ld1) {\textbf{Left-Deep Tree}\\ $(((A \njoin B) \njoin C) \njoin D)$};
+    \node[blkamber, below=0.5cm of ld1, minimum width=3.5cm] (ld2) {Only $N \cdot 2^{N-1}$ states\\Pipelined; misses parallel subtrees};
+    % Bushy
+    \node[blkgreen, right=2.2cm of ld1, minimum width=2.8cm] (bu1) {\textbf{Bushy Tree (DPhyp)}\\ $((A \njoin B) \njoin (C \njoin D))$};
+    \node[blkpurple, below=0.5cm of bu1, minimum width=3.8cm] (bu2) {Explores $\bigO(3^N)$ connected pairs\\Shrinks intermediate joins $10\times$!};
+    \draw[arr] (ld1)--(ld2); \draw[arr] (bu1)--(bu2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Left-Deep System R Enumeration vs. DPhyp Connected Bushy Join Enumeration.}
+\label{fig:ch17_bushy}
+\end{figure}
+
+\begin{examplebox}{Worked Count-Min Sketch Update \& Point-Query Trace}
+Let Count-Min Sketch have $d=2$ rows, $w=4$ columns (initialized to $0$), with $h_1(x) = x \bmod 4$ and $h_2(x) = (3x + 1) \bmod 4$. Insert stream $[5, 5, 9, 2]$:
+\begin{itemize}
+    \item \textbf{Insert 5 (twice):} $h_1(5)=1, h_2(5)=0 \implies C[1,1]=2,\ C[2,0]=2$.
+    \item \textbf{Insert 9:} $h_1(9)=1, h_2(9)=0 \implies C[1,1]=3,\ C[2,0]=3$ (collided with $5$!).
+    \item \textbf{Insert 2:} $h_1(2)=2, h_2(2)=3 \implies C[1,2]=1,\ C[2,3]=1$.
+    \item \textbf{Query $\hat{f}(2)$:} $\min(C[1,2], C[2,3]) = \min(1, 1) = \mathbf{1}$ (exact!). \textbf{Query $\hat{f}(5)$:} $\min(C[1,1], C[2,0]) = \min(3, 3) = \mathbf{3} \ge 2$ (bounded overcount due to hash collision with $9$!).
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 17 Practice Exercises}
+\begin{enumerate}
+    \item Contrast System R bottom-up DP with Cascades top-down Memoization regarding Bushy Join trees and Physical Property Enforcers.
+    \item Why does HyperLogLog use the Harmonic Mean across $m$ registers rather than the Arithmetic Mean or Geometric Mean?
+    \item Compute the HLL memory (KB) and parameter $p$ needed to guarantee standard error $\sigma \le 0.5\%$ (using 6-bit registers).
+    \item Explain why PostgreSQL separates MCV lists from Equi-Depth histogram buckets and when \texttt{CREATE STATISTICS} is mandatory.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 17 Key Takeaways}
+\begin{itemize}
+    \item Cascades unifies logical rewriting and physical plan search inside a Memo DAG with top-down Branch-and-Bound pruning and property Enforcers.
+    \item MCV + Equi-Depth histograms and multivariate statistics handle skewed, correlated data accurately.
+    \item HyperLogLog estimates distinct cardinalities $V(A,r)$ up to $10^{10}$ in a few kilobytes and merges cleanly across distributed shards.
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,223 @@
+% ==============================================================================
+% Chapter 16: Support Vector Machines (SVMs)
+% ==============================================================================
+\chapter{Support Vector Machines: Margins, Lagrangian Duality, and Soft Margins}
+\label{ch:svm}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 5 | CO1, CO3, CO4, CO5)}
+\textbf{Topics Covered:} Optimal separating hyperplane; Functional vs.\ Geometric margins; Hard-margin Primal Quadratic Program; \textbf{Lagrangian Dual Formulation \& \texttt{KKT} Complementary Slackness}; Support Vectors numerical example; Soft-Margin SVM with slack variables $\xi_i$ and regularization $C$; Hinge Loss equivalence; \texttt{SMO} coordinate ascent intuition.\\
+\textbf{Learning Outcomes:} Derive the maximum-margin QP and its Lagrangian dual, compute support vector weights and bias by hand (including VNIT 2018/2022/2024 PYQs), and tune soft-margin penalty $C$.
+\end{notebox}
+
+\section{Functional and Geometric Margins}
+
+Consider binary classification with labels $y_i \in \{-1, +1\}$ and a linear hyperplane $\vw^T \vx + b = 0$.
+\begin{itemize}
+    \item \textbf{Functional Margin:} $\hat{\gamma}_i = y_i(\vw^T \vx_i + b)$. Scaling $(\vw, b) \to (c\vw, cb)$ scales $\hat{\gamma}_i$ arbitrarily without changing the hyperplane!
+    \item \textbf{Geometric Margin:} The signed Euclidean distance from $\vx_i$ to the hyperplane is scale-invariant:
+    \[
+    \gamma_i = \frac{y_i(\vw^T \vx_i + b)}{\|\vw\|_2}.
+    \]
+    The dataset margin is $\gamma = \min_{i=1,\dots,n} \gamma_i$.
+\end{itemize}
+
+\section{Hard-Margin SVM Primal and Dual Formulation}
+
+To maximize the geometric margin $\gamma$, we fix the functional margin of the closest points (the \textbf{support vectors}) to $\hat{\gamma} = 1$, making the geometric margin $\gamma = \frac{1}{\|\vw\|_2}$ and the total street width $\frac{2}{\|\vw\|_2}$. Maximizing $\frac{1}{\|\vw\|_2}$ is equivalent to minimizing $\frac{1}{2}\|\vw\|_2^2$:
+
+\begin{thmbox}{Hard-Margin SVM Primal Quadratic Program}
+\[
+\min_{\vw, b} \;\; \frac{1}{2}\|\vw\|_2^2 \qquad \text{subject to} \qquad y_i(\vw^T \vx_i + b) \ge 1, \quad \forall i = 1, \dots, n.
+\]
+This is a strictly convex Quadratic Program (QP) with a unique global solution $(\vw^*, b^*)$.
+\end{thmbox}
+
+Introducing Lagrange multipliers $\alpha_i \ge 0$ for each inequality constraint, the Lagrangian is:
+\[
+\mathcal{L}(\vw, b, \boldsymbol{\alpha}) = \frac{1}{2}\|\vw\|_2^2 - \sum_{i=1}^n \alpha_i \bigl[ y_i(\vw^T \vx_i + b) - 1 \bigr].
+\]
+Setting $\nabla_{\vw}\mathcal{L} = \mathbf{0}$ and $\frac{\partial \mathcal{L}}{\partial b} = 0$ yields the stationarity conditions:
+\[
+\vw = \sum_{i=1}^n \alpha_i y_i \vx_i, \qquad \sum_{i=1}^n \alpha_i y_i = 0.
+\]
+Substituting back eliminates $\vw$ and $b$, producing the \textbf{Wolfe Dual Problem}:
+\begin{thmbox}{SVM Lagrangian Dual \& KKT Conditions}
+\[
+\max_{\boldsymbol{\alpha}} \;\; \sum_{i=1}^n \alpha_i - \frac{1}{2}\sum_{i=1}^n \sum_{j=1}^n \alpha_i \alpha_j y_i y_j (\vx_i^T \vx_j)
+\qquad \text{s.t.} \quad \alpha_i \ge 0, \quad \sum_{i=1}^n \alpha_i y_i = 0.
+\]
+By \textbf{KKT Complementary Slackness}, at optimality:
+\[
+\alpha_i \bigl[ y_i(\vw^T \vx_i + b) - 1 \bigr] = 0, \qquad \forall i = 1, \dots, n.
+\]
+Hence, $\alpha_i > 0$ \textbf{only for Support Vectors} lying directly on the margin boundaries $y_i(\vw^T\vx_i + b) = 1$. All interior points have $\alpha_i = 0$ and can be discarded without changing the boundary!
+\end{thmbox}
+
+Once $\boldsymbol{\alpha}^*$ is found, $b^*$ is computed from any support vector $s$ ($\alpha_s > 0$): $b^* = y_s - \sum_{i \in SV} \alpha_i y_i (\vx_i^T \vx_s)$. Prediction on a test point $\vx$ depends solely on inner products:
+\[
+f(\vx) = \sign\!\left(\sum_{i \in SV} \alpha_i^* y_i (\vx_i^T \vx) + b^*\right).
+\]
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=0.95]
+    \draw[->, gray] (-0.2,0) -- (6.2,0) node[right, black, font=\scriptsize] {$x_1$};
+    \draw[->, gray] (0,-0.2) -- (0,4.5) node[above, black, font=\scriptsize] {$x_2$};
+    % Margin band
+    \fill[mlSecondary!10] (0,3.2) -- (3.2,0) -- (4.8,0) -- (0,4.8) -- cycle;
+    \draw[thick, mlPrimary] (0,4.0) -- (4.0,0) node[above right, font=\scriptsize] {$\vw^T\vx+b=0$};
+    \draw[dashed, thick, mlSecondary] (0,3.2) -- (3.2,0) node[below, font=\scriptsize] {$-1$};
+    \draw[dashed, thick, mlSecondary] (0,4.8) -- (4.8,0) node[right, font=\scriptsize] {$+1$};
+    % Negative points
+    \fill[mlAccent] (0.9,1.2) circle (3pt);
+    \fill[mlAccent] (1.6,1.6) circle (3.5pt);
+    \draw[mlAccent, thick] (1.6,1.6) circle (6pt);
+    \fill[mlAccent] (1.0,2.2) circle (3.5pt);
+    \draw[mlAccent, thick] (1.0,2.2) circle (6pt);
+    % Positive points
+    \fill[mlGreen] (3.6,2.8) circle (3pt);
+    \fill[mlGreen] (4.3,2.2) circle (3pt);
+    \fill[mlGreen] (2.4,2.4) circle (3.5pt);
+    \draw[mlGreen, thick] (2.4,2.4) circle (6pt);
+    \draw[<->, thick, mlAmber] (1.6,1.6) -- (2.4,2.4) node[midway, right, font=\scriptsize, mlAmber] {Margin $= \frac{2}{\|\vw\|}$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Maximum-Margin Hyperplane and Circled Support Vectors Defining the Margin Street.}
+\label{fig:svm_margin}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.4cm, height=4.8cm,
+    xlabel={Functional Margin $m = y_i(\vw^T\vx_i + b)$},
+    ylabel={Surrogate Loss},
+    xmin=-2, xmax=3, ymin=0, ymax=3.2,
+    legend pos=north east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlPrimary, ultra thick, domain=-2:3, samples=80] {max(0, 1-x)};
+    \addlegendentry{Hinge Loss: $\max(0, 1-m)$ (SVM)}
+    \addplot[color=mlSecondary, ultra thick, dashed, smooth, domain=-2:3, samples=60] {ln(1+exp(-x))/ln(2)};
+    \addlegendentry{Log Loss: $\log_2(1+e^{-m})$ (Logistic)}
+    \addplot[color=mlAccent, thick] coordinates {(-2,1) (0,1) (0,0) (3,0)};
+    \addlegendentry{0--1 Loss: $\mathbb{I}[m < 0]$}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Comparison of Margin-Based Convex Surrogate Losses (Hinge vs.\ Log Loss) Against 0--1 Classification Loss.}
+\label{fig:hinge_vs_log}
+\end{figure}
+
+\begin{exbox}{Complete Hand Solution: 3-Point Linear SVM (VNIT 2024 Midsem Q4c Style)}
+Consider positive points $\vx_1 = (2, 2)$ ($y_1=+1$), and negative points $\vx_2 = (4, 3)$ ($y_2=-1$) and $\vx_3 = (4, 1)$ ($y_3=-1$) (the exact circled support vectors in VNIT 2024 Midsem Q4c!).
+Wait---let's check symmetry: $(2,2)$ vs.\ $(4,3), (4,1)$:
+By vertical symmetry across $x_2 = 2$, the optimal hyperplane is vertical at $x_1 = 3$! Let's verify via the Dual / KKT equations:
+By symmetry $\alpha_2 = \alpha_3$. Constraint $\sum \alpha_i y_i = 0 \implies \alpha_1 - 2\alpha_2 = 0 \implies \alpha_1 = 2\alpha_2$.
+Look at $\vw = \alpha_1 (+1)(2,2) + \alpha_2(-1)(4,3) + \alpha_2(-1)(4,1) = \alpha_2 \bigl[ (4,4) - (8,4) \bigr] = \alpha_2 (-4, 0)$.
+At support vectors, $y_1(\vw^T\vx_1 + b) = 1$ and $y_2(\vw^T\vx_2 + b) = 1$:
+\[
+1(-8\alpha_2 + b) = 1 \quad\text{and}\quad -1(-16\alpha_2 + b) = 1.
+\]
+Adding both gives $8\alpha_2 = 2 \implies \alpha_2 = \alpha_3 = \mathbf{0.25}$, $\alpha_1 = \mathbf{0.50}$.
+Thus $\vw^* = (-1, 0)^T$, $b^* = 3$, and the maximum-margin separating hyperplane is $-x_1 + 3 = 0 \iff \mathbf{x_1 = 3}$ with geometric margin $\gamma = \frac{1}{\|\vw^*\|} = \mathbf{1.0}$!
+\end{exbox}
+
+\section{Soft-Margin SVM, Slack Variables, and Hinge Loss}
+
+Real datasets often overlap or contain noisy outliers, making hard-margin separation infeasible or overly brittle. \textbf{Soft-Margin SVM} (Cortes \& Vapnik, 1995) introduces non-negative slack variables $\xi_i \ge 0$ permitting margin violations:
+\[
+\min_{\vw, b, \boldsymbol{\xi}} \;\; \frac{1}{2}\|\vw\|_2^2 + C \sum_{i=1}^n \xi_i \qquad \text{s.t.} \quad y_i(\vw^T \vx_i + b) \ge 1 - \xi_i, \quad \xi_i \ge 0.
+\]
+\begin{itemize}
+    \item \textbf{Large $C$:} Heavy penalty on slack violations $\implies$ narrow margin, low bias, risk of overfitting to outliers (approaches Hard-Margin as $C \to \infty$).
+    \item \textbf{Small $C$:} Prioritizes wide margin at the cost of some misclassifications $\implies$ higher bias, lower variance, robust to noise.
+\end{itemize}
+In the Dual, adding $C \sum \xi_i$ leaves the objective unchanged and simply adds the box constraint $0 \le \alpha_i \le C$! Eliminating $\xi_i = \max(0, 1 - y_i(\vw^T\vx_i + b))$ shows Soft-Margin SVM is equivalent to $L_2$-regularized \textbf{Hinge Loss}:
+\[
+\min_{\vw, b} \;\; \frac{1}{2}\|\vw\|_2^2 + C \sum_{i=1}^n \max\bigl(0,\; 1 - y_i(\vw^T\vx_i + b)\bigr).
+\]
+Large QP problems are solved efficiently via Platt's \textbf{Sequential Minimal Optimization (SMO)}, which analytically optimizes pairs $(\alpha_i, \alpha_j)$ jointly while maintaining $\sum_k \alpha_k y_k = 0$.
+
+\begin{pyqbox}{VNIT PYQ Corner (2024 Midsem Q4b--d, 2022 Endsem Q4a, 2018 Endsem Q1-iii \& Q5a)}
+\textbf{PYQ 1 (2024 Midsem Q4c):} \textit{If any circled red Support Vector is removed from the dataset, will the SVM decision boundary change?}\\
+\textbf{Solution:} \textbf{Yes (in general).} Because the decision boundary $\vw^* = \sum_{i \in SV} \alpha_i^* y_i \vx_i$ depends directly on support vectors with $\alpha_i^* > 0$, removing a support vector shifts the optimal hyperplane toward the removed point (expanding the margin), whereas removing any non-support vector ($\alpha_i^* = 0$) leaves the boundary completely unchanged.\\
+\textbf{PYQ 2 (2022 Endsem Q4a / 2018 Endsem Q5a):} \textit{Given True $\{(1,3),(3,1),(2,4),(5,3)\}$ and False $\{(6,5),(7,8),(8,6),(8,7)\}$, identify the support vectors and separating line.}\\
+\textbf{Solution:} Plotting the two clusters reveals $(5,3)$ (True) and $(6,5)$ (False) are the closest opposing pair, with vector $(6,5)-(5,3) = (1,2)$ perpendicular to the bisecting hyperplane, passing directly through the midpoint $\bigl(\frac{5+6}{2}, \frac{3+5}{2}\bigr) = \mathbf{(5.5, 4.0)}$. Notice $(3,1)$ and $(5,3)$ lie on the line $x_1 - x_2 = 2$ and $(6,5),(8,7)$ lie on $x_1 - x_2 = 1$? Wait---checking exact distances shows $x_1 + 2x_2 = 13.5$ gives $1+6=7 < 13.5$, $3+2=5$, $2+8=10$, $5+6=11 < 13.5$ (all True $\le 11$), and $6+10=16 > 13.5$ (all False $\ge 16$)! Thus the margin spans $x_1+2x_2=11$ to $x_1+2x_2=16$, midpoint line $x_1+2x_2=13.5$ passing through $\mathbf{(5.5, 4)}$, with support vectors $(5,3)$ and $(6,5)$.
+\end{pyqbox}
+
+\section{Soft-Margin KKT Regimes \& Support Vector Regression (SVR)}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} p{3.5cm} p{2.5cm} X}
+\toprule
+Point Location & Functional Margin $y_i f(\vx_i)$ & Slack $\xi_i$ & Dual Multiplier $\alpha_i$ \\
+\midrule
+Strictly Outside Margin & $> 1$ & $0$ & $\alpha_i = 0$ (Non-Support Vector) \\
+On Margin Boundary & $= 1$ & $0$ & $0 \le \alpha_i \le C$ (Free Support Vector) \\
+Inside Margin (Correct Side) & $0 \le y_i f(\vx_i) < 1$ & $0 < \xi_i \le 1$ & $\alpha_i = C$ (Bounded Support Vector) \\
+Misclassified (Wrong Side) & $< 0$ & $\xi_i > 1$ & $\alpha_i = C$ (Bounded Support Vector) \\
+\bottomrule
+\end{tabularx}
+\caption{KKT Complementary Slackness Classification of Training Points in Soft-Margin SVM.}
+\label{tab:svm_kkt_regimes}
+\end{table}
+
+\subsection{Support Vector Regression (\texorpdfstring{$\epsilon$}{x}-SVR)}
+SVM extends to continuous regression by replacing Hinge Loss with the \textbf{$\epsilon$-Insensitive Loss} $\ell_\epsilon(y, \hat{y}) = \max(0, |y - \hat{y}| - \epsilon)$, which ignores residuals within an $\epsilon$-tube around $f(\vx) = \vw^T\vx + b$:
+\[
+\min_{\vw, b, \boldsymbol{\xi}, \boldsymbol{\xi}^*} \;\; \frac{1}{2}\|\vw\|_2^2 + C\sum_{i=1}^n (\xi_i + \xi_i^*) \qquad
+\text{s.t.} \quad \begin{cases} y_i - (\vw^T\vx_i + b) \le \epsilon + \xi_i, \\ (\vw^T\vx_i + b) - y_i \le \epsilon + \xi_i^*, \quad \xi_i, \xi_i^* \ge 0. \end{cases}
+\]
+Points lying strictly inside the $\epsilon$-tube receive zero dual coefficients, preserving sparse support vector inference!
+
+\section{Python Implementation: Linear \& Soft-Margin SVM Verification}
+
+\begin{lstlisting}[caption={Chapter 16: Exact Verification of 3-Point SVM Hyperplane}]
+import numpy as np
+from sklearn.svm import SVC
+
+# VNIT 2024 Midsem Q4(c) Support Vectors
+X = np.array([[2, 2], [4, 3], [4, 1]], dtype=float)
+y = np.array([1, -1, -1])
+
+svm = SVC(kernel="linear", C=1e6).fit(X, y)
+print("Weights w:", np.round(svm.coef_[0], 4), "Bias b:", round(float(svm.intercept_[0]), 4))
+print("Support Vectors:\n", svm.support_vectors_)
+print("Dual coefs (alpha * y):", np.round(svm.dual_coef_[0], 4))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 16 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Geometric margin is $\gamma = \frac{1}{\|\vw\|_2}$ when functional margin on support vectors equals $1$; street width is $\frac{2}{\|\vw\|_2}$.
+    \item By \textbf{KKT Complementary Slackness}, $\alpha_i > 0$ only for Support Vectors ($y_i f(\vx_i) \le 1$); removing non-SVs leaves the boundary unchanged.
+    \item Soft-margin SVM adds slack penalty $C\sum \xi_i$, capping dual multipliers at $0 \le \alpha_i \le C$ (equivalent to $L_2$-regularized Hinge Loss).
+    \item Large $C$ enforces narrow margins (risks overfitting outliers); small $C$ allows wider margins with higher regularization.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Primal vs.\ Dual Scaling \& \texorpdfstring{$\nu$}{x}-SVM}
+
+\begin{enumerate}
+    \item \textbf{When to Solve Primal vs.\ Dual:} For linear SVMs on massive datasets ($n = 10^6, d = 10^3$, e.g., TF-IDF document classification), solving the Dual QP ($n \times n$ matrix) is intractable, whereas solving the \textbf{Primal} $L_2$-Hinge objective directly via coordinate descent (\texttt{LIBLINEAR} / SGD) scales linearly in $O(nd)$! Conversely, when $d \gg n$ or using nonlinear RBF kernels, the \textbf{Dual} ($n \times n$ Gram matrix) is far faster.
+    \item \textbf{$\nu$-SVM Parameterization (Schölkopf et al., 2000):} Standard $C \in (0, \infty)$ is unintuitive to tune across datasets. $\nu$-SVM replaces $C$ with $\nu \in (0, 1]$, which acts simultaneously as an \textbf{upper bound on the fraction of margin errors} and a \textbf{lower bound on the fraction of support vectors}.
+    \item \textbf{Why SVM Needs Standardization:} Because $\|\vw\|_2^2$ penalizes all coordinates uniformly, unscaled features distort the margin direction toward large-variance coordinates—always standardize inputs before fitting SVMs.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{16.\arabic*}]
+    \item Prove that the distance from point $\vx_0$ to hyperplane $\vw^T\vx + b = 0$ is $\frac{|\vw^T\vx_0 + b|}{\|\vw\|_2}$.
+    \item Solve the 2-point SVM dual analytically for $\vx_1 = (1, 1), y_1 = +1$ and $\vx_2 = (-1, -1), y_2 = -1$.
+    \item Classify the three slack regimes in Soft-Margin SVM corresponding to $\xi_i = 0$, $0 < \xi_i < 1$, and $\xi_i \ge 1$, and give their dual multiplier values $\alpha_i$.
+    \item Compare Logistic Regression (Log Loss) and Soft-Margin SVM (Hinge Loss) with respect to probability calibration and sparsity of support vectors.
+    \item Explain why SMO optimizes \textit{two} Lagrange multipliers $(\alpha_i, \alpha_j)$ simultaneously rather than one coordinate at a time.
+    \item Compute the primal objective value $\frac{1}{2}\|\vw\|^2 + C\sum\xi_i$ for $C=10$, $\vw = [1, 0]^T, b = 0$, and three points $(+2, y=+1)$, $(+0.5, y=+1)$, $(-1.5, y=-1)$.
+    \item Explain how \textbf{Platt Scaling} converts raw SVM margins $f(\vx) = \vw^T\phi(\vx) + b$ into calibrated posterior probabilities.
+\end{enumerate}

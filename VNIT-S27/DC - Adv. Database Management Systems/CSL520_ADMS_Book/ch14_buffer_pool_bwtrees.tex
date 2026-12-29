@@ -1,0 +1,210 @@
+% ==============================================================================
+% CHAPTER 14: BUFFER POOL INTERNALS, LATCH-FREE BW-TREES & LEANSTORE
+% ==============================================================================
+\chapter{Buffer Pool Internals, Latch-Free Bw-Trees \& Pointer Swizzling}
+\label{ch:buffer_bwtree}
+
+When all working data fits in RAM or sits on ultra-fast multi-million-IOPS NVMe SSDs, the traditional disk-era buffer pool becomes the primary CPU bottleneck: hash-table lookups, reader-writer latches on hot B+ Tree root pages, and 64-byte pointer translations consume up to $70\%$ of query CPU cycles. Modern engines address this via \textbf{Latch-Free Bw-Trees} and \textbf{Pointer-Swizzling Buffer Managers (LeanStore / Umbra)}.
+
+\section{Buffer Pool Latch Contention, Slotted Page Fragmentation \& Compaction}
+
+In a classical disk-oriented DBMS (Chapter~2 \& Chapter~5), accessing a single tuple requires: (1) hashing $(FileID, PageID)$ into the Buffer Pool Hash Table, (2) acquiring a global/partitioned hash-bucket spinlock, (3) pinning the frame (\texttt{pin\_count++}), (4) acquiring a shared/exclusive page \textbf{Latch}, and (5) binary-searching the Slotted Page offset array.
+
+\subsection{Slotted Page Internal Fragmentation \& Online Compaction}
+Variable-length updates and deletes leave scattered \textit{holes} inside the free-space region of an 8\,KB slotted page:
+\begin{itemize}
+    \item \textbf{Lazy Compaction:} Instead of shifting tuple bytes on every \texttt{DELETE}, the DBMS simply marks the slot entry as \texttt{DEAD/FREE} and increments a \texttt{fragmented\_bytes} counter.
+    \item \textbf{On-Demand Defragmentation:} Only when an \texttt{INSERT} fails to fit in contiguous free space—yet \texttt{total\_free\_bytes >= needed\_bytes}—does the engine pack live tuples contiguously toward the end of the page, updating only the in-page Slot Array offsets while preserving all external \texttt{RID = (PageID, SlotNo)} references!
+\end{itemize}
+
+\begin{corebox}{Why Latches Kill Scalability on 64--128 Core Servers}
+Even a single shared \texttt{S}-latch acquisition on the B+ Tree Root Page writes to a shared memory word (\texttt{latch\_counter++})! On a 64-core multi-socket CPU, every \texttt{S}-latch write triggers hardware cache-line invalidation traffic across sockets (\textbf{Cache-Line Ping-Ponging}), capping read throughput far below hardware memory bandwidth.
+\end{corebox}
+
+\section{The Latch-Free Bw-Tree (Microsoft Hekaton / Peloton)}
+
+To eliminate B+ Tree latches completely, Levandoski, Lomet, and Sengupta (2013) introduced the \textbf{Bw-Tree} (\textit{Buzzword Tree}), combining two breakthroughs: a \textbf{Mapping Table} of logical Page IDs (\texttt{PID}) and \textbf{in-memory Compare-And-Swap (\texttt{CAS}) Delta Chains}.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkamber, minimum width=2.8cm] (map) {\textbf{Mapping Table}\\ \texttt{PID 42 -> Addr}};
+    \node[blkred, right=0.85cm of map, minimum width=2.9cm] (d2) {\textbf{Delta Record 2}\\ \texttt{Delete Key 18}\\(\texttt{CAS} Head Ptr!)};
+    \node[blkblue, right=0.85cm of d2, minimum width=2.9cm] (d1) {\textbf{Delta Record 1}\\ \texttt{Insert Key 25}\\ \texttt{next -> Base}};
+    \node[blkgreen, right=0.85cm of d1, minimum width=2.9cm] (base) {\textbf{Base Page (PID 42)}\\Sorted Keys: $[10, 18, 30]$\\(Immutable!)};
+
+    \draw[arr] (map)--(d2); \draw[arr] (d2)--(d1); \draw[arr] (d1)--(base);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Bw-Tree Architecture: Logical Mapping Table Entry Pointing to an Immutable Base Page via Atomic \texttt{CAS} Delta Chain.}
+\label{fig:ch14_bwtree}
+\end{figure}
+
+\begin{algobox}{Bw-Tree Latch-Free Operations (Insert, Consolidation \& Split)}
+\begin{enumerate}
+    \item \textbf{Mapping Table Indirection:} Child pointers inside internal nodes store logical \texttt{PID}s rather than raw virtual memory addresses. Thus splitting or consolidating a child never requires updating parent memory pointers!
+    \item \textbf{Delta Updates via \texttt{CAS}:} To insert or delete key $k$ in page \texttt{PID 42}, a thread allocates a small immutable \textbf{Delta Record} pointing to the current head address $A_{\text{old}}$ from \texttt{MappingTable[42]}, then executes an atomic CPU \texttt{CAS(\&MappingTable[42], A\_old, A\_new)}. If another thread modified the page concurrently, \texttt{CAS} fails and the thread retries immediately without blocking any reader!
+    \item \textbf{Consolidation:} Once a delta chain exceeds threshold length (e.g., $8$ deltas), a worker constructs a fresh consolidated sorted Base Page in private memory and swaps \texttt{MappingTable[42]} atomically via \texttt{CAS}, scheduling the old chain for safe reclamation via \textbf{Epoch-Based Garbage Collection}.
+    \item \textbf{Atomic Half-Splits (Blink-Tree Style):} Splitting an overflowing node appends a \texttt{Split Delta} containing a high-key separator and sibling \texttt{PID} first, then lazily installs an \texttt{Index-Term Delta} into the parent node—readers crossing mid-split follow the sibling pointer seamlessly!
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{Bw-Tree Practical Reality Check (Wang et al., SIGMOD 2018)}
+While theoretically latch-free, Bw-Trees suffer significant pointer-chasing cache misses when scanning long delta chains and high memory allocator overhead per delta record. Subsequent benchmarks proved that \textbf{Optimistic Lock Coupling (OLC)}—using simple 64-bit version counters on standard contiguous B+ Tree pages where readers verify \texttt{v\_before == v\_after} without writing to shared cache lines—outperforms Bw-Trees on most OLTP workloads by $2\times$--$3\times$!
+\end{pitfallbox}
+
+\section{LeanStore \& Umbra: Pointer Swizzling Without Hash Tables}
+
+Traditional buffer pools penalize in-memory hits because every page access hashes $(FileID, PageID)$ even when $99\%$ of the dataset is already cached in RAM. \textbf{LeanStore} (Leis et al., 2018) achieves near-main-memory speed on warm workloads while still spilling gracefully to NVMe SSDs:
+\begin{itemize}
+    \item \textbf{Pointer Swizzling:} When a child page is loaded into RAM, its parent replaces the 8-byte disk \texttt{PageID} with a direct 8-byte RAM virtual memory pointer (tagged with a 1-bit swizzled flag). Subsequent root-to-leaf traversals dereference raw CPU pointers with \emph{zero hash-table lookups and zero pin-counter atomic writes}!
+    \item \textbf{Cooling Stage (Anti-Thrashing Eviction):} To unswizzle pages safely for eviction without locking the entire tree, LeanStore introduces a \textit{Cooling} queue ($10\%$ of RAM): pages selected by random eviction candidates are unswizzled by updating their single parent pointer (using a parent-pointer or root-traversal) and placed in the cooling FIFO. If re-referenced before reaching the tail, they re-swizzle in $O(1)$; otherwise they flush cleanly to SSD.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Buffer / Index Design & Reader Cost (Warm RAM) & Memory Spill \& Concurrency Mechanism \\
+\midrule
+Classic Buffer Pool + 2PL Latches & High: Hash lookup + \texttt{pin++} + shared \texttt{S}-latch write. & Evicts cold frames via Clock-Sweep; prone to root-latch cache bouncing. \\
+Bw-Tree & Moderate: Mapping-table lookup + delta-chain pointer chasing. & Log-structured flash/SSD friendly; \texttt{CAS} + Epoch Reclamation. \\
+B+ Tree + Optimistic Lock Coupling & Low: Contiguous binary search + read-only version checks. & Zero shared writes on reads; restarts only on rare concurrent split/write. \\
+LeanStore (Pointer Swizzling) & Minimal: Direct raw CPU memory pointer dereferencing! & Swizzles hot pages; Cool-list unswizzles cold pages onto NVMe SSDs. \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution of High-Concurrency Buffer Pool and Index Access Mechanisms.}
+\label{tab:ch14_compare}
+\end{table}
+
+\begin{examplebox}{Quantifying Overhead Savings: Classic Buffer Pool vs. Pointer Swizzling}
+Suppose an index lookup traverses a 4-level B+ Tree ($h=4$) entirely cached in RAM:
+\begin{itemize}
+    \item \textbf{Classic Buffer Pool:} Executes $4$ hash-table lookups + $4$ atomic pin/unpin writes + $4$ shared latch acquire/release cycles $\approx 600$--$900\text{ CPU cycles}$ per lookup (even before key comparison!).
+    \item \textbf{LeanStore + OLC:} Swizzled child pointers + optimistic version reads execute $0$ hash lookups and $0$ shared memory writes $\approx 80$--$120\text{ CPU cycles}$ per lookup—a $6\times$--$8\times$ throughput gain on NVMe-backed systems!
+\end{itemize}
+\end{examplebox}
+
+\section{Epoch-Based Memory Reclamation (EBR) \& Optimistic Lock Coupling}
+
+In latch-free data structures like Bw-Trees or lock-free skip lists, a consolidation thread swapping \texttt{MappingTable[42]} from an old delta chain $C_{\text{old}}$ to $C_{\text{new}}$ cannot immediately call \texttt{free(C\_old)}: a concurrent reader thread paused by OS scheduling right before reading $C_{\text{old}}$ would suffer a fatal use-after-free segmentation fault!
+
+\begin{algobox}{Three-Epoch Safe Memory Reclamation Protocol}
+\begin{enumerate}
+    \item Maintain a global atomic epoch counter $E$ (incremented periodically, e.g., every $50\text{ ms}$) and three retire garbage bags: $\mathrm{Retire}[0], \mathrm{Retire}[1], \mathrm{Retire}[2]$.
+    \item Every worker entering a Bw-Tree operation records its active local epoch $e_w = E$ (reading a thread-local variable—zero shared writes!).
+    \item When consolidation replaces $C_{\text{old}}$, it appends $C_{\text{old}}$ to $\mathrm{Retire}[E \bmod 3]$ rather than freeing it.
+    \item Once all active threads report local epoch $e_w \ge E$ (checked asynchronously by a background thread), the epoch advances $E \leftarrow E + 1$, and all objects in $\mathrm{Retire}[(E - 2) \bmod 3]$ are guaranteed unreachable by any live reader and freed in bulk!
+\end{enumerate}
+\end{algobox}
+
+\subsection{Optimistic Lock Coupling (OLC) on Standard B+ Trees}
+Modern engines (Umbra, DuckDB ART, HyPer) achieve Bw-Tree-like multi-core scaling \textit{without} delta-chain pointer chasing using \textbf{Optimistic Lock Coupling (Leis et al., 2016)}. Every B+ Tree page header embeds a 64-bit \texttt{versionLock} word (\texttt{bit 0 = write-lock}, \texttt{bits 1..63 = monotonic version}):
+\begin{itemize}
+    \item \textbf{Writer:} Acquires exclusive spin-bit (\texttt{CAS}), modifies the sorted page in-place, increments version by $+2$, and clears the lock bit.
+    \item \textbf{Reader:} Reads \texttt{v1 = node.versionLock} (spinning only if odd/locked), traverses keys optimistically \textit{without modifying any shared memory}, then re-reads \texttt{v2 = node.versionLock}. If \texttt{v1 == v2}, the read observed a consistent snapshot! If \texttt{v1 != v2} (rare concurrent split/write), the reader simply restarts from the parent or root!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.6cm,
+    xlabel={Concurrent Reader/Writer Threads (64-Core Server)},
+    ylabel={Throughput (Million Lookups/sec)},
+    xmin=1, xmax=64, ymin=0, ymax=95,
+    grid=major,
+    legend pos=north west,
+    title={\sffamily\bfseries Multi-Core Scaling: Shared Latch Crabbing vs. Bw-Tree vs. OLC}
+]
+\addplot[domain=1:64, samples=25, ultra thick, color=dbAccent] {18 * (1 - exp(-0.18*x)) / (1 + 0.06*x)};
+\addlegendentry{Traditional Shared Latch Crabbing}
+\addplot[domain=1:64, samples=25, ultra thick, color=dbAmber] {0.85 * x};
+\addlegendentry{Latch-Free Bw-Tree (Delta Chains)}
+\addplot[domain=1:64, samples=25, ultra thick, color=dbGreen] {1.42 * x};
+\addlegendentry{Optimistic Lock Coupling (OLC)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Multi-Core Read Scalability: Root-Latch Contention Collapses Traditional 2PL Latches While OLC Scales Linearly.}
+\label{fig:ch14_scaling}
+\end{figure}
+
+\section{LeanStore Pointer Swizzling State Transitions \& Eviction Cooling}
+
+Traditional buffer pools penalize hot pages because every traversal hashes \texttt{(FileID, PageID)}. LeanStore maintains a clean three-state lifecycle per page frame—\textbf{Swizzled}, \textbf{Cooling}, and \textbf{Evicted}—so hot pages execute at raw pointer speed while cold pages spill seamlessly to NVMe:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.2cm]
+    \node[blkgreen, minimum width=3.1cm] (swiz) {\textbf{HOT / SWIZZLED}\\Parent stores 64-bit\\RAM Pointer (0 Hash!)};
+    \node[blkamber, right=1.4cm of swiz, minimum width=3.3cm] (cool) {\textbf{COOLING QUEUE (10\%)}\\Parent Unswizzled $\to$ \texttt{PID}\\Still Cached in RAM FIFO};
+    \node[blkred, right=1.4cm of cool, minimum width=3.0cm] (disk) {\textbf{EVICTED TO NVMe}\\Dirty Page Flushed\\Frame Freed for Reuse};
+    \draw[arr] (swiz.north east) to[bend left=18] node[above, font=\scriptsize] {Random Evict Pick} (cool.north west);
+    \draw[arr] (cool.south west) to[bend left=18] node[below, font=\scriptsize] {Re-hit: Re-Swizzle $O(1)$} (swiz.south east);
+    \draw[arr] (cool) -- node[above, font=\scriptsize] {FIFO Tail} (disk);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{LeanStore Three-State Page Lifecycle: Swizzled Pointers Run Hash-Free While the Cooling FIFO Prevents Thrashing.}
+\label{fig:ch14_leanstore_fsm}
+\end{figure}
+
+\begin{examplebox}{Tracing a Concurrent Bw-Tree Half-Split Under Contention}
+Suppose Leaf Node $L_1$ (\texttt{PID=10}, keys $[10, 20, 30, 40]$) overflows on insert of key $25$:
+\begin{enumerate}
+    \item \textbf{Allocate Right Sibling:} Worker allocates new \texttt{PID=11} containing upper keys $[30, 40]$ and installs it in \texttt{MappingTable[11]}.
+    \item \textbf{Install Split Delta on $L_1$:} Worker builds an atomic \texttt{SplitDelta(sepKey=30, rightPID=11)} pointing to $L_1$'s old chain and swings \texttt{MappingTable[10]} via \texttt{CAS}. Any concurrent reader searching for key $35$ sees $35 \ge \text{sepKey}=30$ and hops sideways to \texttt{PID=11} immediately—\emph{even before the parent internal node is updated!}
+    \item \textbf{Complete Parent Index-Term Delta:} Worker appends an \texttt{IndexTermDelta(30 -> PID 11)} to the parent node via \texttt{CAS}. If the worker crashes between Steps 2 and 3, the next reader crossing the split finishes installing the parent separator lazily!
+\end{enumerate}
+\end{examplebox}
+
+\section{Umbra Variable-Size Slotted Pages \& Flash-Aware Buffer Management}
+
+Classic 8\,KB fixed-size buffer pools suffer two limitations on modern servers: (1) large BLOBs, JSONB payloads, or wide vector rows overflow single 8\,KB pages (forcing PostgreSQL \texttt{TOAST} out-of-line tables), and (2) fixed frames prevent zero-copy in-memory hash tables or variable-length temporary spills. \textbf{Umbra (Neumann \& Freitag, CIDR 2020)} solves this with \textbf{Variable-Size Buffer Pool Pages} ranging exponentially from $64\text{ KB}$ up to $16\text{ MB}$ ($2^k \times 64\text{ KB}$ classes), managed cleanly over a single contiguous \texttt{mmap} virtual address space via OS \texttt{madvise(MADV\_DONTNEED)} page eviction!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Buffer Pool Mechanism & Page Granularity & Key Performance Advantage \\
+\midrule
+PostgreSQL Shared Buffers & Fixed $8\text{ KB}$ + \texttt{TOAST} overflow & Simple Clock-Sweep; requires OS page cache for large reads. \\
+LeanStore Pointer Swizzling & Fixed $4\text{--}16\text{ KB}$ tree-swizzled & Zero hash-table lookups on hot RAM working sets. \\
+Umbra Variable Pages & Power-of-two ($64\text{ KB} \dots 16\text{ MB}$) & Zero \texttt{TOAST} fragmentation; direct pointer swizzling on NVMe! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Modern Buffer Pool Page Management Designs.}
+\label{tab:ch14_varpages}
+\end{table}
+
+\begin{examplebox}{Worked Optimistic Lock Coupling (OLC) Version Validation Trace}
+Suppose a B+ Tree internal node $N$ holds keys $[100, 250]$ with \texttt{versionLock = 14} (even $\implies$ unlocked). Trace concurrent Reader $R$ and Writer $W$:
+\begin{enumerate}
+    \item $R$ reads \texttt{v1 = 14}, binary-searches $[100, 250]$, and selects child pointer $P_2$.
+    \item Concurrently, $W$ acquires \texttt{versionLock} ($14 \to 15$, odd = locked), inserts separator $180$ shifting pointers, and releases ($15 \to 16$).
+    \item Before descending to $P_2$, $R$ re-reads \texttt{v2 = 16 != v1 (14)}. Detecting the concurrent mutation without ever taking a latch or writing a cache line, $R$ restarts cleanly from the root!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 14 Practice Exercises}
+\begin{enumerate}
+    \item Explain why a Slotted Page can reject a 200-byte tuple even when \texttt{free\_space = 450 bytes}, and describe how compaction fixes this without breaking secondary indexes.
+    \item Draw the Mapping Table and Delta Chain after inserting key $45$ and deleting key $12$ on a Bw-Tree Base Page holding $[10, 12, 50]$.
+    \item Why can't a Bw-Tree immediately \texttt{free()} an old Base Page right after a consolidation \texttt{CAS} succeeds? Explain how Epoch-Based Reclamation solves this.
+    \item Describe why LeanStore restricts each swizzled page to having at most \emph{one} parent pointer (tree-structured swizzling) and how the Cooling Stage prevents premature eviction.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 14 Key Takeaways}
+\begin{itemize}
+    \item Slotted-page lazy compaction preserves external \texttt{RID} stability during variable-length updates.
+    \item Bw-Trees eliminate page latches via Mapping Table indirection, atomic \texttt{CAS} delta chains, and Epoch Reclamation, though OLC often wins on CPU cache locality.
+    \item LeanStore pointer swizzling eliminates buffer-pool hash lookups on hot working sets while gracefully paging cold data to NVMe SSDs.
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,350 @@
+% ==============================================================================
+% Chapter 2: Concept Learning, Version Spaces & Inductive Bias
+% ==============================================================================
+\chapter{Concept Learning, Version Spaces, and Inductive Bias}
+\label{ch:concept_learning}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 2 | CO2, CO3)}
+\textbf{Topics Covered:} Concept learning as search in a general-to-specific partial ordering; the \texttt{EnjoySport} benchmark; \texttt{FIND-S} algorithm; Version Spaces; \texttt{List-Then-Eliminate}; \textbf{Candidate-Elimination} algorithm with complete trace; active query selection; inductive bias theorem and unbiased learner futility.\\
+\textbf{Learning Outcomes:} Trace \texttt{FIND-S} and Candidate-Elimination by hand, compute minimal $(S, G)$ boundary sets, select maximally informative queries, and prove why bias-free concept learning is impossible.
+\end{notebox}
+
+\section{Concept Learning as Search}
+
+\begin{defbox}{Concept Learning Task}
+Given an instance space $X$, an unknown Boolean target concept $c: X \to \{0, 1\}$, and a training set $D = \{(\vx_1, c(\vx_1)), \dots, (\vx_m, c(\vx_m))\}$, \textbf{concept learning} is the task of searching a hypothesis space $H$ to find a hypothesis $h \in H$ such that $h(\vx) = c(\vx)$ for all $\vx \in X$.
+\end{defbox}
+
+In Mitchell's canonical \texttt{EnjoySport} domain, instances are described by six categorical attributes: \texttt{Sky} $\in \{\text{Sunny}, \text{Cloudy}, \text{Rainy}\}$, \texttt{AirTemp} $\in \{\text{Warm}, \text{Cold}\}$, \texttt{Humidity} $\in \{\text{Normal}, \text{High}\}$, \texttt{Wind} $\in \{\text{Strong}, \text{Weak}\}$, \texttt{Water} $\in \{\text{Warm}, \text{Cool}\}$, and \texttt{Forecast} $\in \{\text{Same}, \text{Change}\}$.
+
+Each hypothesis $h \in H$ is a conjunction of attribute constraints where each slot holds either:
+\begin{itemize}
+    \item a specific attribute value (e.g., \texttt{Sunny}),
+    \item \texttt{?} indicating any value is acceptable (most general constraint), or
+    \item $\varnothing$ indicating no value is acceptable (most specific constraint).
+\end{itemize}
+The instance space size is $|X| = 3 \times 2 \times 2 \times 2 \times 2 \times 2 = 96$. Because any hypothesis containing at least one $\varnothing$ classifies every instance as negative, the number of \textit{semantically distinct} hypotheses in the conjunctive hypothesis space is:
+\[
+|H_{\text{semantic}}| = 1 + (4 \times 3 \times 3 \times 3 \times 3 \times 3) = 1 + 972 = 973,
+\]
+whereas the syntactic count including redundant $\varnothing$ placements is $5 \times 4^5 = 5120$.
+
+\subsection{General-to-Specific Partial Ordering}
+
+\begin{defbox}{More-General-Than Relation ($\ge_g$)}
+Let $h_j$ and $h_k$ be Boolean functions over $X$. Hypothesis $h_j$ is \textbf{more general than or equal to} $h_k$ (written $h_j \ge_g h_k$) if and only if:
+\[
+\forall \vx \in X, \quad \bigl(h_k(\vx) = 1\bigr) \implies \bigl(h_j(\vx) = 1\bigr).
+\]
+Equivalently, the positive extension satisfies $\text{Ext}(h_k) \subseteq \text{Ext}(h_j)$. It is strictly more general ($h_j >_g h_k$) if $h_j \ge_g h_k$ and $h_k \not\ge_g h_j$.
+\end{defbox}
+
+This relation is reflexive, antisymmetric, and transitive---it defines a \textbf{partial ordering} (specifically a bounded lattice) over $H$, rather than a total ordering, because two hypotheses such as $\langle \text{Sunny}, ?, ?, ?, ?, ? \rangle$ and $\langle ?, \text{Warm}, ?, ?, ?, ? \rangle$ are incomparable.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkpurple, minimum width=4.4cm] (top) {$\langle ?, ?, ?, ?, ?, ? \rangle$ (Most General $G_0$)};
+    \node[blkblue, below left=0.9cm and 0.6cm of top, minimum width=3.8cm] (m1) {$\langle \text{Sunny}, ?, ?, ?, ?, ? \rangle$};
+    \node[blkblue, below right=0.9cm and 0.6cm of top, minimum width=3.8cm] (m2) {$\langle ?, \text{Warm}, ?, ?, ?, ? \rangle$};
+    \node[blkgreen, below=2.2cm of top, minimum width=4.4cm] (mid) {$\langle \text{Sunny}, \text{Warm}, ?, \text{Strong}, ?, ? \rangle$};
+    \node[blkamber, below=0.9cm of mid, minimum width=4.4cm] (bot) {$\langle \varnothing, \varnothing, \varnothing, \varnothing, \varnothing, \varnothing \rangle$ (Most Specific $S_0$)};
+
+    \draw[arr] (top) -- (m1);
+    \draw[arr] (top) -- (m2);
+    \draw[arr] (m1) -- (mid);
+    \draw[arr] (m2) -- (mid);
+    \draw[arr] (mid) -- (bot);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{General-to-Specific Hypothesis Lattice Ordering in Conjunctive Concept Space.}
+\label{fig:lattice_ordering}
+\end{figure}
+
+\section{The FIND-S Algorithm}
+
+\texttt{FIND-S} exploits the partial order by starting at the maximally specific hypothesis $S = \langle \varnothing, \varnothing, \dots, \varnothing \rangle$ and minimally generalizing $S$ whenever a positive training example is misclassified. Negative examples are completely ignored.
+
+\begin{algobox}{FIND-S: Finding a Maximally Specific Hypothesis}
+\begin{enumerate}
+    \item Initialize $h \leftarrow \langle \varnothing, \varnothing, \dots, \varnothing \rangle$.
+    \item For each \textbf{positive} training instance $\vx = \langle a_1, \dots, a_n \rangle$:
+    \begin{itemize}
+        \item For each attribute constraint $h_i$ ($i = 1, \dots, n$):
+        \begin{itemize}
+            \item If $h_i$ is satisfied by $a_i$ (i.e., $h_i = a_i$ or $h_i = \text{?}$), do nothing.
+            \item Else replace $h_i$ with the next more general constraint satisfied by $a_i$: if $h_i = \varnothing$, set $h_i \leftarrow a_i$; otherwise set $h_i \leftarrow \text{?}$.
+        \end{itemize}
+    \end{itemize}
+    \item Return $h$.
+\end{enumerate}
+\end{algobox}
+
+\textbf{Key Limitations of FIND-S:}
+\begin{enumerate}
+    \item Cannot detect whether the learner has converged to a unique consistent hypothesis or whether multiple consistent hypotheses exist.
+    \item Ignores negative examples; hence it cannot detect inconsistency or noisy/non-conjunctive target concepts (if a negative example matches the learned $S$, \texttt{FIND-S} fails silently).
+    \item Always selects the maximally specific boundary $S$, whereas another consistent hypothesis might generalize better.
+\end{enumerate}
+
+\section{Version Spaces and the Candidate-Elimination Algorithm}
+
+\begin{defbox}{Consistency and Version Space}
+A hypothesis $h \in H$ is \textbf{consistent} with training dataset $D$ if and only if $h(\vx) = c(\vx)$ for every $(\vx, c(\vx)) \in D$. The \textbf{Version Space} $\mathrm{VS}_{H, D}$ is the subset of all hypotheses in $H$ consistent with $D$:
+\[
+\mathrm{VS}_{H, D} = \{ h \in H \mid \text{Consistent}(h, D) \}.
+\]
+\end{defbox}
+
+While \texttt{List-Then-Eliminate} explicitly lists all $h \in H$ and removes inconsistent ones (infeasible when $|H|$ is large or infinite), the \textbf{Version Space Representation Theorem} shows that $\mathrm{VS}_{H, D}$ is uniquely characterized by two boundary sets:
+\begin{itemize}
+    \item \textbf{Specific Boundary ($S$):} The set of maximally specific members of $\mathrm{VS}_{H, D}$.
+    \item \textbf{General Boundary ($G$):} The set of maximally general members of $\mathrm{VS}_{H, D}$.
+\end{itemize}
+\[
+\mathrm{VS}_{H, D} = \{ h \in H \mid \exists s \in S, \exists g \in G \text{ such that } g \ge_g h \ge_g s \}.
+\]
+
+\begin{algobox}{Candidate-Elimination Algorithm}
+\begin{enumerate}
+    \item Initialize $G \leftarrow \{ \langle ?, ?, \dots, ? \rangle \}$ and $S \leftarrow \{ \langle \varnothing, \varnothing, \dots, \varnothing \rangle \}$.
+    \item For each training example $d = (\vx, c(\vx))$:
+    \begin{itemize}
+        \item \textbf{If $d$ is positive ($c(\vx) = 1$):}
+        \begin{enumerate}
+            \item Remove from $G$ any hypothesis inconsistent with $d$.
+            \item For each $s \in S$ not consistent with $d$: remove $s$ from $S$, add all \textit{minimal generalizations} $h$ of $s$ such that $h$ is consistent with $d$ and some member of $G$ is more general than $h$; then prune from $S$ any hypothesis more general than another in $S$.
+        \end{enumerate}
+        \item \textbf{If $d$ is negative ($c(\vx) = 0$):}
+        \begin{enumerate}
+            \item Remove from $S$ any hypothesis inconsistent with $d$.
+            \item For each $g \in G$ not consistent with $d$: remove $g$ from $G$, add all \textit{minimal specializations} $h$ of $g$ such that $h$ is consistent with $d$ and $h$ is more general than some member of $S$; then prune from $G$ any hypothesis less general than another in $G$.
+        \end{enumerate}
+    \end{itemize}
+\end{enumerate}
+\end{algobox}
+
+\begin{exbox}{Complete Hand Trace of Candidate-Elimination (EnjoySport)}
+Consider the four standard training examples:
+\begin{center}
+\small
+\begin{tabular}{ccccccc|c}
+\toprule
+Ex & Sky & AirTemp & Humidity & Wind & Water & Forecast & EnjoySport \\
+\midrule
+1 & Sunny & Warm & Normal & Strong & Warm & Same & Yes (+) \\
+2 & Sunny & Warm & High & Strong & Warm & Same & Yes (+) \\
+3 & Rainy & Cold & High & Strong & Warm & Change & No (-) \\
+4 & Sunny & Warm & High & Strong & Cool & Change & Yes (+) \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{Initialization:}
+$S_0 = \{\langle \varnothing, \varnothing, \varnothing, \varnothing, \varnothing, \varnothing \rangle\}$, \quad
+$G_0 = \{\langle ?, ?, ?, ?, ?, ? \rangle\}$.
+
+\textbf{After Ex 1 (+):} Minimal generalization of $S_0$; $G_0$ remains consistent.
+$S_1 = \{\langle \text{Sunny}, \text{Warm}, \text{Normal}, \text{Strong}, \text{Warm}, \text{Same} \rangle\}$, \quad $G_1 = G_0$.
+
+\textbf{After Ex 2 (+):} \texttt{Humidity} generalizes from \texttt{Normal} to \texttt{?}.
+$S_2 = \{\langle \text{Sunny}, \text{Warm}, ?, \text{Strong}, \text{Warm}, \text{Same} \rangle\}$, \quad $G_2 = G_0$.
+
+\textbf{After Ex 3 (-):} $S_2$ is consistent (rejects Ex 3). $G_2$ accepts Ex 3, so it is minimally specialized against $S_2$ on attributes where Ex 3 differs from $S_2$:
+$S_3 = S_2$,
+\[
+G_3 = \bigl\{ \langle \text{Sunny}, ?, ?, ?, ?, ? \rangle,\; \langle ?, \text{Warm}, ?, ?, ?, ? \rangle,\; \langle ?, ?, ?, ?, ?, \text{Same} \rangle \bigr\}.
+\]
+(Note: $\langle ?, ?, \text{Normal}, ?, ?, ? \rangle$, $\langle ?, ?, ?, \text{Weak}, ?, ? \rangle$, and $\langle ?, ?, ?, ?, \text{Cool}, ? \rangle$ are discarded because they are not more general than $S_2$!)
+
+\textbf{After Ex 4 (+):} From $G_3$, $\langle ?, ?, ?, ?, ?, \text{Same} \rangle$ is inconsistent with \texttt{Forecast=Change} and is removed. In $S_3$, \texttt{Water} and \texttt{Forecast} generalize to \texttt{?}:
+\[
+S_4 = \{\langle \text{Sunny}, \text{Warm}, ?, \text{Strong}, ?, ? \rangle\}, \qquad
+G_4 = \bigl\{ \langle \text{Sunny}, ?, ?, ?, ?, ? \rangle,\; \langle ?, \text{Warm}, ?, ?, ?, ? \rangle \bigr\}.
+\]
+Between $S_4$ and $G_4$ lie exactly $\mathbf{6}$ hypotheses forming $\mathrm{VS}_{H, D}$:
+\begin{enumerate}
+    \item $\langle \text{Sunny}, \text{Warm}, ?, \text{Strong}, ?, ? \rangle$ ($S_4$)
+    \item $\langle \text{Sunny}, \text{Warm}, ?, ?, ?, ? \rangle$
+    \item $\langle \text{Sunny}, ?, ?, \text{Strong}, ?, ? \rangle$
+    \item $\langle ?, \text{Warm}, ?, \text{Strong}, ?, ? \rangle$
+    \item $\langle \text{Sunny}, ?, ?, ?, ?, ? \rangle$ ($G_4$)
+    \item $\langle ?, \text{Warm}, ?, ?, ?, ? \rangle$ ($G_4$)
+\end{enumerate}
+\end{exbox}
+
+\subsection{Optimal Query Selection and Version Space Classification}
+\begin{itemize}
+    \item \textbf{Active Query Strategy:} To halve $|\mathrm{VS}_{H,D}|$ in the worst case on each query, the learner should propose an instance $\vx^*$ that is classified positive by exactly half of the hypotheses currently in $\mathrm{VS}_{H,D}$ (e.g., $\langle \text{Sunny}, \text{Cold}, \text{Normal}, \text{Weak}, \text{Warm}, \text{Same} \rangle$ splits the 6 hypotheses above 3-to-3!). Thus, $\lceil \log_2 |\mathrm{VS}| \rceil$ optimal queries guarantee convergence.
+    \item \textbf{Unlabeled Query Voting:} If a new test instance $\vx$ is classified identically by all $h \in \mathrm{VS}_{H,D}$, the prediction is unanimous (specifically, all $s \in S$ predict $+$ implies unanimous $+$; all $g \in G$ predict $-$ implies unanimous $-$). Otherwise, the learner takes a majority vote across $\mathrm{VS}_{H,D}$.
+\end{itemize}
+
+\section{Inductive Bias and the Futility of Bias-Free Learning}
+
+\begin{thmbox}{Futility of Bias-Free Learning (Mitchell Ch.~2)}
+Let $L$ be an unbiased learner whose hypothesis space $H = \mathcal{P}(X)$ is the full power set of all $2^{|X|}$ Boolean functions over instance space $X$. For any training sample $D$ and any unseen instance $\vx \notin D$:
+\begin{itemize}
+    \item Exactly half of all consistent hypotheses in $\mathrm{VS}_{H,D}$ classify $\vx$ as $+1$, and the exact other half classify $\vx$ as $0$.
+    \item Therefore, an unbiased learner can \textbf{never} generalize beyond the observed training examples!
+\end{itemize}
+\textbf{Proof Sketch:} Suppose $h \in \mathrm{VS}_{H,D}$ classifies $\vx$ as $1$. Define the paired hypothesis $h'$ identical to $h$ on $X \setminus \{\vx\}$, but setting $h'(\vx) = 0$. Since $\vx \notin D$ and $H = \mathcal{P}(X)$, $h'$ is also in $\mathrm{VS}_{H,D}$. This defines a bijection between consistent hypotheses predicting $1$ and those predicting $0$ on $\vx$, yielding an exact $50\% / 50\%$ tie.
+\end{thmbox}
+
+\begin{defbox}{Formal Definition of Inductive Bias}
+Consider a concept learning algorithm $L$ for instances $X$. Let $c$ be an arbitrary target concept and $D_c = \{(\vx, c(\vx))\}$ be training data. Let $L(\vx_i, D_c)$ denote the classification assigned to $\vx_i$ by $L$ after training on $D_c$. The \textbf{inductive bias} of $L$ is any minimal set of assertions $B$ such that for any target concept $c$ and corresponding training data $D_c$:
+\[
+\forall \vx_i \in X, \quad (B \land D_c \land \vx_i) \vdash L(\vx_i, D_c),
+\]
+where $\vdash$ denotes logical entailment (deduction).
+\end{defbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.6cm} p{2.8cm} X}
+\toprule
+Algorithm & Bias Type & Inductive Bias Statement \\
+\midrule
+Rote-Learner & No induction & Stores seen examples; classifies unseen instances only if identical to seen ones. \\
+Candidate-Elimination & Restriction bias & Assumes the true target concept $c$ is expressible in $H$ (e.g., conjunctive hypothesis space). \\
+FIND-S & Restriction + Preference & Assumes $c \in H$ AND prefers the maximally specific consistent hypothesis $S$. \\
+ID3 (Decision Trees) & Preference (Search) bias & Complete hypothesis space (all Boolean functions), but searches favoring shorter trees with high information gain near the root. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Restriction Bias vs.\ Preference Bias Across Classic Learners.}
+\label{tab:bias_comparison}
+\end{table}
+
+\begin{pyqbox}{VNIT PYQ Corner (2018 Sess-I Q1, 2019 Sess-I Q1--Q2, 2022 Sess-II Q1--Q2)}
+\textbf{PYQ 1 (2018 Sess-I Q1):} \textit{Will the final Version Space change if training examples are processed in reverse order? Will intermediate $S$ and $G$ sets change?}\\
+\textbf{Solution:} The \textbf{final} Version Space $\mathrm{VS}_{H,D} = \{h \in H \mid \text{Consistent}(h, D)\}$ is \textbf{order-invariant} because set membership depends only on the conjunction of constraints imposed by all $d \in D$. However, \textbf{intermediate} $S_k$ and $G_k$ boundary sets \textit{do} depend on presentation order: processing a negative example first immediately branches $G$ into multiple hypotheses, whereas processing positive examples first keeps $G = \{\langle ?, \dots, ? \rangle\}$ compact until negative constraints arrive.\\
+\textbf{PYQ 2 (2019 Sess-I Q1):} \textit{What happens in FIND-S and Candidate-Elimination if the target concept is non-conjunctive (e.g., disjunctive) or if training data contains label noise?}\\
+\textbf{Solution:} Because both restrict $H$ to conjunctions, a disjunctive target or noisy flip causes $S$ and $G$ to eventually become empty ($S = G = \varnothing$, version space collapse) in Candidate-Elimination, whereas \texttt{FIND-S} over-generalizes $S$ toward $\langle ?, \dots, ? \rangle$ when noisy positive examples appear and ignores false negatives entirely.\\
+\textbf{PYQ 3 (2022 Sess-II Q1c):} \textit{``Restriction bias is better than preference bias for an ML model.'' Justify or criticize.}\\
+\textbf{Solution:} \textbf{False / Nuanced.} A strong \textit{restriction bias} (like linear conjunctive hypotheses) risks missing the true target concept altogether if $c \notin H$ (underfitting). A \textit{preference bias} over an expressive hypothesis space (such as Decision Trees or regularized Neural Networks) can represent any target function in principle while prioritizing simpler hypotheses first, avoiding rigid misspecification.
+\end{pyqbox}
+
+\section{Reverse-Order Candidate-Elimination Trace \& Noise Sensitivity}
+
+A classic VNIT examination question tests whether intermediate $(S, G)$ boundaries depend on example presentation order. Let us trace the exact same four \texttt{EnjoySport} examples from Section~2.3 in \textbf{reverse order} (Ex~4 $\to$ Ex~3 $\to$ Ex~2 $\to$ Ex~1):
+
+\begin{exbox}{Reverse-Order Candidate-Elimination Trace (VNIT 2018 Sess-I Q1)}
+\textbf{Initialization:} $S_0 = \{\langle \varnothing,\varnothing,\varnothing,\varnothing,\varnothing,\varnothing \rangle\}$, \quad $G_0 = \{\langle ?,?,?,?,?,? \rangle\}$.
+
+\textbf{Step 1 — Ex 4 (+):} $\langle \text{Sunny}, \text{Warm}, \text{High}, \text{Strong}, \text{Cool}, \text{Change} \rangle$
+\[
+S_1 = \{\langle \text{Sunny}, \text{Warm}, \text{High}, \text{Strong}, \text{Cool}, \text{Change} \rangle\}, \qquad G_1 = G_0.
+\]
+\textbf{Step 2 — Ex 3 (-):} $\langle \text{Rainy}, \text{Cold}, \text{High}, \text{Strong}, \text{Warm}, \text{Change} \rangle$.
+$S_1$ rejects Ex 3. Specializing $G_1$ against $S_1$ yields \textbf{four} hypotheses in $G_2$ (notice \texttt{Cool} differs from \texttt{Warm} in Ex 3!):
+\[
+G_2 = \bigl\{ \langle \text{Sunny}, ?, ?, ?, ?, ? \rangle,\; \langle ?, \text{Warm}, ?, ?, ?, ? \rangle,\; \langle ?, ?, ?, ?, \text{Cool}, ? \rangle \bigr\},
+\]
+(Notice \texttt{Forecast=Same} is excluded because $S_1$ has \texttt{Forecast=Change}!).
+
+\textbf{Step 3 — Ex 2 (+):} $\langle \text{Sunny}, \text{Warm}, \text{High}, \text{Strong}, \text{Warm}, \text{Same} \rangle$.
+From $G_2$, $\langle ?, ?, ?, ?, \text{Cool}, ? \rangle$ is inconsistent with \texttt{Water=Warm} and is pruned! $S_1$ generalizes \texttt{Water} and \texttt{Forecast} to \texttt{?}:
+\[
+S_3 = \{\langle \text{Sunny}, \text{Warm}, \text{High}, \text{Strong}, ?, ? \rangle\}, \qquad
+G_3 = \bigl\{ \langle \text{Sunny}, ?, ?, ?, ?, ? \rangle,\; \langle ?, \text{Warm}, ?, ?, ?, ? \rangle \bigr\}.
+\]
+\textbf{Step 4 — Ex 1 (+):} $\langle \text{Sunny}, \text{Warm}, \text{Normal}, \text{Strong}, \text{Warm}, \text{Same} \rangle$.
+$G_3$ remains unchanged; $S_3$ generalizes \texttt{Humidity} from \texttt{High} to \texttt{?}:
+\[
+S_4 = \{\langle \text{Sunny}, \text{Warm}, ?, \text{Strong}, ?, ? \rangle\}, \qquad
+G_4 = \bigl\{ \langle \text{Sunny}, ?, ?, ?, ?, ? \rangle,\; \langle ?, \text{Warm}, ?, ?, ?, ? \rangle \bigr\}.
+\]
+\textbf{Conclusion:} Intermediate boundary sets $(S_1, G_2, S_3)$ differed completely from the forward trace, yet the final Version Space $(S_4, G_4)$ is \textbf{100\% identical}!
+\end{exbox}
+
+\section{List-Then-Eliminate vs.\ Candidate-Elimination Complexity}
+
+\begin{exbox}{Worked Trace: List-Then-Eliminate on a Compact 2-Attribute Domain}
+Consider a domain with $A \in \{0, 1\}$ and $B \in \{0, 1\}$, yielding $1 + (3\times 3) = \mathbf{10}$ semantically distinct conjunctive hypotheses (plus $\langle \varnothing, \varnothing \rangle$):
+\[
+H = \bigl\{ \langle \varnothing,\varnothing\rangle,\; \langle 0,0\rangle,\; \langle 0,1\rangle,\; \langle 1,0\rangle,\; \langle 1,1\rangle,\; \langle 0,?\rangle,\; \langle 1,?\rangle,\; \langle ?,0\rangle,\; \langle ?,1\rangle,\; \langle ?,?\rangle \bigr\}.
+\]
+\begin{enumerate}
+    \item \textbf{Ex 1: $(1, 1) \to +$:} Eliminate every $h \in H$ predicting $-$ on $(1,1)$ ($\langle\varnothing,\varnothing\rangle, \langle 0,0\rangle, \langle 0,1\rangle, \langle 1,0\rangle, \langle 0,?\rangle, \langle ?,0\rangle$). Survivors ($4$ hypotheses): $\{\langle 1,1\rangle, \langle 1,?\rangle, \langle ?,1\rangle, \langle ?,?\rangle\}$.
+    \item \textbf{Ex 2: $(0, 0) \to -$:} Eliminate $\langle ?,?\rangle$ (only survivor covering $(0,0)$!). Survivors ($3$ hypotheses): $\{\langle 1,1\rangle, \langle 1,?\rangle, \langle ?,1\rangle\}$.
+    \item \textbf{Ex 3: $(1, 0) \to +$:} Eliminate $\langle 1,1\rangle$ and $\langle ?,1\rangle$, leaving the unique target hypothesis $\mathbf{\langle 1, ? \rangle}$ ($|\mathrm{VS}| = 1$)!
+\end{enumerate}
+\end{exbox}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.4cm} p{3.5cm} X}
+\toprule
+Property & List-Then-Eliminate & Candidate-Elimination \\
+\midrule
+Space Complexity & $O(|H|)$ (infeasible for large $H$) & $O(|S| + |G|)$ (compact boundary representation) \\
+Time per Positive Ex & $O(|H|)$ scans & $O(|S|\cdot|G|\cdot d)$ minimal generalizations \\
+Time per Negative Ex & $O(|H|)$ scans & $O(|S|\cdot|G|\cdot d)$ (though $|G|$ can grow exponentially in pathological cases) \\
+Output Representation & Exhaustive list of consistent $h$ & Partial order interval $[S, G]$ \\
+\bottomrule
+\end{tabularx}
+\caption{Algorithmic Trade-offs Between List-Then-Eliminate and Candidate-Elimination.}
+\label{tab:lte_vs_ce}
+\end{table}
+
+\section{Python Implementation: FIND-S \& Version-Space Predictor}
+
+The following Python function implements \texttt{FIND-S} and evaluates whether a query instance is unanimously classified by any $(S, G)$ boundary pair:
+
+\begin{lstlisting}[caption={Chapter 2: FIND-S Learner and Boundary Consistency Checker}]
+def find_s(examples):
+    n = len(examples[0][0])
+    h = ["0"] * n
+    for x, label in examples:
+        if label == "Yes":
+            for i in range(n):
+                if h[i] == "0":
+                    h[i] = x[i]
+                elif h[i] != x[i]:
+                    h[i] = "?"
+    return h
+
+def vs_vote(S, G, x):
+    match = lambda h: all(hi == "?" or hi == xi for hi, xi in zip(h, x))
+    s_pos = sum(match(s) for s in S)
+    g_pos = sum(match(g) for g in G)
+    if s_pos == len(S) and g_pos == len(G): return "Unanimous +"
+    if s_pos == 0 and g_pos == 0: return "Unanimous -"
+    return "Uncertain (Majority Vote Needed)"
+
+ex = [(["Sunny","Warm","Normal","Strong","Warm","Same"], "Yes"),
+      (["Sunny","Warm","High","Strong","Warm","Same"], "Yes"),
+      (["Rainy","Cold","High","Strong","Warm","Change"], "No")]
+print("FIND-S S:", find_s(ex))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 2 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \texttt{FIND-S} tracks only the maximally specific hypothesis $S$ and ignores negative examples; \textbf{Candidate-Elimination} tracks the exact interval $[S, G]$ of all consistent hypotheses.
+    \item Final $\mathrm{VS}_{H,D}$ is \textbf{order-invariant}, whereas intermediate $(S_k, G_k)$ boundaries depend strongly on example ordering.
+    \item If a target concept is disjunctive or training data has label noise, Candidate-Elimination collapses to $\mathrm{VS} = \varnothing$.
+    \item \textbf{Futility of Bias-Free Learning:} An unbiased learner ($H = \mathcal{P}(X)$) produces an exact $50/50$ tie on every unseen instance $\vx \notin D$.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Version Space Edge Cases \& Active Queries}
+
+\begin{enumerate}
+    \item \textbf{Detecting Convergence vs.\ Version Space Collapse:} Candidate-Elimination converges to the exact target concept $c$ if and only if $S = G$ and $|S| = |G| = 1$. If $S$ and $G$ become empty ($S = G = \varnothing$), no hypothesis in $H$ is consistent with $D$—meaning either training labels contain noise or $c$ lies outside $H$ (e.g., a disjunctive or negated target rule).
+    \item \textbf{Exponential Growth of $G$:} While $S$ typically remains small (even a singleton for conjunctive spaces), $G$ can grow exponentially with negative examples when many attributes differ from $S$, making worst-case Candidate-Elimination space complexity exponential in $d$ for pathological sequences.
+    \item \textbf{Optimal Query Geometry:} Whenever $|\mathrm{VS}_{H,D}| > 1$, an active learner selects an instance $\vx^*$ splitting $\mathrm{VS}_{H,D}$ as evenly as possible between positive and negative predictions. By information theory, each binary query conveys at most $1$ bit of information, establishing a lower bound of $\lceil \log_2 |\mathrm{VS}_{H,D}| \rceil$ queries to guarantee convergence.
+    \item \textbf{Inductive Bias Spectrum:} Ranking learners from weakest to strongest inductive bias: \textit{Rote-Learner} (no bias, no generalization) $<$ \textit{Candidate-Elimination} (restriction bias $c \in H$) $<$ \textit{FIND-S} (restriction $c \in H$ plus maximally-specific preference).
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{2.\arabic*}]
+    \item Compute the syntactic and semantic sizes of $H$ for a domain with 4 attributes having 3, 4, 2, and 5 possible values respectively.
+    \item Apply \texttt{FIND-S} and Candidate-Elimination to the first 6 rows of the \texttt{PlayTennis} dataset (D1--D6 from VNIT 2022 Sess-II Q2) and list every member of the resulting Version Space.
+    \item Explain why adding a negative example can never generalize $S$, and adding a positive example can never specialize $G$.
+    \item Given $S = \{\langle \text{Sunny}, \text{Warm}, ?, \text{Strong}, ?, ? \rangle\}$ and $G = \{\langle \text{Sunny}, ?, ?, ?, ?, ? \rangle, \langle ?, \text{Warm}, ?, ?, ?, ? \rangle\}$, construct a training example guaranteed to eliminate at least half the remaining hypotheses regardless of its label.
+    \item Prove formally why an unbiased learner cannot generalize to any unseen instance $\vx \notin D$.
+    \item Explain what happens to $(S, G)$ in Candidate-Elimination if a single noisy negative example accidentally matches the true target concept.
+    \item Using the \texttt{EnjoySport} domain, demonstrate how a disjunctive concept like $(\text{Sky}=\text{Sunny}) \lor (\text{Wind}=\text{Weak})$ breaks conjunctive \texttt{FIND-S}.
+\end{enumerate}

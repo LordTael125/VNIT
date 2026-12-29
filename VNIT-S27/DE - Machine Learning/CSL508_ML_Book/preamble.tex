@@ -1,0 +1,246 @@
+% ==============================================================================
+% CSL508: Machine Learning - Comprehensive Textbook Preamble
+% ==============================================================================
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.92in, bottom=0.85in, headheight=16pt, headsep=14pt]{geometry}
+\usepackage{amsmath, amssymb, amsthm, mathtools, bm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, shapes.misc, calc, fit, backgrounds, trees, decorations.pathreplacing}
+
+\usepackage[
+    colorlinks=true,
+    linkcolor=mlPrimary,
+    urlcolor=mlSecondary,
+    citecolor=mlPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Color Palette (aligned with CSL508 VNIT Reference) ---
+\definecolor{mlPrimary}{RGB}{20, 48, 86}
+\definecolor{mlSecondary}{RGB}{28, 114, 158}
+\definecolor{mlAccent}{RGB}{176, 44, 48}
+\definecolor{mlGreen}{RGB}{26, 124, 74}
+\definecolor{mlAmber}{RGB}{186, 110, 15}
+\definecolor{mlPurple}{RGB}{100, 50, 134}
+\definecolor{mlLightGray}{RGB}{245, 247, 251}
+\definecolor{mlDarkText}{RGB}{32, 38, 46}
+\definecolor{mlCodeBg}{RGB}{248, 249, 252}
+
+\color{mlDarkText}
+\setlength{\parskip}{0.42em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+\allowdisplaybreaks
+
+% --- Math Operators & Helpers ---
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\E}{\mathbb{E}}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\sign}{sign}
+\DeclareMathOperator{\tr}{tr}
+\DeclareMathOperator{\diag}{diag}
+\DeclareMathOperator{\Gain}{Gain}
+\DeclareMathOperator{\GainRatio}{GainRatio}
+\DeclareMathOperator{\SplitInfo}{SplitInfo}
+\DeclareMathOperator{\Entropy}{Entropy}
+\DeclareMathOperator{\Gini}{Gini}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\sigmoid}{sigmoid}
+\DeclareMathOperator{\KL}{D_{\mathrm{KL}}}
+\DeclareMathOperator{\VC}{VC}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\vx}{\mathbf{x}}
+\newcommand{\vw}{\mathbf{w}}
+\newcommand{\vy}{\mathbf{y}}
+\newcommand{\vz}{\mathbf{z}}
+\newcommand{\vmu}{\boldsymbol{\mu}}
+\newcommand{\vtheta}{\boldsymbol{\theta}}
+\newcommand{\mX}{\mathbf{X}}
+\newcommand{\mW}{\mathbf{W}}
+\newcommand{\mI}{\mathbf{I}}
+\newcommand{\mSigma}{\boldsymbol{\Sigma}}
+\newcommand{\calH}{\mathcal{H}}
+\newcommand{\calD}{\mathcal{D}}
+\newcommand{\calX}{\mathcal{X}}
+\newcommand{\calY}{\mathcal{Y}}
+\newcommand{\calL}{\mathcal{L}}
+
+% --- Header & Footer ---
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{\chaptername\ \thechapter:\ #1}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\ #1}}
+\fancyhead[L]{\parbox[b]{0.82\textwidth}{\raggedright\scriptsize\sffamily\color{mlPrimary}\textbf{\leftmark}}}
+\fancyhead[R]{\scriptsize\sffamily\color{mlDarkText}Page \thepage}
+\fancyfoot[L]{\scriptsize\sffamily\color{mlSecondary}CSL508: Machine Learning --- VNIT Nagpur}
+\fancyfoot[R]{\parbox[t]{0.55\textwidth}{\raggedleft\scriptsize\sffamily\color{mlDarkText}\rightmark}}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+\fancypagestyle{plain}{
+    \fancyhf{}
+    \fancyfoot[L]{\footnotesize\sffamily\color{mlSecondary}CSL508: Machine Learning --- VNIT Nagpur}
+    \fancyfoot[R]{\footnotesize\sffamily\color{mlDarkText}Page \thepage}
+    \renewcommand{\headrulewidth}{0pt}
+    \renewcommand{\footrulewidth}{0.3pt}
+}
+
+% --- Chapter & Section Formatting ---
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily}
+  {\colorbox{mlPrimary}{\parbox{\dimexpr\textwidth-2\fboxsep\relax}{\vspace{4pt}\hspace{6pt}\color{white}\large\bfseries\MakeUppercase{\chaptername}\ \thechapter\vspace{4pt}}}}
+  {6pt}
+  {\raggedright\Huge\bfseries\color{mlPrimary}}
+  [\vspace{4pt}{\color{mlSecondary}\titlerule[1.5pt]}]
+\titlespacing*{\chapter}{0pt}{-12pt}{14pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{mlPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{12pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{mlSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{8pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\sffamily\color{mlPurple}}
+  {\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{6pt}{3pt}
+
+% --- Listings Configuration for Python ---
+\lstdefinestyle{mlpython}{
+    language=Python,
+    backgroundcolor=\color{mlCodeBg},
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{mlPrimary}\bfseries,
+    commentstyle=\color{mlGreen}\itshape,
+    stringstyle=\color{mlAccent},
+    numberstyle=\tiny\color{gray},
+    numbers=left,
+    numbersep=6pt,
+    breaklines=true,
+    breakatwhitespace=true,
+    showstringspaces=false,
+    tabsize=4,
+    frame=single,
+    rulecolor=\color{mlSecondary!40},
+    aboveskip=6pt,
+    belowskip=6pt
+}
+\lstset{style=mlpython}
+
+% --- Custom tcolorbox Environments ---
+\newtcolorbox{defbox}[1]{
+    enhanced, breakable,
+    colback=mlLightGray, colframe=mlPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={DEFINITION: #1},
+    boxrule=0.9pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+\newtcolorbox{thmbox}[1]{
+    enhanced, breakable,
+    colback=mlSecondary!5!white, colframe=mlSecondary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={THEOREM / DERIVATION: #1},
+    boxrule=0.9pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+\newtcolorbox{algobox}[1]{
+    enhanced, breakable,
+    colback=mlPurple!4!white, colframe=mlPurple,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={ALGORITHM: #1},
+    boxrule=0.9pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+\newtcolorbox{exbox}[1]{
+    enhanced, breakable,
+    colback=mlAmber!5!white, colframe=mlAmber!90!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={WORKED EXAMPLE: #1},
+    boxrule=0.9pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+\newtcolorbox{pyqbox}[1]{
+    enhanced, breakable,
+    colback=mlGreen!5!white, colframe=mlGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={VNIT PYQ CORNER: #1},
+    boxrule=0.9pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+\newtcolorbox{warnbox}[1]{
+    enhanced, breakable,
+    colback=mlAccent!5!white, colframe=mlAccent,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={EXAM PITFALL \& KEY INSIGHT: #1},
+    boxrule=0.9pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+\newtcolorbox{notebox}[1]{
+    enhanced, breakable,
+    colback=mlLightGray, colframe=mlDarkText!70!white,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={#1},
+    boxrule=0.8pt, arc=3pt,
+    left=7pt, right=7pt, top=6pt, bottom=6pt,
+    before skip=7pt, after skip=7pt
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=mlPrimary, fill=mlLightGray, rounded corners=3pt, thick, minimum height=0.72cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=mlSecondary, fill=mlSecondary!12, rounded corners=3pt, thick, minimum height=0.72cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=mlGreen, fill=mlGreen!12, rounded corners=3pt, thick, minimum height=0.72cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=mlAmber, fill=mlAmber!12, rounded corners=3pt, thick, minimum height=0.72cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=mlPurple, fill=mlPurple!10, rounded corners=3pt, thick, minimum height=0.72cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=mlAccent, fill=mlAccent!10, rounded corners=3pt, thick, minimum height=0.72cm, align=center, font=\footnotesize\sffamily},
+    neuron/.style={circle, draw=mlPrimary, fill=mlSecondary!15, thick, minimum size=0.68cm, font=\scriptsize\sffamily},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=mlPrimary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=mlSecondary}
+}
+
+\hypersetup{
+    pdftitle={CSL508: Machine Learning - Comprehensive Textbook (VNIT Nagpur)},
+    pdfauthor={Department of Computer Science and Engineering, VNIT Nagpur},
+    pdfsubject={CSL508 Machine Learning Textbook, Worked PYQs, Python Labs, Formal Proofs}
+}

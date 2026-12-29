@@ -1,0 +1,188 @@
+% ==============================================================================
+% Chapter 22: Analytical Learning & Hybrid Symbolic-Neural Systems
+% ==============================================================================
+\chapter{Analytical Learning and Hybrid Inductive--Analytical Systems}
+\label{ch:analytical_learning}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 6 | CO2, CO4, CO5)}
+\textbf{Topics Covered:} Inductive vs.\ Analytical learning paradigms; Perfect Domain Theories; \textbf{Explanation-Based Learning (\texttt{EBL} / \texttt{PROLOG-EBG})} proof-tree construction and goal regression; Combining inductive and analytical learning; \textbf{\texttt{KBANN}} (Knowledge-Based Artificial Neural Networks); \textbf{\texttt{FOIL}} \& Inductive Logic Programming (\texttt{ILP}); \textbf{\texttt{FOCL}} and \texttt{EBNN}.\\
+\textbf{Learning Outcomes:} Construct a Horn-clause domain theory, trace \texttt{PROLOG-EBG} weakest-preimage regression on a single training example, map symbolic rules into \texttt{KBANN} initial network weights, and contrast inductive vs.\ analytical bias.
+\end{notebox}
+
+\section{Inductive vs.\ Analytical Learning}
+
+Classical supervised learning (Decision Trees, SVMs, ANNs) is purely \textbf{inductive}: it generalizes from statistical regularities across many training instances using a weak general-purpose bias (e.g., shortest tree or smooth hyperplane). When labeled data is scarce---such as recognizing a ``safe-to-stack'' robot block configuration or legal chess fork from just \textit{one} example---pure induction fails.
+
+\textbf{Analytical Learning} uses \textbf{prior domain knowledge} (a domain theory $B$ of logical Horn clauses) together with \textbf{deduction} to explain \textit{why} a single training example satisfies the target concept, transforming non-operational domain definitions into fast, operational recognition rules!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} p{5.2cm} X}
+\toprule
+Dimension & Inductive Learning (e.g., ID3) & Analytical Learning (e.g., EBL) \\
+\midrule
+Primary Input & Large statistical dataset $D$ & Single example + Domain Theory $B$ \\
+Inference Mechanism & Statistical / empirical generalization & Deductive proof + weakest-preimage regression \\
+Source of Justification & Corroboration across many samples & Logical entailment from $B$ ($B \land \vx \vdash c(\vx)$) \\
+Sample Complexity & High ($O(1/\epsilon)$ or more) & Very low (even 1 example!) \\
+Sensitivity to Imperfect Theory & Immune (ignores domain rules) & Vulnerable if $B$ is incomplete or inconsistent \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Pure Inductive vs.\ Pure Analytical Learning (Mitchell Ch.~11--12).}
+\label{tab:ind_vs_ana}
+\end{table}
+
+\section{Explanation-Based Learning (EBL) and PROLOG-EBG}
+
+In Mitchell's \textbf{SafeToStack$(x, y)$} benchmark, the domain theory $B$ defines non-operational predicates (\texttt{Lighter}, \texttt{Volume}, \texttt{Density}) alongside operational instance features (\texttt{On}, \texttt{Type}, \texttt{Color}, \texttt{Volume}):
+\begin{align*}
+\text{SafeToStack}(x, y) &\leftarrow \neg\text{Fragile}(y) \\
+\text{SafeToStack}(x, y) &\leftarrow \text{Lighter}(x, y) \\
+\text{Lighter}(x, y) &\leftarrow \text{Weight}(x, w_x) \land \text{Weight}(y, w_y) \land \text{LessThan}(w_x, w_y) \\
+\text{Weight}(x, w) &\leftarrow \text{Volume}(x, v) \land \text{Density}(x, d) \land \text{Equal}(w, v \cdot d) \\
+\text{Weight}(x, 5) &\leftarrow \text{Type}(x, \text{Endtable})
+\end{align*}
+
+\begin{algobox}{The PROLOG-EBG Algorithm (Kedar-Cabelli \& McCarty, 1987)}
+\begin{enumerate}
+    \item \textbf{Explain:} Construct a deductive proof tree showing how domain theory $B$ entails the target concept for the single positive training example $\vx_e$.
+    \item \textbf{Analyze (Regress):} Compute the \textbf{weakest preimage} (frontier of operational leaf preconditions) required for that exact proof tree structure to hold for any general variables $(x, y)$, rather than the specific constants $(\texttt{Obj1}, \texttt{Obj2})$ of $\vx_e$.
+    \item \textbf{Refine:} Form a new operational Horn clause rule: $\text{TargetConcept} \leftarrow \text{WeakestPreimage}$, discarding irrelevant instance facts (like $\text{Color}(\texttt{Obj1}, \text{Red})$).
+\end{enumerate}
+\end{algobox}
+
+\begin{exbox}{Worked Trace: Goal Regression on SafeToStack(Obj1, Obj2)}
+Given training example $\vx_e$: $\text{On}(\text{Obj1}, \text{Obj2})$, $\text{Type}(\text{Obj1}, \text{Box})$, $\text{Type}(\text{Obj2}, \text{Endtable})$, $\text{Color}(\text{Obj1}, \text{Red})$, $\text{Volume}(\text{Obj1}, 2)$, $\text{Density}(\text{Obj1}, 0.3)$.
+\begin{enumerate}
+    \item \textbf{Proof Tree:} $\text{SafeToStack}(\text{Obj1}, \text{Obj2})$ is proved via $\text{Lighter}(\text{Obj1}, \text{Obj2})$, using $\text{Weight}(\text{Obj1}, 0.6)$ (via $\text{Volume}=2, \text{Density}=0.3$), $\text{Weight}(\text{Obj2}, 5)$ (via $\text{Type}=\text{Endtable}$), and $\text{LessThan}(0.6, 5)$. Notice $\text{Color}(\text{Obj1}, \text{Red})$ is \textbf{never used} in the proof!
+    \item \textbf{Goal Regression (Generalizing Constants to Variables $x, y$):} Regressing the target $\text{SafeToStack}(x, y)$ upward to the operational leaf literals yields:
+    \begin{align*}
+    \text{SafeToStack}(x, y) \leftarrow &\; \text{Volume}(x, v_x) \land \text{Density}(x, d_x) \land \text{Equal}(w_x, v_x \cdot d_x) \\
+    &\; \land \text{LessThan}(w_x, 5) \land \text{Type}(y, \text{Endtable}).
+    \end{align*}
+\end{enumerate}
+This single generalized rule instantly classifies infinitely many unseen objects without re-running expensive theorem proving!
+\end{exbox}
+
+\section{Combining Inductive and Analytical Learning}
+
+Pure EBL requires a *perfect, complete, and consistent* domain theory $B$. In reality, expert theories are approximate (missing exceptions or containing slight inaccuracies). Hybrid systems merge analytical prior knowledge with inductive data refinement:
+
+\subsection{KBANN (Knowledge-Based Artificial Neural Networks)}
+\textbf{KBANN} (Towell \& Shavlik, 1994) initializes a neural network topology and weights directly from a propositional domain theory $B$, then refines the weights using \textbf{Backpropagation} on training data $D$:
+\begin{enumerate}
+    \item Convert each Horn clause rule $A \leftarrow B_1 \land \dots \land B_k \land \neg C_1 \land \dots \land \neg C_m$ into a sigmoid unit with positive weights $+W$ (e.g., $+4$) on $B_i$, negative weights $-W$ ($-4$) on negated literals $C_j$, and bias $\theta = -\bigl(k - \frac{1}{2}\bigr)W$ (acting as a soft logical \texttt{AND}; for \texttt{OR}, bias $= -\frac{1}{2}W$).
+    \item Add extra hidden units and low-weight links ($0 \pm \epsilon$) so Backpropagation can add missing preconditions or override erroneous domain rules when contradicted by training data $D$.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.4cm]
+    \node[blkamber, minimum width=2.2cm] (b) {Imperfect\\Domain Rules $B$};
+    \node[blkblue, right=1.2cm of b, minimum width=2.8cm] (init) {KBANN Compiler\\Rules $\to$ Topology + $\mW_0$};
+    \node[blkgreen, right=1.2cm of init, minimum width=2.8cm] (bp) {Backpropagation\\Refine $\mW$ on Data $D$};
+    \node[blkpurple, right=1.2cm of bp, minimum width=2.4cm] (out) {Refined Hybrid\\Neural Model};
+    \draw[arr] (b) -- (init);
+    \draw[arr] (init) -- (bp);
+    \draw[arr] (bp) -- (out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{KBANN Pipeline: Translating Imperfect Symbolic Domain Knowledge into Initial Neural Weights.}
+\label{fig:kbann}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 0.9cm]
+    \node[blkamber, minimum width=3.8cm] (root) {$\text{SafeToStack}(\text{Obj1}, \text{Obj2})$};
+    \node[blkblue, below=0.8cm of root, minimum width=3.2cm] (lgt) {$\text{Lighter}(\text{Obj1}, \text{Obj2})$};
+    \node[blkgreen, below left=0.8cm and 0.7cm of lgt, minimum width=2.8cm] (w1) {$\text{Weight}(\text{Obj1}, 0.6)$};
+    \node[blkgreen, below=0.8cm of lgt, minimum width=2.6cm] (lt) {$\text{LessThan}(0.6, 5)$};
+    \node[blkgreen, below right=0.8cm and 0.7cm of lgt, minimum width=2.8cm] (w2) {$\text{Weight}(\text{Obj2}, 5)$};
+    \node[blk, below=0.8cm of w1, minimum width=3.5cm] (op1) {$\text{Vol}=2 \land \text{Dens}=0.3$};
+    \node[blk, below=0.8cm of w2, minimum width=2.8cm] (op2) {$\text{Type}=\text{Endtable}$};
+    \draw[arr] (root) -- (lgt);
+    \draw[arr] (lgt) -- (w1);
+    \draw[arr] (lgt) -- (lt);
+    \draw[arr] (lgt) -- (w2);
+    \draw[arr] (w1) -- (op1);
+    \draw[arr] (w2) -- (op2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{EBL Deductive Explanation Tree for \texttt{SafeToStack(Obj1, Obj2)} Pruning Irrelevant Facts (\texttt{Color=Red}).}
+\label{fig:ebl_prooftree}
+\end{figure}
+
+\subsection{FOIL, FOCL, and EBNN}
+\begin{itemize}
+    \item \textbf{FOIL (First-Order Inductive Learner --- Quinlan, 1990):} Learns first-order relational Horn clauses (generalizing ID3 from propositional features to predicates like $\text{Ancestor}(x,y)$) using an information-gain variant $\mathrm{Foil\_Gain}$ to greedily add literals.
+    \item \textbf{FOCL:} Extends FOIL analytically by allowing domain-theory rules to propose whole operational chunks of literals alongside purely inductive single-literal search.
+    \item \textbf{EBNN (Explanation-Based Neural Network):} Uses previously learned neural networks (domain theory) to compute target derivatives $\nabla_{\vx} \hat{f}(\vx)$ (TangentProp regularization), constraining a new network to match both target values and domain-theory slopes!
+\end{itemize}
+
+\section{Worked Trace: KBANN Weight Compilation \& FOIL Gain}
+
+\begin{exbox}{Hand Calculation: KBANN Compilation \& FOIL Gain}
+\textbf{Part A (KBANN Rule Compilation):} Compile the two-rule domain theory:
+$R_1: H \leftarrow A \land B$, \quad $R_2: \text{Goal} \leftarrow H \lor \neg C$ using $W = 4.0$:
+\begin{itemize}
+    \item Hidden neuron $H$ (2 positive antecedents): weights $w_{A\to H} = +4$, $w_{B\to H} = +4$, bias $\theta_H = -(2 - 0.5)(4) = -6.0$.
+    Check: $(A=1, B=1) \implies z_H = 8 - 6 = +2 \implies \sigma(2) = 0.881$; $(1, 0) \implies z_H = -2 \implies \sigma(-2) = 0.119$.
+    \item Output neuron $\text{Goal}$ (\texttt{OR} of $H$ and $\neg C$): $w_{H\to G} = +4$, $w_{C\to G} = -4$. Notice $\neg C$ is satisfied when $C=0$ (adding $0$ to $z$) vs $C=1$ (subtracting $4$), so for \texttt{OR}($H, \neg C$), write $H \lor (1-C) \ge 0.5 \iff 4H - 4C + 2 > 0$, giving bias $\theta_G = +2.0$!
+    Check: $(H=0, C=1) \implies z_G = -4 + 2 = -2$ (False); $(H=0, C=0) \implies +2$ (True); $(H=1, C=1) \implies +2$ (True)!
+\end{itemize}
+\textbf{Part B (FOIL Information Gain):} Suppose current rule covers $p_0 = 3$ positive and $n_0 = 5$ negative bindings. Adding literal $L$ yields $t = 3$ surviving positive bindings, shrinking coverage to $p_1 = 3, n_1 = 1$:
+\begin{align*}
+\mathrm{Foil\_Gain}(L) &= t \left(\log_2\frac{p_1}{p_1 + n_1} - \log_2\frac{p_0}{p_0 + n_0}\right) \\
+&= 3\left(\log_2\frac{3}{4} - \log_2\frac{3}{8}\right) = 3\bigl(-0.415 - (-1.415)\bigr) = \mathbf{3.0\text{ bits}}.
+\end{align*}
+\end{exbox}
+
+\section{Python Implementation: KBANN Rule Compiler \& Sigmoid Refinement}
+
+\begin{lstlisting}[caption={Chapter 22: Compiling Horn Clauses into a KBANN PyTorch Layer}]
+import torch
+import torch.nn as nn
+
+# Compile Rule: Z <- X1 AND X2 AND (NOT X3) with W = 4.0
+kbann_unit = nn.Linear(3, 1)
+with torch.no_grad():
+    kbann_unit.weight.copy_(torch.tensor([[4.0, 4.0, -4.0]]))
+    kbann_unit.bias.copy_(torch.tensor([-6.0]))
+
+for x in [[1.0, 1.0, 0.0], [1.0, 1.0, 1.0], [1.0, 0.0, 0.0]]:
+    prob = torch.sigmoid(kbann_unit(torch.tensor(x))).item()
+    print(f"Input {x} -> KBANN P(Z=1) = {prob:.4f}")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 22 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Pure \textbf{inductive} learners generalize from statistical data; pure \textbf{analytical} learners (\texttt{EBL/PROLOG-EBG}) use deduction over domain theory $B$ on single examples.
+    \item \texttt{PROLOG-EBG} has three steps: \textbf{Explain} (proof tree) $\to$ \textbf{Analyze} (weakest-preimage goal regression) $\to$ \textbf{Refine} (operational Horn clause).
+    \item \textbf{KBANN} compiles approximate Horn clauses ($+W, -W$, bias $-(k-\frac{1}{2})W$) into initial neural weights, then refines them via Backpropagation on data.
+    \item \textbf{FOIL} induces first-order relational Horn clauses; \textbf{FOCL} adds domain-theory rules to FOIL; \textbf{EBNN} regularizes neural derivatives via TangentProp.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Utility Problem in EBL \& Neuro-Symbolic AI}
+
+\begin{enumerate}
+    \item \textbf{The Utility Problem in Pure EBL (Minton, 1988):} Naively caching every newly regressed operational rule from EBL can paradoxically *slow down* problem-solving rather than speed it up! When thousands of overlapping learned rules accumulate, pattern-matching every rule precondition at every search step costs more time than proving from the base theory $B$. Utility-aware EBL evaluates match cost vs.\ speedup savings and prunes low-utility rules.
+    \item \textbf{Operationality vs.\ Generality Trade-off:} Making EBL rules too operational (retaining fine-grained predicates) narrows coverage; stopping goal regression higher in the proof tree increases generality at the expense of extra evaluation work at runtime.
+    \item \textbf{Modern Neuro-Symbolic Bridges:} Today's \textbf{Physics-Informed Neural Networks (PINNs)} (penalizing PDE residuals $\nabla^2 u$ directly in the loss, direct descendants of EBNN/TangentProp) and \textbf{Logic Tensor Networks / AlphaGeometry} unify neural perception with symbolic deductive theorem provers.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{22.\arabic*}]
+    \item Construct the KBANN sigmoid neuron weights and bias for the rule $Z \leftarrow X_1 \land X_2 \land \neg X_3$ using $W = 4$, and verify its output for $(1, 1, 0)$ vs.\ $(1, 1, 1)$.
+    \item Trace \texttt{PROLOG-EBG} on the rule $\text{Cup}(x) \leftarrow \text{Stable}(x) \land \text{Liftable}(x) \land \text{OpenVessel}(x)$ given operational facts for a red ceramic mug.
+    \item Explain why EBL is said to perform \textit{speedup / reformulation learning} rather than inductive knowledge creation when $B$ is complete.
+    \item Compare KBANN vs.\ a randomly initialized MLP when training data has only 30 labeled examples and an 80\%-accurate domain theory.
+    \item Explain why FOIL can learn recursive predicates like $\text{Ancestor}(x, y)$ whereas standard Decision Trees (ID3) cannot.
+    \item Contrast \textbf{TangentProp} (EBNN) vs.\ \textbf{KBANN} as mechanisms for injecting prior domain knowledge into neural networks.
+    \item Explain why \textbf{Inductive Logic Programming (ILP)} scales poorly on noisy continuous sensor data compared to deep networks.
+\end{enumerate}

@@ -1,0 +1,139 @@
+% ==============================================================================
+% CHAPTER 29: FORMAL VERIFICATION, SIMULATION & CHAOS FAULT INJECTION
+% ==============================================================================
+\chapter{Formal Verification, Deterministic Simulation \& Jepsen Testing}
+\label{ch:verification}
+
+Distributed consensus bugs often manifest only after a rare sequence of 3 asynchronous packet drops, a clock jump, and a crash-restart. Unit tests miss these bugs completely. Industry relies on three complementary verification pillars: \textbf{TLA+ Model Checking}, \textbf{Deterministic Simulation Testing (FoundationDB)}, and \textbf{Chaos Fault Injection (Jepsen)}.
+
+% ==============================================================================
+\section{TLA+ Specification: Safety Invariants vs.\ Liveness \& Fairness}
+\label{sec:tlaplus}
+% ==============================================================================
+
+Leslie Lamport's \textbf{TLA+ (Temporal Logic of Actions)} models a distributed algorithm as a state machine $\text{Spec} \triangleq \text{Init} \land \Box[\text{Next}]_{\text{vars}} \land \text{Fairness}$:
+\begin{itemize}
+    \item \textbf{Safety ($\Box P$ --- ``Always $P$''):} Something bad \textit{never} happens (e.g.\ Paxos Agreement: $\Box(\forall i,j:\; \text{decided}[i] \neq \bot \land \text{decided}[j] \neq \bot \implies \text{decided}[i] = \text{decided}[j])$). Violated by a \textit{finite} counterexample trace!
+    \item \textbf{Liveness ($\Diamond Q$ --- ``Eventually $Q$''):} Something good \textit{eventually} happens (e.g.\ $\Diamond(\text{committed} \neq \emptyset)$). Checking liveness requires \textbf{Fairness} assumptions (\texttt{WF} Weak Fairness: an action continuously enabled must eventually fire; \texttt{SF} Strong Fairness: repeatedly enabled must fire) so the model checker does not stall forever in infinite idle loops!
+    \item \textbf{TLC Model Checker:} Exhaustively explores reachable state graphs via BFS for bounded instances (e.g.\ $3$ nodes, $2$ values, $3$ terms), uncovering subtle bugs like missing disk \texttt{fsync} or Raft Figure-8 stale commits in minutes!
+\end{itemize}
+
+% ==============================================================================
+\section{FoundationDB Deterministic Simulation Testing (DST)}
+\label{sec:fdb_dst}
+% ==============================================================================
+
+Even a bug-free TLA+ spec can fail when implemented in 100{,}000 lines of C++/Go/Rust code! \textbf{FoundationDB} solves this by running the \textit{exact} production database codebase inside a single-threaded \textbf{Deterministic Discrete-Event Simulator}:
+\begin{corebox}{How Deterministic Simulation Achieves 100\% Reproducible Chaos}
+Every non-deterministic OS interface --- \texttt{clock()}, \texttt{random()}, network sockets, and disk \texttt{fsync} --- is abstracted behind an in-memory mock interface seeded by a single 64-bit integer \texttt{seed}:
+\begin{enumerate}
+    \item Simulated time advances instantaneously when tasks sleep, running years of cluster execution in minutes of real CPU time!
+    \item A built-in \textbf{Buggify} macro randomly injects rare edge cases ($p=0.001$): packet reordering, partial disk writes, bit flips, clock skews, and power-loss crashes before \texttt{fsync}.
+    \item Whenever an invariant fails at simulated hour 4,210, re-running with the exact same \texttt{--seed 0x9F2A} replays the \textbf{identical failure bit-for-bit} inside a debugger!
+\end{enumerate}
+\end{corebox}
+
+% ==============================================================================
+\section{Jepsen Chaos Engineering \& Linearizability Checking (Knossos / Elle)}
+\label{sec:jepsen}
+% ==============================================================================
+
+While DST tests code in simulation, Kyle Kingsbury's \textbf{Jepsen} framework tests real compiled distributed databases deployed on live Linux clusters while a \textbf{Nemesis} process injects real OS/network faults (\texttt{iptables} asymmetric partitions, \texttt{SIGKILL}, \texttt{libfaketime} clock jumps, \texttt{dm-flakey} disk errors):
+
+\begin{algobox}{Jepsen Verification Loop}
+\begin{enumerate}
+    \item Client worker threads issue concurrent reads, writes, and CAS operations, recording exact wall-clock \texttt{(invoke\_ts, ok\_ts, op, arg, val)} histories.
+    \item Nemesis injects coordinated partition/pause/clock-skew schedules.
+    \item Post-run checkers verify recorded histories against formal specifications:
+    \begin{itemize}
+        \item \textbf{Knossos:} Backtracks over all possible sequential orderings of single-register operations within overlapping \texttt{[invoke, return]} intervals to test \textbf{Linearizability}.
+        \item \textbf{Elle:} Constructs directed dependency graphs ($ww, wr, rw$ anti-dependencies) over list-append/register transactions to pinpoint \textbf{Serializability / Snapshot Isolation} cycles in $O(N)$ time!
+    \end{itemize}
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.8cm} p{2.9cm} X}
+\toprule
+Method & Target Artifact & Reproducibility & Primary Blind Spot \\
+\midrule
+TLA+ / TLC & Abstract protocol spec & $100\%$ deterministic trace & Does not verify C++/Go implementation bugs or OS syscalls \\
+FoundationDB DST & Actual production code & $100\%$ via PRNG seed & Requires refactoring entire codebase around async mock I/O \\
+Jepsen & Live black-box cluster & Probabilistic (timing-dependent) & Cannot exhaustively explore all interleavings; post-hoc check \\
+\bottomrule
+\end{tabularx}
+\caption{Complementary Strengths of Formal Model Checking, Deterministic Simulation, and Live Fault Injection.}
+\end{table}
+
+% ==============================================================================
+\section{Worked TLA+ Paxos Invariant \& Jepsen Stale-Read Counterexample}
+\label{sec:tla_jepsen_trace}
+% ==============================================================================
+
+In TLA+, specifying an invariant catches subtle flaws long before writing a line of Go or Rust. Consider modeling Raft/Paxos safety using a single boolean invariant:
+\begin{algobox}{TLA+ Type \& Safety Invariants for Consensus}
+\begin{itemize}
+    \item \textbf{TypeOK:} $\forall a \in \text{Acceptors}:\; n_p[a] \in \text{Nat} \cup \{-1\} \land (n_a[a] = -1 \iff v_a[a] = \text{None})$.
+    \item \textbf{Chosen(v):} $\exists Q \in \text{Quorum},\; n \in \text{Ballots}:\; \forall a \in Q:\; \text{accepted}[a][n] = v$.
+    \item \textbf{Agreement Safety Invariant:} $\text{Inv} \triangleq \forall v_1, v_2 \in \text{Values}:\; (\text{Chosen}(v_1) \land \text{Chosen}(v_2)) \implies v_1 = v_2$.
+\end{itemize}
+When TLC explores a broken variant (e.g.\ forgetting rule P2c and letting a Phase-2 proposer propose its own value whenever any acceptor replied), TLC produces a 6-step shortest counterexample showing $v_1 \neq v_2$ both chosen!
+\end{algobox}
+
+\begin{examplebox}{Jepsen Knossos History Trace Catching a Linearizability Bug}
+Consider a 3-node KV cluster where Nemesis isolates old Leader $N_1$ at $t=20\text{ ms}$, while $N_2$ wins election at $t=35\text{ ms}$. Look at the recorded client trace on key $x$ (initial $0$):
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{l c c l X}
+\toprule
+Client & Invoke (ms) & Return (ms) & Operation & Result \\
+\midrule
+$C_1$ & $40$ & $52$ & \texttt{write(x, 42)} & \texttt{:ok} (hits new Leader $N_2$) \\
+$C_2$ & $55$ & $60$ & \texttt{read(x)} & \texttt{:ok 42} (hits $N_2$) \\
+$C_3$ & $62$ & $68$ & \texttt{read(x)} & \textbf{\texttt{:ok 0}!} (hits stale Leader $N_1$ without \texttt{ReadIndex}!) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Knossos immediately flags \textbf{Linearizability Violation}: $C_3$'s read invoked at $t=62\text{ ms}$ strictly \textit{after} $C_1$'s write returned at $t=52\text{ ms}$ (and even after $C_2$ observed $42$), yet returned stale $0$!
+\end{examplebox}
+
+% ==============================================================================
+\section{Elle Transactional Dependency Cycles \& Metamorphic / Property Fuzzing}
+\label{sec:elle_cycles_dst}
+% ==============================================================================
+
+When testing multi-key SQL transactions rather than single registers, backtracking all permutations as in Knossos is NP-complete. Kingsbury and Alvaro (VLDB 2020) bypassed NP-completeness in \textbf{Elle} by encoding atomic \textbf{Append-List} values (e.g.\ \texttt{append(k, 1)}, \texttt{append(k, 2)}, \texttt{read(k) -> [1, 2]}):
+\begin{algobox}{Elle Linear-Time Cycle Detection Over List-Append Histories}
+\begin{enumerate}
+    \item \textbf{Recover Exact Version Order:} Because list appends never overwrite earlier elements, observing \texttt{[1, 2, 3]} reveals the exact $ww$ write-write order $T_1 \xrightarrow{ww} T_2 \xrightarrow{ww} T_3$!
+    \item \textbf{Infer $wr$ and $rw$ Edges:} If $T_b$ reads $[1, 2]$, then $T_b$ read-from ($wr$) $T_2$ and anti-depends ($rw$) on $T_3$ (which appended $3$ afterward!).
+    \item \textbf{Tarjan SCC Check:} Build the directed transaction graph $(V, E = ww \cup wr \cup rw)$ and run Tarjan's SCC in $O(|V|+|E|)$ time: \textbf{any cycle} proves a Serializability violation (e.g.\ $G2\text{-item}$ Write Skew), while a strict real-time edge cycle catches Strict Serializability violations!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    \node[blkblue, text width=3.1cm] (t1) at (0, 1.3) {\textbf{$T_1$}\\Reads $x=[1], y=[1]$\\Appends $x \leftarrow 2$};
+    \node[blkred, text width=3.1cm] (t2) at (5.2, 1.3) {\textbf{$T_2$}\\Reads $x=[1], y=[1]$\\Appends $y \leftarrow 2$};
+    \draw[arr, dsAccent, very thick] (t1.north east) to[bend left=22] node[above, font=\scriptsize]{$rw(y)$: $T_1$ missed $y$'s $2$} (t2.north west);
+    \draw[arr, dsAccent, very thick] (t2.south west) to[bend left=22] node[below, font=\scriptsize]{$rw(x)$: $T_2$ missed $x$'s $2$} (t1.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Elle Transaction Dependency Graph Detecting Write Skew ($G2\text{-item}$) via a Two-Node $rw$-Cycle.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Distinguish a TLA+ \textbf{Safety} property from a \textbf{Liveness} property, and explain why verifying Liveness without Weak Fairness fails trivially on any asynchronous protocol.
+    \item Why does FoundationDB run multiple simulated nodes inside a \textbf{single OS thread} using coroutine/actor scheduling instead of multi-threaded \texttt{pthread} execution?
+    \item In Jepsen, suppose client $A$ calls \texttt{write(x, 5)} at $t=10\text{ ms}$ and times out (\texttt{:info} indeterminate result!) at $t=50\text{ ms}$, while client $B$ reads \texttt{read(x) -> 5} at $t=60\text{ ms}$. Is this Linearizable? What if client $B$ reads \texttt{5} at $t=60\text{ ms}$ and client $C$ reads \texttt{0} at $t=80\text{ ms}$?
+    \item Explain how Elle detects a \textbf{Write Skew} anomaly ($T_1$ reads $x=1, y=1$ and writes $x=0$; $T_2$ reads $x=1, y=1$ and writes $y=0$) as a two-node $rw \to rw$ cycle in the transaction dependency graph.
+\end{enumerate}

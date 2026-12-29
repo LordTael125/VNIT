@@ -5,8 +5,9 @@
 \providecommand \oddpage@label [2]{}
 \@writefile{toc}{\contentsline {chapter}{Preface \& Complete Syllabus Coverage Map}{ii}{chapter*.1}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Course Outcomes and Departmental PO Mapping Matrix (3 = High, 2 = Medium, 1 = Low; note syllabus Section 3 also labels Unit 5 under CO5).}}{ii}{table.0.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Complete Mapping Between Official CSL520 Syllabus Units, Lab Plan, and Textbook Chapters.}}{iv}{table.0.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Standard Cost-Model, Recovery, and Distributed Notation.}}{v}{table.0.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Mapping Between Official CSL520 Syllabus Units (Chapters 1--11), Lab Plan, and Appendices.}}{iii}{table.0.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Extended Modern Database Systems Coverage (Chapters 12--35).}}{iv}{table.0.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Standard Cost-Model, Recovery, and Distributed Notation.}}{v}{table.0.4}\protected@file@percent }
 \@writefile{toc}{\contentsline {chapter}{\numberline {1}DBMS Foundations \& Comprehensive SQL Overview}{1}{chapter.1}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
@@ -34,331 +35,878 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {1.4.3}Oracle SQL \texttt  {MODEL} Clause (Inter-Row Spreadsheet Engine)}{6}{subsection.1.4.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {1.4.4}SQL Null-Handling Functions \& \texttt  {LATERAL} Joins}{6}{subsection.1.4.4}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {1.4}{\ignorespaces Essential SQL Null-Handling and Lateral Subquery Constructs.}}{7}{table.1.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {2}Anatomy of a DBMS: Process, Memory \& Disk Structure}{8}{chapter.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.4.5}Window Frame Semantics: \texttt  {ROWS}, \texttt  {RANGE} \& \texttt  {GROUPS}}{7}{subsection.1.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.4.6}Recursive Common Table Expressions (\texttt  {WITH RECURSIVE})}{7}{subsection.1.4.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {2}Anatomy of a DBMS: Process, Memory \& Disk Structure}{9}{chapter.2}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:dbms_anatomy}{{2}{8}{Anatomy of a DBMS: Process, Memory \& Disk Structure}{chapter.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.0.1}Why DBMSs Bypass the OS Page Cache (\texttt  {O\_DIRECT})}{8}{subsection.2.0.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.1}{\ignorespaces Why DBMSs Implement Custom Memory and I/O Subsystems Instead of Relying on OS Caches.}}{8}{table.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2.1}End-to-End DBMS Architecture Overview}{8}{section.2.1}\protected@file@percent }
-\newlabel{sec:dbms_overview}{{2.1}{8}{End-to-End DBMS Architecture Overview}{section.2.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {2.2}Process Architecture: Client Connections \& Background Daemons}{8}{section.2.2}\protected@file@percent }
-\newlabel{sec:process_arch}{{2.2}{8}{Process Architecture: Client Connections \& Background Daemons}{section.2.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.1}Three Concurrency Process Models}{8}{subsection.2.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.2}Essential Background Daemons (Oracle / Enterprise Model)}{8}{subsection.2.2.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2.1}{\ignorespaces Complete Process, Shared Memory, and Persistent Disk Architecture of an Enterprise DBMS.}}{9}{figure.2.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.2}{\ignorespaces Comparison of DBMS Worker Process Architectures.}}{9}{table.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2.3}Memory Architecture: SGA, Buffer Pool \& Replacement Algorithms}{10}{section.2.3}\protected@file@percent }
-\newlabel{sec:memory_arch}{{2.3}{10}{Memory Architecture: SGA, Buffer Pool \& Replacement Algorithms}{section.2.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.1}Shared Pool: Hard Parse vs. Soft Parse}{10}{subsection.2.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.2}Database Buffer Pool \& Frame Metadata}{10}{subsection.2.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.3}Private Worker Memory (PGA / \texttt  {work\_mem}) \& Spill Mechanics}{11}{subsection.2.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.4}Locks vs. Latches in DBMS Memory}{11}{subsection.2.3.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.3}{\ignorespaces Locks vs. Latches in DBMS Concurrency Architecture.}}{12}{table.2.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2.4}{\ignorespaces Cross-Engine Mapping of Enterprise DBMS Memory and Process Terms.}}{12}{table.2.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2.2}{\ignorespaces Fuzzy Checkpoint Timeline Allowing Non-Blocking Concurrent Transactions.}}{12}{figure.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.5}Oracle vs. PostgreSQL Architecture Mapping \& Checkpoints}{13}{subsection.2.3.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2.4}Disk Storage Architecture \& Write-Ahead Logging (WAL)}{13}{section.2.4}\protected@file@percent }
-\newlabel{sec:disk_arch}{{2.4}{13}{Disk Storage Architecture \& Write-Ahead Logging (WAL)}{section.2.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {2.5}{\ignorespaces Physical Disk Files Managed by a Relational DBMS.}}{13}{table.2.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.4.1}DBMS Instance Startup, Recovery \& Shutdown Lifecycle}{14}{subsection.2.4.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2.3}{\ignorespaces Staged Enterprise DBMS Startup Lifecycle Ensuring Safe Recovery Before Accepting Queries.}}{14}{figure.2.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {3}ACID Implementation, Serializability \& ARIES Crash Recovery}{15}{chapter.3}\protected@file@percent }
+\newlabel{ch:dbms_anatomy}{{2}{9}{Anatomy of a DBMS: Process, Memory \& Disk Structure}{chapter.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.0.1}Why DBMSs Bypass the OS Page Cache (\texttt  {O\_DIRECT})}{9}{subsection.2.0.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.1}{\ignorespaces Why DBMSs Implement Custom Memory and I/O Subsystems Instead of Relying on OS Caches.}}{9}{table.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.1}End-to-End DBMS Architecture Overview}{9}{section.2.1}\protected@file@percent }
+\newlabel{sec:dbms_overview}{{2.1}{9}{End-to-End DBMS Architecture Overview}{section.2.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2.2}Process Architecture: Client Connections \& Background Daemons}{9}{section.2.2}\protected@file@percent }
+\newlabel{sec:process_arch}{{2.2}{9}{Process Architecture: Client Connections \& Background Daemons}{section.2.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.1}Three Concurrency Process Models}{9}{subsection.2.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2.2}Essential Background Daemons (Oracle / Enterprise Model)}{9}{subsection.2.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.1}{\ignorespaces Complete Process, Shared Memory, and Persistent Disk Architecture of an Enterprise DBMS.}}{10}{figure.2.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.2}{\ignorespaces Comparison of DBMS Worker Process Architectures.}}{10}{table.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.3}Memory Architecture: SGA, Buffer Pool \& Replacement Algorithms}{11}{section.2.3}\protected@file@percent }
+\newlabel{sec:memory_arch}{{2.3}{11}{Memory Architecture: SGA, Buffer Pool \& Replacement Algorithms}{section.2.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.1}Shared Pool: Hard Parse vs. Soft Parse}{11}{subsection.2.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.2}Database Buffer Pool \& Frame Metadata}{11}{subsection.2.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.3}Private Worker Memory (PGA / \texttt  {work\_mem}) \& Spill Mechanics}{12}{subsection.2.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.4}Locks vs. Latches in DBMS Memory}{12}{subsection.2.3.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.3}{\ignorespaces Locks vs. Latches in DBMS Concurrency Architecture.}}{13}{table.2.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2.4}{\ignorespaces Cross-Engine Mapping of Enterprise DBMS Memory and Process Terms.}}{13}{table.2.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.2}{\ignorespaces Fuzzy Checkpoint Timeline Allowing Non-Blocking Concurrent Transactions.}}{13}{figure.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3.5}Oracle vs. PostgreSQL Architecture Mapping \& Checkpoints}{14}{subsection.2.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2.4}Disk Storage Architecture \& Write-Ahead Logging (WAL)}{14}{section.2.4}\protected@file@percent }
+\newlabel{sec:disk_arch}{{2.4}{14}{Disk Storage Architecture \& Write-Ahead Logging (WAL)}{section.2.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2.5}{\ignorespaces Physical Disk Files Managed by a Relational DBMS.}}{14}{table.2.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4.1}DBMS Instance Startup, Recovery \& Shutdown Lifecycle}{15}{subsection.2.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2.3}{\ignorespaces Staged Enterprise DBMS Startup Lifecycle Ensuring Safe Recovery Before Accepting Queries.}}{15}{figure.2.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4.2}LRU-K, 2Q \& Clock-Pro Buffer Replacement Mechanics}{15}{subsection.2.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4.3}Direct I/O (\texttt  {O\_DIRECT}), OS Page Cache Bypass \& \texttt  {io\_uring}}{16}{subsection.2.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {3}ACID Implementation, Serializability \& ARIES Crash Recovery}{17}{chapter.3}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:acid_recovery}{{3}{15}{ACID Implementation, Serializability \& ARIES Crash Recovery}{chapter.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {3.1}ACID Semantics, Transaction States \& Schedule Correctness}{15}{section.3.1}\protected@file@percent }
-\newlabel{sec:acid_schedules}{{3.1}{15}{ACID Semantics, Transaction States \& Schedule Correctness}{section.3.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3.1}{\ignorespaces Transaction State Machine Ensuring Atomicity and Durability.}}{15}{figure.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.1}Conflict Serializability \& View Serializability}{15}{subsection.3.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.2}Recoverability Hierarchy: Recoverable, Cascadeless \& Strict}{16}{subsection.3.1.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3.2}Buffer Pool Recovery Policies: Steal vs. Force}{16}{section.3.2}\protected@file@percent }
-\newlabel{sec:steal_force}{{3.2}{16}{Buffer Pool Recovery Policies: Steal vs. Force}{section.3.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {3.3}The ARIES Crash Recovery Algorithm}{16}{section.3.3}\protected@file@percent }
-\newlabel{sec:aries}{{3.3}{16}{The ARIES Crash Recovery Algorithm}{section.3.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {3.1}{\ignorespaces Buffer Pool Management Policies and Recovery Implications.}}{17}{table.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.1}ARIES In-Memory Data Structures \& Log Fields}{17}{subsection.3.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3.2}{\ignorespaces Physical Structure of ARIES Write-Ahead Log Record Types.}}{17}{table.3.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3.2}{\ignorespaces Three-Phase ARIES Crash Recovery Pipeline (Analysis $\to $ Redo $\to $ Undo).}}{17}{figure.3.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3.3}{\ignorespaces Shadow Paging Architecture (Avoids Log Replay at the Cost of Physical Page Fragmentation).}}{19}{figure.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.2}Media Recovery \& Point-in-Time Recovery (PITR)}{19}{subsection.3.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.3}Savepoints \& Partial Transaction Rollback}{19}{subsection.3.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3.4}{\ignorespaces ARIES Log Record Chaining via \texttt  {prevLSN} and Idempotent \texttt  {CLR.UndoNextLSN} Pointers.}}{20}{figure.3.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3.5}{\ignorespaces Tuning Checkpoint Frequency: Balancing Runtime I/O Against Bounded ARIES Redo Time.}}{20}{figure.3.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {4}Concurrency Control Protocols \& SQL Isolation Levels}{21}{chapter.4}\protected@file@percent }
+\newlabel{ch:acid_recovery}{{3}{17}{ACID Implementation, Serializability \& ARIES Crash Recovery}{chapter.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.1}ACID Semantics, Transaction States \& Schedule Correctness}{17}{section.3.1}\protected@file@percent }
+\newlabel{sec:acid_schedules}{{3.1}{17}{ACID Semantics, Transaction States \& Schedule Correctness}{section.3.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3.1}{\ignorespaces Transaction State Machine Ensuring Atomicity and Durability.}}{17}{figure.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.1}Conflict Serializability \& View Serializability}{17}{subsection.3.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1.2}Recoverability Hierarchy: Recoverable, Cascadeless \& Strict}{18}{subsection.3.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3.2}Buffer Pool Recovery Policies: Steal vs. Force}{18}{section.3.2}\protected@file@percent }
+\newlabel{sec:steal_force}{{3.2}{18}{Buffer Pool Recovery Policies: Steal vs. Force}{section.3.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3.3}The ARIES Crash Recovery Algorithm}{18}{section.3.3}\protected@file@percent }
+\newlabel{sec:aries}{{3.3}{18}{The ARIES Crash Recovery Algorithm}{section.3.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3.1}{\ignorespaces Buffer Pool Management Policies and Recovery Implications.}}{19}{table.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.1}ARIES In-Memory Data Structures \& Log Fields}{19}{subsection.3.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3.2}{\ignorespaces Physical Structure of ARIES Write-Ahead Log Record Types.}}{19}{table.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.2}{\ignorespaces Three-Phase ARIES Crash Recovery Pipeline (Analysis $\to $ Redo $\to $ Undo).}}{19}{figure.3.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.3}{\ignorespaces Shadow Paging Architecture (Avoids Log Replay at the Cost of Physical Page Fragmentation).}}{21}{figure.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.2}Media Recovery \& Point-in-Time Recovery (PITR)}{21}{subsection.3.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.3}Savepoints \& Partial Transaction Rollback}{21}{subsection.3.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.4}{\ignorespaces ARIES Log Record Chaining via \texttt  {prevLSN} and Idempotent \texttt  {CLR.UndoNextLSN} Pointers.}}{22}{figure.3.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3.5}{\ignorespaces Tuning Checkpoint Frequency: Balancing Runtime I/O Against Bounded ARIES Redo Time.}}{22}{figure.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.4}ARIES Fuzzy Checkpoints \& Recovery Bound Proof}{22}{subsection.3.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3.5}Log Sequence Number (LSN) Invariants \& Group Commit}{23}{subsection.3.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {4}Concurrency Control Protocols \& SQL Isolation Levels}{24}{chapter.4}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:concurrency_isolation}{{4}{21}{Concurrency Control Protocols \& SQL Isolation Levels}{chapter.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {4.1}Two-Phase Locking (2PL) \& Multiple Granularity Locks}{21}{section.4.1}\protected@file@percent }
-\newlabel{sec:2pl}{{4.1}{21}{Two-Phase Locking (2PL) \& Multiple Granularity Locks}{section.4.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.1}Multiple Granularity Locking (Intention Locks)}{21}{subsection.4.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.2}Lock Manager Internals \& Lock Upgrade Deadlocks}{21}{subsection.4.1.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Multiple Granularity Lock Compatibility Matrix.}}{22}{table.4.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Multiple Granularity Locking Hierarchy: Root-to-Leaf Intention Acquisition, Leaf-to-Root Release.}}{22}{figure.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4.2}Deadlock Detection, Prevention \& Timestamp / OCC Protocols}{22}{section.4.2}\protected@file@percent }
-\newlabel{sec:deadlocks_occ}{{4.2}{22}{Deadlock Detection, Prevention \& Timestamp / OCC Protocols}{section.4.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Deadlock Detection (Wait-For Graph) vs. Timestamp-Based Deadlock Prevention.}}{22}{figure.4.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.1}Timestamp Ordering \& Optimistic Concurrency Control (OCC)}{22}{subsection.4.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.2}Optimistic Concurrency Control (OCC) Validation Conditions}{23}{subsection.4.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4.3}Multi-Version Concurrency Control (MVCC), Snapshot Isolation \& SSI}{23}{section.4.3}\protected@file@percent }
-\newlabel{sec:mvcc}{{4.3}{23}{Multi-Version Concurrency Control (MVCC), Snapshot Isolation \& SSI}{section.4.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.1}MVCC Tuple Visibility Rules (PostgreSQL \texttt  {xmin}/\texttt  {xmax} Model)}{24}{subsection.4.3.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces Dangerous \texttt  {rw}-Antidependency Cycle in Write Skew Detected by SSI.}}{24}{figure.4.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4.4}SQL Isolation Levels, Concurrency Anomalies \& Phantoms}{24}{section.4.4}\protected@file@percent }
-\newlabel{sec:isolation_levels}{{4.4}{24}{SQL Isolation Levels, Concurrency Anomalies \& Phantoms}{section.4.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {4.2}{\ignorespaces Comprehensive SQL Isolation Levels vs. Concurrency Anomalies (*under Read Committed, explicit \texttt  {SELECT ... FOR UPDATE} or atomic \texttt  {SET x = x + 1} avoids lost updates).}}{24}{table.4.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {4.4}{\ignorespaces InnoDB Next-Key Locking Combining Record Locks and Gap Locks to Prevent Phantom Reads.}}{25}{figure.4.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {4.3}{\ignorespaces Comparison of Deadlock Handling Strategies.}}{25}{table.4.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.1}B+ Tree Latch Crabbing (Coupling) \& Lock Escalation}{25}{subsection.4.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {5}Logical \& Physical Storage, B+ Trees \& Partitioning}{27}{chapter.5}\protected@file@percent }
+\newlabel{ch:concurrency_isolation}{{4}{24}{Concurrency Control Protocols \& SQL Isolation Levels}{chapter.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4.1}Two-Phase Locking (2PL) \& Multiple Granularity Locks}{24}{section.4.1}\protected@file@percent }
+\newlabel{sec:2pl}{{4.1}{24}{Two-Phase Locking (2PL) \& Multiple Granularity Locks}{section.4.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.1}Multiple Granularity Locking (Intention Locks)}{24}{subsection.4.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1.2}Lock Manager Internals \& Lock Upgrade Deadlocks}{24}{subsection.4.1.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.1}{\ignorespaces Multiple Granularity Lock Compatibility Matrix.}}{25}{table.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.1}{\ignorespaces Multiple Granularity Locking Hierarchy: Root-to-Leaf Intention Acquisition, Leaf-to-Root Release.}}{25}{figure.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.2}Deadlock Detection, Prevention \& Timestamp / OCC Protocols}{25}{section.4.2}\protected@file@percent }
+\newlabel{sec:deadlocks_occ}{{4.2}{25}{Deadlock Detection, Prevention \& Timestamp / OCC Protocols}{section.4.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4.2}{\ignorespaces Deadlock Detection (Wait-For Graph) vs. Timestamp-Based Deadlock Prevention.}}{25}{figure.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.1}Timestamp Ordering \& Optimistic Concurrency Control (OCC)}{25}{subsection.4.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2.2}Optimistic Concurrency Control (OCC) Validation Conditions}{26}{subsection.4.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.3}Multi-Version Concurrency Control (MVCC), Snapshot Isolation \& SSI}{26}{section.4.3}\protected@file@percent }
+\newlabel{sec:mvcc}{{4.3}{26}{Multi-Version Concurrency Control (MVCC), Snapshot Isolation \& SSI}{section.4.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3.1}MVCC Tuple Visibility Rules (PostgreSQL \texttt  {xmin}/\texttt  {xmax} Model)}{27}{subsection.4.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.3}{\ignorespaces Dangerous \texttt  {rw}-Antidependency Cycle in Write Skew Detected by SSI.}}{27}{figure.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4.4}SQL Isolation Levels, Concurrency Anomalies \& Phantoms}{27}{section.4.4}\protected@file@percent }
+\newlabel{sec:isolation_levels}{{4.4}{27}{SQL Isolation Levels, Concurrency Anomalies \& Phantoms}{section.4.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4.2}{\ignorespaces Comprehensive SQL Isolation Levels vs. Concurrency Anomalies (*under Read Committed, explicit \texttt  {SELECT ... FOR UPDATE} or atomic \texttt  {SET x = x + 1} avoids lost updates).}}{27}{table.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.4}{\ignorespaces InnoDB Next-Key Locking Combining Record Locks and Gap Locks to Prevent Phantom Reads.}}{28}{figure.4.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4.3}{\ignorespaces Comparison of Deadlock Handling Strategies.}}{28}{table.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.1}B+ Tree Latch Crabbing (Coupling) \& Lock Escalation}{28}{subsection.4.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4.2}Serializable Snapshot Isolation (SSI) Internals: \texttt  {rw}-Antidependencies}{29}{subsection.4.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4.5}{\ignorespaces SSI Detection of Dangerous Structure ($T_1 \xrightarrow  {rw} T_2 \xrightarrow  {rw} T_3$); in 2-Transaction Write Skew, $T_1$ and $T_2$ Form a Mutual 2-Cycle ($T_1 \equiv T_3$).}}{29}{figure.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {5}Logical \& Physical Storage, B+ Trees \& Partitioning}{31}{chapter.5}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:storage_indexing}{{5}{27}{Logical \& Physical Storage, B+ Trees \& Partitioning}{chapter.5}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5.1}Logical Storage Hierarchy \& Slotted Page Architecture}{27}{section.5.1}\protected@file@percent }
-\newlabel{sec:logical_physical}{{5.1}{27}{Logical Storage Hierarchy \& Slotted Page Architecture}{section.5.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5.1}{\ignorespaces Logical-to-Physical Storage Hierarchy in Enterprise RDBMSs (Oracle / PostgreSQL).}}{27}{figure.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.1.1}Slotted Page Architecture (Handling Variable-Length Tuples)}{27}{subsection.5.1.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5.2}{\ignorespaces Slotted Page Internal Layout Decoupling Logical Slot IDs from Physical Byte Offsets.}}{27}{figure.5.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5.2}Heap Tables, Index-Organized Tables (IOT) \& Clusters}{28}{section.5.2}\protected@file@percent }
-\newlabel{sec:table_orgs}{{5.2}{28}{Heap Tables, Index-Organized Tables (IOT) \& Clusters}{section.5.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {5.1}{\ignorespaces Physical Table Storage Organizations (Lab Experiment 5).}}{28}{table.5.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5.3}B+ Tree Indexing, Bitmap Indexes \& Cost Calculations}{28}{section.5.3}\protected@file@percent }
-\newlabel{sec:bplustree}{{5.3}{28}{B+ Tree Indexing, Bitmap Indexes \& Cost Calculations}{section.5.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {5.3}{\ignorespaces B+ Tree Leaf Split on Inserting \texttt  {25}: Copying Up Separator \texttt  {25} and Linking Leaf Siblings.}}{29}{figure.5.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.1}Oracle Extended \texttt  {ROWID} Physical Address Anatomy}{29}{subsection.5.3.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.2}Covering Indexes, Clustered vs. Unclustered Scans \& Bitmap Indexes}{29}{subsection.5.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.3}B+ Tree Deletion \& PAX Hybrid Page Layout}{30}{subsection.5.3.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.4}Dynamic Hash Indexing: Extendible vs. Linear Hashing}{30}{subsection.5.3.4}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5.4}{\ignorespaces Extendible Hashing Directory ($d=2$) Sharing Bucket $B_1$ ($d_1=1$) Prior to Split.}}{30}{figure.5.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5.4}Table Partitioning Strategies (Lab Experiment 5)}{31}{section.5.4}\protected@file@percent }
-\newlabel{sec:partitioning}{{5.4}{31}{Table Partitioning Strategies (Lab Experiment 5)}{section.5.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {5.2}{\ignorespaces Table Partitioning Architectures in RDBMS and Big Data Engines.}}{31}{table.5.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {5.5}{\ignorespaces PAX (Partition Attributes Across) Hybrid 8\,KB Page Layout Combining Row Writes with Columnar CPU Cache Locality.}}{31}{figure.5.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.1}Free Space Map (FSM), Visibility Map (VM) \& Composite Index Ordering}{31}{subsection.5.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {6}Query Processing, Relational Equivalences \& Cost-Based Optimization}{33}{chapter.6}\protected@file@percent }
+\newlabel{ch:storage_indexing}{{5}{31}{Logical \& Physical Storage, B+ Trees \& Partitioning}{chapter.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5.1}Logical Storage Hierarchy \& Slotted Page Architecture}{31}{section.5.1}\protected@file@percent }
+\newlabel{sec:logical_physical}{{5.1}{31}{Logical Storage Hierarchy \& Slotted Page Architecture}{section.5.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.1}{\ignorespaces Logical-to-Physical Storage Hierarchy in Enterprise RDBMSs (Oracle / PostgreSQL).}}{31}{figure.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1.1}Slotted Page Architecture (Handling Variable-Length Tuples)}{31}{subsection.5.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.2}{\ignorespaces Slotted Page Internal Layout Decoupling Logical Slot IDs from Physical Byte Offsets.}}{31}{figure.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.2}Heap Tables, Index-Organized Tables (IOT) \& Clusters}{32}{section.5.2}\protected@file@percent }
+\newlabel{sec:table_orgs}{{5.2}{32}{Heap Tables, Index-Organized Tables (IOT) \& Clusters}{section.5.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5.1}{\ignorespaces Physical Table Storage Organizations (Lab Experiment 5).}}{32}{table.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.3}B+ Tree Indexing, Bitmap Indexes \& Cost Calculations}{32}{section.5.3}\protected@file@percent }
+\newlabel{sec:bplustree}{{5.3}{32}{B+ Tree Indexing, Bitmap Indexes \& Cost Calculations}{section.5.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5.3}{\ignorespaces B+ Tree Leaf Split on Inserting \texttt  {25}: Copying Up Separator \texttt  {25} and Linking Leaf Siblings.}}{33}{figure.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.1}Oracle Extended \texttt  {ROWID} Physical Address Anatomy}{33}{subsection.5.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.2}Covering Indexes, Clustered vs. Unclustered Scans \& Bitmap Indexes}{33}{subsection.5.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.3}B+ Tree Deletion \& PAX Hybrid Page Layout}{34}{subsection.5.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3.4}Dynamic Hash Indexing: Extendible vs. Linear Hashing}{34}{subsection.5.3.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.4}{\ignorespaces Extendible Hashing Directory ($d=2$) Sharing Bucket $B_1$ ($d_1=1$) Prior to Split.}}{34}{figure.5.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5.4}Table Partitioning Strategies (Lab Experiment 5)}{35}{section.5.4}\protected@file@percent }
+\newlabel{sec:partitioning}{{5.4}{35}{Table Partitioning Strategies (Lab Experiment 5)}{section.5.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5.2}{\ignorespaces Table Partitioning Architectures in RDBMS and Big Data Engines.}}{35}{table.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5.5}{\ignorespaces PAX (Partition Attributes Across) Hybrid 8\,KB Page Layout Combining Row Writes with Columnar CPU Cache Locality.}}{35}{figure.5.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.1}Free Space Map (FSM), Visibility Map (VM) \& Composite Index Ordering}{35}{subsection.5.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.2}Dynamic Hash Indexing: Extendible \& Linear Hashing}{35}{subsection.5.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4.3}B+ Tree Bottom-Up Bulk Loading \& Prefix Compression}{36}{subsection.5.4.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {6}Query Processing, Relational Equivalences \& Cost-Based Optimization}{38}{chapter.6}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:query_opt}{{6}{33}{Query Processing, Relational Equivalences \& Cost-Based Optimization}{chapter.6}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6.1}Query Processing Pipeline \& Volcano Iterator Model}{33}{section.6.1}\protected@file@percent }
-\newlabel{sec:query_pipeline}{{6.1}{33}{Query Processing Pipeline \& Volcano Iterator Model}{section.6.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {6.1}{\ignorespaces End-to-End SQL Compilation, Heuristic Rewriting, Cost-Based Optimization, and Execution Pipeline.}}{33}{figure.6.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.1}The Volcano (Iterator) Execution Model}{33}{subsection.6.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6.2}Heuristic Optimization \& Relational Algebra Equivalences}{33}{section.6.2}\protected@file@percent }
-\newlabel{sec:ra_equiv}{{6.2}{33}{Heuristic Optimization \& Relational Algebra Equivalences}{section.6.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {6.2}{\ignorespaces Heuristic Relational Algebra Tree Transformation Pushing Selections and Projections Below Joins.}}{34}{figure.6.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6.3}External Merge Sort \& Physical Join Algorithms (Cost Models)}{34}{section.6.3}\protected@file@percent }
-\newlabel{sec:join_costs}{{6.3}{34}{External Merge Sort \& Physical Join Algorithms (Cost Models)}{section.6.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.3.1}External Multi-Way Merge Sort}{34}{subsection.6.3.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {6.3}{\ignorespaces External Multi-Way Merge Sort Architecture ($M$ Buffer Pool Frames).}}{35}{figure.6.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.3.2}Physical Join Algorithms \& Exact I/O Cost Comparison}{35}{subsection.6.3.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {6.1}{\ignorespaces Disk I/O Cost Models of Physical Join Operators (Ignoring Final Output Write).}}{35}{table.6.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {6.4}System R Dynamic Programming \& Catalog Selectivity Estimation}{35}{section.6.4}\protected@file@percent }
-\newlabel{sec:system_r}{{6.4}{35}{System R Dynamic Programming \& Catalog Selectivity Estimation}{section.6.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.1}Selinger (System R) Join Ordering Algorithm}{35}{subsection.6.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.2}Selectivity Estimation \& Catalog Histograms}{36}{subsection.6.4.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.3}Equi-Width vs. Equi-Depth Histogram Worked Skew Comparison}{36}{subsection.6.4.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {6.2}{\ignorespaces Pipeline Blocking vs. Streaming Behavior of Physical Operators.}}{37}{table.6.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {6.4}{\ignorespaces Cost-Based Optimizer Crossover Between Unclustered Index Scan and Sequential Scan.}}{37}{figure.6.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.4}Subquery Unnesting (Decorrelation) \& Selectivity Derivations}{37}{subsection.6.4.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {7}Database Security, Access Control, Replication \& Auditing}{39}{chapter.7}\protected@file@percent }
+\newlabel{ch:query_opt}{{6}{38}{Query Processing, Relational Equivalences \& Cost-Based Optimization}{chapter.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6.1}Query Processing Pipeline \& Volcano Iterator Model}{38}{section.6.1}\protected@file@percent }
+\newlabel{sec:query_pipeline}{{6.1}{38}{Query Processing Pipeline \& Volcano Iterator Model}{section.6.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6.1}{\ignorespaces End-to-End SQL Compilation, Heuristic Rewriting, Cost-Based Optimization, and Execution Pipeline.}}{38}{figure.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1.1}The Volcano (Iterator) Execution Model}{38}{subsection.6.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.2}Heuristic Optimization \& Relational Algebra Equivalences}{38}{section.6.2}\protected@file@percent }
+\newlabel{sec:ra_equiv}{{6.2}{38}{Heuristic Optimization \& Relational Algebra Equivalences}{section.6.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6.2}{\ignorespaces Heuristic Relational Algebra Tree Transformation Pushing Selections and Projections Below Joins.}}{39}{figure.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.3}External Merge Sort \& Physical Join Algorithms (Cost Models)}{39}{section.6.3}\protected@file@percent }
+\newlabel{sec:join_costs}{{6.3}{39}{External Merge Sort \& Physical Join Algorithms (Cost Models)}{section.6.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3.1}External Multi-Way Merge Sort}{39}{subsection.6.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6.3}{\ignorespaces External Multi-Way Merge Sort Architecture ($M$ Buffer Pool Frames).}}{40}{figure.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3.2}Physical Join Algorithms \& Exact I/O Cost Comparison}{40}{subsection.6.3.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6.1}{\ignorespaces Disk I/O Cost Models of Physical Join Operators (Ignoring Final Output Write).}}{40}{table.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6.4}System R Dynamic Programming \& Catalog Selectivity Estimation}{40}{section.6.4}\protected@file@percent }
+\newlabel{sec:system_r}{{6.4}{40}{System R Dynamic Programming \& Catalog Selectivity Estimation}{section.6.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.1}Selinger (System R) Join Ordering Algorithm}{40}{subsection.6.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.2}Selectivity Estimation \& Catalog Histograms}{41}{subsection.6.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.3}Equi-Width vs. Equi-Depth Histogram Worked Skew Comparison}{41}{subsection.6.4.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {6.2}{\ignorespaces Pipeline Blocking vs. Streaming Behavior of Physical Operators.}}{42}{table.6.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6.4}{\ignorespaces Cost-Based Optimizer Crossover Between Unclustered Index Scan and Sequential Scan.}}{42}{figure.6.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.4}Subquery Unnesting (Decorrelation) \& Selectivity Derivations}{42}{subsection.6.4.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4.5}System R Dynamic Programming Join Enumeration: Worked 4-Relation Trace}{43}{subsection.6.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {7}Database Security, Access Control, Replication \& Auditing}{45}{chapter.7}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:security_auditing}{{7}{39}{Database Security, Access Control, Replication \& Auditing}{chapter.7}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {7.1}Access Control Models: DAC, MAC, RBAC \& VPD}{39}{section.7.1}\protected@file@percent }
-\newlabel{sec:access_control}{{7.1}{39}{Access Control Models: DAC, MAC, RBAC \& VPD}{section.7.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.1.1}Discretionary Access Control (DAC) \& Grant Propagation}{39}{subsection.7.1.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7.1}{\ignorespaces DAC Authorization Graph: Revoking Bob (\texttt  {CASCADE}) Revokes Eve, While Carol Retains Privilege via Dave!}}{39}{figure.7.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.1.2}Mandatory Access Control (MAC) \& Bell--LaPadula}{39}{subsection.7.1.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.1.3}RBAC \& Virtual Private Database (VPD / Row-Level Security)}{40}{subsection.7.1.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7.2}{\ignorespaces Virtual Private Database (VPD / RLS) Transparent Security Predicate Injection.}}{40}{figure.7.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7.2}SQL Injection, Validation, TDE Encryption \& Replication}{40}{section.7.2}\protected@file@percent }
-\newlabel{sec:sqli_tde_rep}{{7.2}{40}{SQL Injection, Validation, TDE Encryption \& Replication}{section.7.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {7.1}{\ignorespaces Common SQL Injection Attack Vectors (All Prevented by Bind Variables).}}{40}{table.7.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7.3}{\ignorespaces Two-Tier Transparent Data Encryption (TDE) Key Hierarchy.}}{41}{figure.7.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.1}Database Encryption: Transparent Data Encryption (TDE) \& Validation}{41}{subsection.7.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.2}Database Replication for High Availability (Lab 3)}{41}{subsection.7.2.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {7.2}{\ignorespaces Comparison of Database Replication Mechanisms.}}{41}{table.7.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7.3}Database Auditing: Standard, Trigger-Based \& Fine-Grained (FGA)}{41}{section.7.3}\protected@file@percent }
-\newlabel{sec:auditing}{{7.3}{41}{Database Auditing: Standard, Trigger-Based \& Fine-Grained (FGA)}{section.7.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.1}Enterprise DBMS Security Hardening Checklist}{42}{subsection.7.3.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {7.3}{\ignorespaces Production Database Hardening and Compliance Checklist.}}{42}{table.7.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7.4}{\ignorespaces Three-Tier Database Auditing Architecture (Statement, Trigger Value, and FGA Policy Auditing).}}{42}{figure.7.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.2}Split-Brain Prevention in Synchronous Replication}{42}{subsection.7.3.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {7.5}{\ignorespaces Hybrid Sync/Async Replication Topology with Quorum Witness Fencing.}}{43}{figure.7.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {8}Materialized Views, Query Rewriting \& Distributed Databases}{44}{chapter.8}\protected@file@percent }
+\newlabel{ch:security_auditing}{{7}{45}{Database Security, Access Control, Replication \& Auditing}{chapter.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7.1}Access Control Models: DAC, MAC, RBAC \& VPD}{45}{section.7.1}\protected@file@percent }
+\newlabel{sec:access_control}{{7.1}{45}{Access Control Models: DAC, MAC, RBAC \& VPD}{section.7.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1.1}Discretionary Access Control (DAC) \& Grant Propagation}{45}{subsection.7.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7.1}{\ignorespaces DAC Authorization Graph: Revoking Bob (\texttt  {CASCADE}) Revokes Eve, While Carol Retains Privilege via Dave!}}{45}{figure.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1.2}Mandatory Access Control (MAC) \& Bell--LaPadula}{45}{subsection.7.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1.3}RBAC \& Virtual Private Database (VPD / Row-Level Security)}{46}{subsection.7.1.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7.2}{\ignorespaces Virtual Private Database (VPD / RLS) Transparent Security Predicate Injection.}}{46}{figure.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7.2}SQL Injection, Validation, TDE Encryption \& Replication}{46}{section.7.2}\protected@file@percent }
+\newlabel{sec:sqli_tde_rep}{{7.2}{46}{SQL Injection, Validation, TDE Encryption \& Replication}{section.7.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {7.1}{\ignorespaces Common SQL Injection Attack Vectors (All Prevented by Bind Variables).}}{46}{table.7.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7.3}{\ignorespaces Two-Tier Transparent Data Encryption (TDE) Key Hierarchy.}}{47}{figure.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.1}Database Encryption: Transparent Data Encryption (TDE) \& Validation}{47}{subsection.7.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2.2}Database Replication for High Availability (Lab 3)}{47}{subsection.7.2.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7.2}{\ignorespaces Comparison of Database Replication Mechanisms.}}{47}{table.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7.3}Database Auditing: Standard, Trigger-Based \& Fine-Grained (FGA)}{47}{section.7.3}\protected@file@percent }
+\newlabel{sec:auditing}{{7.3}{47}{Database Auditing: Standard, Trigger-Based \& Fine-Grained (FGA)}{section.7.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.1}Enterprise DBMS Security Hardening Checklist}{48}{subsection.7.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7.3}{\ignorespaces Production Database Hardening and Compliance Checklist.}}{48}{table.7.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7.4}{\ignorespaces Three-Tier Database Auditing Architecture (Statement, Trigger Value, and FGA Policy Auditing).}}{48}{figure.7.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.2}Split-Brain Prevention in Synchronous Replication}{48}{subsection.7.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.3}PostgreSQL Row-Level Security (\texttt  {RLS}) \& Multi-Tenant Isolation}{48}{subsection.7.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {7.5}{\ignorespaces Hybrid Sync/Async Replication Topology with Quorum Witness Fencing.}}{49}{figure.7.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3.4}Statistical Privacy: $k$-Anonymity vs. $\varepsilon $-Differential Privacy}{49}{subsection.7.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {8}Materialized Views, Query Rewriting \& Distributed Databases}{51}{chapter.8}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:mv_distributed}{{8}{44}{Materialized Views, Query Rewriting \& Distributed Databases}{chapter.8}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {8.1}Materialized Views: Refresh Modes \& Incremental Maintenance}{44}{section.8.1}\protected@file@percent }
-\newlabel{sec:materialized_views}{{8.1}{44}{Materialized Views: Refresh Modes \& Incremental Maintenance}{section.8.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {8.1}{\ignorespaces Virtual Views vs. Materialized Views.}}{44}{table.8.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {8.2}{\ignorespaces Materialized View Refresh Modes and Methods.}}{44}{table.8.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.1.1}Incremental (\texttt  {FAST}) View Maintenance Algorithms}{44}{subsection.8.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {8.2}Automatic Query Rewriting with Materialized Views}{45}{section.8.2}\protected@file@percent }
-\newlabel{sec:query_rewriting}{{8.2}{45}{Automatic Query Rewriting with Materialized Views}{section.8.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {8.3}Distributed Database Design, Semijoins \& Atomic Commit (2PC/3PC)}{46}{section.8.3}\protected@file@percent }
-\newlabel{sec:distributed_db}{{8.3}{46}{Distributed Database Design, Semijoins \& Atomic Commit (2PC/3PC)}{section.8.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.1}Data Fragmentation Correctness Rules}{46}{subsection.8.3.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.1}{\ignorespaces Distributed DBMS Reference Architecture: Global Schema $\to $ Fragmentation $\to $ Multi-Site Allocation.}}{46}{figure.8.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.2}Distributed Query Optimization: Semijoin Reduction}{46}{subsection.8.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.3}Distributed Atomic Commit: Two-Phase Commit (2PC) \& 3PC}{47}{subsection.8.3.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.2}{\ignorespaces Two-Phase Commit (2PC) Distributed Atomic Transaction Protocol.}}{47}{figure.8.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.4}Distributed Deadlock Detection \& False Deadlocks}{47}{subsection.8.3.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.5}2PC Optimizations: Presumed Abort \& Presumed Commit}{47}{subsection.8.3.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.6}Distributed Query Processing Pipeline \& 2PC State Machines}{48}{subsection.8.3.6}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {8.3}{\ignorespaces Two-Phase Commit (2PC) Coordinator and Participant Finite State Machines Showing the Blocking \texttt  {READY} State.}}{48}{figure.8.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.7}Distributed Consistency Models Spectrum}{48}{subsection.8.3.7}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {8.3}{\ignorespaces Spectrum of Consistency Models in Distributed Database Systems.}}{48}{table.8.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {9}Big Data Systems: Hadoop Architecture, HDFS, MapReduce \& YARN}{50}{chapter.9}\protected@file@percent }
+\newlabel{ch:mv_distributed}{{8}{51}{Materialized Views, Query Rewriting \& Distributed Databases}{chapter.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8.1}Materialized Views: Refresh Modes \& Incremental Maintenance}{51}{section.8.1}\protected@file@percent }
+\newlabel{sec:materialized_views}{{8.1}{51}{Materialized Views: Refresh Modes \& Incremental Maintenance}{section.8.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8.1}{\ignorespaces Virtual Views vs. Materialized Views.}}{51}{table.8.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8.2}{\ignorespaces Materialized View Refresh Modes and Methods.}}{51}{table.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1.1}Incremental (\texttt  {FAST}) View Maintenance Algorithms}{51}{subsection.8.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8.2}Automatic Query Rewriting with Materialized Views}{52}{section.8.2}\protected@file@percent }
+\newlabel{sec:query_rewriting}{{8.2}{52}{Automatic Query Rewriting with Materialized Views}{section.8.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {8.3}Distributed Database Design, Semijoins \& Atomic Commit (2PC/3PC)}{53}{section.8.3}\protected@file@percent }
+\newlabel{sec:distributed_db}{{8.3}{53}{Distributed Database Design, Semijoins \& Atomic Commit (2PC/3PC)}{section.8.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.1}Data Fragmentation Correctness Rules}{53}{subsection.8.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.1}{\ignorespaces Distributed DBMS Reference Architecture: Global Schema $\to $ Fragmentation $\to $ Multi-Site Allocation.}}{53}{figure.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.2}Distributed Query Optimization: Semijoin Reduction}{53}{subsection.8.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.3}Distributed Atomic Commit: Two-Phase Commit (2PC) \& 3PC}{54}{subsection.8.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.2}{\ignorespaces Two-Phase Commit (2PC) Distributed Atomic Transaction Protocol.}}{54}{figure.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.4}Distributed Deadlock Detection \& False Deadlocks}{54}{subsection.8.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.5}2PC Optimizations: Presumed Abort \& Presumed Commit}{54}{subsection.8.3.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.6}Distributed Query Processing Pipeline \& 2PC State Machines}{55}{subsection.8.3.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.3}{\ignorespaces Two-Phase Commit (2PC) Coordinator and Participant Finite State Machines Showing the Blocking \texttt  {READY} State.}}{55}{figure.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.7}Distributed Consistency Models Spectrum}{55}{subsection.8.3.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8.3}{\ignorespaces Spectrum of Consistency Models in Distributed Database Systems.}}{55}{table.8.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3.8}Long-Lived Distributed Workflows: Saga Pattern \& Transactional Outbox}{55}{subsection.8.3.8}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {8.4}{\ignorespaces Transactional Outbox Pattern Eliminating Dual-Write Races via Logical WAL Capture.}}{56}{figure.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {9}Big Data Systems: Hadoop Architecture, HDFS, MapReduce \& YARN}{57}{chapter.9}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:hadoop}{{9}{50}{Big Data Systems: Hadoop Architecture, HDFS, MapReduce \& YARN}{chapter.9}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {9.1}HDFS Architecture, Rack Awareness \& Read/Write Pipelines}{50}{section.9.1}\protected@file@percent }
-\newlabel{sec:hdfs}{{9.1}{50}{HDFS Architecture, Rack Awareness \& Read/Write Pipelines}{section.9.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {9.1}{\ignorespaces HDFS Master--Worker Architecture, High Availability, and Rack-Aware 3-Replica Write Pipeline.}}{50}{figure.9.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {9.2}{\ignorespaces HDFS Parallel Client Read Flow (Data Bytes Bypass the NameNode Completely).}}{50}{figure.9.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.1.1}Key HDFS Mechanisms}{50}{subsection.9.1.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {9.1}{\ignorespaces HDFS Master and Worker Fault-Tolerance Mechanisms.}}{51}{table.9.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9.2}MapReduce Execution Framework \& Shuffle/Sort Internals}{51}{section.9.2}\protected@file@percent }
-\newlabel{sec:mapreduce}{{9.2}{51}{MapReduce Execution Framework \& Shuffle/Sort Internals}{section.9.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {9.3}{\ignorespaces End-to-End MapReduce Dataflow Including Local Combiner and Shuffle--Sort Barrier.}}{51}{figure.9.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.2.1}Inside Map-Side Buffering \& Shuffle--Sort}{51}{subsection.9.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.2.2}SQL-on-Hadoop: Apache Hive \& Apache Parquet}{52}{subsection.9.2.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {9.2}{\ignorespaces Complete Hadoop Big Data Ecosystem Stack.}}{52}{table.9.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {9.2.3}Secondary Sort Pattern in MapReduce}{52}{subsection.9.2.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {9.4}{\ignorespaces Detailed MapReduce Spill Buffer, Partitioning, Combiner, and Shuffle Pipeline.}}{53}{figure.9.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {9.3}YARN Resource Management \& Evolution to Apache Spark}{53}{section.9.3}\protected@file@percent }
-\newlabel{sec:yarn_spark}{{9.3}{53}{YARN Resource Management \& Evolution to Apache Spark}{section.9.3}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {9.5}{\ignorespaces YARN Resource Allocation and Job Execution Sequence.}}{53}{figure.9.5}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {9.3}{\ignorespaces Architectural Evolution from MapReduce to Apache Spark.}}{53}{table.9.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {9.6}{\ignorespaces Apache Spark Narrow vs. Wide Dependencies Determining Stage Boundaries.}}{54}{figure.9.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {10}Document, Columnar \& Main-Memory Databases}{55}{chapter.10}\protected@file@percent }
+\newlabel{ch:hadoop}{{9}{57}{Big Data Systems: Hadoop Architecture, HDFS, MapReduce \& YARN}{chapter.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9.1}HDFS Architecture, Rack Awareness \& Read/Write Pipelines}{57}{section.9.1}\protected@file@percent }
+\newlabel{sec:hdfs}{{9.1}{57}{HDFS Architecture, Rack Awareness \& Read/Write Pipelines}{section.9.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9.1}{\ignorespaces HDFS Master--Worker Architecture, High Availability, and Rack-Aware 3-Replica Write Pipeline.}}{57}{figure.9.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9.2}{\ignorespaces HDFS Parallel Client Read Flow (Data Bytes Bypass the NameNode Completely).}}{57}{figure.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.1.1}Key HDFS Mechanisms}{57}{subsection.9.1.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9.1}{\ignorespaces HDFS Master and Worker Fault-Tolerance Mechanisms.}}{58}{table.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9.2}MapReduce Execution Framework \& Shuffle/Sort Internals}{58}{section.9.2}\protected@file@percent }
+\newlabel{sec:mapreduce}{{9.2}{58}{MapReduce Execution Framework \& Shuffle/Sort Internals}{section.9.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9.3}{\ignorespaces End-to-End MapReduce Dataflow Including Local Combiner and Shuffle--Sort Barrier.}}{58}{figure.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2.1}Inside Map-Side Buffering \& Shuffle--Sort}{58}{subsection.9.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2.2}SQL-on-Hadoop: Apache Hive \& Apache Parquet}{59}{subsection.9.2.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9.2}{\ignorespaces Complete Hadoop Big Data Ecosystem Stack.}}{59}{table.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2.3}Secondary Sort Pattern in MapReduce}{59}{subsection.9.2.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9.4}{\ignorespaces Detailed MapReduce Spill Buffer, Partitioning, Combiner, and Shuffle Pipeline.}}{60}{figure.9.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9.3}YARN Resource Management \& Evolution to Apache Spark}{60}{section.9.3}\protected@file@percent }
+\newlabel{sec:yarn_spark}{{9.3}{60}{YARN Resource Management \& Evolution to Apache Spark}{section.9.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9.5}{\ignorespaces YARN Resource Allocation and Job Execution Sequence.}}{60}{figure.9.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {9.3}{\ignorespaces Architectural Evolution from MapReduce to Apache Spark.}}{60}{table.9.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.3.1}Spark Catalyst Optimizer, Tungsten \& Adaptive Query Execution (AQE)}{60}{subsection.9.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9.6}{\ignorespaces Apache Spark Narrow vs. Wide Dependencies Determining Stage Boundaries.}}{61}{figure.9.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {9.7}{\ignorespaces Apache Spark Catalyst Compilation and Adaptive Runtime Re-Optimization Pipeline.}}{61}{figure.9.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {10}Document, Columnar \& Main-Memory Databases}{62}{chapter.10}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:doc_col_imdb}{{10}{55}{Document, Columnar \& Main-Memory Databases}{chapter.10}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {10.1}Document Databases: BSON Modeling, Sharding \& Analytics (Lab 4)}{55}{section.10.1}\protected@file@percent }
-\newlabel{sec:document_db}{{10.1}{55}{Document Databases: BSON Modeling, Sharding \& Analytics (Lab 4)}{section.10.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.1.1}Data Modeling: Embedding vs. Referencing}{55}{subsection.10.1.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10.1}{\ignorespaces Document Modeling Decision Matrix: Embedding vs. Referencing.}}{55}{table.10.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.1.2}Horizontal Sharding, Replica Sets \& Aggregation Pipelines}{55}{subsection.10.1.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.1}{\ignorespaces MongoDB Horizontally Sharded Cluster Architecture (\texttt  {mongos}, Config Servers, and Shard Replica Sets).}}{56}{figure.10.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10.2}Columnar Databases: Compression, Late Materialization \& WOS/ROS}{56}{section.10.2}\protected@file@percent }
-\newlabel{sec:columnar_db}{{10.2}{56}{Columnar Databases: Compression, Late Materialization \& WOS/ROS}{section.10.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {10.2}{\ignorespaces Row-Oriented (NSM) vs. Column-Oriented (DSM) Physical Page Storage.}}{56}{figure.10.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {10.2}{\ignorespaces Specialized Indexing Structures in Document Databases (MongoDB).}}{57}{table.10.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.2.1}Five Columnar Compression Techniques}{57}{subsection.10.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {10.2.2}Late Materialization, Vectorized Execution \& WOS/ROS Architecture}{57}{subsection.10.2.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.3}{\ignorespaces Late Materialization in Columnar Databases: Bitwise Filtering Prior to Tuple Reconstruction.}}{58}{figure.10.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.4}{\ignorespaces Vertica / C-Store WOS-to-ROS Tuple Mover Hybrid Ingestion Pipeline.}}{58}{figure.10.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10.3}Main-Memory Databases (IMDB): Indexes, Concurrency \& Durability}{58}{section.10.3}\protected@file@percent }
-\newlabel{sec:imdb}{{10.3}{58}{Main-Memory Databases (IMDB): Indexes, Concurrency \& Durability}{section.10.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {10.3}{\ignorespaces Comparison of Main-Memory Database Index Structures.}}{59}{table.10.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {10.5}{\ignorespaces Adaptive Radix Tree (ART) Dynamically Resizing Prefix Nodes (\texttt  {Node4} $\to $ \texttt  {Node16} $\to $ \texttt  {Node256}).}}{59}{figure.10.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {11}NoSQL Storage Architecture \& Cross-Paradigm Performance Optimization}{61}{chapter.11}\protected@file@percent }
+\newlabel{ch:doc_col_imdb}{{10}{62}{Document, Columnar \& Main-Memory Databases}{chapter.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10.1}Document Databases: BSON Modeling, Sharding \& Analytics (Lab 4)}{62}{section.10.1}\protected@file@percent }
+\newlabel{sec:document_db}{{10.1}{62}{Document Databases: BSON Modeling, Sharding \& Analytics (Lab 4)}{section.10.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1.1}Data Modeling: Embedding vs. Referencing}{62}{subsection.10.1.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10.1}{\ignorespaces Document Modeling Decision Matrix: Embedding vs. Referencing.}}{62}{table.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1.2}Horizontal Sharding, Replica Sets \& Aggregation Pipelines}{62}{subsection.10.1.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.1}{\ignorespaces MongoDB Horizontally Sharded Cluster Architecture (\texttt  {mongos}, Config Servers, and Shard Replica Sets).}}{63}{figure.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10.2}Columnar Databases: Compression, Late Materialization \& WOS/ROS}{63}{section.10.2}\protected@file@percent }
+\newlabel{sec:columnar_db}{{10.2}{63}{Columnar Databases: Compression, Late Materialization \& WOS/ROS}{section.10.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {10.2}{\ignorespaces Row-Oriented (NSM) vs. Column-Oriented (DSM) Physical Page Storage.}}{63}{figure.10.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10.2}{\ignorespaces Specialized Indexing Structures in Document Databases (MongoDB).}}{64}{table.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2.1}Five Columnar Compression Techniques}{64}{subsection.10.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2.2}Late Materialization, Vectorized Execution \& WOS/ROS Architecture}{64}{subsection.10.2.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.3}{\ignorespaces Late Materialization in Columnar Databases: Bitwise Filtering Prior to Tuple Reconstruction.}}{65}{figure.10.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.4}{\ignorespaces Vertica / C-Store WOS-to-ROS Tuple Mover Hybrid Ingestion Pipeline.}}{65}{figure.10.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10.3}Main-Memory Databases (IMDB): Indexes, Concurrency \& Durability}{65}{section.10.3}\protected@file@percent }
+\newlabel{sec:imdb}{{10.3}{65}{Main-Memory Databases (IMDB): Indexes, Concurrency \& Durability}{section.10.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {10.3}{\ignorespaces Comparison of Main-Memory Database Index Structures.}}{66}{table.10.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {10.5}{\ignorespaces Adaptive Radix Tree (ART) Dynamically Resizing Prefix Nodes (\texttt  {Node4} $\to $ \texttt  {Node16} $\to $ \texttt  {Node256}).}}{66}{figure.10.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3.1}Apache Parquet Physical Layout, Zone Maps \& SIMD Bit-Packing}{66}{subsection.10.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {11}NoSQL Storage Architecture \& Cross-Paradigm Performance Optimization}{68}{chapter.11}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{ch:nosql_tuning}{{11}{61}{NoSQL Storage Architecture \& Cross-Paradigm Performance Optimization}{chapter.11}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {11.1}Distributed NoSQL Foundations: CAP, PACELC, Consistent Hashing \& Quorums}{61}{section.11.1}\protected@file@percent }
-\newlabel{sec:cap_dynamo}{{11.1}{61}{Distributed NoSQL Foundations: CAP, PACELC, Consistent Hashing \& Quorums}{section.11.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.1}The CAP and PACELC Theorems}{61}{subsection.11.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.2}Consistent Hashing with Virtual Nodes (Dynamo Ring)}{61}{subsection.11.1.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.1}{\ignorespaces Consistent Hashing Ring, Clockwise Replication ($N=3$), and Quorum Overlap ($R+W>N$).}}{62}{figure.11.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {11.2}NoSQL Storage Internals: LSM-Trees, Bloom Filters \& Compaction}{62}{section.11.2}\protected@file@percent }
-\newlabel{sec:lsm_internals}{{11.2}{62}{NoSQL Storage Internals: LSM-Trees, Bloom Filters \& Compaction}{section.11.2}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {11.2}{\ignorespaces Complete LSM-Tree Write Path, Sequential Flush, Leveled Compaction, and Bloom-Filtered Reads.}}{63}{figure.11.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.2.1}Size-Tiered vs. Leveled Compaction (RUM Conjecture)}{63}{subsection.11.2.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.3}{\ignorespaces Size-Tiered (Write-Optimized) vs. Leveled (Read/Space-Optimized) LSM Compaction.}}{63}{figure.11.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {11.3}Cross-Paradigm Performance Optimization (Lab Experiment 6)}{63}{section.11.3}\protected@file@percent }
-\newlabel{sec:perf_tuning}{{11.3}{63}{Cross-Paradigm Performance Optimization (Lab Experiment 6)}{section.11.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {11.1}{\ignorespaces Comparison of LSM-Tree Compaction Strategies.}}{64}{table.11.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11.2}{\ignorespaces The RUM Conjecture Trade-Off Across Storage Engines.}}{64}{table.11.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.4}{\ignorespaces Dynamo Read Repair Mechanism Synchronizing Stale Replicas Lazily During Reads.}}{64}{figure.11.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11.3}{\ignorespaces Optimization Playbook for Joins, \texttt  {GROUP BY}, \texttt  {ORDER BY}, and Set Operations (Lab 6).}}{65}{table.11.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.1}Interpreting Execution Plans (\texttt  {EXPLAIN ANALYZE} \& MongoDB \texttt  {explain})}{65}{subsection.11.3.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {11.5}{\ignorespaces Systematic Performance Optimization Diagnostic Workflow Across RDBMS and NoSQL.}}{66}{figure.11.5}\protected@file@percent }
+\newlabel{ch:nosql_tuning}{{11}{68}{NoSQL Storage Architecture \& Cross-Paradigm Performance Optimization}{chapter.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {11.1}Distributed NoSQL Foundations: CAP, PACELC, Consistent Hashing \& Quorums}{68}{section.11.1}\protected@file@percent }
+\newlabel{sec:cap_dynamo}{{11.1}{68}{Distributed NoSQL Foundations: CAP, PACELC, Consistent Hashing \& Quorums}{section.11.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.1}The CAP and PACELC Theorems}{68}{subsection.11.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.1.2}Consistent Hashing with Virtual Nodes (Dynamo Ring)}{68}{subsection.11.1.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.1}{\ignorespaces Consistent Hashing Ring, Clockwise Replication ($N=3$), and Quorum Overlap ($R+W>N$).}}{69}{figure.11.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11.2}NoSQL Storage Internals: LSM-Trees, Bloom Filters \& Compaction}{69}{section.11.2}\protected@file@percent }
+\newlabel{sec:lsm_internals}{{11.2}{69}{NoSQL Storage Internals: LSM-Trees, Bloom Filters \& Compaction}{section.11.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {11.2}{\ignorespaces Complete LSM-Tree Write Path, Sequential Flush, Leveled Compaction, and Bloom-Filtered Reads.}}{70}{figure.11.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.2.1}Size-Tiered vs. Leveled Compaction (RUM Conjecture)}{70}{subsection.11.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.3}{\ignorespaces Size-Tiered (Write-Optimized) vs. Leveled (Read/Space-Optimized) LSM Compaction.}}{70}{figure.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11.3}Cross-Paradigm Performance Optimization (Lab Experiment 6)}{70}{section.11.3}\protected@file@percent }
+\newlabel{sec:perf_tuning}{{11.3}{70}{Cross-Paradigm Performance Optimization (Lab Experiment 6)}{section.11.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {11.1}{\ignorespaces Comparison of LSM-Tree Compaction Strategies.}}{71}{table.11.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11.2}{\ignorespaces The RUM Conjecture Trade-Off Across Storage Engines.}}{71}{table.11.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.4}{\ignorespaces Dynamo Read Repair Mechanism Synchronizing Stale Replicas Lazily During Reads.}}{71}{figure.11.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11.3}{\ignorespaces Optimization Playbook for Joins, \texttt  {GROUP BY}, \texttt  {ORDER BY}, and Set Operations (Lab 6).}}{72}{table.11.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.1}Interpreting Execution Plans (\texttt  {EXPLAIN ANALYZE} \& MongoDB \texttt  {explain})}{72}{subsection.11.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {11.5}{\ignorespaces Systematic Performance Optimization Diagnostic Workflow Across RDBMS and NoSQL.}}{73}{figure.11.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {11.3.2}LSM-Tree Cost Model: Write, Read \& Space Amplification (WAF / RAF / SAF)}{73}{subsection.11.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {12}Relational Calculus, Safety \& Stratified Datalog}{75}{chapter.12}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:rel_calc_datalog}{{12}{75}{Relational Calculus, Safety \& Stratified Datalog}{chapter.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12.1}Tuple Relational Calculus (TRC) \& Domain Relational Calculus (DRC)}{75}{section.12.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.1.1}Tuple Relational Calculus (TRC)}{75}{subsection.12.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.1.2}Domain Relational Calculus (DRC) \& QBE}{76}{subsection.12.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12.2}Safety of Expressions \& Domain Independence}{76}{section.12.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12.3}Datalog: Horn Clauses, Recursion \& Semi-Naive Evaluation}{76}{section.12.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {12.1}{\ignorespaces Stratified Datalog Compilation and Semi-Naive Fixpoint Evaluation Pipeline.}}{76}{figure.12.1}\protected@file@percent }
+\newlabel{fig:ch12_datalog}{{12.1}{76}{Stratified Datalog Compilation and Semi-Naive Fixpoint Evaluation Pipeline}{figure.12.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12.4}Negation in Recursion: Stratified Datalog \& Fixpoint Semantics}{77}{section.12.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {12.1}{\ignorespaces Expressive Power and Evaluation Comparison: Relational Calculus vs. Stratified Datalog.}}{78}{table.12.1}\protected@file@percent }
+\newlabel{tab:ch12_compare}{{12.1}{78}{Expressive Power and Evaluation Comparison: Relational Calculus vs. Stratified Datalog}{table.12.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12.5}Magic Sets Rewriting: Goal-Directed Top-Down Filtering in Datalog}{78}{section.12.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.5.1}Expressive Limits: Why Datalog Needs Aggregation or Parity Extensions}{79}{subsection.12.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12.6}Datalog with Negation: Well-Founded vs. Stable Model Semantics}{79}{section.12.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {12.6.1}SQL:1999 Linear Recursion vs. Non-Linear Datalog}{80}{subsection.12.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {13}Advanced SQL Analytics: Windows, \texttt  {MATCH\_RECOGNIZE}, JSONB \& Temporal Tables}{81}{chapter.13}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:adv_sql_temporal}{{13}{81}{Advanced SQL Analytics: Windows, \texttt {MATCH\_RECOGNIZE}, JSONB \& Temporal Tables}{chapter.13}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13.1}Window Frame Exclusion, Gaps-and-Islands \& \texttt  {FILTER} Clauses}{81}{section.13.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13.2}SQL Pattern Matching: \texttt  {MATCH\_RECOGNIZE} (Complex Event Processing)}{81}{section.13.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {13.1}{\ignorespaces Finite Automaton Compiled by SQL \texttt  {MATCH\_RECOGNIZE} for V-Shaped Price Recovery Detection.}}{82}{figure.13.1}\protected@file@percent }
+\newlabel{fig:ch13_match_recognize}{{13.1}{82}{Finite Automaton Compiled by SQL \texttt {MATCH\_RECOGNIZE} for V-Shaped Price Recovery Detection}{figure.13.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13.3}Semi-Structured SQL: JSONB Indexing \& SQL/JSON Path Queries}{82}{section.13.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13.4}Upserts (\texttt  {MERGE}) \& SQL:2011 System-Versioned Temporal Tables}{82}{section.13.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {13.1}{\ignorespaces Comparison of PostgreSQL JSON/JSONB Indexing Strategies for Hybrid Relational-Document Workloads.}}{83}{table.13.1}\protected@file@percent }
+\newlabel{tab:ch13_jsonb}{{13.1}{83}{Comparison of PostgreSQL JSON/JSONB Indexing Strategies for Hybrid Relational-Document Workloads}{table.13.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {13.4.1}Bitemporal Data Modeling: Valid Time vs. Transaction (System) Time}{83}{subsection.13.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13.5}Temporal Joins, Exclusion Constraints \& Interval Indexing}{83}{section.13.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {13.2}{\ignorespaces PostgreSQL Range Types, GiST Interval Indexing, and Declarative Temporal Exclusion Constraints.}}{84}{figure.13.2}\protected@file@percent }
+\newlabel{fig:ch13_temporal}{{13.2}{84}{PostgreSQL Range Types, GiST Interval Indexing, and Declarative Temporal Exclusion Constraints}{figure.13.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {13.6}Advanced SQL Aggregation: \texttt  {GROUPING SETS}, Ordered-Set \& Lateral Unnesting}{84}{section.13.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13.7}Pivot / Unpivot Transformations \& Multi-Step Funnel Analytics}{84}{section.13.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {14}Buffer Pool Internals, Latch-Free Bw-Trees \& Pointer Swizzling}{86}{chapter.14}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:buffer_bwtree}{{14}{86}{Buffer Pool Internals, Latch-Free Bw-Trees \& Pointer Swizzling}{chapter.14}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14.1}Buffer Pool Latch Contention, Slotted Page Fragmentation \& Compaction}{86}{section.14.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.1.1}Slotted Page Internal Fragmentation \& Online Compaction}{86}{subsection.14.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {14.2}The Latch-Free Bw-Tree (Microsoft Hekaton / Peloton)}{86}{section.14.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {14.1}{\ignorespaces Bw-Tree Architecture: Logical Mapping Table Entry Pointing to an Immutable Base Page via Atomic \texttt  {CAS} Delta Chain.}}{87}{figure.14.1}\protected@file@percent }
+\newlabel{fig:ch14_bwtree}{{14.1}{87}{Bw-Tree Architecture: Logical Mapping Table Entry Pointing to an Immutable Base Page via Atomic \texttt {CAS} Delta Chain}{figure.14.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14.3}LeanStore \& Umbra: Pointer Swizzling Without Hash Tables}{87}{section.14.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14.1}{\ignorespaces Evolution of High-Concurrency Buffer Pool and Index Access Mechanisms.}}{88}{table.14.1}\protected@file@percent }
+\newlabel{tab:ch14_compare}{{14.1}{88}{Evolution of High-Concurrency Buffer Pool and Index Access Mechanisms}{table.14.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14.4}Epoch-Based Memory Reclamation (EBR) \& Optimistic Lock Coupling}{88}{section.14.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {14.4.1}Optimistic Lock Coupling (OLC) on Standard B+ Trees}{89}{subsection.14.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {14.2}{\ignorespaces Multi-Core Read Scalability: Root-Latch Contention Collapses Traditional 2PL Latches While OLC Scales Linearly.}}{89}{figure.14.2}\protected@file@percent }
+\newlabel{fig:ch14_scaling}{{14.2}{89}{Multi-Core Read Scalability: Root-Latch Contention Collapses Traditional 2PL Latches While OLC Scales Linearly}{figure.14.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14.5}LeanStore Pointer Swizzling State Transitions \& Eviction Cooling}{89}{section.14.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {14.3}{\ignorespaces LeanStore Three-State Page Lifecycle: Swizzled Pointers Run Hash-Free While the Cooling FIFO Prevents Thrashing.}}{89}{figure.14.3}\protected@file@percent }
+\newlabel{fig:ch14_leanstore_fsm}{{14.3}{89}{LeanStore Three-State Page Lifecycle: Swizzled Pointers Run Hash-Free While the Cooling FIFO Prevents Thrashing}{figure.14.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {14.6}Umbra Variable-Size Slotted Pages \& Flash-Aware Buffer Management}{90}{section.14.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {14.2}{\ignorespaces Comparison of Modern Buffer Pool Page Management Designs.}}{90}{table.14.2}\protected@file@percent }
+\newlabel{tab:ch14_varpages}{{14.2}{90}{Comparison of Modern Buffer Pool Page Management Designs}{table.14.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {15}Advanced Hashing, Cuckoo/Ribbon Filters \& Learned Indexes}{92}{chapter.15}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:hash_filters_learned}{{15}{92}{Advanced Hashing, Cuckoo/Ribbon Filters \& Learned Indexes}{chapter.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {15.1}Open-Addressing Evolution: Robin Hood \& Cuckoo Hashing}{92}{section.15.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {15.1}{\ignorespaces Bucketed Cuckoo Hashing Achieving Worst-Case 2-Probe $\mathcal  {O}(1)$ Lookups via Eviction Cascades.}}{92}{figure.15.1}\protected@file@percent }
+\newlabel{fig:ch15_cuckoo}{{15.1}{92}{Bucketed Cuckoo Hashing Achieving Worst-Case 2-Probe $\bigO (1)$ Lookups via Eviction Cascades}{figure.15.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {15.2}Approximate Membership Filters: Bloom vs. Cuckoo vs. Quotient vs. Ribbon}{92}{section.15.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {15.1}{\ignorespaces Space, Cache Locality, and Mutability Trade-Offs Among Approximate Membership Filters.}}{93}{table.15.1}\protected@file@percent }
+\newlabel{tab:ch15_filters}{{15.1}{93}{Space, Cache Locality, and Mutability Trade-Offs Among Approximate Membership Filters}{table.15.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {15.3}Learned Indexes: RMI \& Updatable ALEX}{93}{section.15.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {15.4}Quotient Filters, Merging \& ALEX Gapped Array Mechanics}{94}{section.15.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {15.2}{\ignorespaces ALEX Updatable Learned Index Combining Linear CDF Models with Gapped Arrays and Exponential Local Search.}}{94}{figure.15.2}\protected@file@percent }
+\newlabel{fig:ch15_alex}{{15.2}{94}{ALEX Updatable Learned Index Combining Linear CDF Models with Gapped Arrays and Exponential Local Search}{figure.15.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {15.4.1}Prefix \& Range Filters: SuRF and Rosetta for LSM Range Queries}{94}{subsection.15.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {15.5}Ribbon Filters: Solving Sparse Linear Systems Over $\mathrm  {GF}(2)$}{95}{section.15.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {15.6}Blocked Bloom Filters, Split-Block SIMD Filters \& Cuckoo Sizing}{95}{section.15.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {15.3}{\ignorespaces Memory--Accuracy Trade-Off Curves Across Bloom, Cuckoo, and Ribbon Filters.}}{96}{figure.15.3}\protected@file@percent }
+\newlabel{fig:ch15_filter_curves}{{15.3}{96}{Memory--Accuracy Trade-Off Curves Across Bloom, Cuckoo, and Ribbon Filters}{figure.15.3}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {16}External Sort, Hybrid Hash Joins \& Skew-Resistant Parallelism}{97}{chapter.16}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:ext_sort_hash_join}{{16}{97}{External Sort, Hybrid Hash Joins \& Skew-Resistant Parallelism}{chapter.16}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.1}External Merge Sort: Replacement Selection \& Double Buffering}{97}{section.16.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.1.1}Blocked I/O \& Asynchronous Double Buffering}{97}{subsection.16.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {16.2}Hybrid Hash Join: Keeping Hot Partitions in Memory}{97}{section.16.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {16.1}{\ignorespaces Hybrid Hash Join Memory Layout: Partition $P_0$ Joins Directly in RAM While Only $P_1 \dots  P_k$ Spill to Disk.}}{98}{figure.16.1}\protected@file@percent }
+\newlabel{fig:ch16_hybrid_hash}{{16.1}{98}{Hybrid Hash Join Memory Layout: Partition $P_0$ Joins Directly in RAM While Only $P_1 \dots P_k$ Spill to Disk}{figure.16.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.3}Skew-Resistant Parallel Partitioned Hash Joins}{98}{section.16.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {16.1}{\ignorespaces Summary of Memory, Cache, and Skew Optimizations in Sort and Join Operators.}}{99}{table.16.1}\protected@file@percent }
+\newlabel{tab:ch16_joins}{{16.1}{99}{Summary of Memory, Cache, and Skew Optimizations in Sort and Join Operators}{table.16.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.4}Dynamic Multi-Batch Hash Join Spill \& Worst-Case Skew Bounds}{99}{section.16.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {16.4.1}External Sorting on NVMe SSDs vs. Spinning HDDs}{99}{subsection.16.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {16.2}{\ignorespaces Hybrid Hash Join Smoothly Transitions from $1\times $ In-Memory Cost to $3\times $ Grace Hash Cost as $b_R$ Exceeds $M$.}}{100}{figure.16.2}\protected@file@percent }
+\newlabel{fig:ch16_io_curve}{{16.2}{100}{Hybrid Hash Join Smoothly Transitions from $1\times $ In-Memory Cost to $3\times $ Grace Hash Cost as $b_R$ Exceeds $M$}{figure.16.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.5}Parallel Partitioned Hash Join \& NUMA Cache-Line Alignment}{100}{section.16.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {16.3}{\ignorespaces Modern Parallel Hash Join Combining Sideways Information Passing (Bloom Pushdown) with L2-Cache Radix Partitioning.}}{100}{figure.16.3}\protected@file@percent }
+\newlabel{fig:ch16_sip_radix}{{16.3}{100}{Modern Parallel Hash Join Combining Sideways Information Passing (Bloom Pushdown) with L2-Cache Radix Partitioning}{figure.16.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {16.6}External Sort-Merge Join vs. Hybrid Hash Join Decision Matrix}{100}{section.16.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {16.2}{\ignorespaces Optimizer Decision Matrix Selecting Physical Join Operators Under Memory and Skew Constraints.}}{101}{table.16.2}\protected@file@percent }
+\newlabel{tab:ch16_join_matrix}{{16.2}{101}{Optimizer Decision Matrix Selecting Physical Join Operators Under Memory and Skew Constraints}{table.16.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {17}Cost Optimizers: Cascades Memoization, Histograms \& HyperLogLog}{103}{chapter.17}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:cascades_hist_hll}{{17}{103}{Cost Optimizers: Cascades Memoization, Histograms \& HyperLogLog}{chapter.17}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {17.1}Cascades / Volcano Top-Down Memoized Optimization}{103}{section.17.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {17.1}{\ignorespaces Cascades Memo Structure Compactly Encoding Exponential Bushy Plans via Equivalence Groups.}}{103}{figure.17.1}\protected@file@percent }
+\newlabel{fig:ch17_cascades}{{17.1}{103}{Cascades Memo Structure Compactly Encoding Exponential Bushy Plans via Equivalence Groups}{figure.17.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {17.2}Advanced Histograms, MCV Lists \& Multi-Column Dependencies}{104}{section.17.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {17.1}{\ignorespaces Catalog Cardinality and Frequency Sketches Used by Modern Query Optimizers.}}{104}{table.17.1}\protected@file@percent }
+\newlabel{tab:ch17_sketches}{{17.1}{104}{Catalog Cardinality and Frequency Sketches Used by Modern Query Optimizers}{table.17.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {17.3}HyperLogLog (HLL) for Distinct-Value Estimation $V(A, r)$}{104}{section.17.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {17.4}Count-Min Sketch \& HyperLogLog Merge Semantics}{105}{section.17.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {17.4.1}PostgreSQL \texttt  {CREATE STATISTICS} for Correlated Columns}{105}{subsection.17.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {17.2}{\ignorespaces HyperLogLog Precision Scaling: Doubling Registers Cuts Standard Error by $\sqrt  {2}$ Using Kilobytes of RAM.}}{106}{figure.17.2}\protected@file@percent }
+\newlabel{fig:ch17_hll_curve}{{17.2}{106}{HyperLogLog Precision Scaling: Doubling Registers Cuts Standard Error by $\sqrt {2}$ Using Kilobytes of RAM}{figure.17.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {17.5}Join Cardinality Estimation, Hypergraphs \& Cascades Branch-and-Bound}{106}{section.17.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {17.6}Join Order Enumeration Beyond System R: DPhyp \& Bushy Trees}{106}{section.17.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {17.3}{\ignorespaces Left-Deep System R Enumeration vs. DPhyp Connected Bushy Join Enumeration.}}{107}{figure.17.3}\protected@file@percent }
+\newlabel{fig:ch17_bushy}{{17.3}{107}{Left-Deep System R Enumeration vs. DPhyp Connected Bushy Join Enumeration}{figure.17.3}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {18}MVCC Storage Internals, HOT Updates \& \texttt  {VACUUM} Architecture}{108}{chapter.18}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:mvcc_vacuum}{{18}{108}{MVCC Storage Internals, HOT Updates \& \texttt {VACUUM} Architecture}{chapter.18}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {18.1}Physical MVCC Versioning Architectures Compared}{108}{section.18.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {18.1}{\ignorespaces Physical MVCC Storage Trade-Off: PostgreSQL Append-Only Heap vs. InnoDB In-Place Clustered + Undo Rollback Segment.}}{108}{figure.18.1}\protected@file@percent }
+\newlabel{fig:ch18_mvcc_phys}{{18.1}{108}{Physical MVCC Storage Trade-Off: PostgreSQL Append-Only Heap vs. InnoDB In-Place Clustered + Undo Rollback Segment}{figure.18.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {18.1}{\ignorespaces Comparison of Physical MVCC Version Storage Architectures.}}{108}{table.18.1}\protected@file@percent }
+\newlabel{tab:ch18_mvcc}{{18.1}{108}{Comparison of Physical MVCC Version Storage Architectures}{table.18.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {18.2}PostgreSQL Tuple Visibility, \texttt  {xmin}/\texttt  {xmax} \& HOT Updates}{108}{section.18.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.2.1}Heap-Only Tuple (HOT) Updates: Eliminating Index Write Amplification}{109}{subsection.18.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18.3}\texttt  {VACUUM}, Dead Tuples, Visibility Maps \& XID Wraparound}{109}{section.18.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18.4}PostgreSQL Visibility Map, Index-Only Scans \& Vacuum Freeze Mechanics}{110}{section.18.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {18.2}{\ignorespaces PostgreSQL Index-Only Scan Fast Path Accelerated by Visibility Map (\texttt  {\_vm}) Bits.}}{110}{figure.18.2}\protected@file@percent }
+\newlabel{fig:ch18_vm_ios}{{18.2}{110}{PostgreSQL Index-Only Scan Fast Path Accelerated by Visibility Map (\texttt {\_vm}) Bits}{figure.18.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.4.1}MySQL InnoDB Purge Thread \& Oracle \texttt  {ORA-01555} Snapshot Too Old}{110}{subsection.18.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {18.5}PostgreSQL \texttt  {pg\_repack}, Autovacuum Cost Limits \& MultiXact Wraparound}{110}{section.18.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {18.5.1}PostgreSQL Transaction ID Commit Log (\texttt  {pg\_xact} / CLOG) \& Hint Bits}{111}{subsection.18.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {19}Distributed Consensus (Paxos / Raft) \& Google Spanner TrueTime}{113}{chapter.19}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:paxos_raft_spanner}{{19}{113}{Distributed Consensus (Paxos / Raft) \& Google Spanner TrueTime}{chapter.19}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {19.1}Fault-Tolerant State Machine Replication: Multi-Paxos \& Raft}{113}{section.19.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {19.1}{\ignorespaces Consensus-Backed Two-Phase Commit: Running 2PC Across Highly Available Raft/Paxos Groups Eliminates Coordinator Blocking.}}{113}{figure.19.1}\protected@file@percent }
+\newlabel{fig:ch19_2pc_raft}{{19.1}{113}{Consensus-Backed Two-Phase Commit: Running 2PC Across Highly Available Raft/Paxos Groups Eliminates Coordinator Blocking}{figure.19.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.1.1}Why 2PC + Consensus Solves Both Atomicity and Availability}{113}{subsection.19.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {19.2}Google Spanner: External Consistency \& TrueTime API}{114}{section.19.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.2.1}TrueTime Bounded Clock Uncertainty \& Commit Wait}{114}{subsection.19.2.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {19.1}{\ignorespaces Comparison of Distributed Atomic Commit and Global Consensus Architectures.}}{115}{table.19.1}\protected@file@percent }
+\newlabel{tab:ch19_spanner}{{19.1}{115}{Comparison of Distributed Atomic Commit and Global Consensus Architectures}{table.19.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {19.3}Raft Leader Leases, Pre-Vote \& ReadIndex Linearizable Reads}{115}{section.19.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {19.2}{\ignorespaces Spanner TrueTime Commit-Wait Inequality Enforcing Global External Consistency Across Continents.}}{115}{figure.19.2}\protected@file@percent }
+\newlabel{fig:ch19_truetime_timeline}{{19.2}{115}{Spanner TrueTime Commit-Wait Inequality Enforcing Global External Consistency Across Continents}{figure.19.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {19.3.1}Pre-Vote Optimization Against Disruptive Partitioned Rejoins}{115}{subsection.19.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {19.4}Multi-Paxos Leadership, Log Compaction (Snapshotting) \& Spanner Schema}{116}{section.19.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {19.5}Spanner Safe Timestamp ($t_{\text  {safe}}$) \& Multi-Region Read Latency}{116}{section.19.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {19.3}{\ignorespaces Why TrueTime Overlaps Commit Wait ($2\varepsilon $) with Multi-Region Paxos RTT—Until $\varepsilon $ Exceeds Network RTT/2.}}{116}{figure.19.3}\protected@file@percent }
+\newlabel{fig:ch19_eps_latency}{{19.3}{116}{Why TrueTime Overlaps Commit Wait ($2\varepsilon $) with Multi-Region Paxos RTT—Until $\varepsilon $ Exceeds Network RTT/2}{figure.19.3}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {20}NewSQL Architectures: CockroachDB, Calvin \& TiDB/TiKV}{118}{chapter.20}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:newsql_architectures}{{20}{118}{NewSQL Architectures: CockroachDB, Calvin \& TiDB/TiKV}{chapter.20}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20.1}CockroachDB: Multi-Raft Ranges, HLC \& Read-Refresh}{118}{section.20.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {20.1}{\ignorespaces CockroachDB Five-Layer Architecture Combining Cascades SQL, Multi-Raft Ranges, and Pebble LSM Storage.}}{118}{figure.20.1}\protected@file@percent }
+\newlabel{fig:ch20_crdb}{{20.1}{118}{CockroachDB Five-Layer Architecture Combining Cascades SQL, Multi-Raft Ranges, and Pebble LSM Storage}{figure.20.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.1.1}Hybrid Logical Clocks (HLC) \& Uncertainty Intervals}{118}{subsection.20.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {20.1.2}Parallel Commits: Cutting 2PC Latency to One Round Trip}{118}{subsection.20.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {20.2}Calvin: Deterministic Databases Without 2PC}{119}{section.20.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {20.3}TiDB / TiKV: Google Percolator 2PC + Centralized TSO}{119}{section.20.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {20.1}{\ignorespaces Architectural Comparison of Modern NewSQL Distributed Database Engines.}}{120}{table.20.1}\protected@file@percent }
+\newlabel{tab:ch20_newsql}{{20.1}{120}{Architectural Comparison of Modern NewSQL Distributed Database Engines}{table.20.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20.4}Range Splits, Leaseholders \& Geo-Partitioning Topologies}{120}{section.20.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {20.2}{\ignorespaces TiDB / TiKV Percolator Two-Phase Commit Driven by Centralized Placement Driver (PD) Timestamps.}}{120}{figure.20.2}\protected@file@percent }
+\newlabel{fig:ch20_percolator}{{20.2}{120}{TiDB / TiKV Percolator Two-Phase Commit Driven by Centralized Placement Driver (PD) Timestamps}{figure.20.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {20.5}Distributed SQL Execution in NewSQL: DistSQL \& Coprocessor Pushdown}{120}{section.20.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {20.6}CockroachDB Write Intents, Read Refresh \& Closed Timestamps}{121}{section.20.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {21}OLAP Data Cubes, Morsel Parallelism \& DuckDB Vectorized Engines}{123}{chapter.21}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:olap_duckdb}{{21}{123}{OLAP Data Cubes, Morsel Parallelism \& DuckDB Vectorized Engines}{chapter.21}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {21.1}OLAP Data Cubes, Star Schemas \& Bitmap Join Indexes}{123}{section.21.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.1.1}Precomputed Data Cubes \& Bitmap Join Indexes}{123}{subsection.21.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {21.2}Vectorized Execution vs. Volcano Tuple-at-a-Time (DuckDB)}{123}{section.21.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {21.1}{\ignorespaces Vectorized Execution Pipeline Passing L1-Cache-Sized 2,048-Element Columnar Vectors with Selection Vectors.}}{123}{figure.21.1}\protected@file@percent }
+\newlabel{fig:ch21_vectorized}{{21.1}{123}{Vectorized Execution Pipeline Passing L1-Cache-Sized 2,048-Element Columnar Vectors with Selection Vectors}{figure.21.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {21.3}Push-Based Execution \& Morsel Parallelism (HyPer / DuckDB)}{124}{section.21.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {21.1}{\ignorespaces Comparison of Analytical Query Execution Engines.}}{124}{table.21.1}\protected@file@percent }
+\newlabel{tab:ch21_exec}{{21.1}{124}{Comparison of Analytical Query Execution Engines}{table.21.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {21.4}OLAP Materialization Strategies: Cube Lattices \& Late Tuple Stitching}{125}{section.21.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {21.2}{\ignorespaces Vectorized Execution Trade-Off: $N=2048$ Minimizes Total CPU Cycles per Tuple Between Call Dispatch ($N=1$) and Cache Spill ($N=65536$).}}{125}{figure.21.2}\protected@file@percent }
+\newlabel{fig:ch21_vec_curve}{{21.2}{125}{Vectorized Execution Trade-Off: $N=2048$ Minimizes Total CPU Cycles per Tuple Between Call Dispatch ($N=1$) and Cache Spill ($N=65536$)}{figure.21.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {21.4.1}Out-of-Core Vectorized Spilling in DuckDB}{125}{subsection.21.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {21.5}Unified Vector Formats: Flat, Constant, Dictionary \& Sequence Vectors}{125}{section.21.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {21.6}Art of Vectorized Hash Aggregation \& SIMD Grouping}{126}{section.21.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {21.2}{\ignorespaces Summary of Vectorized and Morsel-Driven OLAP Performance Multipliers.}}{126}{table.21.2}\protected@file@percent }
+\newlabel{tab:ch21_olap_mult}{{21.2}{126}{Summary of Vectorized and Morsel-Driven OLAP Performance Multipliers}{table.21.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {22}Stream Processing: Event Time, Watermarks \& Flink Checkpointing}{128}{chapter.22}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:stream_flink}{{22}{128}{Stream Processing: Event Time, Watermarks \& Flink Checkpointing}{chapter.22}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {22.1}Event Time vs. Processing Time \& Watermark Semantics}{128}{section.22.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {22.2}Streaming Window Types \& Stateful Operators}{128}{section.22.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {22.3}Exact-Once Fault Tolerance: Chandy--Lamport Barrier Snapshotting}{128}{section.22.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {22.1}{\ignorespaces Core Streaming Window Semantics Supported in Flink SQL and Kafka Streams.}}{129}{table.22.1}\protected@file@percent }
+\newlabel{tab:ch22_windows}{{22.1}{129}{Core Streaming Window Semantics Supported in Flink SQL and Kafka Streams}{table.22.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {22.1}{\ignorespaces Apache Flink Chandy--Lamport Asynchronous Barrier Snapshotting Flow for Exactly-Once State Recovery.}}{129}{figure.22.1}\protected@file@percent }
+\newlabel{fig:ch22_flink_abs}{{22.1}{129}{Apache Flink Chandy--Lamport Asynchronous Barrier Snapshotting Flow for Exactly-Once State Recovery}{figure.22.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {22.4}Stateful Stream-to-Stream Interval Joins \& Flink SQL}{130}{section.22.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.4.1}Incremental RocksDB Checkpointing vs. Changelog State Backend}{130}{subsection.22.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {22.5}Two-Phase Commit Sinks \& Dynamic Stream Rescaling (Key Groups)}{130}{section.22.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {22.5.1}Elastic Parallelism Rescaling via Key Groups}{131}{subsection.22.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {22.6}Watermarks Under Skew: Idleness, Alignment \& CEP State TTL}{131}{section.22.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {22.2}{\ignorespaces Multi-Partition Watermark Minimum Rule Controlling Window Triggering and Allowed Lateness Eviction.}}{131}{figure.22.2}\protected@file@percent }
+\newlabel{fig:ch22_wm_min}{{22.2}{131}{Multi-Partition Watermark Minimum Rule Controlling Window Triggering and Allowed Lateness Eviction}{figure.22.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {23}Graph Databases: Cypher, WCOJ, Pregel \& CSR Storage}{133}{chapter.23}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:graph_dbs}{{23}{133}{Graph Databases: Cypher, WCOJ, Pregel \& CSR Storage}{chapter.23}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {23.1}Property Graphs, RDF Triples \& SQL:2023 PGQ / Cypher}{133}{section.23.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {23.2}Graph Storage: Index-Free Adjacency vs. CSR}{133}{section.23.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {23.1}{\ignorespaces Compressed Sparse Row (CSR) Graph Layout Eliminating B+ Tree Join Probes via Direct Offset Indexing.}}{133}{figure.23.1}\protected@file@percent }
+\newlabel{fig:ch23_csr}{{23.1}{133}{Compressed Sparse Row (CSR) Graph Layout Eliminating B+ Tree Join Probes via Direct Offset Indexing}{figure.23.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {23.3}Worst-Case Optimal Joins (WCOJ / Leapfrog Triejoin)}{134}{section.23.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {23.4}Distributed Graph Analytics: Pregel BSP (Think Like a Vertex)}{134}{section.23.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {23.1}{\ignorespaces Comparison of Graph Database Storage and Execution Paradigms.}}{135}{table.23.1}\protected@file@percent }
+\newlabel{tab:ch23_graph}{{23.1}{135}{Comparison of Graph Database Storage and Execution Paradigms}{table.23.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {23.5}Leapfrog Triejoin Execution Trace \& Dynamic Graph Updates (PMA)}{135}{section.23.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {23.5.1}Mutable CSR via Packed Memory Arrays (PMA)}{135}{subsection.23.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {23.6}Factorized Graph Results \& Graph Compression (WebGraph / Delta Gaps)}{135}{section.23.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {23.7}Worked Example: Leapfrog Triejoin vs. Pairwise Hash Join on a 4-Vertex Clique}{136}{section.23.7}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {23.2}{\ignorespaces Pregel Bulk Synchronous Parallel (BSP) Superstep Execution and Combiner Cycle.}}{136}{figure.23.2}\protected@file@percent }
+\newlabel{fig:ch23_pregel_bsp}{{23.2}{136}{Pregel Bulk Synchronous Parallel (BSP) Superstep Execution and Combiner Cycle}{figure.23.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {24}Vector Databases, ANN Indexing (HNSW, IVF-PQ) \& Hybrid RAG}{137}{chapter.24}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:vector_dbs_ann}{{24}{137}{Vector Databases, ANN Indexing (HNSW, IVF-PQ) \& Hybrid RAG}{chapter.24}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {24.1}Distance Metrics \& The Curse of Dimensionality}{137}{section.24.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {24.2}IVF-Flat \& Product Quantization (IVF-PQ)}{137}{section.24.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {24.3}HNSW: Hierarchical Navigable Small World Graphs}{137}{section.24.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {24.1}{\ignorespaces HNSW Multi-Layer Proximity Graph: Exponentially Sparse Upper Layers Route Queries in $\mathcal  {O}(\log N)$ Hops.}}{138}{figure.24.1}\protected@file@percent }
+\newlabel{fig:ch24_hnsw}{{24.1}{138}{HNSW Multi-Layer Proximity Graph: Exponentially Sparse Upper Layers Route Queries in $\bigO (\log N)$ Hops}{figure.24.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {24.1}{\ignorespaces Comparison of Vector Index Architectures in Modern Vector Databases.}}{138}{table.24.1}\protected@file@percent }
+\newlabel{tab:ch24_vector}{{24.1}{138}{Comparison of Vector Index Architectures in Modern Vector Databases}{table.24.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {24.4}Filtered Hybrid Vector Search \& RAG Pipelines}{138}{section.24.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {24.5}Vector Quantization Tuning: Scalar SQ8, Binary BQ \& DiskANN}{139}{section.24.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {24.2}{\ignorespaces Recall--Throughput Pareto Curves Comparing HNSW, Scalar-Quantized HNSW+Rerank, and IVF-PQ.}}{139}{figure.24.2}\protected@file@percent }
+\newlabel{fig:ch24_pareto}{{24.2}{139}{Recall--Throughput Pareto Curves Comparing HNSW, Scalar-Quantized HNSW+Rerank, and IVF-PQ}{figure.24.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {24.6}DiskANN (Vamana Graph) \& Late-Interaction Multi-Vector Search}{140}{section.24.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {24.7}Multi-Vector Late Interaction (ColBERT) \& Hybrid Reciprocal Rank Fusion}{140}{section.24.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {25}Time-Series Compression (Gorilla) \& Spatial R-Trees / Space Curves}{142}{chapter.25}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:timeseries_spatial}{{25}{142}{Time-Series Compression (Gorilla) \& Spatial R-Trees / Space Curves}{chapter.25}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {25.1}Time-Series Engines: Gorilla Delta-of-Delta \& XOR Floating-Point Compression}{142}{section.25.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {25.2}Spatial Indexing: R-Trees, R*-Trees \& GiST}{143}{section.25.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {25.1}{\ignorespaces R-Tree Bounding-Box Hierarchy Pruning Non-Intersecting Spatial Subtrees in $\mathcal  {O}(\log N)$ Average Time.}}{143}{figure.25.1}\protected@file@percent }
+\newlabel{fig:ch25_rtree}{{25.1}{143}{R-Tree Bounding-Box Hierarchy Pruning Non-Intersecting Spatial Subtrees in $\bigO (\log N)$ Average Time}{figure.25.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {25.3}Space-Filling Curves: Z-Order (Morton) vs. Hilbert Curves}{143}{section.25.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {25.1}{\ignorespaces Comparison of Time-Series and Multi-Dimensional Spatial Indexing Techniques.}}{144}{table.25.1}\protected@file@percent }
+\newlabel{tab:ch25_spatial}{{25.1}{144}{Comparison of Time-Series and Multi-Dimensional Spatial Indexing Techniques}{table.25.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {25.4}TimescaleDB Hypertables \& PostGIS Spatial Join Pipeline}{144}{section.25.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {25.4.1}Comparing Z-Order Bit Interleaving vs. Hilbert Locality}{144}{subsection.25.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {25.5}Downsampling, Rollups \& Time-Series Retention Policies}{145}{section.25.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {25.6}Geohash Prefix Indexing \& High-Cardinality Time-Series Tag Inverted Indexes}{145}{section.25.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {25.2}{\ignorespaces Modern TSDB Storage Pipeline Combining Gorilla In-Memory Compression, Roaring Tag Indexes, and Immutable Chunks.}}{145}{figure.25.2}\protected@file@percent }
+\newlabel{fig:ch25_tsdb}{{25.2}{145}{Modern TSDB Storage Pipeline Combining Gorilla In-Memory Compression, Roaring Tag Indexes, and Immutable Chunks}{figure.25.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {26}JIT Query Compilation (HyPer / LLVM) \& Branchless SIMD Execution}{147}{chapter.26}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:jit_compilation}{{26}{147}{JIT Query Compilation (HyPer / LLVM) \& Branchless SIMD Execution}{chapter.26}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {26.1}Data-Centric Code Generation: Produce/Consume Model}{147}{section.26.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {26.1}{\ignorespaces HyPer Data-Centric Query Compilation Pipeline: Fusing Operators into Register-Resident Native Loops.}}{147}{figure.26.1}\protected@file@percent }
+\newlabel{fig:ch26_jit}{{26.1}{147}{HyPer Data-Centric Query Compilation Pipeline: Fusing Operators into Register-Resident Native Loops}{figure.26.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {26.2}LLVM Compilation Latency vs. Execution Speed (Adaptive JIT)}{148}{section.26.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {26.3}Branchless Selection \& SIMD Vectorized Filtering}{148}{section.26.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {26.1}{\ignorespaces Head-to-Head Trade-Offs: Vectorized Interpretation vs. LLVM JIT Compilation.}}{148}{table.26.1}\protected@file@percent }
+\newlabel{tab:ch26_jit_vs_vec}{{26.1}{148}{Head-to-Head Trade-Offs: Vectorized Interpretation vs. LLVM JIT Compilation}{table.26.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {26.4}SIMD Vectorized Hashing, Bloom Probing \& Compression Scans}{149}{section.26.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {26.2}{\ignorespaces CPU Branch Misprediction Curve: Branchless Code Avoids the 20-Cycle Misprediction Peak Around $50\%$ Selectivity.}}{149}{figure.26.2}\protected@file@percent }
+\newlabel{fig:ch26_branch}{{26.2}{149}{CPU Branch Misprediction Curve: Branchless Code Avoids the 20-Cycle Misprediction Peak Around $50\%$ Selectivity}{figure.26.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {26.5}Umbra Flying Start: Tiered Compilation \& LLVM IR Inspection}{149}{section.26.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {26.6}Expression Deforming, Tuple Unpacking \& Relaxed Operator Fusion}{150}{section.26.6}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {26.3}{\ignorespaces Umbra Two-Tier Adaptive Compilation and Relaxed Operator Fusion Architecture.}}{150}{figure.26.3}\protected@file@percent }
+\newlabel{fig:ch26_umbra_tiers}{{26.3}{150}{Umbra Two-Tier Adaptive Compilation and Relaxed Operator Fusion Architecture}{figure.26.3}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {27}Cloud-Native Disaggregated Storage: Aurora, Snowflake \& Iceberg}{151}{chapter.27}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:cloud_native_storage}{{27}{151}{Cloud-Native Disaggregated Storage: Aurora, Snowflake \& Iceberg}{chapter.27}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {27.1}Amazon Aurora: The Log Is the Database}{151}{section.27.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {27.1}{\ignorespaces Amazon Aurora Disaggregated Storage Architecture Eliminating Checkpoint Page Writes and Replica Storage Duplication.}}{151}{figure.27.1}\protected@file@percent }
+\newlabel{fig:ch27_aurora}{{27.1}{151}{Amazon Aurora Disaggregated Storage Architecture Eliminating Checkpoint Page Writes and Replica Storage Duplication}{figure.27.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {27.2}Snowflake: Elastic Virtual Warehouses \& Micro-Partitions}{151}{section.27.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {27.3}Open Table Formats: Apache Iceberg \& Delta Lake}{152}{section.27.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {27.1}{\ignorespaces Comparison of Cloud-Native Disaggregated Database and Lakehouse Architectures.}}{152}{table.27.1}\protected@file@percent }
+\newlabel{tab:ch27_cloud}{{27.1}{152}{Comparison of Cloud-Native Disaggregated Database and Lakehouse Architectures}{table.27.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {27.4}Apache Iceberg Merge-on-Read (MoR) vs. Copy-on-Write (CoW)}{153}{section.27.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {27.2}{\ignorespaces Apache Iceberg Four-Layer Snapshot Tree Enabling Atomic Multi-File Commits and Zero-Copy Time Travel.}}{153}{figure.27.2}\protected@file@percent }
+\newlabel{fig:ch27_iceberg_tree}{{27.2}{153}{Apache Iceberg Four-Layer Snapshot Tree Enabling Atomic Multi-File Commits and Zero-Copy Time Travel}{figure.27.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {27.4.1}Consistent Hashing of S3 Micro-Partitions on Virtual Warehouse SSDs}{153}{subsection.27.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {27.5}Serverless Scale-to-Zero, Aurora DSQL \& Iceberg Z-Order Compaction}{153}{section.27.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {27.6}Aurora Parallel Query Pushdown \& Snowflake Search Optimization}{154}{section.27.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {27.2}{\ignorespaces Key Cloud-Native Storage Optimizations Across OLTP and Open Lakehouses.}}{154}{table.27.2}\protected@file@percent }
+\newlabel{tab:ch27_opt_summary}{{27.2}{154}{Key Cloud-Native Storage Optimizations Across OLTP and Open Lakehouses}{table.27.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {28}Enterprise Database Privacy: Envelope TDE, Encrypted DBs \& Enclaves}{156}{chapter.28}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:privacy_enclaves}{{28}{156}{Enterprise Database Privacy: Envelope TDE, Encrypted DBs \& Enclaves}{chapter.28}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {28.1}Two-Tier Envelope Encryption \& Key Rotation}{156}{section.28.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {28.2}Computing on Encrypted Data: CryptDB Onion Layers}{156}{section.28.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {28.3}Confidential Computing: Hardware Enclaves (Always Encrypted / SGX / SEV)}{157}{section.28.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {28.1}{\ignorespaces Confidential Database Computing Using Hardware Enclaves (Intel SGX / AMD SEV-SNP) Protecting Data-in-Use.}}{157}{figure.28.1}\protected@file@percent }
+\newlabel{fig:ch28_enclave}{{28.1}{157}{Confidential Database Computing Using Hardware Enclaves (Intel SGX / AMD SEV-SNP) Protecting Data-in-Use}{figure.28.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {28.1}{\ignorespaces Threat Model, SQL Expressiveness, and Overhead Comparison of Database Encryption Paradigms.}}{157}{table.28.1}\protected@file@percent }
+\newlabel{tab:ch28_crypto}{{28.1}{157}{Threat Model, SQL Expressiveness, and Overhead Comparison of Database Encryption Paradigms}{table.28.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {28.4}Differential Privacy Composition \& Privacy Budgets}{157}{section.28.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {28.5}Side-Channel Defenses, Oblivious RAM \& Cryptographic Erasure}{158}{section.28.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {28.2}{\ignorespaces Two-Tier Envelope Encryption Architecture Decoupling Fast Local Page Encryption from KMS Master Keys.}}{158}{figure.28.2}\protected@file@percent }
+\newlabel{fig:ch28_envelope}{{28.2}{158}{Two-Tier Envelope Encryption Architecture Decoupling Fast Local Page Encryption from KMS Master Keys}{figure.28.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {28.6}Client-Side Field-Level Encryption (CSFLE) \& R\'enyi Differential Privacy}{158}{section.28.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {28.6.1}Tight Privacy Accounting via R\'enyi Differential Privacy (RDP)}{159}{subsection.28.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {28.7}End-to-End Defense-in-Depth Architecture \& Privacy Budget Accounting}{159}{section.28.7}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {28.3}{\ignorespaces Four-Layer Database Security and Privacy Defense-in-Depth Stack.}}{159}{figure.28.3}\protected@file@percent }
+\newlabel{fig:ch28_defense_stack}{{28.3}{159}{Four-Layer Database Security and Privacy Defense-in-Depth Stack}{figure.28.3}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {29}Hybrid Transactional/Analytical Processing (HTAP) Dual Engines}{160}{chapter.29}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:htap_dual_engines}{{29}{160}{Hybrid Transactional/Analytical Processing (HTAP) Dual Engines}{chapter.29}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {29.1}The Row-vs-Column Conflict \& HTAP Design Spectrum}{160}{section.29.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {29.1}{\ignorespaces Decoupled Dual-Engine HTAP Architecture (TiDB/TiFlash) Using Raft Learner Replicas for Resource Isolation and Freshness.}}{160}{figure.29.1}\protected@file@percent }
+\newlabel{fig:ch29_htap}{{29.1}{160}{Decoupled Dual-Engine HTAP Architecture (TiDB/TiFlash) Using Raft Learner Replicas for Resource Isolation and Freshness}{figure.29.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {29.2}Three Production HTAP Architectures}{160}{section.29.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {29.3}Freshness vs. Resource Isolation: MVCC Read-Index Synchronization}{160}{section.29.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {29.1}{\ignorespaces Taxonomy of Production HTAP Architectures Comparing Coupling vs. Resource Isolation.}}{161}{table.29.1}\protected@file@percent }
+\newlabel{tab:ch29_htap}{{29.1}{161}{Taxonomy of Production HTAP Architectures Comparing Coupling vs. Resource Isolation}{table.29.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {29.4}Delta-to-Main Merging \& HTAP Resource Governance}{162}{section.29.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {29.2}{\ignorespaces Decoupled HTAP Replicas Preserve Sub-7\,ms OLTP Tail Latency Under Heavy Concurrent Analytical Scans.}}{162}{figure.29.2}\protected@file@percent }
+\newlabel{fig:ch29_isolation}{{29.2}{162}{Decoupled HTAP Replicas Preserve Sub-7\,ms OLTP Tail Latency Under Heavy Concurrent Analytical Scans}{figure.29.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {29.4.1}Workload Management (WLM) \& Cgroup Isolation}{162}{subsection.29.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {29.5}Hybrid Execution Plans: Joining Row Hot-Tables with Columnar Facts}{162}{section.29.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {29.5.1}HTAP Freshness SLA Metrics: Lag-Time vs. Bounded Staleness}{163}{subsection.29.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {29.6}Google AlloyDB \& Oracle Database In-Memory: Dual-Format Internals}{163}{section.29.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {29.2}{\ignorespaces Tightly Coupled vs. Loosely Coupled HTAP Trade-Offs.}}{163}{table.29.2}\protected@file@percent }
+\newlabel{tab:ch29_coupled}{{29.2}{163}{Tightly Coupled vs. Loosely Coupled HTAP Trade-Offs}{table.29.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {30}Industry Benchmarks (TPC-C/H/DS, YCSB), RUM Conjecture \& Tuning}{165}{chapter.30}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:benchmarks_tuning}{{30}{165}{Industry Benchmarks (TPC-C/H/DS, YCSB), RUM Conjecture \& Tuning}{chapter.30}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.1}Standard Database Benchmarks: OLTP, OLAP \& Cloud NoSQL}{165}{section.30.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {30.1}{\ignorespaces Taxonomy of Industry-Standard Database Performance Benchmarks.}}{165}{table.30.1}\protected@file@percent }
+\newlabel{tab:ch30_bench}{{30.1}{165}{Taxonomy of Industry-Standard Database Performance Benchmarks}{table.30.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.2}The RUM Conjecture: Fundamental Storage Engine Limits}{166}{section.30.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {30.1}{\ignorespaces The RUM Conjecture Triangle Governing Every Database Storage and Indexing Architecture.}}{166}{figure.30.1}\protected@file@percent }
+\newlabel{fig:ch30_rum}{{30.1}{166}{The RUM Conjecture Triangle Governing Every Database Storage and Indexing Architecture}{figure.30.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.3}End-to-End Physical Workload \& OS Hardware Tuning Checklist}{166}{section.30.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {30.4}Systematic Bottleneck Diagnosis: USE Method \& Wait-Event Profiling}{167}{section.30.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {30.2}{\ignorespaces Wait-Event Diagnostic Matrix Mapping DBMS Stalls to Architectural Fixes.}}{167}{table.30.2}\protected@file@percent }
+\newlabel{tab:ch30_waits}{{30.2}{167}{Wait-Event Diagnostic Matrix Mapping DBMS Stalls to Architectural Fixes}{table.30.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.5}Systematic Index \& Partition Sizing Playbook (Production Formula Check)}{167}{section.30.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {30.2}{\ignorespaces Retrograde Throughput Collapse Under Unpooled Connections vs. Flat Sustained Peak via Transaction Pooling.}}{168}{figure.30.2}\protected@file@percent }
+\newlabel{fig:ch30_usl}{{30.2}{168}{Retrograde Throughput Collapse Under Unpooled Connections vs. Flat Sustained Peak via Transaction Pooling}{figure.30.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {30.6}Worked End-to-End Workload Profiling \& YCSB Storage Engine Selection}{168}{section.30.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {31}FoundationDB: Ordered KV Layering, Deterministic Simulation \& Record Layer}{170}{chapter.31}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:foundationdb_sim}{{31}{170}{FoundationDB: Ordered KV Layering, Deterministic Simulation \& Record Layer}{chapter.31}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {31.1}The Minimalist Core + Layering Architecture}{170}{section.31.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {31.2}Unbundled Transaction Pipeline: GRV Proxies, Resolvers \& TLogs}{170}{section.31.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {31.1}{\ignorespaces FoundationDB Unbundled Transaction Pipeline Separating Read Versioning, OCC Resolution, and Quorum Logging.}}{171}{figure.31.1}\protected@file@percent }
+\newlabel{fig:ch31_fdb_pipeline}{{31.1}{171}{FoundationDB Unbundled Transaction Pipeline Separating Read Versioning, OCC Resolution, and Quorum Logging}{figure.31.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {31.3}Deterministic Simulation Engine: Finding Distributed Bugs Before Release}{171}{section.31.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {31.2}{\ignorespaces FoundationDB Single-Threaded Deterministic Simulation Loop Replaying Entire Clusters from One Seed.}}{171}{figure.31.2}\protected@file@percent }
+\newlabel{fig:ch31_simulation}{{31.2}{171}{FoundationDB Single-Threaded Deterministic Simulation Loop Replaying Entire Clusters from One Seed}{figure.31.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {31.4}The FoundationDB Record Layer \& Order-Preserving Tuple Encoding}{172}{section.31.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {31.4.1}Record Layer Subspace Layout \& Continuation-Key Code Trace}{172}{subsection.31.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {31.1}{\ignorespaces Roles and Failure Semantics of FoundationDB Unbundled Cluster Processes.}}{173}{table.31.1}\protected@file@percent }
+\newlabel{tab:ch31_roles}{{31.1}{173}{Roles and Failure Semantics of FoundationDB Unbundled Cluster Processes}{table.31.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {31.2}{\ignorespaces Architectural Comparison Between Monolithic Distributed SQL and Layered FoundationDB.}}{173}{table.31.2}\protected@file@percent }
+\newlabel{tab:ch31_compare}{{31.2}{173}{Architectural Comparison Between Monolithic Distributed SQL and Layered FoundationDB}{table.31.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {32}Lakehouse Storage Internals: Parquet Encoding, Delta Log \& Iceberg}{175}{chapter.32}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:lakehouse_parquet_iceberg}{{32}{175}{Lakehouse Storage Internals: Parquet Encoding, Delta Log \& Iceberg}{chapter.32}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {32.1}Apache Parquet Physical Layout: Row Groups, Column Chunks \& Pages}{175}{section.32.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {32.1}{\ignorespaces Apache Parquet PAX Physical Hierarchy Showing Row Groups, Column Chunks, Data Pages, and Footer Indexes.}}{175}{figure.32.1}\protected@file@percent }
+\newlabel{fig:ch32_parquet}{{32.1}{175}{Apache Parquet PAX Physical Hierarchy Showing Row Groups, Column Chunks, Data Pages, and Footer Indexes}{figure.32.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {32.2}Dremel Repetition/Definition Levels \& Columnar Encodings}{175}{section.32.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {32.3}Transactional Lakehouse Logs: Delta Lake vs. Apache Iceberg}{176}{section.32.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {32.4}Multi-Dimensional Skipping: Zone Maps, Bloom Filters \& Z-Ordering}{176}{section.32.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {32.2}{\ignorespaces Z-Order Space-Filling Clustering Co-Locating Multi-Dimensional Ranges into Tight Per-File Zone Maps.}}{177}{figure.32.2}\protected@file@percent }
+\newlabel{fig:ch32_zorder}{{32.2}{177}{Z-Order Space-Filling Clustering Co-Locating Multi-Dimensional Ranges into Tight Per-File Zone Maps}{figure.32.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {32.4.1}Worked Dremel $(R, D)$ Encoding Trace for Nested Repeated Records}{177}{subsection.32.4.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {32.1}{\ignorespaces Multi-Layer Data Skipping Granularity Across Modern Parquet and Lakehouse Engines.}}{177}{table.32.1}\protected@file@percent }
+\newlabel{tab:ch32_skipping}{{32.1}{177}{Multi-Layer Data Skipping Granularity Across Modern Parquet and Lakehouse Engines}{table.32.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {32.2}{\ignorespaces Comparison of Open Lakehouse Table Formats Over Apache Parquet.}}{178}{table.32.2}\protected@file@percent }
+\newlabel{tab:ch32_formats}{{32.2}{178}{Comparison of Open Lakehouse Table Formats Over Apache Parquet}{table.32.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {32.3}{\ignorespaces Measured Percentage of Parquet Row Groups Scanned Under Multi-Column Filters.}}{178}{figure.32.3}\protected@file@percent }
+\newlabel{fig:ch32_skip_curve}{{32.3}{178}{Measured Percentage of Parquet Row Groups Scanned Under Multi-Column Filters}{figure.32.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {32.4.2}Delta Lake Deletion Vectors (Roaring Bitmaps)}{178}{subsection.32.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {33}Learned Indexes (RMI, ALEX) \& Adaptive Query Execution (AQE)}{180}{chapter.33}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:learned_indexes_aqe}{{33}{180}{Learned Indexes (RMI, ALEX) \& Adaptive Query Execution (AQE)}{chapter.33}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {33.1}Learned Indexes: Modeling the Cumulative Distribution Function}{180}{section.33.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {33.1}{\ignorespaces Two-Stage Recursive Model Index (RMI) Combined with ALEX Gapped Leaf Arrays for Updatable Learned Indexing.}}{180}{figure.33.1}\protected@file@percent }
+\newlabel{fig:ch33_alex}{{33.1}{180}{Two-Stage Recursive Model Index (RMI) Combined with ALEX Gapped Leaf Arrays for Updatable Learned Indexing}{figure.33.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {33.2}Updatable Learned Indexes: ALEX Gapped Arrays \& Model Splits}{181}{section.33.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {33.3}Runtime Adaptive Query Execution (AQE): Spark, DuckDB \& SQL Server}{181}{section.33.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {33.2}{\ignorespaces Spark 3.x / Lakehouse Adaptive Query Execution (AQE) Mid-Flight Plan Re-Optimization Loop.}}{181}{figure.33.2}\protected@file@percent }
+\newlabel{fig:ch33_aqe}{{33.2}{181}{Spark 3.x / Lakehouse Adaptive Query Execution (AQE) Mid-Flight Plan Re-Optimization Loop}{figure.33.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {33.3.1}DuckDB \& SQL Server Adaptivity Without Shuffle Barriers}{182}{subsection.33.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {33.1}{\ignorespaces Comparison of Classical Trees, Static Learned Indexes (RMI), and Dynamic Learned Indexes (ALEX).}}{182}{table.33.1}\protected@file@percent }
+\newlabel{tab:ch33_indexes}{{33.1}{182}{Comparison of Classical Trees, Static Learned Indexes (RMI), and Dynamic Learned Indexes (ALEX)}{table.33.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {33.2}{\ignorespaces How Runtime Adaptive Query Execution (AQE) Recovers from Static Optimizer Misestimates.}}{183}{table.33.2}\protected@file@percent }
+\newlabel{tab:ch33_aqe}{{33.2}{183}{How Runtime Adaptive Query Execution (AQE) Recovers from Static Optimizer Misestimates}{table.33.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {33.3}{\ignorespaces In-Memory Point Lookup Latency Across Classical Trees, ART, Static RMI, and Updatable ALEX (100M 8B Keys).}}{183}{figure.33.3}\protected@file@percent }
+\newlabel{fig:ch33_latency}{{33.3}{183}{In-Memory Point Lookup Latency Across Classical Trees, ART, Static RMI, and Updatable ALEX (100M 8B Keys)}{figure.33.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {33.3.2}Spark AQE Configuration \& Runtime Plan Evolution Trace}{183}{subsection.33.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {34}Incremental View Maintenance (DRed), DBSP Circuits \& WAL CDC}{185}{chapter.34}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:ivm_dbsp_cdc}{{34}{185}{Incremental View Maintenance (DRed), DBSP Circuits \& WAL CDC}{chapter.34}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {34.1}Classical IVM: Delta Rules, Counting \& DRed for Recursion}{185}{section.34.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {34.2}DBSP: Automatic Incremental View Maintenance via $\mathbb  {Z}$-Sets}{185}{section.34.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {34.1}{\ignorespaces DBSP Incremental Bilinear Join Circuit Transforming Delta Streams Using Delay-Indexed State ($z^{-1} \circ I$).}}{186}{figure.34.1}\protected@file@percent }
+\newlabel{fig:ch34_dbsp}{{34.1}{186}{DBSP Incremental Bilinear Join Circuit Transforming Delta Streams Using Delay-Indexed State ($z^{-1} \circ I$)}{figure.34.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {34.3}Change Data Capture (CDC): WAL Logical Decoding \& Outbox Pattern}{186}{section.34.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {34.2}{\ignorespaces Transactional Outbox + Debezium WAL Logical Decoding Pipeline Eliminating Dual-Write Anomalies.}}{186}{figure.34.2}\protected@file@percent }
+\newlabel{fig:ch34_cdc}{{34.2}{186}{Transactional Outbox + Debezium WAL Logical Decoding Pipeline Eliminating Dual-Write Anomalies}{figure.34.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {34.3.1}Worked DRed 3-Phase Trace on a Cyclic Directed Graph}{187}{subsection.34.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {34.1}{\ignorespaces Comparison of Incremental View Maintenance Frameworks.}}{187}{table.34.1}\protected@file@percent }
+\newlabel{tab:ch34_ivm}{{34.1}{187}{Comparison of Incremental View Maintenance Frameworks}{table.34.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {34.2}{\ignorespaces Trade-Offs Between Polling, Trigger-Based, and Log-Based CDC Pipelines.}}{188}{table.34.2}\protected@file@percent }
+\newlabel{tab:ch34_cdc}{{34.2}{188}{Trade-Offs Between Polling, Trigger-Based, and Log-Based CDC Pipelines}{table.34.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {34.3.2}Transactional Outbox Schema \& Debezium WAL Envelope}{188}{subsection.34.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {35}Serverless Page Servers (Neon), CXL Memory Pools \& GPU SQL}{189}{chapter.35}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{ch:serverless_cxl_gpu}{{35}{189}{Serverless Page Servers (Neon), CXL Memory Pools \& GPU SQL}{chapter.35}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {35.1}Serverless Postgres (Neon): Safekeepers, Pageservers \& Branching}{189}{section.35.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {35.1}{\ignorespaces Neon Disaggregated Serverless Postgres Architecture Supporting Paxos WAL Durability and Copy-on-Write Branching.}}{189}{figure.35.1}\protected@file@percent }
+\newlabel{fig:ch35_neon}{{35.1}{189}{Neon Disaggregated Serverless Postgres Architecture Supporting Paxos WAL Durability and Copy-on-Write Branching}{figure.35.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {35.2}CXL Disaggregated Memory Pools: Breaking the DRAM Wall}{190}{section.35.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {35.3}GPU-Accelerated SQL Analytics: RAPIDS cuDF \& Radix Hash Joins}{190}{section.35.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {35.2}{\ignorespaces GPU-Accelerated Radix Hash Join Pipeline Exploiting Prefix-Sum Partitioning and HBM3 Bandwidth.}}{190}{figure.35.2}\protected@file@percent }
+\newlabel{fig:ch35_gpu_join}{{35.2}{190}{GPU-Accelerated Radix Hash Join Pipeline Exploiting Prefix-Sum Partitioning and HBM3 Bandwidth}{figure.35.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {35.3.1}Neon Pageserver LSM Compaction \& Local File Cache (LFC) Warming}{191}{subsection.35.3.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {35.1}{\ignorespaces Latency and Bandwidth Hierarchy Across Modern Server, CXL, GPU, and Cloud Storage Tiers.}}{191}{table.35.1}\protected@file@percent }
+\newlabel{tab:ch35_hierarchy}{{35.1}{191}{Latency and Bandwidth Hierarchy Across Modern Server, CXL, GPU, and Cloud Storage Tiers}{table.35.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {35.2}{\ignorespaces Comparison Between Amazon Aurora and Neon Disaggregated Serverless Storage.}}{192}{table.35.2}\protected@file@percent }
+\newlabel{tab:ch35_neon_aurora}{{35.2}{192}{Comparison Between Amazon Aurora and Neon Disaggregated Serverless Storage}{table.35.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {35.3}{\ignorespaces Hash Join Scaling Showing How Cold PCIe Transfers Dominate Unless Columns Reside or Stream Compressed in HBM3.}}{192}{figure.35.3}\protected@file@percent }
+\newlabel{fig:ch35_gpu_curve}{{35.3}{192}{Hash Join Scaling Showing How Cold PCIe Transfers Dominate Unless Columns Reside or Stream Compressed in HBM3}{figure.35.3}{}}
 \gdef \LT@i {\LT@entry 
     {1}{114.43008pt}\LT@entry 
     {1}{177.02606pt}\LT@entry 
     {1}{159.95424pt}}
-\@writefile{toc}{\contentsline {chapter}{\numberline {A}Master Formulas, Equivalence Rules \& Storage Reference}{67}{appendix.A}\protected@file@percent }
+\@writefile{toc}{\contentsline {chapter}{\numberline {A}Master Formulas, Equivalence Rules \& Storage Reference}{194}{appendix.A}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:reference}{{A}{67}{Master Formulas, Equivalence Rules \& Storage Reference}{appendix.A}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {A.1}Master Storage, I/O Cost \& Distributed System Formulas}{67}{section.A.1}\protected@file@percent }
-\newlabel{app:formulas}{{A.1}{67}{Master Storage, I/O Cost \& Distributed System Formulas}{section.A.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.1}{Master CSL520 Cost-Model, Indexing, and Distributed System Equations.}}{67}{table.A.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.2}Relational Algebra Equivalence Laws (Query Rewriter Reference)}{68}{section.A.2}\protected@file@percent }
-\newlabel{app:ra_laws}{{A.2}{68}{Relational Algebra Equivalence Laws (Query Rewriter Reference)}{section.A.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.2}{\ignorespaces Fundamental Relational Algebra Transformation Rules Used in Cost-Based Optimizers.}}{68}{table.A.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.3}Isolation, Locking, Recovery \& Storage Paradigm Matrices}{68}{section.A.3}\protected@file@percent }
-\newlabel{app:matrices}{{A.3}{68}{Isolation, Locking, Recovery \& Storage Paradigm Matrices}{section.A.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.3}{\ignorespaces Cross-Paradigm Storage Architecture Comparison Across CSL520.}}{68}{table.A.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {A.4}SQL Analytical, Window \& Statistical Functions Cheat Sheet}{68}{section.A.4}\protected@file@percent }
-\newlabel{app:sql_cheat}{{A.4}{68}{SQL Analytical, Window \& Statistical Functions Cheat Sheet}{section.A.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {A.4}{\ignorespaces ARIES Three-Phase Recovery Quick Reference.}}{69}{table.A.4}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {A.5}{\ignorespaces CAP and PACELC Classification of Modern Database Systems.}}{69}{table.A.5}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {A.6}{\ignorespaces Critical Memory and I/O Tuning Parameters Across RDBMS and NoSQL.}}{69}{table.A.6}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {A.7}{\ignorespaces Complete Reference of SQL Analytical and Statistical Functions (Labs 1--2).}}{70}{table.A.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {chapter}{\numberline {B}Complete CSL520 Laboratory Manual (Experiments 1--6)}{71}{appendix.B}\protected@file@percent }
+\newlabel{app:reference}{{A}{194}{Master Formulas, Equivalence Rules \& Storage Reference}{appendix.A}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A.1}Master Storage, I/O Cost \& Distributed System Formulas}{194}{section.A.1}\protected@file@percent }
+\newlabel{app:formulas}{{A.1}{194}{Master Storage, I/O Cost \& Distributed System Formulas}{section.A.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.1}{Master CSL520 Cost-Model, Indexing, and Distributed System Equations.}}{194}{table.A.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.2}Relational Algebra Equivalence Laws (Query Rewriter Reference)}{195}{section.A.2}\protected@file@percent }
+\newlabel{app:ra_laws}{{A.2}{195}{Relational Algebra Equivalence Laws (Query Rewriter Reference)}{section.A.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.2}{\ignorespaces Fundamental Relational Algebra Transformation Rules Used in Cost-Based Optimizers.}}{195}{table.A.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.3}Isolation, Locking, Recovery \& Storage Paradigm Matrices}{195}{section.A.3}\protected@file@percent }
+\newlabel{app:matrices}{{A.3}{195}{Isolation, Locking, Recovery \& Storage Paradigm Matrices}{section.A.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.3}{\ignorespaces Cross-Paradigm Storage Architecture Comparison Across CSL520.}}{195}{table.A.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A.4}SQL Analytical, Window \& Statistical Functions Cheat Sheet}{195}{section.A.4}\protected@file@percent }
+\newlabel{app:sql_cheat}{{A.4}{195}{SQL Analytical, Window \& Statistical Functions Cheat Sheet}{section.A.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A.5}Modern Storage, Vector, Distributed \& Streaming Formulas (Chapters 12--30)}{195}{section.A.5}\protected@file@percent }
+\newlabel{app:modern_formulas}{{A.5}{195}{Modern Storage, Vector, Distributed \& Streaming Formulas (Chapters 12--30)}{section.A.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.4}{\ignorespaces ARIES Three-Phase Recovery Quick Reference.}}{196}{table.A.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.5}{\ignorespaces CAP and PACELC Classification of Modern Database Systems.}}{196}{table.A.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.6}{\ignorespaces Critical Memory and I/O Tuning Parameters Across RDBMS and NoSQL.}}{196}{table.A.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.7}{\ignorespaces Complete Reference of SQL Analytical and Statistical Functions (Labs 1--2).}}{197}{table.A.7}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {A.8}{\ignorespaces Master Formula Sheet for Modern Distributed, Analytical, Vector, and Privacy Systems (Ch. 12--30).}}{197}{table.A.8}\protected@file@percent }
+\newlabel{tab:appA_modern}{{A.8}{197}{Master Formula Sheet for Modern Distributed, Analytical, Vector, and Privacy Systems (Ch. 12--30)}{table.A.8}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {A.9}{\ignorespaces Architecture Matrix of Modern Database Paradigms Covered in Chapters 12--30.}}{198}{table.A.9}\protected@file@percent }
+\newlabel{tab:appA_engines}{{A.9}{198}{Architecture Matrix of Modern Database Paradigms Covered in Chapters 12--30}{table.A.9}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {B}Complete CSL520 Laboratory Manual (Experiments 1--6)}{199}{appendix.B}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:labs}{{B}{71}{Complete CSL520 Laboratory Manual (Experiments 1--6)}{appendix.B}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.1}Lab 1: Joins, \texttt  {IN}, \texttt  {EXISTS}, Functions, \texttt  {GROUP BY} \& \texttt  {ORDER BY}}{71}{section.B.1}\protected@file@percent }
-\newlabel{app:lab1}{{B.1}{71}{Lab 1: Joins, \texttt {IN}, \texttt {EXISTS}, Functions, \texttt {GROUP BY} \& \texttt {ORDER BY}}{section.B.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.2}Lab 2: Analytical Functions, Statistical Functions \& \texttt  {MODEL} Clause}{71}{section.B.2}\protected@file@percent }
-\newlabel{app:lab2}{{B.2}{71}{Lab 2: Analytical Functions, Statistical Functions \& \texttt {MODEL} Clause}{section.B.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.3}Lab 3: Database Programs for Validation, Security \& Replication}{72}{section.B.3}\protected@file@percent }
-\newlabel{app:lab3}{{B.3}{72}{Lab 3: Database Programs for Validation, Security \& Replication}{section.B.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.4}Lab 4: Database Programs for Analytics in NoSQL (MongoDB)}{72}{section.B.4}\protected@file@percent }
-\newlabel{app:lab4}{{B.4}{72}{Lab 4: Database Programs for Analytics in NoSQL (MongoDB)}{section.B.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.5}Lab 5: Storage Management (IOT, Clusters, Partitioning)}{73}{section.B.5}\protected@file@percent }
-\newlabel{app:lab5}{{B.5}{73}{Lab 5: Storage Management (IOT, Clusters, Partitioning)}{section.B.5}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B.6}Lab 6: Optimizing Joins, \texttt  {GROUP BY}, \texttt  {ORDER BY} \& Set Operations}{74}{section.B.6}\protected@file@percent }
-\newlabel{app:lab6}{{B.6}{74}{Lab 6: Optimizing Joins, \texttt {GROUP BY}, \texttt {ORDER BY} \& Set Operations}{section.B.6}{}}
-\@writefile{toc}{\contentsline {chapter}{\numberline {C}Worked Problem Bank, Exercise Solutions \& Mock Exams}{76}{appendix.C}\protected@file@percent }
+\newlabel{app:labs}{{B}{199}{Complete CSL520 Laboratory Manual (Experiments 1--6)}{appendix.B}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.1}Lab 1: Joins, \texttt  {IN}, \texttt  {EXISTS}, Functions, \texttt  {GROUP BY} \& \texttt  {ORDER BY}}{199}{section.B.1}\protected@file@percent }
+\newlabel{app:lab1}{{B.1}{199}{Lab 1: Joins, \texttt {IN}, \texttt {EXISTS}, Functions, \texttt {GROUP BY} \& \texttt {ORDER BY}}{section.B.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.2}Lab 2: Analytical Functions, Statistical Functions \& \texttt  {MODEL} Clause}{199}{section.B.2}\protected@file@percent }
+\newlabel{app:lab2}{{B.2}{199}{Lab 2: Analytical Functions, Statistical Functions \& \texttt {MODEL} Clause}{section.B.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.3}Lab 3: Database Programs for Validation, Security \& Replication}{200}{section.B.3}\protected@file@percent }
+\newlabel{app:lab3}{{B.3}{200}{Lab 3: Database Programs for Validation, Security \& Replication}{section.B.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.4}Lab 4: Database Programs for Analytics in NoSQL (MongoDB)}{200}{section.B.4}\protected@file@percent }
+\newlabel{app:lab4}{{B.4}{200}{Lab 4: Database Programs for Analytics in NoSQL (MongoDB)}{section.B.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.5}Lab 5: Storage Management (IOT, Clusters, Partitioning)}{201}{section.B.5}\protected@file@percent }
+\newlabel{app:lab5}{{B.5}{201}{Lab 5: Storage Management (IOT, Clusters, Partitioning)}{section.B.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.6}Lab 6: Optimizing Joins, \texttt  {GROUP BY}, \texttt  {ORDER BY} \& Set Operations}{202}{section.B.6}\protected@file@percent }
+\newlabel{app:lab6}{{B.6}{202}{Lab 6: Optimizing Joins, \texttt {GROUP BY}, \texttt {ORDER BY} \& Set Operations}{section.B.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.7}Lab 7: Vector Search (\texttt  {pgvector} HNSW) \& Hybrid RAG Filtering}{203}{section.B.7}\protected@file@percent }
+\newlabel{app:lab7}{{B.7}{203}{Lab 7: Vector Search (\texttt {pgvector} HNSW) \& Hybrid RAG Filtering}{section.B.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B.8}Lab 8: DuckDB Vectorized Parquet Analytics \& Recursive Graph Closure}{204}{section.B.8}\protected@file@percent }
+\newlabel{app:lab8}{{B.8}{204}{Lab 8: DuckDB Vectorized Parquet Analytics \& Recursive Graph Closure}{section.B.8}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {C}Worked Problem Bank, Exercise Solutions \& Mock Exams}{205}{appendix.C}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:exams}{{C}{76}{Worked Problem Bank, Exercise Solutions \& Mock Exams}{appendix.C}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.1}Comprehensive Worked Problem Bank (CO1--CO5)}{76}{section.C.1}\protected@file@percent }
-\newlabel{app:prob_bank}{{C.1}{76}{Comprehensive Worked Problem Bank (CO1--CO5)}{section.C.1}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.2}Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}{80}{section.C.2}\protected@file@percent }
-\newlabel{app:ex_key}{{C.2}{80}{Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}{section.C.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.3}20-Question Rapid-Fire Quiz Bank (CO1--CO5)}{83}{section.C.3}\protected@file@percent }
-\newlabel{app:quiz}{{C.3}{83}{20-Question Rapid-Fire Quiz Bank (CO1--CO5)}{section.C.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.4}Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{84}{section.C.4}\protected@file@percent }
-\newlabel{app:mock_exams}{{C.4}{84}{Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{section.C.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {C.5}Graded Assignment Set (20--30\% Weightage --- Design \& Analysis)}{85}{section.C.5}\protected@file@percent }
-\newlabel{app:assignment}{{C.5}{85}{Graded Assignment Set (20--30\% Weightage --- Design \& Analysis)}{section.C.5}{}}
-\@writefile{toc}{\contentsline {chapter}{\numberline {D}End-to-End Architectural Case Studies \& Oracle/Red Book Synthesis}{86}{appendix.D}\protected@file@percent }
+\newlabel{app:exams}{{C}{205}{Worked Problem Bank, Exercise Solutions \& Mock Exams}{appendix.C}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.1}Comprehensive Worked Problem Bank (CO1--CO5)}{205}{section.C.1}\protected@file@percent }
+\newlabel{app:prob_bank}{{C.1}{205}{Comprehensive Worked Problem Bank (CO1--CO5)}{section.C.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.2}Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}{211}{section.C.2}\protected@file@percent }
+\newlabel{app:ex_key}{{C.2}{211}{Answer Key to End-of-Chapter Practice Exercises (Chapters 1--11)}{section.C.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.3}20-Question Rapid-Fire Quiz Bank (CO1--CO5)}{214}{section.C.3}\protected@file@percent }
+\newlabel{app:quiz}{{C.3}{214}{20-Question Rapid-Fire Quiz Bank (CO1--CO5)}{section.C.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.4}Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{215}{section.C.4}\protected@file@percent }
+\newlabel{app:mock_exams}{{C.4}{215}{Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{section.C.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.5}Graded Assignment Set (20--30\% Weightage --- Design \& Analysis)}{216}{section.C.5}\protected@file@percent }
+\newlabel{app:assignment}{{C.5}{216}{Graded Assignment Set (20--30\% Weightage --- Design \& Analysis)}{section.C.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.6}Answer Key to Practice Exercises (Chapters 12--35)}{217}{section.C.6}\protected@file@percent }
+\newlabel{app:ex_key_modern}{{C.6}{217}{Answer Key to Practice Exercises (Chapters 12--35)}{section.C.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.7}Honors Mock Examination Sets C \& D (Chapters 12--30 Coverage)}{219}{section.C.7}\protected@file@percent }
+\newlabel{app:mock_exams_cd}{{C.7}{219}{Honors Mock Examination Sets C \& D (Chapters 12--30 Coverage)}{section.C.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C.8}Extended Advanced Problem Bank (Problems 37--48: Systems \& Scale)}{220}{section.C.8}\protected@file@percent }
+\newlabel{app:prob_bank_ext}{{C.8}{220}{Extended Advanced Problem Bank (Problems 37--48: Systems \& Scale)}{section.C.8}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {D}End-to-End Architectural Case Studies \& Oracle/Red Book Synthesis}{223}{appendix.D}\protected@file@percent }
 \@writefile{lof}{\addvspace {10\p@ }}
 \@writefile{lot}{\addvspace {10\p@ }}
-\newlabel{app:case_studies}{{D}{86}{End-to-End Architectural Case Studies \& Oracle/Red Book Synthesis}{appendix.D}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {D.1}Case Study 1: High-Throughput Banking OLTP Engine (CO1--CO3)}{86}{section.D.1}\protected@file@percent }
-\newlabel{app:cs_banking}{{D.1}{86}{Case Study 1: High-Throughput Banking OLTP Engine (CO1--CO3)}{section.D.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {D.1.1}Workload Profile \& Requirements}{86}{subsection.D.1.1}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {D.1}{\ignorespaces End-to-End Banking OLTP Architecture Combining Units 1--3.}}{86}{figure.D.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {D.1.2}End-to-End Design Choices Across Units 1--3}{86}{subsection.D.1.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {D.2}Case Study 2: Global E-Commerce Analytics \& NoSQL Lakehouse (CO4--CO5)}{87}{section.D.2}\protected@file@percent }
-\newlabel{app:cs_ecommerce}{{D.2}{87}{Case Study 2: Global E-Commerce Analytics \& NoSQL Lakehouse (CO4--CO5)}{section.D.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {D.1}{\ignorespaces Polyglot Persistence Architecture Mapping Workloads to Optimal Database Engines.}}{87}{table.D.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {D.3}Case Study 3: Distributed Transaction Trace Across 3 Sites (Ceri / \"Ozsu--Valduriez)}{87}{section.D.3}\protected@file@percent }
-\newlabel{app:cs_distributed}{{D.3}{87}{Case Study 3: Distributed Transaction Trace Across 3 Sites (Ceri / \"Ozsu--Valduriez)}{section.D.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {D.4}Case Study 4: Oracle / PostgreSQL Performance Tuning Playbook}{87}{section.D.4}\protected@file@percent }
-\newlabel{app:cs_tuning}{{D.4}{87}{Case Study 4: Oracle / PostgreSQL Performance Tuning Playbook}{section.D.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {D.2}{\ignorespaces Production Wait-Event Diagnosis and Remediation Playbook (Oracle / PostgreSQL).}}{88}{table.D.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {D.5}Syllabus-to-Textbooks Cross-Reference Guide}{88}{section.D.5}\protected@file@percent }
-\newlabel{app:textbook_map}{{D.5}{88}{Syllabus-to-Textbooks Cross-Reference Guide}{section.D.5}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {D.6}Case Study 5: Before/After \texttt  {EXPLAIN ANALYZE} Tuning Walkthrough}{88}{section.D.6}\protected@file@percent }
-\newlabel{app:cs_explain}{{D.6}{88}{Case Study 5: Before/After \texttt {EXPLAIN ANALYZE} Tuning Walkthrough}{section.D.6}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {D.3}{\ignorespaces Complete Chapter-by-Chapter Cross-Reference to Prescribed Textbooks and References.}}{89}{table.D.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {D.7}Case Study 6: NoSQL Partition Failure \& LSM Recovery}{89}{section.D.7}\protected@file@percent }
-\newlabel{app:cs_nosql_recovery}{{D.7}{89}{Case Study 6: NoSQL Partition Failure \& LSM Recovery}{section.D.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {D.7.1}Incident Scenario \& Failure Timeline}{89}{subsection.D.7.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {D.7.2}Step-by-Step Recovery Mechanics \& Quantitative Analysis}{89}{subsection.D.7.2}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {D.2}{\ignorespaces Three-Stage Quorum Write Continuity, Hinted Handoff, and Anti-Entropy Repair Flow.}}{90}{figure.D.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {D.7.3}Master Architecture Selection Decision Matrix (Units 1--5 Synthesis)}{90}{subsection.D.7.3}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {D.3}{\ignorespaces End-to-End CSL520 Database Paradigm Selection Flowchart.}}{91}{figure.D.3}\protected@file@percent }
-\newlabel{fig:arch_decision}{{D.3}{91}{End-to-End CSL520 Database Paradigm Selection Flowchart}{figure.D.3}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {D.4}{\ignorespaces Production Architectural Verification Checklist Spanning CSL520 Units 1--5.}}{91}{table.D.4}\protected@file@percent }
-\newlabel{tab:arch_checklist}{{D.4}{91}{Production Architectural Verification Checklist Spanning CSL520 Units 1--5}{table.D.4}{}}
-\gdef \@abspage@last{101}
+\newlabel{app:case_studies}{{D}{223}{End-to-End Architectural Case Studies \& Oracle/Red Book Synthesis}{appendix.D}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D.1}Case Study 1: High-Throughput Banking OLTP Engine (CO1--CO3)}{223}{section.D.1}\protected@file@percent }
+\newlabel{app:cs_banking}{{D.1}{223}{Case Study 1: High-Throughput Banking OLTP Engine (CO1--CO3)}{section.D.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.1.1}Workload Profile \& Requirements}{223}{subsection.D.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {D.1}{\ignorespaces End-to-End Banking OLTP Architecture Combining Units 1--3.}}{223}{figure.D.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.1.2}End-to-End Design Choices Across Units 1--3}{223}{subsection.D.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.2}Case Study 2: Global E-Commerce Analytics \& NoSQL Lakehouse (CO4--CO5)}{224}{section.D.2}\protected@file@percent }
+\newlabel{app:cs_ecommerce}{{D.2}{224}{Case Study 2: Global E-Commerce Analytics \& NoSQL Lakehouse (CO4--CO5)}{section.D.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {D.1}{\ignorespaces Polyglot Persistence Architecture Mapping Workloads to Optimal Database Engines.}}{224}{table.D.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.3}Case Study 3: Distributed Transaction Trace Across 3 Sites (Ceri / \"Ozsu--Valduriez)}{224}{section.D.3}\protected@file@percent }
+\newlabel{app:cs_distributed}{{D.3}{224}{Case Study 3: Distributed Transaction Trace Across 3 Sites (Ceri / \"Ozsu--Valduriez)}{section.D.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D.4}Case Study 4: Oracle / PostgreSQL Performance Tuning Playbook}{224}{section.D.4}\protected@file@percent }
+\newlabel{app:cs_tuning}{{D.4}{224}{Case Study 4: Oracle / PostgreSQL Performance Tuning Playbook}{section.D.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {D.2}{\ignorespaces Production Wait-Event Diagnosis and Remediation Playbook (Oracle / PostgreSQL).}}{225}{table.D.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.5}Syllabus-to-Textbooks Cross-Reference Guide}{225}{section.D.5}\protected@file@percent }
+\newlabel{app:textbook_map}{{D.5}{225}{Syllabus-to-Textbooks Cross-Reference Guide}{section.D.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D.6}Case Study 5: Before/After \texttt  {EXPLAIN ANALYZE} Tuning Walkthrough}{225}{section.D.6}\protected@file@percent }
+\newlabel{app:cs_explain}{{D.6}{225}{Case Study 5: Before/After \texttt {EXPLAIN ANALYZE} Tuning Walkthrough}{section.D.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {D.3}{\ignorespaces Complete Chapter-by-Chapter Cross-Reference to Prescribed Textbooks and References.}}{226}{table.D.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.7}Case Study 6: NoSQL Partition Failure \& LSM Recovery}{226}{section.D.7}\protected@file@percent }
+\newlabel{app:cs_nosql_recovery}{{D.7}{226}{Case Study 6: NoSQL Partition Failure \& LSM Recovery}{section.D.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.7.1}Incident Scenario \& Failure Timeline}{226}{subsection.D.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.7.2}Step-by-Step Recovery Mechanics \& Quantitative Analysis}{226}{subsection.D.7.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {D.2}{\ignorespaces Three-Stage Quorum Write Continuity, Hinted Handoff, and Anti-Entropy Repair Flow.}}{227}{figure.D.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.7.3}Master Architecture Selection Decision Matrix (Units 1--5 Synthesis)}{227}{subsection.D.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D.8}Case Study 6: Global Multi-Region FinTech Ledger (Spanner vs. CockroachDB)}{227}{section.D.8}\protected@file@percent }
+\newlabel{app:cs6_spanner}{{D.8}{227}{Case Study 6: Global Multi-Region FinTech Ledger (Spanner vs. CockroachDB)}{section.D.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {D.3}{\ignorespaces End-to-End CSL520 Database Paradigm Selection Flowchart.}}{228}{figure.D.3}\protected@file@percent }
+\newlabel{fig:arch_decision}{{D.3}{228}{End-to-End CSL520 Database Paradigm Selection Flowchart}{figure.D.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {D.4}{\ignorespaces Production Architectural Verification Checklist Spanning CSL520 Units 1--5.}}{228}{table.D.4}\protected@file@percent }
+\newlabel{tab:arch_checklist}{{D.4}{228}{Production Architectural Verification Checklist Spanning CSL520 Units 1--5}{table.D.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D.9}Case Study 7: Open Lakehouse Migration (Snowflake / Apache Iceberg + DuckDB)}{229}{section.D.9}\protected@file@percent }
+\newlabel{app:cs7_lakehouse}{{D.9}{229}{Case Study 7: Open Lakehouse Migration (Snowflake / Apache Iceberg + DuckDB)}{section.D.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D.10}Case Study 8: Production Post-Mortem --- PostgreSQL XID Bloat \& SSI Contention}{229}{section.D.10}\protected@file@percent }
+\newlabel{app:cs8_postmortem}{{D.10}{229}{Case Study 8: Production Post-Mortem --- PostgreSQL XID Bloat \& SSI Contention}{section.D.10}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {E}Advanced Labs 1--8 Verification: Datasets \& \texttt  {EXPLAIN} Plan Traces}{230}{appendix.E}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{app:adv_labs_plans}{{E}{230}{Advanced Labs 1--8 Verification: Datasets \& \texttt {EXPLAIN} Plan Traces}{appendix.E}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.1}Reference Relational \& JSON Dataset Setup (PostgreSQL 16+ / DuckDB)}{230}{section.E.1}\protected@file@percent }
+\newlabel{app:e_dataset}{{E.1}{230}{Reference Relational \& JSON Dataset Setup (PostgreSQL 16+ / DuckDB)}{section.E.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.2}Lab 1--2 Verification: Recursive Hierarchies, Window Frames \& \texttt  {CUBE}}{230}{section.E.2}\protected@file@percent }
+\newlabel{app:e_lab12}{{E.2}{230}{Lab 1--2 Verification: Recursive Hierarchies, Window Frames \& \texttt {CUBE}}{section.E.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.3}Lab 3--5 Verification: RLS Policies, JSONB GIN Plans \& Partition Pruning}{231}{section.E.3}\protected@file@percent }
+\newlabel{app:e_lab35}{{E.3}{231}{Lab 3--5 Verification: RLS Policies, JSONB GIN Plans \& Partition Pruning}{section.E.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.4}Lab 6: Before / After \texttt  {EXPLAIN (ANALYZE, BUFFERS)} Optimization Traces}{231}{section.E.4}\protected@file@percent }
+\newlabel{app:e_lab6}{{E.4}{231}{Lab 6: Before / After \texttt {EXPLAIN (ANALYZE, BUFFERS)} Optimization Traces}{section.E.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.5}Lab 7--8: \texttt  {pgvector} HNSW Tuning Sweep \& DuckDB Parquet Diagnostics}{232}{section.E.5}\protected@file@percent }
+\newlabel{app:e_lab78}{{E.5}{232}{Lab 7--8: \texttt {pgvector} HNSW Tuning Sweep \& DuckDB Parquet Diagnostics}{section.E.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {E.1}{\ignorespaces Lab 7 Empirical Sweep: Trading \texttt  {hnsw.ef\_search} Against Recall@10 and Buffer Pool Probes.}}{232}{table.E.1}\protected@file@percent }
+\newlabel{tab:appE_hnsw}{{E.1}{232}{Lab 7 Empirical Sweep: Trading \texttt {hnsw.ef\_search} Against Recall@10 and Buffer Pool Probes}{table.E.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.6}Production Observability Lab: \texttt  {pg\_stat\_statements}, Buffer Cache \& Bloat}{233}{section.E.6}\protected@file@percent }
+\newlabel{app:e_observability}{{E.6}{233}{Production Observability Lab: \texttt {pg\_stat\_statements}, Buffer Cache \& Bloat}{section.E.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.7}Streaming \& LSM-Tree Lab Verification Scripts (Flink SQL \& RocksDB)}{233}{section.E.7}\protected@file@percent }
+\newlabel{app:e_stream_lsm}{{E.7}{233}{Streaming \& LSM-Tree Lab Verification Scripts (Flink SQL \& RocksDB)}{section.E.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E.8}Extended Lab 5--8 Expected Execution Plan Trees \& Verification Tables}{234}{section.E.8}\protected@file@percent }
+\newlabel{app:e_plans_verify}{{E.8}{234}{Extended Lab 5--8 Expected Execution Plan Trees \& Verification Tables}{section.E.8}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {E.2}{\ignorespaces Master Verification Checklist of Expected Plan Operators Across Labs 1--8.}}{234}{table.E.2}\protected@file@percent }
+\newlabel{tab:appE_verify}{{E.2}{234}{Master Verification Checklist of Expected Plan Operators Across Labs 1--8}{table.E.2}{}}
+\@writefile{toc}{\contentsline {chapter}{\numberline {F}Formal Database Proofs Compendium \& Qualifying Exam Bank}{235}{appendix.F}\protected@file@percent }
+\@writefile{lof}{\addvspace {10\p@ }}
+\@writefile{lot}{\addvspace {10\p@ }}
+\newlabel{app:formal_proofs}{{F}{235}{Formal Database Proofs Compendium \& Qualifying Exam Bank}{appendix.F}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.1}Proof 1: Precedence Graph Theorem for Conflict Serializability}{235}{section.F.1}\protected@file@percent }
+\newlabel{app:f_serializability}{{F.1}{235}{Proof 1: Precedence Graph Theorem for Conflict Serializability}{section.F.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.2}Proof 2: Strict 2PL Guarantees Both Conflict Serializability \& Strictness}{235}{section.F.2}\protected@file@percent }
+\newlabel{app:f_2pl}{{F.2}{235}{Proof 2: Strict 2PL Guarantees Both Conflict Serializability \& Strictness}{section.F.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.3}Proof 3: ARIES Idempotent Crash-During-Recovery (\texttt  {CLR} Theorem)}{236}{section.F.3}\protected@file@percent }
+\newlabel{app:f_aries}{{F.3}{236}{Proof 3: ARIES Idempotent Crash-During-Recovery (\texttt {CLR} Theorem)}{section.F.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.4}Proof 4: Two-Phase Commit (2PC) Blocking Impossibility}{236}{section.F.4}\protected@file@percent }
+\newlabel{app:f_2pc_block}{{F.4}{236}{Proof 4: Two-Phase Commit (2PC) Blocking Impossibility}{section.F.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.5}Proof 5: CAP Theorem (Brewer / Gilbert--Lynch Formalization)}{236}{section.F.5}\protected@file@percent }
+\newlabel{app:f_cap}{{F.5}{236}{Proof 5: CAP Theorem (Brewer / Gilbert--Lynch Formalization)}{section.F.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.6}Proof 6: Optimal Bloom Filter Hash Count $k$ Derivation}{237}{section.F.6}\protected@file@percent }
+\newlabel{app:f_bloom}{{F.6}{237}{Proof 6: Optimal Bloom Filter Hash Count $k$ Derivation}{section.F.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.7}Graduate Qualifying Examination Pattern Bank (Research Synthesis)}{237}{section.F.7}\protected@file@percent }
+\newlabel{app:f_qualifying}{{F.7}{237}{Graduate Qualifying Examination Pattern Bank (Research Synthesis)}{section.F.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.8}Proof 7: Raft Log Matching \& Leader Completeness Invariant}{238}{section.F.8}\protected@file@percent }
+\newlabel{app:f_raft}{{F.8}{238}{Proof 7: Raft Log Matching \& Leader Completeness Invariant}{section.F.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.9}Proof 8: Differential Privacy Laplace Mechanism Indistinguishability}{238}{section.F.9}\protected@file@percent }
+\newlabel{app:f_dp}{{F.9}{238}{Proof 8: Differential Privacy Laplace Mechanism Indistinguishability}{section.F.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.10}Proof 9: Spanner External Consistency via Commit Wait}{238}{section.F.10}\protected@file@percent }
+\newlabel{app:f_spanner_proof}{{F.10}{238}{Proof 9: Spanner External Consistency via Commit Wait}{section.F.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.11}Proof 10: WCOJ AGM Fractional Edge Cover Bound for Cyclic Triangles}{239}{section.F.11}\protected@file@percent }
+\newlabel{app:f_wcoj}{{F.11}{239}{Proof 10: WCOJ AGM Fractional Edge Cover Bound for Cyclic Triangles}{section.F.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.12}Proof 11: Hybrid Hash Join Exact I/O Optimality Derivation}{240}{section.F.12}\protected@file@percent }
+\newlabel{app:f_hhj}{{F.12}{240}{Proof 11: Hybrid Hash Join Exact I/O Optimality Derivation}{section.F.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F.13}Quick Reference: Famous Database Systems Papers Mapped to Chapters}{240}{section.F.13}\protected@file@percent }
+\newlabel{app:f_papers}{{F.13}{240}{Quick Reference: Famous Database Systems Papers Mapped to Chapters}{section.F.13}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {F.1}{\ignorespaces Canonical Systems Papers Synthesized Across Chapters 1--30.}}{240}{table.F.1}\protected@file@percent }
+\newlabel{tab:appF_papers}{{F.1}{240}{Canonical Systems Papers Synthesized Across Chapters 1--30}{table.F.1}{}}
+\gdef \@abspage@last{256}

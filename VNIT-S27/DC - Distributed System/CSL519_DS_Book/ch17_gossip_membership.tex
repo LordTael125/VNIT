@@ -1,0 +1,181 @@
+% ==============================================================================
+% CHAPTER 17: GOSSIP PROTOCOLS, SWIM MEMBERSHIP & MERKLE ANTI-ENTROPY
+% ==============================================================================
+\chapter{Gossip Protocols, Epidemic Membership \& Merkle Anti-Entropy}
+\label{ch:gossip}
+
+At scales of $1{,}000\text{--}100{,}000$ cluster nodes (e.g.\ Cassandra, Consul, Redis Cluster, Dynamo), all-to-all heartbeats consume $O(N^2)$ bandwidth and fail catastrophically under transient packet loss. \textbf{Epidemic (Gossip) Protocols} disseminate state updates and cluster membership in \textbf{$O(\log N)$ rounds} using constant $O(1)$ per-node bandwidth per round.
+
+% ==============================================================================
+\section{Epidemic Dissemination: Push, Pull \& Push-Pull Bounds}
+\label{sec:epidemic_math}
+% ==============================================================================
+
+Model a cluster of $N$ nodes as a complete graph where one node holds a new rumor/update at round $t=0$. In each synchronous round, every node picks $k$ (usually $k=1$) random peers uniformly:
+\begin{itemize}
+    \item \textbf{Push Gossip:} Infected nodes push to random peers. Let $s_t$ be the fraction of susceptible (uninformed) nodes. Since $1 - s_t$ nodes are infected, probability an uninfected node stays missed is $(1 - 1/N)^{N(1-s_t)} \approx e^{-(1-s_t)}$: starts exponentially fast, but slows down at the tail! Full infection takes $\approx \log_2 N + \ln N$ rounds.
+    \item \textbf{Pull Gossip:} Uninfected nodes pull from random peers: $s_{t+1} = s_t^2$ once half-infected --- quadratic convergence at the tail ($\log_2 \ln N$ rounds!), avoiding Push's redundant tail traffic.
+    \item \textbf{Push--Pull Gossip:} Combines both in a single bidirectional RPC: spreads in $\mathbf{\log_2 N + O(\log \log N)}$ rounds (e.g.\ $\approx 15$ rounds to infect $10{,}000$ nodes with $>99.99\%$ certainty!).
+\end{itemize}
+
+\begin{examplebox}{Push-Pull Convergence Trace for $N = 1{,}024$ Nodes}
+Starting from $1$ infected node ($1 - s_0 = 1/1024$):
+\begin{itemize}
+    \item \textbf{Rounds 1--10 (Push phase dominates):} Each round roughly doubles infected nodes ($1 \to 2 \to 4 \to \dots \to 512$ by round 9).
+    \item \textbf{Rounds 11--13 (Pull phase cleans tail):} When $s_{10} \approx 0.25$, $s_{11} \approx s_{10}^2 = 0.0625$, $s_{12} \approx 0.0039 \implies \le 4$ uninformed nodes left; round 13 infects the entire $1{,}024$-node cluster with constant $1$-peer/round load per node!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{SWIM: Scalable Weakly-Consistent Infection-Style Membership}
+\label{sec:swim}
+% ==============================================================================
+
+Traditional heartbeat monitoring either overwhelms a central leader or wastes $O(N^2)$ packets. \textbf{SWIM} (Das et al., 2002, used inside HashiCorp Serf/Consul) decouples \textbf{Failure Detection} from \textbf{Membership Dissemination} and piggybacks updates directly on probe packets (zero extra packets!):
+
+\begin{algobox}{SWIM Protocol Cycle (Every Period $T$ at Each Node $M_i$)}
+\begin{enumerate}
+    \item \textbf{Direct Probe:} $M_i$ picks a random peer $M_j$ (round-robin over shuffled member list for bounded worst-case detection time!) and sends \texttt{PING}.
+    \item \textbf{Indirect Probe (\texttt{PING-REQ}) on Timeout:} If no \texttt{ACK} arrives within timeout $t_{\text{ack}}$, $M_i$ selects $k$ random witnesses $\{W_1, \dots, W_k\}$ and sends \texttt{PING-REQ($M_j$)}. Each witness pings $M_j$ and forwards any \texttt{ACK} back to $M_i$ --- routing around asymmetric link blackouts!
+    \item \textbf{Suspicion Mechanism (False-Positive Mitigation):} If neither direct nor indirect \texttt{ACK} arrives, $M_i$ does \textit{not} immediately declare $M_j$ dead; it marks $M_j$ \texttt{SUSPECT} and piggybacks $(M_j, \text{SUSPECT}, \text{incarnation})$ on subsequent \texttt{PING}/\texttt{ACK}s.
+    \item \textbf{Refutation via Incarnation Numbers:} If live $M_j$ hears a rumor suspecting it at incarnation $c$, $M_j$ increments its own counter to $c+1$ and broadcasts \texttt{ALIVE($M_j$, $c+1$)}, overriding stale suspicions! Only if $M_j$ fails to refute within suspicion timeout does it transition to \texttt{CONFIRM DEAD}.
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.3cm]
+    \node[blkblue, text width=2.4cm] (mi) at (0, 1.2) {\textbf{Prober $M_i$}\\Timeout on $M_j$};
+    \node[blkamber, text width=2.4cm] (w1) at (4.5, 2.3) {\textbf{Witness $W_1$}\\Relays \texttt{PING}};
+    \node[blkamber, text width=2.4cm] (w2) at (4.5, 0.1) {\textbf{Witness $W_2$}\\Relays \texttt{PING}};
+    \node[blkgreen, text width=2.6cm] (mj) at (9.0, 1.2) {\textbf{Target $M_j$}\\(Link $M_i \leftrightarrow M_j$ broken)};
+
+    \draw[rarrow, dashed] (mi.east) -- node[above, font=\scriptsize]{1. Direct \texttt{PING} dropped} (mj.west);
+    \draw[arr, dsSecondary] (mi.north east) -- node[above left, font=\scriptsize]{2. \texttt{PING-REQ}} (w1.west);
+    \draw[arr, dsSecondary] (mi.south east) -- (w2.west);
+    \draw[arr, dsGreen] (w1.east) -- node[above right, font=\scriptsize]{3. Indirect \texttt{ACK}} (mj.north west);
+    \draw[arr, dsGreen] (w2.east) -- (mj.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SWIM Indirect Probing (\texttt{PING-REQ}): Routing Around Asymmetric Network Blackouts via $k$ Random Witnesses.}
+\end{figure}
+
+% ==============================================================================
+\section{Merkle Trees for Anti-Entropy Replica Synchronization}
+\label{sec:merkle_trees}
+% ==============================================================================
+
+When two replicas of a Dynamo or Cassandra partition reconnect after an outage, shipping millions of keys to check differences wastes massive bandwidth. Both systems exchange compact \textbf{Merkle Trees} (cryptographic binary hash trees over sorted key ranges):
+\begin{itemize}
+    \item \textbf{Leaf Nodes:} Hash of each individual key-value pair (or sub-bucket) in range $[L, R]$.
+    \item \textbf{Internal Nodes:} Hash of the concatenation of left and right child hashes: $H_{\text{parent}} = H(H_{\text{left}} \parallel H_{\text{right}})$.
+    \item \textbf{Logarithmic Diff Discovery:} Two replicas compare root hashes first ($1$ hash $= 32\text{ B}$!). If identical, the partitions are $100\%$ synchronized with zero data transfer! If roots differ, they descend recursively \textit{only} into branches whose child hashes disagree, pinpointing $d$ divergent keys out of $K$ total keys in $\mathbf{O(d \log K)}$ messages!
+\end{itemize}
+
+\begin{notebox}{Exam Check: SWIM Detection Time vs.\ Lifeguard Improvement}
+Standard SWIM guarantees constant $O(1)$ per-node message load and expected $O(1)$ time to detect a crash, independent of cluster size $N$! However, under high CPU load at the \textit{prober} itself (self-slowdown), a busy prober may miss \texttt{ACK}s and falsely suspect healthy peers. HashiCorp's \textbf{Lifeguard} enhancement tracks local self-health scores to dynamically lengthen timeouts when a node detects its own CPU/scheduler lag, cutting false-positive churn by $>90\%$.
+\end{notebox}
+
+% ==============================================================================
+\section{Merkle Tree Diff Trace \& Gossip Dissemination Piggyback Buffer}
+\label{sec:merkle_trace_piggyback}
+% ==============================================================================
+
+How does SWIM spread a membership change (\texttt{ALIVE}, \texttt{SUSPECT}, \texttt{DEAD}) in $O(\log N)$ protocol periods without launching a separate broadcast storm?
+\begin{itemize}
+    \item \textbf{Infection-Style Dissemination Buffer:} Every node maintains a small FIFO/priority queue of recent membership events, each tagged with a local transmission counter \texttt{tx\_count}.
+    \item \textbf{Bounded Piggyback Count ($\lambda \log N$):} Up to $k_{\text{piggy}}$ events with the smallest \texttt{tx\_count} are piggybacked inside routine \texttt{PING} and \texttt{ACK} UDP datagrams. Once an event has been transmitted $\lambda \lceil \log_2 N \rceil$ times (typically $\lambda = 3$), it is purged locally --- mathematically ensuring $1 - N^{-\lambda}$ cluster-wide delivery probability!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.6cm]
+    \node[blkred, text width=2.4cm] (r) at (0, 2.2) {\textbf{Root $H_{0..7}$}\\A: \texttt{9F2A} $\neq$ B: \texttt{4B11}};
+    \node[blkgreen, text width=2.4cm] (l1) at (-3.0, 0.9) {\textbf{Left $H_{0..3}$}\\A: \texttt{1C08} == B: \texttt{1C08}\\(\textbf{Skip subtree!})};
+    \node[blkamber, text width=2.4cm] (r1) at (3.0, 0.9) {\textbf{Right $H_{4..7}$}\\A: \texttt{7D30} $\neq$ B: \texttt{2A9E}};
+    \node[blkblue, text width=2.1cm] (r1a) at (1.3, -0.4) {\textbf{$H_{4..5}$}\\Match!};
+    \node[blkred, text width=2.3cm] (r1b) at (4.7, -0.4) {\textbf{$H_{6..7}$}\\Differs $\to$ sync $k_7$!};
+
+    \draw[arr] (r) -- (l1);
+    \draw[arr, dsAccent] (r) -- (r1);
+    \draw[arr] (r1) -- (r1a);
+    \draw[arr, dsAccent] (r1) -- (r1b);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Merkle Tree Binary Bisection Between Replicas A and B: Matching Left Subtree $H_{0..3}$ Is Skipped With Zero Key Transfers.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} >{\centering\arraybackslash}p{1.8cm} >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.8cm} X}
+\toprule
+Protocol / Pattern & Per-Node Msgs/Round & Rounds to Converge & False-Positive Protection & Typical Production Use \\
+\midrule
+All-to-All Heartbeat & $O(N)$ & $1$ & Timeout only & Small clusters ($N \le 15$) \\
+Push Rumor Mongering & $O(1)$ & $\log_2 N + \ln N$ & N/A & Non-critical config push \\
+Push--Pull Anti-Entropy & $O(1)$ & $\log_2 N + \log_2 \ln N$ & Full convergence & Database state repair \\
+SWIM + Lifeguard & $O(1)$ & $O(\log N)$ & \texttt{PING-REQ} + Suspicion + Health & Consul, Serf, Memberlist ($10\text{K}+$ nodes) \\
+\bottomrule
+\end{tabularx}
+\caption{Scalability and Convergence Properties Across Epidemic and Heartbeat Membership Protocols.}
+\end{table}
+
+\begin{examplebox}{Worked SWIM Dissemination Piggyback Sizing ($N = 4{,}096$ Nodes)}
+For $N = 4{,}096$, $\lceil \log_2 N \rceil = 12$. Choosing gossip multiplier $\lambda = 3$ and probe period $T = 200\text{ ms}$:
+\begin{itemize}
+    \item Each membership event is piggybacked at most $3 \times 12 = 36$ times per node before expiry.
+    \item Expected global dissemination time across all $4{,}096$ nodes is $\approx 12 \times 200\text{ ms} = \mathbf{2.4\text{ seconds}}$ at a fixed overhead of only $1$ UDP packet per $200\text{ ms}$ per node!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Plumtree (Epidemic Broadcast Trees) \& HyParView Partial Views}
+\label{sec:plumtree_hyparview}
+% ==============================================================================
+
+Pure Push--Pull gossip delivers every broadcast message roughly $k \log N$ redundant times per node, wasting massive WAN bandwidth when broadcasting large $10\text{ MB}$ blockchain blocks or ML checkpoints! \textbf{Plumtree} (Leit\~ao et al., 2007) fuses eager tree push with lazy gossip repair:
+\begin{algobox}{Plumtree Eager-Push + Lazy-IHAVE Hybrid Broadcast}
+Each node maintains two dynamic peer sets: \textbf{Eager Peers} (an implicit spanning tree) and \textbf{Lazy Peers} (backup gossip links):
+\begin{enumerate}
+    \item \textbf{Eager Push (Full Payload):} Node sends the full message $m$ \textit{only} to Eager Peers. If a peer receives duplicate $m$ on a second link, it replies \texttt{PRUNE} to demote that redundant edge to Lazy!
+    \item \textbf{Lazy Push (\texttt{IHAVE} Metadata):} To Lazy Peers, the node periodically sends tiny \texttt{IHAVE(msg\_id)} digests.
+    \item \textbf{Self-Healing Graft:} If a node receives \texttt{IHAVE(msg\_id)} and has \textit{not} received the full payload before a short timer expires (indicating an upstream tree link broke!), it replies \texttt{GRAFT(msg\_id)}, promoting that Lazy link back into Eager and repairing the broadcast tree in $1$ RTT!
+\end{enumerate}
+\end{algobox}
+
+\begin{faultbox}{Why Naive Full-Membership Gossip Breaks at $100{,}000+$ Nodes (HyParView)}
+Standard SWIM stores all $N$ node addresses locally ($O(N)$ RAM). At $100{,}000$ peers, full membership tables bloat, and uncoordinated random peer choices risk network graph disconnection under $50\%$ churn! \textbf{HyParView} splits each node's membership into a tiny connected \textbf{Active View} ($O(\log N)$ TCP links, e.g.\ $5$ peers) and a shuffled \textbf{Passive View} ($O(\log N)$ backup addresses refreshed via random walks), guaranteeing overlay connectivity with $O(\log N)$ memory!
+\end{faultbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkpurple, text width=2.3cm] (src) at (0, 1.4) {\textbf{Root $P_0$}\\Broadcasts $m$};
+    \node[blkgreen, text width=2.3cm] (e1) at (4.0, 2.2) {\textbf{Eager $P_1$}\\Full msg $m$};
+    \node[blkgreen, text width=2.3cm] (e2) at (4.0, 0.5) {\textbf{Eager $P_2$}\\Full msg $m$};
+    \node[blkamber, text width=2.9cm] (l1) at (8.5, 1.4) {\textbf{Peer $P_3$}\\Gets $m$ via $P_1$, sends \texttt{PRUNE} to $P_2$; keeps \texttt{IHAVE} link!};
+    \draw[arr, dsGreen, very thick] (src) -- (e1);
+    \draw[arr, dsGreen, very thick] (src) -- (e2);
+    \draw[arr, dsGreen] (e1) -- (l1.north west);
+    \draw[darr, dsAmber] (e2) -- node[below, font=\scriptsize]{\texttt{IHAVE} / \texttt{GRAFT}} (l1.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Plumtree Hybrid Broadcast: Pruning Redundant Eager Links Into Lazy \texttt{IHAVE} Gossip With Instant \texttt{GRAFT} Repair.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Compare the expected number of rounds for Push-only vs.\ Pull-only vs.\ Push--Pull gossip to reach $100\%$ dissemination across $N = 65{,}536$ nodes. Why does pure Push suffer a slow tail?
+    \item Why does SWIM maintain a shuffled round-robin member list for probing instead of picking a purely independent uniform random peer each tick? What worst-case latency bound does shuffling guarantee?
+    \item Trace SWIM incarnation numbers when $M_1$ falsely suspects $M_4$ (current incarnation $7$), $M_4$ receives \texttt{SUSPECT(M\_4, 7)}, and $M_2$ has not yet seen the suspicion. What message stops $M_4$ from being evicted?
+    \item A partition holds $1{,}048{,}576$ ($2^{20}$) keys in a balanced binary Merkle tree, and exactly $1$ key diverges between Replica A and Replica B. How many hash nodes must be exchanged to isolate the divergent leaf?
+\end{enumerate}

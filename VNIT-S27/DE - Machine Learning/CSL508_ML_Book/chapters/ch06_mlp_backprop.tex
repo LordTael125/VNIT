@@ -1,0 +1,296 @@
+% ==============================================================================
+% Chapter 6: Artificial Neural Networks (MLPs & Backpropagation)
+% ==============================================================================
+\chapter{Artificial Neural Networks, MLPs, and Backpropagation}
+\label{ch:mlp_backprop}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 3 | CO1, CO3, CO4)}
+\textbf{Topics Covered:} Multilayer Perceptrons (\texttt{MLPs}) and Universal Approximation Theorem; Activation functions (Sigmoid, Tanh, ReLU, LeakyReLU, GELU, Swish); \textbf{Backpropagation} chain-rule derivation and full numerical forward/backward pass trace; Optimization (SGD+Momentum, RMSProp, Adam); Regularization (Weight Decay, Dropout, Early Stopping, Batch/Layer Normalization).\\
+\textbf{Learning Outcomes:} Derive backprop error signals $\delta^{(l)}$ from the chain rule, execute an exact numerical forward+backward gradient update by hand, diagnose vanishing gradients, and configure modern optimizers and normalizers.
+\end{notebox}
+
+\section{Multilayer Perceptrons and Universal Approximation}
+
+While a single Perceptron is limited to linearly separable sets, cascading layers of nonlinear units enables arbitrary decision boundaries. A two-layer network with hidden activations can separate convex regions, and a three-layer network can represent arbitrary disconnected and non-convex regions.
+
+\begin{thmbox}{Universal Approximation Theorem (Cybenko, 1989; Hornik, 1991)}
+A feedforward neural network with a \textbf{single hidden layer} containing a finite number of neurons and a continuous, non-polynomial activation function (such as Sigmoid, Tanh, or ReLU) can approximate any continuous function $f: [0,1]^d \to \R$ to arbitrary accuracy $\epsilon > 0$ under the uniform norm.
+\end{thmbox}
+
+In practice, \textbf{deep} networks (multiple hidden layers) achieve exponentially higher parameter efficiency than wide single-hidden-layer networks by composing hierarchical features.
+
+\section{Activation Functions}
+
+Without nonlinear activations $\phi(\cdot)$, any stack of linear layers $\mW^{(L)} \cdots \mW^{(2)}\mW^{(1)}\vx$ collapses to a single linear transformation $\mW_{\text{eff}}\vx$. Table~\ref{tab:activations} summarizes classical and modern activations.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.3cm} p{4.0cm} p{3.6cm} X}
+\toprule
+Activation & Formula $\phi(z)$ & Derivative $\phi'(z)$ & Characteristics \\
+\midrule
+Sigmoid & $\frac{1}{1+e^{-z}}$ & $\phi(z)(1-\phi(z))$ & Bounded $(0,1)$; non-zero-centered; saturates ($\max \phi' = 0.25$) causing vanishing gradients. \\
+Tanh & $\frac{e^z - e^{-z}}{e^z + e^{-z}}$ & $1 - \phi(z)^2$ & Zero-centered $(-1, 1)$; still saturates for $|z| \gg 0$. \\
+ReLU & $\max(0, z)$ & $\mathbb{I}[z > 0]$ & Non-saturating for $z>0$; sparse; fast; risk of ``dying ReLU'' when $z < 0$ always. \\
+Leaky ReLU & $\max(\alpha z, z)$ ($\alpha \approx 0.01$) & $\mathbb{I}[z>0] + \alpha\mathbb{I}[z \le 0]$ & Prevents dead neurons via small negative slope $\alpha$. \\
+GELU & $z \Phi(z)$ ($\Phi$: Std.\ Normal CDF) & $\Phi(z) + z\mathcal{N}(z;0,1)$ & Smooth probabilistic gating; standard in Transformers (BERT/GPT). \\
+Swish / SiLU & $z \cdot \sigma(z)$ & $\sigma(z) + z\sigma(z)(1-\sigma(z))$ & Smooth, non-monotonic near $0$; excels in deep vision CNNs. \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of Neural Network Activation Functions.}
+\label{tab:activations}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.8cm,
+    xlabel={Pre-Activation $z$},
+    ylabel={$\phi(z)$},
+    xmin=-3.5, xmax=3.5, ymin=-1.2, ymax=3.2,
+    legend pos=north west,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlPrimary, ultra thick, domain=-3.5:3.5, samples=80] {max(0, x)};
+    \addlegendentry{ReLU: $\max(0,z)$}
+    \addplot[color=mlSecondary, ultra thick, dashed, smooth, domain=-3.5:3.5, samples=60] {tanh(x)};
+    \addlegendentry{Tanh: $\tanh(z)$}
+    \addplot[color=mlGreen, ultra thick, dotted, smooth, domain=-3.5:3.5, samples=60] {x/(1+exp(-x))};
+    \addlegendentry{Swish / SiLU: $z\sigma(z)$}
+    \addplot[color=mlAccent, thick, smooth, domain=-3.5:3.5, samples=60] {1/(1+exp(-x))};
+    \addlegendentry{Sigmoid: $\sigma(z)$}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Comparison of Classical Saturating Activations (Sigmoid, Tanh) vs.\ Modern Non-Saturating Activations (ReLU, Swish).}
+\label{fig:activation_plots}
+\end{figure}
+
+\section{The Backpropagation Algorithm: Matrix \& Chain-Rule Derivation}
+
+Consider an $L$-layer feedforward MLP. For layer $l \in \{1, \dots, L\}$:
+\[
+\vz^{(l)} = \mW^{(l)} \mathbf{a}^{(l-1)} + \mathbf{b}^{(l)}, \qquad
+\mathbf{a}^{(l)} = \phi_l\bigl(\vz^{(l)}\bigr), \qquad
+\mathbf{a}^{(0)} = \vx.
+\]
+Given a single sample loss $\calL(\mathbf{a}^{(L)}, y)$, define the \textbf{error sensitivity} (local gradient) at layer $l$ as $\boldsymbol{\delta}^{(l)} = \frac{\partial \calL}{\partial \vz^{(l)}}$.
+
+\begin{thmbox}{Four Fundamental Equations of Backpropagation}
+Applying the multivariable chain rule backward from $l = L$ down to $1$:
+\begin{enumerate}
+    \item \textbf{Output Error:} $\boldsymbol{\delta}^{(L)} = \nabla_{\mathbf{a}^{(L)}}\calL \odot \phi'_L(\vz^{(L)})$ (for Softmax+CE or Linear+MSE, simplifies directly to $\boldsymbol{\delta}^{(L)} = \hat{\vy} - \vy$).
+    \item \textbf{Hidden Layer Error Propagation:} $\boldsymbol{\delta}^{(l)} = \bigl((\mW^{(l+1)})^T \boldsymbol{\delta}^{(l+1)}\bigr) \odot \phi'_l(\vz^{(l)})$.
+    \item \textbf{Weight Gradient:} $\frac{\partial \calL}{\partial \mW^{(l)}} = \boldsymbol{\delta}^{(l)} (\mathbf{a}^{(l-1)})^T$.
+    \item \textbf{Bias Gradient:} $\frac{\partial \calL}{\partial \mathbf{b}^{(l)}} = \boldsymbol{\delta}^{(l)}$.
+\end{enumerate}
+Here $\odot$ denotes the element-wise Hadamard product.
+\end{thmbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.8cm]
+    \node[neuron] (x1) {$x_1$};
+    \node[neuron, below=0.9cm of x1] (x2) {$x_2$};
+    \node[neuron, right=2.0cm of x1] (h1) {$h_1$};
+    \node[neuron, right=2.0cm of x2] (h2) {$h_2$};
+    \node[neuron, right=2.0cm of $(h1)!0.5!(h2)$] (y1) {$\hat{y}$};
+
+    \draw[arr] (x1) -- node[above, font=\tiny] {$w_{11}^{(1)}$} (h1);
+    \draw[arr] (x1) -- (h2);
+    \draw[arr] (x2) -- (h1);
+    \draw[arr] (x2) -- node[below, font=\tiny] {$w_{22}^{(1)}$} (h2);
+    \draw[arr] (h1) -- node[above, font=\tiny] {$w_{1}^{(2)}$} (y1);
+    \draw[arr] (h2) -- node[below, font=\tiny] {$w_{2}^{(2)}$} (y1);
+    \draw[darr, mlAccent] (y1.south) to[bend left=25] node[below, font=\scriptsize, mlAccent] {Backward error $\delta^{(1)}, \delta^{(2)}$} ($(h2.south)+(0,-0.25)$);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{2--2--1 Multilayer Perceptron Showing Forward Activations and Backward Error Flow.}
+\label{fig:mlp_diagram}
+\end{figure}
+
+\begin{exbox}{Complete Numerical Forward \& Backward Pass Trace (2--2--1 Sigmoid MLP)}
+Let input $\vx = [0.05, 0.10]^T$, target $y = 0.90$, learning rate $\eta = 0.5$, hidden bias $b^{(1)} = 0.35$, output bias $b^{(2)} = 0.60$, and weights:
+\[
+w_{11}=0.15,\; w_{12}=0.20,\; w_{21}=0.25,\; w_{22}=0.30, \qquad v_1=0.40,\; v_2=0.45.
+\]
+Using Sigmoid $\sigma(z)$ and squared loss $E = \frac{1}{2}(y - \hat{y})^2$:
+
+\textbf{1. Forward Pass:}
+\begin{align*}
+z_{h1} &= 0.15(0.05) + 0.20(0.10) + 0.35 = 0.3775 \implies a_{h1} = \sigma(0.3775) = 0.5933,\\
+z_{h2} &= 0.25(0.05) + 0.30(0.10) + 0.35 = 0.3925 \implies a_{h2} = \sigma(0.3925) = 0.5969,\\
+z_o &= 0.40(0.5933) + 0.45(0.5969) + 0.60 = 1.1059 \implies \hat{y} = \sigma(1.1059) = 0.7514.
+\end{align*}
+Loss: $E = \frac{1}{2}(0.90 - 0.7514)^2 = 0.01104$.
+
+\textbf{2. Backward Pass (Output Layer):}
+\[
+\delta_o = (\hat{y} - y)\,\hat{y}(1 - \hat{y}) = (0.7514 - 0.90)(0.7514)(0.2486) = (-0.1486)(0.1868) = -0.02776.
+\]
+Output weight gradients:
+\[
+\frac{\partial E}{\partial v_1} = \delta_o \, a_{h1} = -0.02776(0.5933) = -0.01647, \qquad
+\frac{\partial E}{\partial v_2} = \delta_o \, a_{h2} = -0.02776(0.5969) = -0.01657.
+\]
+Updated output weights:
+\[
+v_1^{\text{new}} = 0.40 - 0.5(-0.01647) = \mathbf{0.4082}, \qquad v_2^{\text{new}} = 0.45 - 0.5(-0.01657) = \mathbf{0.4583}.
+\]
+
+\textbf{3. Backward Pass (Hidden Layer --- using OLD $v_1, v_2$):}
+\begin{align*}
+\delta_{h1} &= (\delta_o v_1)\, a_{h1}(1 - a_{h1}) = (-0.02776 \times 0.40)(0.5933 \times 0.4067) = (-0.01110)(0.2413) = -0.00268,\\
+\delta_{h2} &= (\delta_o v_2)\, a_{h2}(1 - a_{h2}) = (-0.02776 \times 0.45)(0.5969 \times 0.4031) = (-0.01249)(0.2406) = -0.00301.
+\end{align*}
+Hidden weight update example ($w_{11}$):
+\[
+\frac{\partial E}{\partial w_{11}} = \delta_{h1} x_1 = -0.00268(0.05) = -0.000134 \implies w_{11}^{\text{new}} = 0.15 - 0.5(-0.000134) = \mathbf{0.150067}.
+\]
+\end{exbox}
+
+\section{Modern Optimization Algorithms}
+
+Vanilla SGD slows down in narrow ravines and gets trapped on saddle points. Adaptive optimizers accelerate convergence:
+\begin{itemize}
+    \item \textbf{SGD with Momentum ($\beta \approx 0.9$):} Accumulates an exponentially weighted moving average of past gradients:
+    \[
+    \mathbf{v}_t = \beta \mathbf{v}_{t-1} + (1-\beta)\mathbf{g}_t, \qquad \vtheta_t = \vtheta_{t-1} - \eta \mathbf{v}_t.
+    \]
+    \item \textbf{RMSProp:} Divides the learning rate by the root-mean-square of recent squared gradients $\mathbf{s}_t = \rho \mathbf{s}_{t-1} + (1-\rho)\mathbf{g}_t^2$, normalizing step sizes across parameters with varying curvature.
+    \item \textbf{Adam (Adaptive Moment Estimation):} Combines Momentum (first moment $\mathbf{m}_t$) and RMSProp (second moment $\mathbf{v}_t$) with zero-initialization bias correction:
+    \[
+    \mathbf{m}_t = \beta_1 \mathbf{m}_{t-1} + (1-\beta_1)\mathbf{g}_t, \qquad \mathbf{v}_t = \beta_2 \mathbf{v}_{t-1} + (1-\beta_2)\mathbf{g}_t^2,
+    \]
+    \[
+    \hat{\mathbf{m}}_t = \frac{\mathbf{m}_t}{1-\beta_1^t}, \qquad \hat{\mathbf{v}}_t = \frac{\mathbf{v}_t}{1-\beta_2^t}, \qquad \vtheta_t = \vtheta_{t-1} - \frac{\eta}{\sqrt{\hat{\mathbf{v}}_t} + \epsilon}\,\hat{\mathbf{m}}_t.
+    \]
+    Standard defaults: $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-8}$. \textbf{AdamW} decouples weight decay $\lambda \vtheta_{t-1}$ from the adaptive gradient scaling.
+\end{itemize}
+
+\section{Regularization and Normalization in Deep Networks}
+
+\begin{enumerate}
+    \item \textbf{$L_2$ Weight Decay:} Adds $\frac{\lambda}{2}\|\mW\|_F^2$ to loss, shrinking large weights and improving conditioning.
+    \item \textbf{Early Stopping:} Monitors validation loss during epochs and restores weights at the minimum validation checkpoint before overfitting begins (tested in VNIT 2022 Endsem Q3a).
+    \item \textbf{Dropout (Srivastava et al., 2014):} Randomly zeros each hidden activation with probability $p$ during training (scaling survivors by $\frac{1}{1-p}$ in inverted dropout). Prevents feature co-adaptation and approximates an exponential ensemble of $2^H$ subnetworks.
+    \item \textbf{Batch Normalization vs.\ Layer Normalization:}
+    \begin{itemize}
+        \item \textbf{BatchNorm:} Normalizes each feature channel across the mini-batch $B$: $\hat{z}_i = \frac{z_i - \mu_B}{\sqrt{\sigma_B^2 + \epsilon}}$, followed by learnable affine scale $\gamma \hat{z}_i + \beta$. Stabilizes gradient flow in CNNs but depends on batch statistics.
+        \item \textbf{LayerNorm:} Normalizes across all features within a \textit{single} sample independently of batch size, making it essential for RNNs and Transformers.
+    \end{itemize}
+    \item \textbf{Weight Initialization:} \textbf{Xavier/Glorot} ($\Var(W) = \frac{2}{n_{\text{in}} + n_{\text{out}}}$) preserves variance for Tanh/Sigmoid; \textbf{He/Kaiming} ($\Var(W) = \frac{2}{n_{\text{in}}}$) accounts for ReLU zeroing half the activations.
+\end{enumerate}
+
+\begin{pyqbox}{VNIT PYQ Corner (2022 Endsem Q3a--b, 2018 Endsem Q1-i, 2018 Sess-II Q1)}
+\textbf{PYQ 1 (2022 Endsem Q3a--b):} \textit{Draw training and validation error curves vs.\ epochs to show ANN termination criteria. How do these curves change if dataset size increases $N$-fold?}\\
+\textbf{Solution:} Training error decreases monotonically with epochs, whereas validation error decreases initially, reaches a minimum $E_{\text{val}}^*$, and then rises due to overfitting; training terminates at $E_{\text{val}}^*$ (early stopping). Increasing dataset size $N$-fold acts as strong regularization: for very large $N$, model capacity becomes harder to overfit, so the \textit{training error} rises slightly while the \textit{validation error} drops and the generalization gap shrinks.\\
+\textbf{PYQ 2 (2018 Sess-II Q1):} \textit{How do we avoid overfitting and local minima in ANNs?}\\
+\textbf{Solution:} Overfitting is mitigated via $L_2$ weight decay, Dropout, Early Stopping, Data Augmentation, and reducing hidden layer size. Local minima/saddle points are mitigated via Momentum/Adam, Xavier/He initialization, mini-batch SGD noise, and multiple random restarts.
+\end{pyqbox}
+
+\section{Optimizer Convergence Curves \& Numerical Adam Trace}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.8cm, height=5.2cm,
+    xlabel={Training Epochs},
+    ylabel={Loss $\mathcal{L}(\theta)$},
+    xmin=0, xmax=50, ymin=0, ymax=2.2,
+    legend pos=north east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlAccent, ultra thick, smooth, domain=0:50, samples=50] {1.9*exp(-0.04*x) + 0.12};
+    \addlegendentry{Vanilla SGD (slow in ravines)}
+    \addplot[color=mlSecondary, ultra thick, smooth, domain=0:50, samples=50] {1.9*exp(-0.09*x) + 0.06};
+    \addlegendentry{SGD + Momentum ($\beta=0.9$)}
+    \addplot[color=mlGreen, ultra thick, smooth, domain=0:50, samples=50] {1.9*exp(-0.17*x) + 0.03};
+    \addlegendentry{Adam / AdamW (adaptive scaling)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Typical Convergence Speed of Vanilla SGD, Momentum, and Adam on Deep Non-Convex Landscapes.}
+\label{fig:optimizer_curves}
+\end{figure}
+
+\begin{exbox}{Two-Step Hand Trace of Adam ($\beta_1=0.9, \beta_2=0.999, \eta=0.1$)}
+Start at $\theta_0 = 2.0$, $m_0 = 0, v_0 = 0, \epsilon = 10^{-8}$, observing gradients $g_1 = 3.0$ and $g_2 = 1.0$:
+\begin{itemize}
+    \item \textbf{Step $t=1$:} $m_1 = 0.1(3.0) = 0.30$, $v_1 = 0.001(9.0) = 0.009$. Bias correction: $\hat{m}_1 = 0.30/0.1 = 3.0$, $\hat{v}_1 = 0.009/0.001 = 9.0$. Update: $\theta_1 = 2.0 - 0.1\frac{3.0}{\sqrt{9.0}} = \mathbf{1.900}$.
+    \item \textbf{Step $t=2$:} $m_2 = 0.9(0.30) + 0.1(1.0) = 0.37$, $v_2 = 0.999(0.009) + 0.001(1.0) = 0.009991$.
+    Bias correction: $\hat{m}_2 = \frac{0.37}{1 - 0.81} = 1.9474$, $\hat{v}_2 = \frac{0.009991}{1 - 0.999^2} = \frac{0.009991}{0.001999} = 4.9980$.
+    Update: $\theta_2 = 1.900 - 0.1\frac{1.9474}{\sqrt{4.9980}} = 1.900 - 0.0871 = \mathbf{1.8129}$.
+\end{itemize}
+Notice how bias correction keeps early step sizes around $\sim \eta$ instead of shrinking near zero!
+\end{exbox}
+
+\subsection{Practical Regularization Checklist for Deep MLPs}
+\begin{enumerate}
+    \item \textbf{Data Augmentation:} Synthetic label-preserving perturbations (crops, flips, Gaussian noise) expand effective dataset support and reduce variance.
+    \item \textbf{Learning Rate Scheduling:} Cosine annealing or step decay shrinks $\eta_t$ late in training to settle cleanly into wide flat minima (which generalize better than sharp minima).
+    \item \textbf{Label Smoothing:} Replaces hard one-hot targets $(0, 1)$ with $( \frac{\epsilon}{K-1}, 1-\epsilon )$, preventing extreme logit growth and improving calibration.
+\end{enumerate}
+
+\section{Python Implementation: Backpropagation \& Adam Step}
+
+\begin{lstlisting}[caption={Chapter 6: Exact 2-2-1 Sigmoid Backpropagation Pass Verification}]
+import numpy as np
+
+sig = lambda z: 1 / (1 + np.exp(-z))
+x = np.array([[0.05], [0.10]])
+y = np.array([[0.90]])
+W1 = np.array([[0.15, 0.20], [0.25, 0.30]])
+b1 = np.array([[0.35], [0.35]])
+W2 = np.array([[0.40, 0.45]])
+b2 = np.array([[0.60]])
+
+# Forward
+a1 = sig(W1 @ x + b1)
+a2 = sig(W2 @ a1 + b2)
+# Backward (matching Example 6.1 exactly!)
+delta2 = (a2 - y) * a2 * (1 - a2)
+delta1 = (W2.T @ delta2) * a1 * (1 - a1)
+eta = 0.5
+W2_new = W2 - eta * (delta2 @ a1.T)
+W1_new = W1 - eta * (delta1 @ x.T)
+print("y_hat:", round(float(a2[0,0]), 4), "W2_new:", np.round(W2_new, 4), "w11_new:", round(float(W1_new[0,0]), 6))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 6 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Always update hidden-layer deltas $\boldsymbol{\delta}^{(l)}$ using the \textbf{old} downstream weights $\mW^{(l+1)}$ before applying gradient updates.
+    \item Sigmoid/Tanh saturate ($\sigma' \le 0.25$), causing vanishing gradients; use \textbf{ReLU/GELU}, \textbf{He/Xavier initialization}, and \textbf{BatchNorm/LayerNorm}.
+    \item \textbf{Adam} combines Momentum ($\beta_1$) and RMSProp ($\beta_2$) with bias correction $1/(1-\beta^t)$; \textbf{AdamW} decouples $L_2$ weight decay.
+    \item Counter overfitting in ANNs via \textbf{Early Stopping} (minimum validation loss), \textbf{Dropout}, and \textbf{$L_2$ Weight Decay}.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Symmetry Breaking, Saddle Points, and Double Descent}
+
+\begin{enumerate}
+    \item \textbf{Why Zero Initialization Fails in MLPs:} If all weights $\mW^{(l)}$ are initialized to $0$ (or any identical constant $c$), every neuron in hidden layer $l$ computes the exact same activation and receives the exact same backprop gradient forever (\textbf{symmetry trap}), reducing a 1,000-neuron hidden layer to the expressiveness of 1 neuron! Random symmetry-breaking initialization is mandatory (biases may be $0$).
+    \item \textbf{Saddle Points vs.\ Local Minima:} In high-dimensional neural loss landscapes ($10^6\text{--}10^{11}$ parameters), true local minima with all positive Hessian eigenvalues are exponentially rare at high loss; nearly all zero-gradient plateaus are \textbf{saddle points} (mixed positive/negative curvature), which mini-batch SGD noise and Momentum escape readily.
+    \item \textbf{Adam vs.\ SGD+Momentum Generalization:} While Adam converges faster early in training, SGD with Momentum + Cosine LR Decay often achieves slightly better test generalization on image classification (ResNets), whereas AdamW dominates Transformer/LLM training due to heavy parameter-scale heterogeneity across attention and embeddings.
+    \item \textbf{Finite-Difference Gradient Checking:} To debug custom backpropagation implementations, verify analytical $\frac{\partial \calL}{\partial w}$ against centered finite differences $\frac{\calL(w+\epsilon)-\calL(w-\epsilon)}{2\epsilon}$ ($\epsilon = 10^{-5}$), expecting relative error $< 10^{-7}$.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{6.\arabic*}]
+    \item Design an explicit 2--2--1 MLP with step threshold activations that computes $x_1 \oplus x_2$ (\texttt{XOR}).
+    \item Derive the simplified output delta $\boldsymbol{\delta}^{(L)} = \hat{\vy} - \vy$ for a Softmax output layer trained with Cross-Entropy loss.
+    \item Explain mathematically why Sigmoid activations suffer from vanishing gradients in a 10-layer network, recalling $\max_z \sigma'(z) = 0.25$.
+    \item Perform one step of Adam ($\beta_1=0.9, \beta_2=0.999, \eta=0.1, \epsilon=10^{-8}$) starting from $\theta_0 = 1.0, m_0=0, v_0=0$ given gradient $g_1 = 2.0$.
+    \item Contrast Batch Normalization and Layer Normalization with respect to mini-batch dependence and inference-time behavior.
+    \item Explain why He/Kaiming initialization uses variance $2/n_{\text{in}}$ for ReLU layers whereas Xavier/Glorot uses $2/(n_{\text{in}} + n_{\text{out}})$ for Tanh.
+    \item Show why inverted Dropout scales surviving activations by $1/(1-p)$ during training rather than scaling weights at inference time.
+\end{enumerate}

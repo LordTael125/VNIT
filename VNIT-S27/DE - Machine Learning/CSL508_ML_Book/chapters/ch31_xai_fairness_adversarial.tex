@@ -1,0 +1,156 @@
+% ==============================================================================
+% Chapter 31: Explainable AI (XAI), Fairness, Adversarial ML & Privacy
+% ==============================================================================
+\chapter{Explainable AI, Algorithmic Fairness, Adversarial Robustness, and Privacy}
+\label{ch:xai_fairness_adversarial}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modern ML Systems | CO2, CO4, CO5)}
+\textbf{Topics Covered:} Post-hoc local vs.\ global interpretability; \textbf{\texttt{LIME}} local surrogate optimization; \textbf{Shapley Values \& \texttt{SHAP}} cooperative game axioms (Efficiency, Symmetry, Dummy, Additivity); Algorithmic Fairness (Demographic Parity, Equalized Odds, Equal Opportunity, Impossibility Theorem); \textbf{Adversarial Attacks} (\texttt{FGSM}, \texttt{PGD}, Adversarial Training); \textbf{Differential Privacy (\texttt{DP-SGD})}.\\
+\textbf{Learning Outcomes:} Compute exact Shapley feature attributions on small coalitions, verify fairness metric trade-offs, generate FGSM adversarial perturbations, and explain DP-SGD gradient clipping + Gaussian noise.
+\end{notebox}
+
+\section{Explainable AI (XAI): LIME and Shapley / SHAP}
+
+Black-box ensembles and deep networks achieve high accuracy but require transparency in credit scoring, clinical triage, and criminal justice.
+\begin{itemize}
+    \item \textbf{LIME (Ribeiro et al., 2016):} Explains a single prediction $f(\vx)$ locally by perturbing $\vx$ into neighborhood samples $\vz'$, weighting them by proximity $\pi_{\vx}(\vz)$, and fitting an interpretable sparse linear surrogate $g \in G$:
+    \[
+    \xi(\vx) = \argmin_{g \in G} \;\; \calL\bigl(f, g, \pi_{\vx}\bigr) + \Omega(g).
+    \]
+    \item \textbf{Shapley Values (Cooperative Game Theory) \& SHAP (Lundberg \& Lee, 2017):} Treats features $F = \{1,\dots,d\}$ as players collaborating to produce prediction $f(\vx)$. Feature $i$'s Shapley attribution $\phi_i$ averages its marginal contribution across all $d!$ feature subsets $S \subseteq F \setminus \{i\}$:
+    \[
+    \phi_i(f, \vx) = \sum_{S \subseteq F \setminus \{i\}} \frac{|S|!\,(d - |S| - 1)!}{d!} \Bigl[ f_{S \cup \{i\}}(\vx_{S \cup \{i\}}) - f_S(\vx_S) \Bigr].
+    \]
+    SHAP uniquely satisfies four axioms: \textbf{Local Accuracy (Efficiency)} ($\phi_0 + \sum_{i=1}^d \phi_i = f(\vx)$), \textbf{Missingness / Dummy}, \textbf{Symmetry}, and \textbf{Consistency / Additivity}. TreeSHAP computes exact values for tree ensembles in polynomial time!
+\end{itemize}
+
+\begin{exbox}{Hand Calculation: Exact 2-Feature Shapley Values}
+Suppose $f(x_1, x_2)$ has baseline expectation $\E[f] = v(\varnothing) = 10$, single-feature expectations $v(\{1\}) = 14$, $v(\{2\}) = 12$, and full prediction $v(\{1,2\}) = 20$.
+For $d = 2$, weights are $\frac{0!1!}{2!} = 0.5$ and $\frac{1!0!}{2!} = 0.5$:
+\begin{align*}
+\phi_1 &= 0.5\bigl[v(\{1\}) - v(\varnothing)\bigr] + 0.5\bigl[v(\{1,2\}) - v(\{2\})\bigr] = 0.5(4) + 0.5(8) = \mathbf{6.0}, \\
+\phi_2 &= 0.5\bigl[v(\{2\}) - v(\varnothing)\bigr] + 0.5\bigl[v(\{1,2\}) - v(\{1\})\bigr] = 0.5(2) + 0.5(6) = \mathbf{4.0}.
+\end{align*}
+Efficiency check: $v(\varnothing) + \phi_1 + \phi_2 = 10 + 6 + 4 = 20 = v(\{1,2\})$!
+\end{exbox}
+
+\begin{exbox}{Hand Calculation: 3-Feature Exact Shapley Table ($3! = 6$ Permutations)}
+Let $v(\varnothing)=0$, $v(\{1\})=2$, $v(\{2\})=1$, $v(\{3\})=1$, $v(\{1,2\})=5$, $v(\{1,3\})=4$, $v(\{2,3\})=2$, and $v(\{1,2,3\})=9$. Marginal contributions across all $6$ arrival orderings:
+\begin{center}
+\small
+\begin{tabular}{cccc}
+\toprule
+Permutation Order & $\Delta_1$ (Feature 1) & $\Delta_2$ (Feature 2) & $\Delta_3$ (Feature 3) \\
+\midrule
+$(1, 2, 3)$ & $2 - 0 = 2$ & $5 - 2 = 3$ & $9 - 5 = 4$ \\
+$(1, 3, 2)$ & $2 - 0 = 2$ & $9 - 4 = 5$ & $4 - 2 = 2$ \\
+$(2, 1, 3)$ & $5 - 1 = 4$ & $1 - 0 = 1$ & $9 - 5 = 4$ \\
+$(2, 3, 1)$ & $9 - 2 = 7$ & $1 - 0 = 1$ & $2 - 1 = 1$ \\
+$(3, 1, 2)$ & $4 - 1 = 3$ & $9 - 4 = 5$ & $1 - 0 = 1$ \\
+$(3, 2, 1)$ & $9 - 2 = 7$ & $2 - 1 = 1$ & $1 - 0 = 1$ \\
+\midrule
+\textbf{Shapley Average} & $\mathbf{25/6 = 4.17}$ & $\mathbf{16/6 = 2.67}$ & $\mathbf{13/6 = 2.17}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Efficiency verified: $4.167 + 2.667 + 2.167 = \mathbf{9.00} = v(\{1,2,3\}) - v(\varnothing)$.
+\end{exbox}
+
+\section{Algorithmic Fairness Metrics and Impossibility}
+
+Let $A \in \{0, 1\}$ denote a protected attribute (e.g., gender or race), $Y \in \{0,1\}$ the true outcome, and $\hat{Y} \in \{0,1\}$ the prediction:
+\begin{enumerate}
+    \item \textbf{Demographic Parity (Statistical Parity):} $\Pr(\hat{Y}=1 \mid A=0) = \Pr(\hat{Y}=1 \mid A=1)$ (independent of $Y$).
+    \item \textbf{Equal Opportunity:} $\Pr(\hat{Y}=1 \mid Y=1, A=0) = \Pr(\hat{Y}=1 \mid Y=1, A=1)$ (equal True Positive Rates).
+    \item \textbf{Equalized Odds:} Both TPR and FPR match across groups: $\hat{Y} \perp A \mid Y$.
+    \item \textbf{Chouldechova / Kleinberg Impossibility Theorem:} Whenever base rates differ ($\Pr(Y=1\mid A=0) \neq \Pr(Y=1\mid A=1)$) and predictions are imperfect, no classifier can simultaneously satisfy Calibration, Equalized Odds (FPR/TPR parity), and Predictive Parity (PPV parity)!
+\end{enumerate}
+
+\section{Adversarial Attacks and Differential Privacy (DP-SGD)}
+
+\begin{itemize}
+    \item \textbf{Adversarial Examples (Szegedy / Goodfellow):} Imperceptible $L_\infty$-bounded perturbations $\|\boldsymbol{\delta}\|_\infty \le \epsilon$ cause confident misclassification. The \textbf{Fast Gradient Sign Method (FGSM)} takes one step along the loss sign:
+    \[
+    \vx_{\text{adv}} = \vx + \epsilon \cdot \sign\bigl(\nabla_{\vx} \calL(\vtheta, \vx, y)\bigr).
+    \]
+    \textbf{Projected Gradient Descent (PGD)} iterates $k$ smaller steps $\alpha$ projecting back onto the $\epsilon$-ball. \textbf{Adversarial Training} (Madry et al.) solves the saddle-point min-max objective:
+\[\min_{\theta} \E\bigl[\max_{\|\delta\|_\infty \le \epsilon} \calL(\theta, \vx+\delta, y)\bigr].\]
+    \item \textbf{Differential Privacy (\texttt{DP-SGD} --- Abadi et al., 2016):} A randomized algorithm $\mathcal{M}$ is $(\varepsilon, \delta)$-differentially private if adding or removing any single training record changes output distribution probabilities by at most factor $e^\varepsilon$ (plus additive $\delta$). \textbf{DP-SGD} enforces this guarantee in two steps: (1) \textbf{clipping} every per-sample gradient $\mathbf{g}_i$ to maximum $L_2$-norm $C$, $\bar{\mathbf{g}}_i = \mathbf{g}_i / \max(1, \|\mathbf{g}_i\|_2/C)$, and (2) adding calibrated Gaussian noise $\mathcal{N}(0, \sigma^2 C^2 \mathbf{I})$ before averaging, tracking cumulative privacy loss via the Moments Accountant.
+\end{itemize}
+
+\section{Worked Trace: DP-SGD Gradient Clipping \& Fairness Audit}
+
+\begin{exbox}{Hand Calculation: DP-SGD Clipping \& Equalized Odds Audit}
+\textbf{Part A (DP-SGD Per-Sample Clipping, $C = 1.0$, batch $B=2$):}
+Suppose sample 1 has gradient $\mathbf{g}_1 = [0.6, 0.8]^T$ ($\|\mathbf{g}_1\|_2 = 1.0 \le C \implies$ unchanged $\bar{\mathbf{g}}_1 = [0.6, 0.8]^T$), while outlier sample 2 has $\mathbf{g}_2 = [3.0, 4.0]^T$ ($\|\mathbf{g}_2\|_2 = 5.0 > C \implies$ scaled down to $\bar{\mathbf{g}}_2 = \frac{1.0}{5.0}[3.0, 4.0]^T = [0.6, 0.8]^T$). Averaging and adding $\boldsymbol{\xi} \sim \mathcal{N}(0, \sigma^2 C^2 \mathbf{I})$ strictly bounds any single user's influence to $C/B = 0.5$!
+
+\textbf{Part B (Fairness Audit):} Group $A=0$ has $TP=40, FN=10, FP=5, TN=45$ ($\mathrm{TPR}_0 = 80\%$, $\mathrm{FPR}_0 = 10\%$). Group $A=1$ has $TP=30, FN=20, FP=15, TN=35$ ($\mathrm{TPR}_1 = 60\%$, $\mathrm{FPR}_1 = 30\%$). Both Equal Opportunity ($80\% \neq 60\%$) and Equalized Odds ($10\% \neq 30\%$) are violated!
+\end{exbox}
+
+\section{Trustworthy AI Triad: Explainability, Fairness, and Privacy}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkblue, minimum width=3.1cm] (xai) {\textbf{Explainability (XAI)}\\LIME local linear,\\SHAP cooperative axioms};
+    \node[blkgreen, right=1.0cm of xai, minimum width=3.2cm] (fair) {\textbf{Algorithmic Fairness}\\Demographic Parity,\\Equalized Odds};
+    \node[blkred, right=1.0cm of fair, minimum width=3.2cm] (sec) {\textbf{Robustness \& Privacy}\\FGSM / PGD Adv.\ Train,\\DP-SGD $(\varepsilon, \delta)$};
+    \draw[arr] (xai) -- (fair);
+    \draw[arr] (fair) -- (sec);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three Pillars of Trustworthy and Responsible Machine Learning Systems.}
+\label{fig:trustworthy_ml}
+\end{figure}
+
+\section{Python Implementation: FGSM Attack \& Exact Shapley Auditor}
+
+\begin{lstlisting}[caption={Chapter 31: PyTorch FGSM Adversarial Example Generation and DP-SGD Clipping}]
+import torch
+import torch.nn as nn
+
+# 1. Single-Step FGSM Perturbation
+model = nn.Sequential(nn.Linear(2, 4), nn.ReLU(), nn.Linear(4, 2))
+x = torch.tensor([[0.5, 0.2]], requires_grad=True)
+y = torch.tensor([0])
+loss = nn.CrossEntropyLoss()(model(x), y)
+loss.backward()
+eps = 0.1
+x_adv = x + eps * x.grad.sign()
+print("Clean:", x.data.numpy(), "FGSM Adv:", x_adv.detach().numpy())
+
+# 2. DP-SGD Per-Sample Gradient Norm Clipping
+def clip_grad(g, C=1.0):
+    norm = torch.linalg.norm(g)
+    return g / max(1.0, float(norm) / C)
+print("Clipped [3, 4] at C=1:", clip_grad(torch.tensor([3.0, 4.0]), C=1.0).tolist())
+\end{lstlisting}
+
+\begin{notebox}{Chapter 31 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{LIME} fits sparse local linear surrogates per instance; \textbf{SHAP} computes unique cooperative-game Shapley values satisfying efficiency, symmetry, dummy, and additivity.
+    \item \textbf{Chouldechova's Impossibility Theorem:} Calibration, Equalized Odds, and Predictive Parity cannot all hold simultaneously when base rates differ.
+    \item \textbf{FGSM} perturbs inputs by $\epsilon \sign(\nabla_{\vx}\calL)$; \textbf{PGD Adversarial Training} optimizes the min-max robust objective.
+    \item \textbf{DP-SGD} guarantees $(\varepsilon, \delta)$-privacy via per-sample gradient clipping ($C$) plus calibrated Gaussian noise.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Gradient Obfuscation, Membership Inference, and SHAP Pitfalls}
+
+\begin{enumerate}
+    \item \textbf{Obfuscated Gradients vs.\ True Adversarial Robustness (Athalye et al., 2018):} Many proposed defenses merely mask or shatter gradients ($\nabla_{\vx}\calL \approx 0$) so single-step FGSM fails, yet fail catastrophically against \textbf{Black-Box Transfer Attacks} or \textbf{BPDA (Backward Pass Differentiable Approximation)}. Always evaluate defenses using strong multi-step PGD + AutoAttack suites.
+    \item \textbf{Membership Inference \& Memorization Attacks:} Overfitted models assign noticeably lower loss/entropy to training records than unseen test records, allowing attackers to infer whether a specific patient's record belonged to the training cohort! Regularization and DP-SGD directly bound membership advantage $\le e^\varepsilon - 1$.
+    \item \textbf{Interventional vs.\ Observational SHAP:} Permuting correlated features independently in KernelSHAP evaluates impossible out-of-manifold combinations (e.g., \texttt{Age=5, Income=\$200K}); TreeSHAP offers both path-dependent observational and interventional background conditioning.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{31.\arabic*}]
+    \item Compute exact Shapley values for $d=3$ features with $v(\varnothing)=0$, $v(\{1\})=2$, $v(\{2\})=1$, $v(\{3\})=1$, $v(\{1,2\})=5$, $v(\{1,3\})=4$, $v(\{2,3\})=2$, $v(\{1,2,3\})=9$.
+    \item Explain why simply removing protected column $A$ (``fairness through unawareness'') fails to eliminate bias when correlated proxies (e.g., ZIP code) exist.
+    \item Perform one FGSM update ($\epsilon = 0.1$) on $\vx = [0.5, 0.2]^T$ given $\nabla_{\vx}\calL = [-0.8, +0.02]^T$.
+    \item Explain why per-sample gradient clipping is essential before adding Gaussian noise in DP-SGD.
+    \item Contrast LIME and SHAP on stability across random runs and theoretical axiomatic guarantees.
+    \item Explain the difference between \textbf{targeted} and \textbf{untargeted} PGD adversarial attacks.
+    \item State the three fairness criteria in Chouldechova's Impossibility Theorem and explain when all three can hold simultaneously.
+\end{enumerate}

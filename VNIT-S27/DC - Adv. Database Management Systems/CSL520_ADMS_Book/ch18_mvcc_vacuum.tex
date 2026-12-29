@@ -1,0 +1,159 @@
+% ==============================================================================
+% CHAPTER 18: MVCC INTERNALS, POSTGRESQL HOT UPDATES & VACUUM ARCHITECTURE
+% ==============================================================================
+\chapter{MVCC Storage Internals, HOT Updates \& \texttt{VACUUM} Architecture}
+\label{ch:mvcc_vacuum}
+
+While Chapter~4 introduced MVCC logically, the \textit{physical} placement of tuple versions fundamentally determines OLTP update speed, index write amplification, and operational stability. Engines choose among \textbf{Append-Only (PostgreSQL)}, \textbf{Time-Travel Delta Stores (MySQL InnoDB / Oracle Undo)}, and \textbf{In-Place Delta Chains (Hekaton)}—each demanding distinct garbage-collection machinery such as PostgreSQL's \textbf{\texttt{VACUUM}} and \textbf{HOT Updates}.
+
+\section{Physical MVCC Versioning Architectures Compared}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    % Append-Only
+    \node[blkblue, minimum width=3.6cm] (pg1) {\textbf{PostgreSQL (Append-Only)}\\Heap Page: \texttt{v1 (xmin=10, xmax=25)}\\$\to$ \texttt{v2 (xmin=25, xmax=0)}};
+    \node[blkamber, below=0.55cm of pg1, minimum width=3.6cm] (pgidx) {All Secondary Indexes\\Must Point to Both \texttt{v1} \& \texttt{v2}\\Unless \textbf{HOT} Applies!};
+
+    % Delta Store (InnoDB)
+    \node[blkgreen, right=1.6cm of pg1, minimum width=3.8cm] (inno) {\textbf{InnoDB / Oracle (In-Place + Rollback)}\\Clustered Heap Holds Latest \texttt{v2}\\ \texttt{roll\_ptr} $\to$ Undo Segment (\texttt{v1})};
+    \node[blkpurple, below=0.55cm of inno, minimum width=3.8cm] (innoidx) {Secondary Indexes Point\\to Stable PK Only (Zero Index\\Churn on Non-Key Updates!)};
+
+    \draw[arr] (pg1)--(pgidx); \draw[arr] (inno)--(innoidx);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Physical MVCC Storage Trade-Off: PostgreSQL Append-Only Heap vs. InnoDB In-Place Clustered + Undo Rollback Segment.}
+\label{fig:ch18_mvcc_phys}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.3cm} X X}
+\toprule
+MVCC Storage Design & Primary Advantage & Operational Weak Point \\
+\midrule
+Append-Only (PostgreSQL) & Instant \texttt{ROLLBACK} (never undo in-place); old versions stay in heap for readers. & \textbf{Write Amplification on Indexes} + Table Bloat requiring background \texttt{VACUUM}. \\
+Rollback / Undo Segment (Oracle, MySQL InnoDB) & Zero secondary-index updates on non-indexed column edits; newest data stays compact. & Expensive \texttt{ROLLBACK} if a huge txn aborts; long-running readers hit \texttt{ORA-01555} / Undo Purge lag. \\
+Time-Travel Table (SQL Server / HyPer) & Separates hot current table from cold historical delta buffer. & Extra copy overhead moving old versions out of main table. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Physical MVCC Version Storage Architectures.}
+\label{tab:ch18_mvcc}
+\end{table}
+
+\section{PostgreSQL Tuple Visibility, \texttt{xmin}/\texttt{xmax} \& HOT Updates}
+
+Every PostgreSQL heap tuple carries a 23-byte header containing:
+\begin{itemize}
+    \item \texttt{xmin}: Transaction ID (\texttt{xid}) that inserted this version.
+    \item \texttt{xmax}: \texttt{xid} that deleted or updated this version ($0$ if live).
+    \item \texttt{ctid}: Physical \texttt{(PageID, SlotNo)} pointing forward to the newer tuple version on an \texttt{UPDATE}.
+\end{itemize}
+When transaction $T$ scans with a \textbf{Snapshot} $(\texttt{xmin\_snap}, \texttt{xmax\_snap}, \texttt{active\_xips})$, tuple version $v$ is visible to $T$ iff $v.\texttt{xmin}$ committed before $T$'s snapshot and $v.\texttt{xmax}$ is either $0$, aborted, or not yet committed in $T$'s snapshot.
+
+\subsection{Heap-Only Tuple (HOT) Updates: Eliminating Index Write Amplification}
+Without optimization, updating a single non-indexed column (e.g., \texttt{last\_login}) on a table with 6 B+ Tree indexes appends a new heap tuple at a new \texttt{ctid} and forces \textbf{all 6 B+ Tree indexes} to insert new pointers! PostgreSQL's \textbf{HOT (Heap-Only Tuple)} optimization eliminates this index churn when two conditions hold:
+\begin{enumerate}
+    \item \textbf{No indexed column changed} during the \texttt{UPDATE}.
+    \item The \textbf{same 8\,KB heap page} has enough free space to hold the new tuple version $v_{\text{new}}$ (tuned via \texttt{fillfactor = 80}).
+\end{enumerate}
+Under HOT, all indexes continue pointing solely to $v_{\text{old}}$'s slot, while $v_{\text{old}}$ chains internally inside the same page to $v_{\text{new}}$ via \texttt{ctid}. Later, opportunistic single-page pruning collapses $v_{\text{old}} \to v_{\text{new}}$ into a tiny line-pointer redirect without waiting for full-table \texttt{VACUUM}!
+
+\section{\texttt{VACUUM}, Dead Tuples, Visibility Maps \& XID Wraparound}
+
+Because PostgreSQL never overwrites dead tuple versions in-place, frequent \texttt{UPDATE}/\texttt{DELETE} workloads accumulate \textbf{Dead Tuples} (\textbf{Bloat}) that degrade sequential scans and B+ Tree density. The background \textbf{\texttt{AUTOVACUUM}} daemon executes four steps:
+\begin{algobox}{PostgreSQL \texttt{VACUUM} Four-Stage Execution Cycle}
+\begin{enumerate}
+    \item \textbf{Compute Global Horizon (\texttt{OldestXmin}):} Find the oldest active transaction or snapshot across all backends (including replication slots!). Any dead tuple with $\texttt{xmax} < \texttt{OldestXmin}$ is invisible to all future queries.
+    \item \textbf{Heap Scan (Pass 1):} Collect \texttt{ctid}s of dead tuples into maintenance RAM.
+    \item \textbf{Index Cleanup:} Scan every index on the table and delete entries pointing to collected dead \texttt{ctid}s.
+    \item \textbf{Heap Reclaim \& Map Update:} Mark dead heap slots as reusable in the \textbf{Free Space Map (FSM)}, update the \textbf{Visibility Map (VM)} bit (\texttt{all-visible}) if all remaining tuples on the page are visible to everyone, and truncate trailing empty pages.
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{Transaction ID (XID) Wraparound Outage \& Long-Running Read Locks}
+PostgreSQL assigns transactions 32-bit unsigned \texttt{xid}s ($2^{32} \approx 4.29\text{ billion}$) compared via modular arithmetic ($2^{31}$ past vs. $2^{31}$ future). If a table's oldest unfrozen tuple ages past $2\text{ billion}$ transactions without \texttt{VACUUM FREEZE} marking it permanently visible (\texttt{HEAP\_XMIN\_FROZEN}), modular comparison flips and historical data would suddenly appear to be ``in the future'' (invisible)! To prevent data loss, PostgreSQL \textbf{shuts down all writes} at \texttt{autovacuum\_freeze\_max\_age} until emergency \texttt{VACUUM} completes. Equally dangerous: a forgotten \texttt{IDLE IN TRANSACTION} reporting query pins \texttt{OldestXmin} indefinitely, blocking \texttt{VACUUM} across the entire cluster!
+\end{pitfallbox}
+
+\begin{examplebox}{Quantifying Table Bloat \& \texttt{fillfactor} Tuning for Update-Heavy OLTP}
+Suppose an \texttt{Accounts} table receives $5{,}000\text{ updates/sec}$ on a non-indexed \texttt{balance} column across 10M rows ($100\text{ B}$/row $\approx 1\text{ GB}$ base size):
+\begin{itemize}
+    \item With default \texttt{fillfactor = 100}, every page fills completely on initial load; updates spill new versions onto new pages, breaking HOT and forcing $3\times$ secondary-index writes plus $1.8\text{ GB/min}$ of dead bloat!
+    \item Setting \texttt{ALTER TABLE Accounts SET (fillfactor = 75)} reserves $25\%$ headroom per 8\,KB page for HOT chains—raising HOT update ratio from $5\%$ to $\mathbf{>98\%}$, eliminating secondary index bloat, and cutting WAL + IOPS by $65\%$!
+\end{itemize}
+\end{examplebox}
+
+\section{PostgreSQL Visibility Map, Index-Only Scans \& Vacuum Freeze Mechanics}
+
+Every PostgreSQL heap file has two small companion forks alongside the main relation file:
+\begin{itemize}
+    \item \textbf{Free Space Map (\texttt{\_fsm}):} A 1-byte-per-page hierarchical tree enabling $\bigO(1)$ free-slot discovery on \texttt{INSERT} without scanning full pages.
+    \item \textbf{Visibility Map (\texttt{\_vm}):} Stores \textbf{2 bits per 8\,KB heap page} ($1\text{ MB}$ covers a $32\text{ GB}$ table!):
+    \begin{enumerate}
+        \item \texttt{all\_visible}: Set by \texttt{VACUUM} when every live tuple on the page is visible to \textit{all} active and future transactions ($\texttt{xmin} < \texttt{OldestXmin}$). Enables \textbf{Index-Only Scans} to skip heap page fetches entirely!
+        \item \texttt{all\_frozen}: Set when every tuple's \texttt{xmin} is marked \texttt{HEAP\_XMIN\_FROZEN}. Subsequent \texttt{VACUUM FREEZE} passes skip the page completely—eliminating full-table anti-wraparound I/O storms on static historical partitions!
+    \end{enumerate}
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=2.8cm] (idx) {\textbf{B+ Tree Covering Index}\\Matches \texttt{dept\_id = 10}\\Finds \texttt{ctid = (42, 3)}};
+    \node[blkamber, right=0.9cm of idx, minimum width=3.1cm] (vm) {\textbf{Check Visibility Map}\\Is Page 42 \texttt{all\_visible}?};
+    \node[blkgreen, right=0.9cm of vm, yshift=0.55cm, minimum width=2.9cm] (hit) {\textbf{YES (0 Heap I/O!)}\\Return Tuple Directly\\from Index Leaf!};
+    \node[blkred, right=0.9cm of vm, yshift=-0.55cm, minimum width=2.9cm] (miss) {\textbf{NO (Heap Fetch)}\\Read Heap Page 42\\Verify \texttt{xmin}/\texttt{xmax}};
+    \draw[arr] (idx)--(vm);
+    \draw[arr] (vm.east) |- (hit.west);
+    \draw[darr] (vm.east) |- (miss.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PostgreSQL Index-Only Scan Fast Path Accelerated by Visibility Map (\texttt{\_vm}) Bits.}
+\label{fig:ch18_vm_ios}
+\end{figure}
+
+\subsection{MySQL InnoDB Purge Thread \& Oracle \texttt{ORA-01555} Snapshot Too Old}
+In Undo-segment MVCC engines (InnoDB / Oracle), uncommitted or long-running \texttt{REPEATABLE READ} transactions prevent the background \textbf{Purge Thread} from recycling old Undo records. In InnoDB, if the \textbf{History List Length} grows into millions during a long backup/analytics dump, secondary index and primary lookups slow down traversing long rollback-pointer chains; in Oracle, overwriting recycled undo before a long query finishes triggers the infamous \texttt{ORA-01555: snapshot too old} error!
+
+\section{PostgreSQL \texttt{pg\_repack}, Autovacuum Cost Limits \& MultiXact Wraparound}
+
+Standard \texttt{VACUUM} frees internal dead slots for future inserts \textit{without} shrinking the physical file size back to the OS (unless trailing pages are 100\% empty). Reclaiming gigabytes of bloated disk space requires \texttt{VACUUM FULL}, which takes an unacceptable table-wide \texttt{ACCESS EXCLUSIVE} lock blocking all reads and writes for hours! Production DBAs resolve severe bloat online using \textbf{\texttt{pg\_repack}}:
+\begin{algobox}{Zero-Downtime Online Compaction (\texttt{pg\_repack})}
+\begin{enumerate}
+    \item Acquire a brief lock to create a shadow empty table + a DML trigger logging concurrent \texttt{INSERT}/\texttt{UPDATE}/\texttt{DELETE} deltas.
+    \item Bulk-copy all live tuples compactly into the shadow table and rebuild B+ Tree indexes sequentially (at $90\%$ fillfactor!).
+    \item Replay logged DML deltas in batches until caught up, then swap catalog \texttt{relfilenode} pointers atomically under a sub-second lock!
+\end{enumerate}
+\end{algobox}
+Additionally, PostgreSQL throttles \texttt{AUTOVACUUM} I/O via \texttt{autovacuum\_vacuum\_cost\_limit} (default 200 credits) so background cleanup never starves foreground OLTP queries---though on ultra-fast NVMe servers with high churn, raising cost limit to $2{,}000\text{--}5{,}000$ prevents dead-tuple accumulation from outpacing cleanup!
+
+\subsection{PostgreSQL Transaction ID Commit Log (\texttt{pg\_xact} / CLOG) \& Hint Bits}
+How does a reader checking tuple header \texttt{xmin = 42091} know whether transaction $42091$ committed or aborted without reading the entire WAL? PostgreSQL maintains the \textbf{Commit Log (\texttt{pg\_xact})}, storing 2 bits per transaction ID (\texttt{IN\_PROGRESS}, \texttt{COMMITTED}, \texttt{ABORTED}, \texttt{SUB\_COMMITTED}). The \emph{very first} reader that inspects a tuple and checks \texttt{pg\_xact} sets a cached \textbf{Hint Bit} (\texttt{HEAP\_XMIN\_COMMITTED}) directly inside the heap tuple's header on the buffer page—so every subsequent reader checks tuple visibility in 1 CPU instruction without touching \texttt{pg\_xact} locks!
+
+\begin{examplebox}{Sizing \texttt{autovacuum\_vacuum\_scale\_factor} on a 500M-Row Table}
+By default, PostgreSQL triggers \texttt{AUTOVACUUM} when dead tuples exceed $50 + 0.20 \times n_{\text{live}}$:
+\begin{itemize}
+    \item On a tiny $10{,}000$-row table, cleanup fires every $2{,}050$ updates (healthy).
+    \item On a massive $500{,}000{,}000$-row table, $20\% = \mathbf{100{,}000{,}000}$ dead tuples must accumulate before \texttt{AUTOVACUUM} even starts—creating gigabytes of bloat and hours of sudden I/O storm!
+    \item \textbf{Fix:} Set table-level \texttt{autovacuum\_vacuum\_scale\_factor = 0.01} (or \texttt{0.0} with \texttt{autovacuum\_vacuum\_threshold = 500000}) so \texttt{VACUUM} runs predictably in small frequent sweeps!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 18 Practice Exercises}
+\begin{enumerate}
+    \item Compare PostgreSQL Append-Only MVCC vs. MySQL InnoDB Rollback Segments regarding \texttt{ROLLBACK} cost and secondary index write amplification.
+    \item State the two strict requirements for a PostgreSQL HOT Update and explain why changing \texttt{fillfactor} from $100$ to $80$ helps update-heavy tables.
+    \item Why can an abandoned \texttt{BEGIN; SELECT ...} session left \texttt{IDLE IN TRANSACTION} cause rapid table bloat even when \texttt{AUTOVACUUM} is running?
+    \item Explain 32-bit XID Wraparound and the exact role of \texttt{VACUUM FREEZE} and the Visibility Map (\texttt{all-frozen} bit).
+\end{enumerate}
+
+\begin{summarybox}{Chapter 18 Key Takeaways}
+\begin{itemize}
+    \item Append-only MVCC enables instant aborts at the cost of dead-tuple bloat, whereas Undo-segment MVCC keeps live pages compact at the cost of expensive rollbacks.
+    \item PostgreSQL HOT updates bypass all secondary index updates when indexed columns are untouched and space remains on the same 8\,KB page.
+    \item \texttt{AUTOVACUUM} reclaims dead tuples below \texttt{OldestXmin}, updates FSM/VM maps for Index-Only Scans, and freezes old XIDs to prevent wraparound downtime.
+\end{itemize}
+\end{summarybox}

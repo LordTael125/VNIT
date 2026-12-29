@@ -1,0 +1,178 @@
+% ==============================================================================
+% ch24_dcn_topologies.tex
+% ==============================================================================
+\chapter{Data Center Network (DCN) Architecture \& Topologies}
+\label{ch:ch24}
+
+\begin{objbox}{CO3, CO4 --- Clos Fat-Tree, Leaf-Spine, BCube/DCell, Hedera \& Incast}
+\begin{itemize}
+    \item Diagnose oversubscription and single-point failures in legacy 3-tier tree data centers.
+    \item Derive exact host counts, switch counts, and non-blocking bisection bandwidth for \textbf{$k$-ary Fat-Tree} (Clos) and \textbf{Leaf-Spine} fabrics (VNIT 2023 Endsem Q6c).
+    \item Compare switch-centric (\textbf{Fat-Tree}, \textbf{VL2}) vs.\ server-centric (\textbf{DCell}, \textbf{BCube}) topologies quantitatively.
+    \item Solve \textbf{ECMP hash collisions} via \textbf{Hedera} centralized elephant scheduling, and mitigate \textbf{TCP Incast} and \textbf{RoCEv2 PFC deadlocks}.
+\end{itemize}
+\end{objbox}
+
+\section{From Legacy 3-Tier Trees to Non-Blocking Clos Fabrics}
+\label{sec:ch24_clos}
+
+Traditional enterprise data centers arranged switches in a 3-tier tree (Access $\to$ Aggregation $\to$ Core) using Spanning Tree Protocol (STP), which blocked redundant links and forced massive \textbf{$10:1$ to $80:1$ oversubscription} near the core. Modern cloud workloads (MapReduce, microservice RPCs, distributed AI training) are dominated by \textbf{East--West} server-to-server traffic rather than North--South user traffic, demanding \textbf{1:1 full bisection bandwidth} built cheaply from uniform commodity $k$-port merchant-silicon switches!
+
+\subsection{The $k$-ary Fat-Tree (Al-Fares et al., SIGCOMM 2008)}
+Built from identical $k$-port switches (where $k$ is even), a $k$-ary Fat-Tree organizes switches into $k$ \textbf{Pods} plus a Core layer:
+\begin{itemize}
+    \item \textbf{Core Switches:} $(k/2)^2$ switches, each connecting to one Aggregation switch in every one of the $k$ Pods.
+    \item \textbf{Per Pod ($k$ Pods total):} $k/2$ Aggregation switches and $k/2$ Edge (ToR) switches forming a complete $K_{k/2, k/2}$ bipartite mesh.
+    \item \textbf{Hosts:} Each Edge switch uses $k/2$ ports down to servers and $k/2$ ports up to Aggregation switches $\Rightarrow$ $\frac{k}{2} \times \frac{k}{2} = \frac{k^2}{4}$ servers per Pod, or \textbf{$\frac{k^3}{4}$ total servers}!
+    \item \textbf{Total Switches:} $k \cdot k + (k/2)^2 = \frac{5}{4}k^2$ identical $k$-port switches providing \textbf{1:1 non-blocking bisection bandwidth}!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 0.6cm]
+    % Core switches (k=4 -> 4 core switches)
+    \foreach \i/\x in {1/2.5, 2/4.5, 3/7.5, 4/9.5} {
+        \node[blkpurple, minimum width=1.1cm, minimum height=0.6cm] (c\i) at (\x, 4.2) {$C_{\i}$};
+    }
+    % Pod 0
+    \node[blkblue, minimum width=1.1cm, minimum height=0.6cm] (a00) at (1.5, 2.5) {$A_{0,0}$};
+    \node[blkblue, minimum width=1.1cm, minimum height=0.6cm] (a01) at (3.2, 2.5) {$A_{0,1}$};
+    \node[sw, minimum width=1.1cm, minimum height=0.6cm] (e00) at (1.5, 1.0) {$E_{0,0}$};
+    \node[sw, minimum width=1.1cm, minimum height=0.6cm] (e01) at (3.2, 1.0) {$E_{0,1}$};
+    % Pod 1
+    \node[blkblue, minimum width=1.1cm, minimum height=0.6cm] (a10) at (6.5, 2.5) {$A_{1,0}$};
+    \node[blkblue, minimum width=1.1cm, minimum height=0.6cm] (a11) at (8.2, 2.5) {$A_{1,1}$};
+    \node[sw, minimum width=1.1cm, minimum height=0.6cm] (e10) at (6.5, 1.0) {$E_{1,0}$};
+    \node[sw, minimum width=1.1cm, minimum height=0.6cm] (e11) at (8.2, 1.0) {$E_{1,1}$};
+
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (10.8, 2.5) {$\dots$ (4 Pods Total)};
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (10.8, 1.0) {16 Hosts ($k^3/4$)};
+
+    \foreach \e in {e00, e01} \foreach \a in {a00, a01} \draw[thick, color=netPrimary] (\e) -- (\a);
+    \foreach \e in {e10, e11} \foreach \a in {a10, a11} \draw[thick, color=netPrimary] (\e) -- (\a);
+    \foreach \a/\cA/\cB in {a00/c1/c2, a01/c3/c4, a10/c1/c2, a11/c3/c4} {
+        \draw[thick, color=netSecondary] (\a) -- (\cA);
+        \draw[thick, color=netSecondary] (\a) -- (\cB);
+    }
+    \foreach \e/\dx in {e00/-0.3, e00/0.3, e01/-0.3, e01/0.3, e10/-0.3, e10/0.3, e11/-0.3, e11/0.3} {
+        \draw[thick, color=netGreen] (\e.south) -- ++(\dx, -0.55) node[below, font=\tiny] {h};
+    }
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two Pods of a $k=4$ Fat-Tree Topology (20 Switches Supporting 16 Hosts with 1:1 Bisection Bandwidth).}
+\label{fig:ch24_fattree}
+\end{figure}
+
+In modern enterprise and cloud deployments, \textbf{2-tier Leaf-Spine} collapses Core + Aggregation into a single high-radix Spine layer connected via full bipartite mesh to Top-of-Rack Leaf switches (or scales horizontally to 5-stage Clos, e.g., Meta F16).
+
+\section{Switch-Centric vs.\ Server-Centric DCN Topologies}
+\label{sec:ch24_comparison}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.3cm} p{2.4cm} p{2.6cm} p{2.4cm} X}
+\toprule
+Topology & Architecture & Host Capacity & Max Path Hops & Key Design Feature \\
+\midrule
+$k$-ary Fat-Tree & Switch-centric (3-tier Clos) & $k^3/4$ hosts & $6$ hops (constant) & Identical cheap $k$-port switches; 1:1 bisection; two-level ECMP. \\
+VL2 & Switch-centric (Clos + VLB) & Scalable to $100\text{K}+$ & $6$ hops & Valiant Load Balancing (VLB) bouncing flows randomly through intermediate spine switches. \\
+DCell$(k, n)$ & Server-centric (Recursive) & Doubly exponential ($\approx n^{2^k}$) & $2^{k+1}-1$ & Dual-NIC servers forward packets; zero core switches; high diameter. \\
+BCube$(n, k)$ & Server-centric (Hypercube-like) & $n^{k+1}$ hosts & $k+1$ & $(k+1)$-NIC servers + dumb $n$-port mini-switches; graceful degradation \& 1-to-many speedup. \\
+\bottomrule
+\end{tabularx}
+\caption{Structural Comparison of Landmark Data Center Topologies.}
+\label{tab:ch24_dcn}
+\end{table}
+
+\section{ECMP Collisions, Hedera, TCP Incast \& PFC Deadlocks}
+\label{sec:ch24_hed_incast}
+
+\subsection{Hedera: Dynamic Elephant Flow Scheduling (NSDI 2010)}
+Because static 5-tuple ECMP hashing is blind to flow bitrates, two $10\text{ Gbps}$ elephant flows frequently hash onto the \textit{same} Fat-Tree uplink while parallel uplinks sit empty. \textbf{Hedera} polls switch flow counters every $5\text{ s}$, identifies \textbf{elephant flows} exceeding $10\%$ of NIC capacity, solves a Global First-Fit / Simulated Annealing non-conflicting path assignment on a centralized SDN controller, and installs exact OpenFlow overrides to pack elephants cleanly across distinct Spine cores!
+
+\subsection{TCP Incast \& RoCEv2 Priority Flow Control (PFC) Deadlocks}
+\begin{itemize}
+    \item \textbf{TCP Incast:} In MapReduce/partition-aggregate queries, a master server sends a request to $M = 64$ worker nodes simultaneously; all $64$ reply at $10\text{ Gbps}$ into the \textit{same} shallow-buffered ToR switch egress port toward the master! The ToR buffer overflows instantaneously, dropping tail packets and triggering $200\text{ ms}$ TCP RTO stalls (\textbf{goodput collapse}). Mitigations include DCTCP ECN (Chapter~\ref{ch:ch10}), microsecond RTOs, and receiver-driven credit scheduling (Homa/NDP).
+    \item \textbf{PFC Deadlocks:} Lossless RDMA over Converged Ethernet (\textbf{RoCEv2}) uses IEEE 802.1Qbb \textbf{Priority Flow Control (PFC)} \texttt{PAUSE} frames to prevent buffer drops. However, if a cyclic buffer-dependency loop forms during transient routing asymmetry or switch faults, \texttt{PAUSE} frames propagate backward across the entire Clos fabric, freezing unrelated traffic in a permanent \textbf{PFC Deadlock} (requiring watchdog timers and ECN-first DCQCN tuning).
+\end{itemize}
+
+\begin{tracebox}{Worked Fat-Tree Sizing Calculation}
+A cloud architect must connect $N = 16{,}000$ servers with $1:1$ bisection bandwidth using uniform $k$-port $100\text{ GbE}$ switches. What minimum even $k$ is required?
+\[
+\frac{k^3}{4} \ge 16{,}000 \implies k^3 \ge 64{,}000 \implies k \ge \lceil 64000^{1/3} \rceil = 40.
+\]
+With $k = 40$: Total hosts supported $= 40^3 / 4 = \mathbf{16{,}000}$ hosts; Total switches $= \frac{5}{4}(40^2) = \mathbf{2{,}000}$ switches ($400$ Core, $800$ Aggregation, $800$ Edge); Total bisection bandwidth $= 16{,}000 \times 100\text{ Gbps} / 2 = \mathbf{800\text{ Tbps}}$!
+\end{tracebox}
+
+\section{BCube Routing Algorithm \& Meta F16 Five-Stage Clos}
+\label{sec:ch24_bcube_f16}
+
+In $\mathrm{BCube}(n, k)$, every server carries $k+1$ NIC ports (Level $0$ to Level $k$) and holds a $(k+1)$-digit base-$n$ address $a_k a_{k-1} \dots a_0$. Routing between server $S$ and destination $D$ flips one differing address digit per hop through the corresponding Level-$i$ mini-switch:
+\begin{itemize}
+    \item \textbf{Single-Path Routing:} Scan digits $i = k$ down to $0$; whenever $S_i \neq D_i$, forward out NIC $i$ through Level-$i$ switch to intermediate server matching $D_i$, correcting one digit per hop in at most $k+1$ hops!
+    \item \textbf{Multi-Path Fault Tolerance:} Because $k+1$ node-disjoint paths exist by starting digit correction at any $i \in \{0,\dots,k\}$, $\mathrm{BCube}$ degrades gracefully even when $25\%$ of switches fail simultaneously.
+\end{itemize}
+
+At mega-campus scale ($> 100{,}000$ servers), a 3-stage Fat-Tree outgrows single-chip switch radix. Meta's \textbf{F16} fabric deploys a \textbf{5-stage Clos} built identically from 16-port $100\text{G/400G}$ merchant switches organized into 4 independent parallel Fabric Planes, running pure eBGP (RFC 7938, assigning unique private ASNs per rack/pod) paired with Open/R fast failover.
+
+\section{DCN Transport Evolution: Flowlet Switching, CONGA \& Homa}
+\label{sec:ch24_conga_homa}
+
+Because static 5-tuple ECMP suffers elephant collisions and centralized Hedera polling reacts too slowly ($1\text{--}5\text{ s}$) for $100\text{-ms}$ data-center microbursts, modern switches use sub-RTT hardware load balancing:
+\begin{itemize}
+    \item \textbf{Flowlet Switching (LetFlow):} Exploits natural idle gaps ($\delta > \Delta \mathrm{RTT}_{\max} \approx 50\,\mu\text{s}$) inside bursty TCP flows to re-hash subsequent bursts onto different Fat-Tree uplinks with \textbf{zero packet reordering}!
+    \item \textbf{CONGA (Alizadeh et al., SIGCOMM 2014):} Leaf switches embed real-time uplink queue congestion feedback inside VXLAN headers across the Spine, letting ingress Leaf switches steer flowlets away from congested Spine-to-Destination links in \textbf{1 RTT}!
+    \item \textbf{Homa (Montazeri et al., SIGCOMM 2018):} Replaces TCP/DCTCP for microsecond RPCs with receiver-driven credit scheduling + SRPT (Shortest Remaining Processing Time) switch priority queues, slashing 99th-percentile RPC tail latency by $10\times$ under heavy Incast!
+\end{itemize}
+
+\begin{netbox}{Seminal Paper Spotlight: A Scalable, Commodity Data Center Network Architecture (Al-Fares et al., SIGCOMM 2008)}
+Al-Fares et al.\ revolutionized cloud infrastructure by showing that three layers of identical commodity 48-port Ethernet chips wired as a $k$-ary Fat-Tree deliver $1:1$ bisection bandwidth to $27{,}648$ servers at one-tenth the cost of proprietary core chassis routers.
+\end{netbox}
+
+\section{DCN Routing Control Planes: BGP Clos (RFC 7938) vs.\ RIFT}
+\label{sec:ch24_dcn_bgp}
+
+Running OSPF across a 1{,}000-switch 5-stage Clos fabric fails because an OSPF topology link flap floods LSAs globally to every switch, triggering $O(N)$ redundant SPF runs! Hyperscalers (Meta, Microsoft, AWS) follow \textbf{RFC 7938 (Use of BGP in Large-Scale Data Centers)}:
+\begin{itemize}
+    \item Every ToR switch gets a unique private 32-bit ASN; Spine tiers share a uniform Spine ASN (or per-tier ASNs) with eBGP over unnumbered IPv6 link-locals.
+    \item Because \texttt{AS\_PATH} loops prevent valley bouncing across tiers automatically, link failures remain cleanly scoped without global LSDB floods, while \textbf{RIFT (Routing in Fat Trees)} automates zero-touch north/south Clos discovery combining link-state northwards with distance-vector southwards!
+\end{itemize}
+
+\section{Optical Circuit Switching (OCS) Hybrid Data Centers}
+\label{sec:ch24_ocs}
+
+Even 5-stage electrical Clos fabrics hit severe \textbf{power and transceiver cost walls} at $400\text{G/800G}$ AI cluster scales (Meta/Google TPU pods). Google's \textbf{Jupiter Evolved} and \textbf{TPU v4} architectures replace electrical Spine layers with \textbf{MEMS Optical Circuit Switches (OCS)}: microscopic steerable mirrors reflect raw DWDM light beams directly between Pod optical ports without electrical O-E-O transceivers! An SDN topology controller reconfigures OCS mirror angles in milliseconds to match skewed AI all-reduce communication matrices, slashing fabric power by $40\%$ and cost by $30\%$.
+
+\begin{tracebox}{Worked BCube(4, 1) Single-Path Digit-Correction Routing Trace}
+In $\mathrm{BCube}(n=4, k=1)$, there are $4^2 = 16$ servers addressed $a_1 a_0$ ($a_i \in \{0,1,2,3\}$) with 2 NICs per server (Level 0 and Level 1 mini-switches). Route from Source $S = 12$ to Destination $D = 30$:
+\begin{enumerate}
+    \item Correct digit $1$ ($S_1 = 1 \to D_1 = 3$): Server $12$ sends out its Level-1 NIC through Switch $\langle 1, \text{digit}_0 = 2 \rangle$ to intermediate Server $32$ ($1\text{ hop}$).
+    \item Correct digit $0$ ($32 \to 30$): Server $32$ sends out its Level-0 NIC through Switch $\langle 0, \text{digit}_1 = 3 \rangle$ to Destination $30$ ($2\text{ hops}$ total = $k+1$)!
+\end{enumerate}
+\end{tracebox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch24_exercises}
+
+Clos $k$-ary Fat-Trees and Leaf-Spine architectures eliminate core oversubscription using commodity switches, while server-centric BCube/DCell scale exponentially via multi-NIC hosts. Operational resilience further demands elephant-flow scheduling (Hedera), ECN control against TCP Incast, and deadlock watchdogs for lossless PFC.
+
+\begin{enumerate}
+    \item Compute the exact host capacity, switch count (Core, Aggregation, Edge), and total switch-to-switch cables for a $k=64$ Fat-Tree topology.
+    \item Explain why Valiant Load Balancing (VLB) in VL2 achieves oblivious worst-case throughput against adversarial traffic matrices at the cost of $2\times$ average hop stretch.
+    \item Compare the fault tolerance of a $k=4$ Fat-Tree vs.\ $\mathrm{BCube}(4, 2)$ ($64$ hosts) when a single switch fails.
+    \item Why does TCP Incast persist even when average link utilization over 1 second is under $5\%$?
+    \item Show how a cyclic dependency of 4 switches sending IEEE 802.1Qbb PFC \texttt{PAUSE} frames creates a permanent fabric deadlock.
+    \item Why do hyperscale 5-stage Clos fabrics replace OSPF with eBGP (RFC 7938) for underlay routing, and how do Spine ASN assignments prevent valley routing loops?
+    \item Explain how \textbf{CONGA} and \textbf{LetFlow} achieve sub-RTT load balancing across Fat-Tree uplinks without TCP packet reordering.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: DCN Fat-Tree Formulas \& Incast (2023 Endsem Q6c)}
+Memorize the three core $k$-ary Fat-Tree formulas: Hosts $= k^3/4$, Switches $= \frac{5}{4}k^2$ ($k^2/4$ Core, $k^2/2$ Agg, $k^2/2$ Edge), and $1:1$ bisection bandwidth $= \frac{k^3}{8} C$, alongside Hedera elephant scheduling and DCTCP ECN mitigation for Incast.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 24)}
+\textbf{Seminal Papers:} Al-Fares, Loukissas, \& Vahdat (SIGCOMM 2008), \textit{A Scalable, Commodity Data Center Network Architecture} (Fat-Tree); Greenberg et al.\ (SIGCOMM 2009), \textit{VL2}; Guo et al.\ (SIGCOMM 2008/2009), \textit{DCell} \& \textit{BCube}; Al-Fares et al.\ (NSDI 2010), \textit{Hedera}; Alizadeh et al.\ (SIGCOMM 2014), \textit{CONGA}; Lapukhov et al.\ (RFC 7938).
+\end{netbox}
+\clearpage
