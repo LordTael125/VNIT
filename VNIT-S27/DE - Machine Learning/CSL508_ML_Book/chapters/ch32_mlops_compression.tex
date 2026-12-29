@@ -1,0 +1,155 @@
+% ==============================================================================
+% Chapter 32: MLOps, Model Compression & Distributed Systems Deployment
+% ==============================================================================
+\chapter{MLOps, Model Compression, and Distributed Systems Deployment}
+\label{ch:mlops_compression}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modern ML Systems | CO3, CO5)}
+\textbf{Topics Covered:} Model compression (\textbf{Quantization \texttt{INT8 / FP8}}, Magnitude \& Structured Pruning, \textbf{Knowledge Distillation} temperature softmax); Production ML lifecycle \& Feature Stores (Offline vs.\ Online parity); Monitoring \textbf{Covariate, Label, and Concept Drift} (PSI, KS-test, ADWIN); Canary/Shadow deployments; \textbf{Distributed Training (\texttt{DDP} Ring-AllReduce, Model/Tensor Parallelism, Mixed Precision \texttt{AMP})}.\\
+\textbf{Learning Outcomes:} Compute memory savings from FP32 $\to$ INT8 quantization, write Hinton's Knowledge Distillation loss, distinguish covariate vs.\ concept drift, and analyze DDP communication bottlenecks.
+\end{notebox}
+
+\section{Model Compression: Quantization, Pruning, and Distillation}
+
+Deploying billion-parameter neural networks on edge devices or low-latency microservices requires aggressive compression without sacrificing accuracy:
+\begin{enumerate}
+    \item \textbf{Quantization (\texttt{FP32} $\to$ \texttt{FP16 / BF16 / INT8 / INT4}):} Maps floating-point weights $w \in [\alpha, \beta]$ to $b$-bit integers via scale $S = \frac{\beta - \alpha}{2^b - 1}$ and zero-point $Z$: $w_q = \mathrm{clamp}(\lfloor w / S \rceil + Z, 0, 2^b - 1)$. Converting FP32 ($4$ bytes) to INT8 ($1$ byte) yields a $4\times$ memory/bandwidth reduction and $2\text{--}4\times$ tensor-core throughput. Done via Post-Training Quantization (\textbf{PTQ}) or Quantization-Aware Training (\textbf{QAT} using Straight-Through Estimators).
+    \item \textbf{Pruning:} Zeroes low-magnitude weights ($|w_{ij}| < \tau$, unstructured sparsity) or prunes entire filters/attention heads (\textbf{structured pruning}, yielding real wall-clock speedups on dense GPUs). The \textbf{Lottery Ticket Hypothesis} (Frankle \& Carbin, 2019) shows dense networks contain sparse subnetworks trainable in isolation.
+    \item \textbf{Knowledge Distillation (Hinton et al., 2015):} Transfers ``dark knowledge'' (inter-class similarity structure) from a large Teacher $f_T$ to a compact Student $f_S$ using temperature-softened logits $p_i^{(T)} = \softmax(z_i / \tau)$:
+    \[
+    \calL_{\text{KD}} = (1 - \alpha)\,\calL_{\text{CE}}(\vy, \hat{\vy}_S) + \alpha \, \tau^2 \, \KL\bigl(\softmax(\vz_T/\tau) \,\|\, \softmax(\vz_S/\tau)\bigr).
+    \]
+    The $\tau^2$ factor compensates for gradient magnitudes scaling as $1/\tau^2$.
+\end{enumerate}
+
+\section{MLOps Lifecycle, Feature Stores, and Drift Monitoring}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 0.9cm]
+    \node[blk, minimum width=2.2cm] (fs) {Feature Store\\Offline + Online};
+    \node[blkblue, right=0.7cm of fs, minimum width=2.4cm] (tr) {Versioned Training\\Data + Code + Weights};
+    \node[blkgreen, right=0.7cm of tr, minimum width=2.4cm] (reg) {Model Registry\\Eval Gate + Canary};
+    \node[blkamber, right=0.7cm of reg, minimum width=2.4cm] (srv) {Serving Endpoint\\Shadow / A-B};
+    \node[blkpurple, below=0.9cm of $(tr)!0.5!(srv)$, minimum width=4.6cm] (mon) {Drift Monitor (PSI / KS / Latency / Feedback) $\to$ Trigger Retrain};
+
+    \draw[arr] (fs) -- (tr);
+    \draw[arr] (tr) -- (reg);
+    \draw[arr] (reg) -- (srv);
+    \draw[arr] (srv.south) |- (mon.east);
+    \draw[darr] (mon.west) -| (fs.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Closed-Loop Production MLOps Architecture with Feature Store Parity and Drift Feedback.}
+\label{fig:mlops_loop}
+\end{figure}
+
+Production accuracy decays silently due to distribution shifts:
+\begin{itemize}
+    \item \textbf{Covariate Shift ($P(\vx)$ changes, $P(y\mid\vx)$ fixed):} Detected before labels arrive via Kolmogorov--Smirnov (KS) tests or Population Stability Index ($\mathrm{PSI} = \sum_b (P_b - Q_b)\ln(P_b/Q_b)$, alert if $\mathrm{PSI} > 0.25$).
+    \item \textbf{Label / Prior Shift ($P(y)$ changes, $P(\vx\mid y)$ fixed):} Seasonal surges in fraud or disease prevalence.
+    \item \textbf{Concept Drift ($P(y\mid\vx)$ itself changes):} User behavior or economic regimes shift (e.g., pre- vs.\ post-pandemic travel demand), detected via \textbf{ADWIN} (Adaptive Windowing) on streaming prediction errors, triggering automated retraining.
+\end{itemize}
+\textbf{Feature Stores} prevent training--serving skew by guaranteeing the exact same transformation logic populates offline batch training tables and low-latency online Redis/key-value serving caches.
+
+\section{Distributed Training Systems}
+
+\begin{itemize}
+    \item \textbf{Distributed Data Parallel (\texttt{DDP}):} Replicates the model on $G$ GPUs, splits each global mini-batch across GPUs, runs independent forward/backward passes, and synchronizes gradients via bandwidth-optimal \textbf{Ring-AllReduce} ($\sim 2\frac{G-1}{G}|\vtheta|$ bytes per GPU, overlapping backward computation with communication buckets).
+    \item \textbf{Model / Tensor / Pipeline Parallelism:} Required when a single model exceeds single-GPU VRAM (e.g., 70B LLM in FP16 $\approx 140\text{ GB}$ weights alone, plus Adam states $\sim 840\text{ GB}$!). \textbf{Pipeline Parallelism} splits layers across GPUs (1F1B micro-batching); \textbf{Tensor Parallelism} splits intra-layer matrix multiplications across NVLink; \textbf{ZeRO / FSDP} shards optimizer states, gradients, and parameters across workers.
+    \item \textbf{Mixed Precision (\texttt{AMP}):} Computes forward/backward in FP16/BF16 Tensor Cores while maintaining FP32 master weights and dynamic loss scaling (BF16 avoids loss scaling thanks to its 8-bit FP32-identical exponent range).
+\end{itemize}
+
+\section{Worked Trace: INT8 Quantization \& PSI Drift Calculation}
+
+\begin{exbox}{Hand Calculation: Symmetric INT8 Quantization \& Population Stability Index}
+\textbf{Part A (Symmetric INT8 Quantization, $b=8$, range $[-127, +127]$):}
+Given weight vector $\vw = [-1.27,\; 0.00,\; +0.64,\; +2.54]^T$, maximum absolute value is $\alpha = 2.54$:
+\[
+S = \frac{2.54}{127} = 0.02, \qquad w_q = \mathrm{clamp}\bigl(\mathrm{round}(w / S), -127, +127\bigr).
+\]
+Quantized integers: $[-64, 0, +32, +127]$; dequantized values $\hat{w} = S \cdot w_q = [-1.28, 0.00, +0.64, +2.54]$ (max error $0.01$ at $4\times$ compression!).
+
+\textbf{Part B (PSI Covariate Drift):} Across 2 histogram bins of a feature, Baseline $Q = [0.50, 0.50]$ shifts in Production to $P = [0.80, 0.20]$:
+\begin{align*}
+\mathrm{PSI} &= (0.80 - 0.50)\ln\frac{0.80}{0.50} + (0.20 - 0.50)\ln\frac{0.20}{0.50} \\
+&= 0.30(0.4700) + (-0.30)(-0.9163) = 0.141 + 0.275 = \mathbf{0.416} > 0.25!
+\end{align*}
+Significant covariate drift detected---trigger model monitoring / retraining alert!
+\end{exbox}
+
+\section{Compression Trade-Offs \& Parallelism Comparison}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Strategy & Memory Saving & Compute Speedup & Primary Engineering Trade-off \\
+\midrule
+INT8 PTQ & $4\times$ vs.\ FP32 & $2\text{--}4\times$ (Tensor Cores) & Tiny accuracy drop without QAT calibration on outliers. \\
+Structured Pruning & $2\text{--}5\times$ & $1.5\text{--}3\times$ real wall-clock & Requires fine-tuning to recover lost channel capacity. \\
+Knowledge Distillation & $5\text{--}20\times$ (student) & $5\text{--}15\times$ & Requires teacher forward passes during training. \\
+DDP + AMP (BF16) & $2\times$ activations & Near-linear $G$-GPU & Model must still fit inside single-GPU VRAM (else FSDP/ZeRO). \\
+\bottomrule
+\end{tabularx}
+\caption{Engineering Trade-offs in Model Compression and Distributed Training.}
+\label{tab:compression_tradeoffs}
+\end{table}
+
+\section{Python Implementation: INT8 Quantization \& Knowledge Distillation}
+
+\begin{lstlisting}[caption={Chapter 32: PyTorch Knowledge Distillation Loss and Symmetric INT8 Quantizer}]
+import torch
+import torch.nn.functional as F
+
+def kd_loss(z_student, z_teacher, y_true, tau=4.0, alpha=0.7):
+    ce = F.cross_entropy(z_student, y_true)
+    kl = F.kl_div(F.log_softmax(z_student / tau, dim=-1),
+                  F.softmax(z_teacher / tau, dim=-1), reduction="batchmean")
+    return (1 - alpha) * ce + alpha * (tau ** 2) * kl
+
+w = torch.tensor([-1.27, 0.0, 0.64, 2.54])
+S = w.abs().max() / 127.0
+w_q = torch.clamp(torch.round(w / S), -127, 127).to(torch.int8)
+print("Scale:", round(float(S), 4), "INT8:", w_q.tolist(), "Dequant:", (w_q.float() * S).tolist())
+\end{lstlisting}
+
+\begin{notebox}{Chapter 32 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{INT8 Quantization} cuts model memory $4\times$ vs.\ FP32; \textbf{Structured Pruning} drops whole channels/heads for real GPU speedups.
+    \item \textbf{Knowledge Distillation} transfers teacher dark knowledge via temperature $\tau$ softened logits scaled by $\tau^2$.
+    \item Monitor \textbf{Covariate Shift} via PSI ($> 0.25$ alert) / KS-tests, and \textbf{Concept Drift} via ADWIN on live feedback.
+    \item \textbf{DDP} synchronizes gradients via Ring-AllReduce; \textbf{ZeRO / FSDP} shards optimizer states, gradients, and weights for trillion-scale models.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: LLM Quantization Outliers, LoRA, and Serving Throughput}
+
+\begin{enumerate}
+    \item \textbf{Activation Outliers \& LLM.int8() / AWQ:} Transformers above $6.7\text{B}$ parameters develop emergent outlier feature channels with magnitudes $20\times\text{--}100\times$ larger than typical weights; naive per-tensor INT8 quantization crushes precision. \textbf{LLM.int8()} keeps those sparse outlier dimensions in FP16 while quantizing $99.9\%$ of dimensions to INT8; \textbf{AWQ / GPTQ} apply activation-aware per-group INT4 quantization.
+    \item \textbf{Parameter-Efficient Fine-Tuning (LoRA \& QLoRA):} Instead of updating all $70\text{B}$ weights $\mW_0$, \textbf{LoRA} freezes $\mW_0$ (even in 4-bit NormalFloat in \textbf{QLoRA}) and trains low-rank adapters $\Delta \mW = \mathbf{B}\mathbf{A}$ ($r \ll d$, reducing trainable optimizer VRAM by $> 99\%$) with zero inference latency overhead once merged ($\mW_0 + \mathbf{B}\mathbf{A}$)!
+    \item \textbf{Continuous Batching \& PagedAttention (vLLM):} LLM inference is memory-bandwidth bound during decoding; \textbf{PagedAttention} eliminates KV-cache fragmentation via virtual memory paging, boosting serving throughput $5\text{--}10\times$.
+\end{enumerate}
+
+\begin{exbox}{Worked Numerical Trace: 7B LLM Memory Budget \& KV-Cache Footprint}
+Consider a $P = 7 \times 10^9$ parameter Transformer with $L = 32$ layers, $d_{\text{model}} = 4096$, batch $B = 8$, and context length $T = 2048$ tokens:
+\begin{enumerate}
+    \item \textbf{Full Mixed-Precision Training (AdamW + FP32 Master Weights):} Each parameter requires $4$ B (FP32 master) $+ 2$ B (BF16 weights) $+ 2$ B (BF16 grads) $+ 8$ B (AdamW $m, v$ in FP32) $= 16\text{ B/param} \implies 7 \times 16 = \mathbf{112\text{ GB}}$ before activations!
+    \item \textbf{Inference Weights Only:} BF16 uses $2 \times 7 = \mathbf{14\text{ GB}}$; INT4 (AWQ/GPTQ) uses $0.5 \times 7 \approx \mathbf{3.5\text{ GB}}$ (+ scaling metadata), fitting easily on an 8 GB edge GPU!
+    \item \textbf{KV-Cache Memory (BF16, GQA=1):} $2 (\text{K,V}) \times L \times B \times T \times d_{\text{model}} \times 2\text{ B} = 2 \times 32 \times 8 \times 2048 \times 4096 \times 2 \approx \mathbf{8.59\text{ GB}}$, explaining why Multi-Query / Grouped-Query Attention (GQA) is critical for long-context serving!
+\end{enumerate}
+\end{exbox}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{32.\arabic*}]
+    \item Compute the exact memory (in GB) needed to store weights, gradients, and AdamW first/second moments ($m, v$) in FP32 for a 7-billion-parameter model vs.\ INT4 inference weights alone.
+    \item Explain why Knowledge Distillation multiplies the KL divergence term by $\tau^2$.
+    \item Classify each scenario as Covariate Shift, Prior Shift, or Concept Drift: (a) a camera lens gets smudged, (b) inflation alters credit-default income thresholds, (c) flu cases spike in winter.
+    \item Compare Shadow Deployment vs.\ Canary Rollout for safely launching a fraud-detection model update.
+    \item Explain why BF16 is preferred over FP16 in large-scale distributed Transformer training.
+    \item Explain the \textbf{Straight-Through Estimator (STE)} used to backpropagate gradients through discrete rounding in Quantization-Aware Training (QAT).
+    \item Compare \textbf{ZeRO Stage 1, Stage 2, and Stage 3} in terms of which training tensors (optimizer states, gradients, parameters) are sharded across GPUs.
+\end{enumerate}

@@ -1,0 +1,165 @@
+% ==============================================================================
+% Appendix E: Compendium of Formal Mathematical Proofs & Theorems
+% ==============================================================================
+\chapter{Compendium of Formal Mathematical Proofs and Theorems}
+\label{app:formal_proofs}
+
+This appendix provides complete, self-contained mathematical proofs of the twenty-three foundational theorems underlying CSL508: Machine Learning.
+
+\section{Proof 1: Futility of Bias-Free Concept Learning (Mitchell)}
+\textbf{Theorem:} If $\calH = \mathcal{P}(X)$ contains all $2^{|X|}$ Boolean functions over $X$, then for any training set $D \subset X \times \{0, 1\}$ and any unseen $\vx \notin D$, the Version Space $\mathrm{VS}_{\calH, D}$ predicts $+1$ on $\vx$ for exactly half its members and $0$ for the other half.\\
+\textbf{Proof:} Partition $\mathrm{VS}_{\calH, D}$ into $V_+ = \{h \in \mathrm{VS}_{\calH, D} : h(\vx) = 1\}$ and $V_- = \{h \in \mathrm{VS}_{\calH, D} : h(\vx) = 0\}$. Define map $\Phi: V_+ \to V_-$ by setting $(\Phi(h))(\vz) = h(\vz)$ for all $\vz \neq \vx$ and $(\Phi(h))(\vx) = 0$. Since $\vx \notin D$, $\Phi(h)$ agrees with $h$ on every training instance in $D$, so $\Phi(h) \in \mathrm{VS}_{\calH, D}$. Since $\calH = \mathcal{P}(X)$, $\Phi(h) \in \calH$. Clearly $\Phi$ is bijective ($\Phi^{-1}$ flips $\vx$ back to $1$). Thus $|V_+| = |V_-| = \frac{1}{2}|\mathrm{VS}_{\calH, D}|$, proving zero generalization without inductive bias. $\blacksquare$
+
+\section{Proof 2: Bias--Variance Decomposition of Squared Error}
+\textbf{Theorem:} For $y = f(\vx) + \epsilon$ with $\E[\epsilon]=0$, $\Var(\epsilon)=\sigma^2$, and independent estimator $\hat{f}_{\calD}(\vx)$ with mean $\bar{f}(\vx) = \E_{\calD}[\hat{f}_{\calD}(\vx)]$:
+\[
+\E_{\calD, \epsilon}\bigl[(y - \hat{f}_{\calD}(\vx))^2\bigr] = \bigl(f(\vx) - \bar{f}(\vx)\bigr)^2 + \E_{\calD}\bigl[(\hat{f}_{\calD}(\vx) - \bar{f}(\vx))^2\bigr] + \sigma^2.
+\]
+\textbf{Proof:} Expand $(y - \hat{f}) = (f - \hat{f}) + \epsilon$. Taking expectation, the cross term $2\E_{\calD, \epsilon}[(f - \hat{f})\epsilon] = 2\E_{\calD}[f-\hat{f}]\E[\epsilon] = 0$, leaving $\E[(f-\hat{f})^2] + \sigma^2$. Now add and subtract $\bar{f}$:
+\[
+\E[(f - \bar{f} + \bar{f} - \hat{f})^2] = (f-\bar{f})^2 + \E[(\bar{f}-\hat{f})^2] + 2(f-\bar{f})\E[\bar{f}-\hat{f}].
+\]
+Since $\E[\bar{f} - \hat{f}] = \bar{f} - \bar{f} = 0$, the cross term vanishes identically. $\blacksquare$
+
+\section{Proof 3: Perceptron Convergence Theorem (Novikoff, 1962)}
+\textbf{Theorem:} Assume $\exists \vw^*$ with $\|\vw^*\|_2 = 1$ such that $y_i (\vw^{*T} \vx_i) \ge \gamma > 0$ and $\|\vx_i\|_2 \le R$ for all $i$. Starting from $\vw_0 = \mathbf{0}$, the Perceptron update $\vw_{k} = \vw_{k-1} + y_i \vx_i$ ($\eta = 1$) makes at most $k \le (R/\gamma)^2$ mistakes.\\
+\textbf{Proof:} On mistake $k$ (where $y_i(\vw_{k-1}^T \vx_i) \le 0$):
+\begin{enumerate}
+    \item \textbf{Lower bound on alignment:} $\vw^{*T}\vw_k = \vw^{*T}\vw_{k-1} + y_i(\vw^{*T}\vx_i) \ge \vw^{*T}\vw_{k-1} + \gamma \implies \vw^{*T}\vw_k \ge k\gamma$. By Cauchy--Schwarz, $\|\vw_k\|_2 = \|\vw^*\|_2 \|\vw_k\|_2 \ge \vw^{*T}\vw_k \ge k\gamma$.
+    \item \textbf{Upper bound on norm:} $\|\vw_k\|_2^2 = \|\vw_{k-1}\|_2^2 + 2 y_i (\vw_{k-1}^T \vx_i) + \|\vx_i\|_2^2 \le \|\vw_{k-1}\|_2^2 + 0 + R^2 \implies \|\vw_k\|_2^2 \le k R^2$.
+\end{enumerate}
+Combining both inequalities gives $k^2 \gamma^2 \le \|\vw_k\|_2^2 \le k R^2 \implies k \le \left(\frac{R}{\gamma}\right)^2$. $\blacksquare$
+
+\section{Proof 4: Bayes Optimal Classifier Minimizes Expected 0--1 Risk}
+\textbf{Theorem:} Under 0--1 loss $\ell(\hat{y}, y) = \mathbb{I}[\hat{y} \neq y]$, the classifier $f^*(\vx) = \argmax_{c \in \mathcal{C}} P(Y=c \mid \vx)$ minimizes unconditional expected risk $\E_{\vx, Y}[\mathbb{I}[f(\vx) \neq Y]]$.\\
+\textbf{Proof:} Conditioned on any $\vx$, expected risk is $R(f\mid \vx) = \sum_{c} P(Y=c \mid \vx)\mathbb{I}[f(\vx) \neq c] = 1 - P(Y = f(\vx) \mid \vx)$. Minimizing $1 - P(Y=f(\vx)\mid\vx)$ pointwise for every $\vx$ is achieved iff $f(\vx) = \argmax_c P(Y=c\mid\vx)$, which by marginalizing over $\calH$ equals $\argmax_c \sum_{h\in\calH} P(c\mid h)P(h\mid D)$. $\blacksquare$
+
+\section{Proof 5: EM ELBO Decomposition and Monotonicity}
+\textbf{Proof:} For any distribution $q(Z)$ with $\sum_Z q(Z) = 1$:
+\begin{align*}
+\KL\bigl(q(Z) \,\|\, P(Z\mid X, \vtheta)\bigr)
+&= \sum_Z q(Z) \ln \frac{q(Z)}{P(Z\mid X, \vtheta)}
+= \sum_Z q(Z) \ln \frac{q(Z)\, P(X\mid \vtheta)}{P(X, Z\mid \vtheta)} \\
+&= \ln P(X\mid\vtheta) - \sum_Z q(Z) \ln \frac{P(X, Z\mid\vtheta)}{q(Z)} = \ln P(X\mid\vtheta) - \mathrm{ELBO}(q, \vtheta).
+\end{align*}
+Since $\KL \ge 0$ by Gibbs' inequality, $\ln P(X\mid\vtheta) \ge \mathrm{ELBO}(q, \vtheta)$ always. Setting $q^{(t)}(Z) = P(Z\mid X,\vtheta^{(t)})$ makes $\KL = 0$ (equality). Maximizing $\mathrm{ELBO}(q^{(t)}, \vtheta)$ over $\vtheta$ gives $\ln P(X\mid\vtheta^{(t+1)}) \ge \mathrm{ELBO}(q^{(t)}, \vtheta^{(t+1)}) \ge \mathrm{ELBO}(q^{(t)}, \vtheta^{(t)}) = \ln P(X\mid\vtheta^{(t)})$. $\blacksquare$
+
+\section{Proof 6: SVM Lagrangian Dual and KKT Conditions}
+\textbf{Proof:} Primal $\min_{\vw, b} \frac{1}{2}\|\vw\|^2$ s.t.\ $1 - y_i(\vw^T\vx_i+b) \le 0$. Slater's condition holds for separable data, ensuring strong duality. Setting $\nabla_{\vw}\calL = \vw - \sum_i \alpha_i y_i \vx_i = \mathbf{0}$ and $\partial_b \calL = -\sum_i \alpha_i y_i = 0$ into $\calL$:
+\[
+\calL(\vw, b, \boldsymbol{\alpha}) = \frac{1}{2}\sum_{i,j}\alpha_i\alpha_j y_i y_j \vx_i^T\vx_j - \sum_i \alpha_i y_i \left(\sum_j \alpha_j y_j \vx_j^T \vx_i\right) - b \underbrace{\sum_i \alpha_i y_i}_{0} + \sum_i \alpha_i,
+\]
+yielding $\max_{\boldsymbol{\alpha}\ge 0} \sum_i \alpha_i - \frac{1}{2}\sum_{i,j}\alpha_i\alpha_j y_i y_j \vx_i^T\vx_j$ s.t.\ $\sum_i \alpha_i y_i = 0$. $\blacksquare$
+
+\section{Proof 7: PCA Maximum Variance and Minimum Reconstruction Equivalence}
+\textbf{Proof:} Projecting centered $\tilde{\vx}_i$ onto orthonormal $\mathbf{U}_k \in \R^{d \times k}$ ($\mathbf{U}_k^T\mathbf{U}_k = \mathbf{I}_k$) gives $\hat{\vx}_i = \mathbf{U}_k \mathbf{U}_k^T \tilde{\vx}_i$. Since $\mathbf{U}_k\mathbf{U}_k^T$ is an orthogonal projector, Pythagoras gives:
+\[
+\|\tilde{\vx}_i - \mathbf{U}_k\mathbf{U}_k^T\tilde{\vx}_i\|_2^2 = \|\tilde{\vx}_i\|_2^2 - \|\mathbf{U}_k^T\tilde{\vx}_i\|_2^2.
+\]
+Averaging over $n$ samples: $\frac{1}{n}\sum_i \|\tilde{\vx}_i - \hat{\vx}_i\|_2^2 = \tr(\mSigma) - \tr(\mathbf{U}_k^T \mSigma \mathbf{U}_k)$. Thus minimizing reconstruction error is identical to maximizing projected variance $\tr(\mathbf{U}_k^T \mSigma \mathbf{U}_k)$, achieved by the top-$k$ eigenvectors of $\mSigma$. $\blacksquare$
+
+\section{Proof 8: Holland's Schema Theorem}
+\textbf{Proof:} Under fitness-proportionate selection, expected selected copies of schema $s$ is $\frac{\hat{u}(s,t)}{\bar{f}(t)}m(s,t)$. Single-point crossover at random position $c \in \{1, \dots, L-1\}$ breaks schema $s$ only if $c$ falls inside its defining span of length $d(s)$, occurring with probability at most $p_c \frac{d(s)}{L-1}$ (survival $\ge 1 - p_c\frac{d(s)}{L-1}$). Mutation leaves all $o(s)$ fixed bits intact with probability $(1 - p_m)^{o(s)}$. Multiplying independent survival lower bounds yields Holland's inequality. $\blacksquare$
+
+\section{Proof 9: AdaBoost Exponential Training Error Bound}
+\textbf{Proof:} By induction, $w_i^{(T+1)} = \frac{1}{n \prod_{t=1}^T Z_t} \exp\bigl(-y_i F(\vx_i)\bigr)$, where $F(\vx) = \sum_{t=1}^T \alpha_t h_t(\vx)$. Since $\mathbb{I}[y_i F(\vx_i) \le 0] \le \exp(-y_i F(\vx_i))$ for all $x \in \R$, summing over $i=1,\dots,n$ and noting $\sum_i w_i^{(T+1)} = 1$ gives $\frac{1}{n}\sum_i \mathbb{I}[H(\vx_i)\neq y_i] \le \prod_{t=1}^T Z_t$. For $\alpha_t = \frac{1}{2}\ln\frac{1-\epsilon_t}{\epsilon_t}$, $Z_t = (1-\epsilon_t)e^{-\alpha_t} + \epsilon_t e^{\alpha_t} = 2\sqrt{\epsilon_t(1-\epsilon_t)} = \sqrt{1 - 4\gamma_t^2} \le e^{-2\gamma_t^2}$. $\blacksquare$
+
+\section{Proof 10: Bellman Optimality \texorpdfstring{$\gamma$}{x}-Contraction (Banach Fixed Point)}
+\textbf{Proof:} Let $(\mathcal{T}^* V)(s) = \max_a \sum_{s'} P(s'\mid s,a)[R(s,a,s') + \gamma V(s')]$. For any $U, V \in \R^{|\mathcal{S}|}$ and state $s$, letting $a^* = \argmax_a \sum_{s'} P(s'\mid s,a)[R + \gamma U(s')]$:
+\[
+(\mathcal{T}^* U)(s) - (\mathcal{T}^* V)(s) \le \sum_{s'} P(s'\mid s,a^*) \gamma \bigl(U(s') - V(s')\bigr) \le \gamma \|U - V\|_\infty.
+\]
+Swapping $U, V$ gives $\|\mathcal{T}^* U - \mathcal{T}^* V\|_\infty \le \gamma \|U - V\|_\infty$. For $\gamma < 1$, Banach's Fixed Point Theorem guarantees a unique fixed point $V^*$ and geometric convergence $\|V_k - V^*\|_\infty \le \gamma^k \|V_0 - V^*\|_\infty$. $\blacksquare$
+
+\section{Proof 11: Finite-Space PAC \& Hoeffding Agnostic Generalization Bounds}
+\textbf{Proof:} (Realizable) Any $h$ with $\mathrm{err}_{\calD}(h) > \epsilon$ survives $m$ i.i.d.\ samples with prob $< (1-\epsilon)^m \le e^{-\epsilon m}$. Union bound over $|\calH|$ hypotheses gives $\le |\calH| e^{-\epsilon m} \le \delta \implies m \ge \frac{1}{\epsilon}(\ln|\calH| + \ln\frac{1}{\delta})$. (Agnostic) Each $h$ has empirical error $\frac{1}{m}\sum_{i=1}^m Z_i$ ($Z_i \in \{0,1\}$); Hoeffding's lemma gives $\Pr[|\mathrm{err}_S(h) - \mathrm{err}_{\calD}(h)| > \epsilon] \le 2e^{-2m\epsilon^2}$. Union bound over $|\calH|$ gives $\epsilon = \sqrt{\frac{\ln|\calH| + \ln(2/\delta)}{2m}}$. $\blacksquare$
+
+\section{Proof 12: Backpropagation Equations via Multivariable Chain Rule}
+\textbf{Proof:} Using $\vz^{(l)} = \mW^{(l)}\mathbf{a}^{(l-1)} + \mathbf{b}^{(l)}$ and $\mathbf{a}^{(l)} = \phi_l(\vz^{(l)})$, define $\delta_j^{(l)} = \frac{\partial \calL}{\partial z_j^{(l)}}$. By the chain rule over all downstream units $k$ in layer $l+1$:
+\[
+\delta_j^{(l)} = \sum_k \frac{\partial \calL}{\partial z_k^{(l+1)}} \frac{\partial z_k^{(l+1)}}{\partial a_j^{(l)}} \frac{\partial a_j^{(l)}}{\partial z_j^{(l)}} = \left(\sum_k \delta_k^{(l+1)} W_{kj}^{(l+1)}\right) \phi'_l(z_j^{(l)}),
+\]
+which in matrix form is $\boldsymbol{\delta}^{(l)} = \bigl((\mW^{(l+1)})^T \boldsymbol{\delta}^{(l+1)}\bigr) \odot \phi'_l(\vz^{(l)})$. Finally, $\frac{\partial \calL}{\partial W_{ij}^{(l)}} = \frac{\partial \calL}{\partial z_i^{(l)}} \frac{\partial z_i^{(l)}}{\partial W_{ij}^{(l)}} = \delta_i^{(l)} a_j^{(l-1)}$. $\blacksquare$
+
+\section{Proof 13: Gaussian MLE Equivalence to OLS and Ridge as MAP}
+\textbf{Theorem:} Assuming $y_i = \vw^T\tilde{\vx}_i + \epsilon_i$ with $\epsilon_i \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma^2)$, Maximum Likelihood Estimation equals Ordinary Least Squares; further imposing an isotropic Gaussian prior $\vw \sim \mathcal{N}(\mathbf{0}, \tau^2 \mI)$ yields Ridge Regression as exact MAP estimation with $\lambda = \sigma^2 / \tau^2$.\\
+\textbf{Proof:} Taking the log-posterior:
+\begin{align*}
+\ln P(\vw \mid \mX, \vy) &= \sum_{i=1}^n \ln \mathcal{N}(y_i \mid \vw^T\tilde{\vx}_i, \sigma^2) + \ln \mathcal{N}(\vw \mid \mathbf{0}, \tau^2 \mI) + \text{const} \\
+&= -\frac{1}{2\sigma^2}\sum_{i=1}^n (y_i - \vw^T\tilde{\vx}_i)^2 - \frac{1}{2\tau^2}\|\vw\|_2^2 + \text{const}.
+\end{align*}
+Multiplying by $-2\sigma^2$ converts maximization into minimizing $\sum_{i=1}^n (y_i - \vw^T\tilde{\vx}_i)^2 + \frac{\sigma^2}{\tau^2}\|\vw\|_2^2$. Setting $\tau^2 \to \infty$ (uninformative flat prior) recovers pure OLS; finite $\tau^2$ gives Ridge Regression! Symmetrically, placing a zero-mean \textbf{Laplace prior} $p(w_j) = \frac{1}{2b}\exp(-|w_j|/b)$ yields \textbf{Lasso ($L_1$)} as MAP estimation with $\lambda = \sigma^2 / b$. $\blacksquare$
+
+\section{Proof 14: Gibbs' Inequality and Non-Negativity of KL Divergence}
+\textbf{Theorem:} For any two discrete probability distributions $P$ and $Q$ over $\calX$ (with $Q(x) > 0$ whenever $P(x) > 0$), $\KL(P \,\|\, Q) = \sum_{x \in \calX} P(x) \ln \frac{P(x)}{Q(x)} \ge 0$, with equality if and only if $P(x) = Q(x)$ everywhere.\\
+\textbf{Proof:} By strict concavity of $\ln(t)$, the tangent line at $t=1$ upper-bounds $\ln(t)$: $\ln(t) \le t - 1$, with equality iff $t = 1$. Therefore:
+\begin{align*}
+-\KL(P \,\|\, Q) &= \sum_{x : P(x)>0} P(x) \ln \frac{Q(x)}{P(x)} \le \sum_{x : P(x)>0} P(x)\left(\frac{Q(x)}{P(x)} - 1\right) \\
+&= \sum_{x : P(x)>0} Q(x) - \sum_{x : P(x)>0} P(x) \le 1 - 1 = 0.
+\end{align*}
+Hence $\KL(P \,\|\, Q) \ge 0$, with equality iff $Q(x)/P(x) = 1$ for all $x$. $\blacksquare$\\
+\textbf{Corollary (Information Gain $\ge 0$):} Conditioning can never increase Shannon entropy on average: $H(Y) - H(Y \mid X) = I(X; Y) = \KL\bigl(P(X,Y) \,\|\, P(X)P(Y)\bigr) \ge 0$, guaranteeing $\Gain(S, A) \ge 0$ in ID3!
+
+\section{Proof 15: Sauer's Lemma Combinatorial Growth Bound}
+\textbf{Theorem:} If hypothesis class $\calH$ has finite VC dimension $d = \VC(\calH)$, then for any $m \ge d$, the growth function satisfies $\Pi_{\calH}(m) \le \sum_{i=0}^{d} \binom{m}{i}$.\\
+\textbf{Proof Sketch (Induction on $m$ and $d$):} Base cases $m=0$ or $d=0$ hold trivially ($\binom{0}{0}=1$). For any set $S = \{\vx_1, \dots, \vx_m\}$ of size $m$, split all dichotomies $\calH|_S$ by behavior on $\vx_m$: let $\calH_1$ be dichotomies on $S \setminus \{\vx_m\}$ appearing with \textit{both} $\vx_m = +1$ and $\vx_m = -1$, and $\calH_0$ be all remaining projections onto $S \setminus \{\vx_m\}$. Clearly $|\calH|_S| = |\calH_0| + |\calH_1|$. Notice $\calH_0$ is realized on $m-1$ points with VC dimension $\le d$, so $|\calH_0| \le \sum_{i=0}^d \binom{m-1}{i}$. Meanwhile, any set shattered by $\calH_1$ together with $\vx_m$ would be shattered by $\calH$, so $\VC(\calH_1) \le d - 1$, giving $|\calH_1| \le \sum_{i=0}^{d-1} \binom{m-1}{i}$. Adding both using Pascal's identity $\binom{m-1}{i} + \binom{m-1}{i-1} = \binom{m}{i}$ completes the induction: $|\calH|_S| \le \sum_{i=0}^d \binom{m}{i}$. $\blacksquare$
+
+\section{Proof 16: Representer Theorem for RKHS Learning}
+\textbf{Theorem:} Let $\mathcal{H}_K$ be the RKHS generated by Mercer kernel $K$, and consider minimizing empirical risk plus RKHS norm penalty:
+\[
+\min_{f \in \mathcal{H}_K} \;\; \sum_{i=1}^n \ell\bigl(y_i, f(\vx_i)\bigr) + \lambda \|f\|_{\mathcal{H}_K}^2 \qquad (\lambda > 0).
+\]
+Every minimizer $f^*$ admits a finite linear expansion $f^*(\vx) = \sum_{i=1}^n \alpha_i K(\vx_i, \vx)$.\\
+\textbf{Proof:} Decompose any $f \in \mathcal{H}_K$ orthogonally into $f = f_\parallel + f_\perp$, where $f_\parallel \in \mathrm{span}\{K(\vx_1, \cdot), \dots, K(\vx_n, \cdot)\}$ and $\langle f_\perp, K(\vx_i, \cdot)\rangle_{\mathcal{H}_K} = 0$ for all $i$. By the reproducing property, $f(\vx_i) = \langle f, K(\vx_i, \cdot)\rangle = \langle f_\parallel, K(\vx_i, \cdot)\rangle = f_\parallel(\vx_i)$, so $f_\perp$ has zero effect on the empirical loss term! Meanwhile, by orthogonality $\|f\|_{\mathcal{H}_K}^2 = \|f_\parallel\|_{\mathcal{H}_K}^2 + \|f_\perp\|_{\mathcal{H}_K}^2 \ge \|f_\parallel\|_{\mathcal{H}_K}^2$. Since $\lambda > 0$, optimality forces $\|f_\perp\| = 0$, proving $f^* = f_\parallel = \sum_{i=1}^n \alpha_i K(\vx_i, \cdot)$. $\blacksquare$
+
+\section{Proof 17: Spectral Graph Laplacian PSD Property \& Connected Components}
+\textbf{Theorem:} Let $G = (V, E, \mathbf{W})$ be an undirected weighted graph with $w_{ij} = w_{ji} \ge 0$, degree matrix $\mathbf{D} = \diag(d_1, \dots, d_n)$ ($d_i = \sum_j w_{ij}$), and unnormalized Laplacian $\mathbf{L} = \mathbf{D} - \mathbf{W}$. Then $\mathbf{L}$ is symmetric positive semi-definite, and the multiplicity of eigenvalue $\lambda = 0$ equals the number of connected components $K$ of $G$.\\
+\textbf{Proof:} For any vector $\mathbf{f} \in \R^n$, expand the quadratic form:
+\[
+\mathbf{f}^T \mathbf{L} \mathbf{f} = \sum_{i=1}^n d_i f_i^2 - \sum_{i,j=1}^n w_{ij} f_i f_j = \frac{1}{2}\left(\sum_{i,j} w_{ij} f_i^2 - 2\sum_{i,j} w_{ij} f_i f_j + \sum_{i,j} w_{ij} f_j^2\right) = \frac{1}{2}\sum_{i,j=1}^n w_{ij}(f_i - f_j)^2 \ge 0.
+\]
+Hence $\mathbf{L} \succeq \mathbf{0}$. Moreover, $\mathbf{f}^T \mathbf{L} \mathbf{f} = 0$ iff $f_i = f_j$ across every edge with $w_{ij} > 0$, meaning $\mathbf{f}$ must be constant on each connected component. The indicator vectors $\mathbf{1}_{C_1}, \dots, \mathbf{1}_{C_K}$ of the $K$ connected components form an orthogonal basis for $\ker(\mathbf{L})$, proving $\dim \ker(\mathbf{L}) = K$. $\blacksquare$
+
+\section{Proof 18: Finite-Step Convergence of Lloyd's K-Means Algorithm}
+\textbf{Theorem:} For any finite dataset $\vx_1, \dots, \vx_n \in \R^d$ and fixed $K$, Lloyd's $K$-Means terminates in finitely many iterations at a local minimum/stationary partition of WCSS.\\
+\textbf{Proof:} Define $\mathrm{WCSS}(\{C_k\}, \{\vmu_k\}) = \sum_{k=1}^K \sum_{\vx_i \in C_k} \|\vx_i - \vmu_k\|_2^2 \ge 0$.
+\begin{enumerate}
+    \item \textbf{Assignment step (fixed $\{\vmu_k\}$):} Assigning each $\vx_i$ to $\argmin_k \|\vx_i - \vmu_k\|_2^2$ cannot increase any summand, strictly decreasing WCSS whenever any point switches cluster cleanly.
+    \item \textbf{Centroid update step (fixed $\{C_k\}$):} Setting $\nabla_{\vmu_k} \sum_{\vx_i \in C_k}\|\vx_i - \vmu_k\|_2^2 = \mathbf{0}$ yields the unique global quadratic minimizer $\vmu_k = \frac{1}{|C_k|}\sum_{\vx_i \in C_k}\vx_i$, strictly decreasing WCSS unless all centroids remain unchanged.
+\end{enumerate}
+Because there are at most $K^n$ distinct partitions of $n$ points into $K$ sets and no partition can ever be revisited (strictly decreasing WCSS except at termination), the algorithm must terminate in $\le K^n$ steps. $\blacksquare$
+
+\section{Proof 19: Distance Metric Axioms and Curse of Dimensionality Concentration}
+\textbf{Theorem:} Let $\vx_1, \dots, \vx_n$ be drawn independently and uniformly from the $d$-dimensional unit hypercube $[0, 1]^d$, and let $\vx_q = \mathbf{0}$ be the origin. As $d \to \infty$, the relative contrast between the farthest and nearest Euclidean distances collapses: $\frac{d_{\max} - d_{\min}}{d_{\min}} \stackrel{p}{\to} 0$.\\
+\textbf{Proof Sketch:} For $\vx \sim \mathrm{Uniform}([0,1]^d)$, $\|\vx\|_2^2 = \sum_{j=1}^d X_j^2$ where $X_j^2$ are i.i.d.\ with $\mu = \E[X_j^2] = \frac{1}{3}$ and $\sigma^2 = \Var(X_j^2) = \frac{4}{45}$. By the Weak Law of Large Numbers, $\frac{1}{d}\|\vx\|_2^2 \stackrel{p}{\to} \frac{1}{3}$, so $\|\vx\|_2 = \sqrt{d/3}\,(1 + o_p(1))$ for \textit{every} sample point simultaneously. Consequently, both $d_{\min}$ and $d_{\max}$ concentrate tightly on the shell of radius $\sqrt{d/3}$, driving relative contrast $(d_{\max} - d_{\min})/d_{\min} \to 0$ and rendering unweighted Euclidean $k$-NN neighborhoods uninformative in raw high-dimensional spaces! $\blacksquare$
+
+\section{Proof 20: Softmax Cross-Entropy Gradient Identity}
+\textbf{Theorem:} For $K$-class logits $\vz \in \R^K$, softmax probabilities $p_k = \frac{e^{z_k}}{\sum_{j=1}^K e^{z_j}}$, and one-hot target $\vy \in \{0,1\}^K$ ($\sum_k y_k = 1$), the cross-entropy loss $\calL(\vz, \vy) = -\sum_{k=1}^K y_k \ln p_k$ satisfies $\frac{\partial \calL}{\partial z_i} = p_i - y_i$.\\
+\textbf{Proof:} Rewrite $\calL = -\sum_k y_k z_k + \left(\sum_k y_k\right) \ln\left(\sum_{j=1}^K e^{z_j}\right) = -\sum_k y_k z_k + \ln\left(\sum_{j=1}^K e^{z_j}\right)$. Differentiating with respect to $z_i$ gives:
+\[
+\frac{\partial \calL}{\partial z_i} = -y_i + \frac{e^{z_i}}{\sum_{j=1}^K e^{z_j}} = p_i - y_i.
+\]
+Notice the clean linear residual $p_i - y_i$ cancels the exponential saturation term $\sigma'(z)$, explaining why Softmax + Cross-Entropy trains far faster and more stably than Softmax + MSE! $\blacksquare$
+
+\section{Proof 21: Eckart--Young--Mirsky Optimal Low-Rank Approximation (SVD)}
+\textbf{Theorem:} Let $\mathbf{X} = \mathbf{U}\boldsymbol{\Sigma}\mathbf{V}^T \in \R^{n \times d}$ have singular values $\sigma_1 \ge \sigma_2 \ge \dots \ge \sigma_r > 0$. Among all matrices $\mathbf{B}$ of rank $\le k < r$, the truncated SVD $\mathbf{X}_k = \sum_{i=1}^k \sigma_i \mathbf{u}_i \mathbf{v}_i^T$ uniquely minimizes both Frobenius and spectral reconstruction errors:
+\[
+\min_{\mathrm{rank}(\mathbf{B}) \le k} \|\mathbf{X} - \mathbf{B}\|_F = \sqrt{\sum_{i=k+1}^r \sigma_i^2}, \qquad \min_{\mathrm{rank}(\mathbf{B}) \le k} \|\mathbf{X} - \mathbf{B}\|_2 = \sigma_{k+1}.
+\]
+\textbf{Proof Sketch (Spectral Case):} For any rank-$k$ matrix $\mathbf{B}$, its null space $\ker(\mathbf{B}) \subset \R^d$ has dimension $\ge d - k$. Meanwhile, $W = \mathrm{span}\{\mathbf{v}_1, \dots, \mathbf{v}_{k+1}\}$ has dimension $k+1$. Because $(d-k) + (k+1) = d + 1 > d$, there exists a unit vector $\vw \in \ker(\mathbf{B}) \cap W$. Writing $\vw = \sum_{i=1}^{k+1} c_i \mathbf{v}_i$ ($\sum c_i^2 = 1$), we obtain $\mathbf{B}\vw = \mathbf{0}$ and:
+\[
+\|\mathbf{X} - \mathbf{B}\|_2^2 \ge \|(\mathbf{X}-\mathbf{B})\vw\|_2^2 = \|\mathbf{X}\vw\|_2^2 = \sum_{i=1}^{k+1} c_i^2 \sigma_i^2 \ge \sigma_{k+1}^2 \sum_{i=1}^{k+1} c_i^2 = \sigma_{k+1}^2.
+\]
+Since $\|\mathbf{X} - \mathbf{X}_k\|_2 = \sigma_{k+1}$, $\mathbf{X}_k$ attains the exact theoretical lower bound! $\blacksquare$
+
+\section{Proof 22: Convexity of Logistic Negative Log-Likelihood}
+\textbf{Theorem:} For binary labels $y_i \in \{0,1\}$ and feature matrix $\mathbf{X}$, the negative log-likelihood $J(\vw) = \sum_{i=1}^n \bigl[\ln(1 + e^{\vw^T \vx_i}) - y_i \vw^T \vx_i\bigr]$ is globally convex in $\vw$.\\
+\textbf{Proof:} Differentiating once gives gradient $\nabla J(\vw) = \sum_{i=1}^n (p_i - y_i)\vx_i$, where $p_i = \sigma(\vw^T\vx_i) \in (0, 1)$. Differentiating again yields the Hessian matrix:
+\[
+\mathbf{H}(\vw) = \nabla^2 J(\vw) = \sum_{i=1}^n p_i(1 - p_i)\vx_i \vx_i^T = \mathbf{X}^T \mathbf{R} \mathbf{X}, \quad \mathbf{R} = \diag\bigl(p_i(1-p_i)\bigr).
+\]
+Because $p_i(1 - p_i) > 0$ for every $i$, for any nonzero vector $\mathbf{z} \in \R^d$, $\mathbf{z}^T \mathbf{H}(\vw) \mathbf{z} = \sum_{i=1}^n p_i(1-p_i)(\mathbf{z}^T\vx_i)^2 \ge 0$. Thus $\mathbf{H}(\vw) \succeq \mathbf{0}$ everywhere, guaranteeing that every local minimum is a global minimum! $\blacksquare$
+
+\section{Proof 23: Mercer Kernel Closure Under Sums, Products, and Scaling}
+\textbf{Theorem:} If $K_1, K_2$ are valid positive semi-definite (Mercer) kernels on $\calX \times \calX$ and $c > 0$, then $K_1 + K_2$, $c K_1$, and $K_1 \cdot K_2$ are also valid Mercer kernels.\\
+\textbf{Proof:} For any finite set $\{\vx_1, \dots, \vx_n\}$ and vector $\mathbf{a} \in \R^n$, Gram matrices $\mathbf{G}_1, \mathbf{G}_2 \succeq \mathbf{0}$ satisfy $\mathbf{a}^T(\mathbf{G}_1 + \mathbf{G}_2)\mathbf{a} = \mathbf{a}^T\mathbf{G}_1\mathbf{a} + \mathbf{a}^T\mathbf{G}_2\mathbf{a} \ge 0$ and $\mathbf{a}^T(c\mathbf{G}_1)\mathbf{a} = c(\mathbf{a}^T\mathbf{G}_1\mathbf{a}) \ge 0$. For the pointwise product $K_1(\vx,\vz)K_2(\vx,\vz)$, the resulting Gram matrix is the Hadamard (entrywise) product $\mathbf{G}_1 \circ \mathbf{G}_2$, which equals a principal submatrix of the Kronecker product $\mathbf{G}_1 \otimes \mathbf{G}_2$ (whose eigenvalues are $\lambda_i^{(1)}\lambda_j^{(2)} \ge 0$). By the Schur Product Theorem, $\mathbf{G}_1 \circ \mathbf{G}_2 \succeq \mathbf{0}$. $\blacksquare$

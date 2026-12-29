@@ -1,0 +1,168 @@
+% ==============================================================================
+% CHAPTER 14: AUTHENTICATED ENCRYPTION (AEAD) & PADDING ORACLES
+% ==============================================================================
+\chapter{Authenticated Encryption (AEAD), Padding Oracles \& Nonce-Misuse Resistance}
+\label{ch:aead}
+
+\begin{corebox}{Confidentiality Without Integrity Is Fragile}
+For decades, engineers treated encryption and authentication as independent concerns. Chosen-ciphertext attacks---especially padding oracles against TLS 1.0--1.2 CBC---proved that unauthenticated encryption leaks plaintext completely against an active network attacker. \textbf{Authenticated Encryption with Associated Data (AEAD)} unifies confidentiality, ciphertext integrity, and header authentication into a single IND-CCA2 secure primitive.
+\end{corebox}
+
+% ==============================================================================
+\section{Formal AEAD Security: IND-CPA + INT-CTXT $\implies$ IND-CCA2}
+\label{sec:aead_theory}
+% ==============================================================================
+
+An AEAD scheme $\Pi = (\mathsf{Enc}, \mathsf{Dec})$ takes $(K, N, A, P)$ and outputs $(C, T)$ (ciphertext plus authentication tag), where \textbf{Associated Data $A$} (e.g., IP/TCP headers, TLS record sequence numbers) is authenticated in plaintext without being encrypted. On decryption, $\mathsf{Dec}(K, N, A, C, T)$ returns either $P$ or the distinguished error symbol $\bot$.
+
+\begin{mathbox}{Bellare--Namprempre Theorem (2000)}
+Define \textbf{Integrity of Ciphertexts (INT-CTXT)}: no PPT adversary with encryption and verification oracles can forge a fresh valid $(N, A, C^*, T^*)$ never returned by the encryption oracle.
+\[
+    \text{IND-CPA} \;\land\; \text{INT-CTXT} \;\implies\; \text{IND-CCA2}.
+\]
+\textbf{Proof Intuition:} In the IND-CCA2 game, whenever $\mathcal{A}$ queries $\mathsf{Dec}(c \neq c^*)$, INT-CTXT guarantees that any forged $c$ decrypts to $\bot$ with overwhelming probability ($1 - \mathsf{negl}(\lambda)$). Thus the decryption oracle gives $\mathcal{A}$ zero extra information beyond IND-CPA!
+\end{mathbox}
+
+\subsection{Generic Composition: EtM vs. MtE vs. EaM}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} X c X}
+\toprule
+Composition & Construction (Independent Keys $K_E, K_M$) & Generic IND-CCA2? & Historical Protocol \& Failure Mode \\
+\midrule
+Encrypt-then-MAC (EtM) & $C = E_{K_E}(P),\ T = \mathrm{MAC}_{K_M}(N \parallel A \parallel C)$ & \textbf{Yes} & IPsec ESP, SSH (EtM), TLS 1.3; rejects tampered $C$ before decryption. \\
+MAC-then-Encrypt (MtE) & $T = \mathrm{MAC}_{K_M}(P),\ C = E_{K_E}(P \parallel T)$ & No & SSL 3.0 / TLS 1.0--1.2 CBC; must decrypt + unpad before checking MAC! \\
+Encrypt-and-MAC (EaM) & $C = E_{K_E}(P),\ T = \mathrm{MAC}_{K_M}(P)$ & No & Legacy SSH; deterministic MAC over $P$ leaks equality of plaintexts! \\
+\bottomrule
+\end{tabularx}
+\caption{Bellare--Namprempre Analysis of Generic Encryption + MAC Compositions.}
+\end{table}
+
+% ==============================================================================
+\section{Real-World Padding Oracles: Vaudenay, POODLE \& Lucky 13}
+\label{sec:padding_oracles}
+% ==============================================================================
+
+Because TLS 1.0--1.2 CBC cipher suites used \textbf{MAC-then-Encrypt}, the server had to run AES-CBC decryption and strip PKCS\#7-style TLS padding \emph{before} verifying the HMAC!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.65cm]
+    \node[blkred, minimum width=2.3cm] (att) {Attacker\\Mutates $C_{i-1}[j]$};
+    \node[blkblue, right=0.6cm of att, minimum width=2.4cm] (dec) {Server Decrypts\\$P_i = D_K(C_i) \oplus C'_{i-1}$};
+    \node[blkamber, right=0.6cm of dec, minimum width=2.6cm] (pad) {Check TLS Padding\\(\texttt{0x00}.. \texttt{0x0p})};
+    \node[blkpurple, right=0.6cm of pad, minimum width=2.5cm] (mac) {Compute HMAC\\(Takes $O(\text{len})$ compression!)};
+
+    \draw[arr] (att)--(dec); \draw[arr] (dec)--(pad);
+    \draw[arr] (pad) -- node[above, font=\scriptsize\sffamily] {Valid pad} (mac);
+    \draw[darr] (pad.south) -- ++(0,-0.65) -| node[below, near start, font=\scriptsize\sffamily\color{cisAccent}] {Fast error / Timing gap (Lucky 13)!} (att.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Anatomy of Padding Oracle and Lucky 13 Timing Side-Channel Attacks in MAC-then-Encrypt CBC.}
+\end{figure}
+
+\begin{securitybox}{From Vaudenay (2002) to Lucky 13 (2013) \& POODLE (2014)}
+\begin{itemize}
+    \item \textbf{Vaudenay Direct Oracle:} Distinct alerts (\texttt{bad\_padding} vs. \texttt{bad\_mac}) directly leak padding validity.
+    \item \textbf{Lucky 13 (AlFardan \& Paterson, 2013):} Even when TLS unified error alerts into a single \texttt{bad\_record\_mac}, valid padding caused the server to hash a shorter message in HMAC (saving one SHA-256 64-byte compression block $\approx 13\ \mu\text{s}$), creating a statistical \emph{timing padding oracle}!
+    \item \textbf{POODLE (2014):} SSL 3.0's padding bytes were completely unchecked except for the last byte, allowing an attacker to decrypt HTTP cookies in $\approx 256$ connections per byte via TLS downgrade.
+    \item \textbf{Permanent Fix:} TLS 1.3 removed CBC mode completely, mandating pure AEAD (AES-GCM, ChaCha20-Poly1305).
+\end{itemize}
+\end{securitybox}
+
+% ==============================================================================
+\section{Modern AEAD Standards: ChaCha20-Poly1305 \& AES-GCM-SIV}
+\label{sec:modern_aead}
+% ==============================================================================
+
+\subsection{ChaCha20-Poly1305 (RFC 8439)}
+Unlike AES-GCM (which requires hardware PCLMULQDQ instructions for fast constant-time $\GF(2^{128})$ GHASH), \textbf{ChaCha20-Poly1305} pairs ChaCha20 encryption with Bernstein's \textbf{Poly1305} one-time Carter--Wegman MAC modulo the prime $p = 2^{130} - 5$:
+\begin{enumerate}
+    \item \textbf{Per-Message Key Generation:} Run ChaCha20 with block counter $0$ to generate a 64-byte block; take the first 32 bytes as one-time Poly1305 key $(r \parallel s)$ (clamping specific top/bottom bits of $r$ for fast 64-bit limbs).
+    \item \textbf{Encryption:} Encrypt $P$ with ChaCha20 starting at block counter $1$ to produce $C$.
+    \item \textbf{Polynomial Evaluation:} Split $A \parallel \text{pad} \parallel C \parallel \text{pad} \parallel \mathrm{len}(A)_{64} \parallel \mathrm{len}(C)_{64}$ into 16-byte little-endian blocks $m_1, \dots, m_q$ (each with $2^{128}$ appended as a high byte) and compute:
+    \[
+        T = \left(\left(\sum_{i=1}^{q} m_i r^{q+1-i} \bmod (2^{130}-5)\right) + s\right) \bmod 2^{128}.
+    \]
+\end{enumerate}
+
+\begin{examplebox}{Toy Prime-Field Poly1305 Evaluation Modulo $p = 2^{130}-5$ (Illustrated mod $p = 131$)}
+To see why Poly1305 is an unconditional one-time MAC, replace $2^{130}-5$ by small prime $p = 131$ and $2^{128}$ by $100$, with one-time key $(r = 17,\ s = 42)$ and two blocks $m_1 = 23,\ m_2 = 15$:
+\begin{align*}
+    \text{acc} &= (23 \cdot 17^2 + 15 \cdot 17) \bmod 131 = (23 \cdot 289 + 255) \bmod 131 \\
+               &= (23 \cdot 27 + 124) \bmod 131 = 745 \bmod 131 = 90.
+\end{align*}
+Adding the one-time pad $s = 42$ gives tag $T = (90 + 42) \bmod 100 = \mathbf{32}$. Without knowing $(r, s)$, guessing $T$ succeeds with probability $\le q / p$; reusing $(r, s)$ across two messages allows solving a degree-$q$ polynomial mod $p$ for $r$, which is why $(K, N)$ must NEVER repeat!
+\end{examplebox}
+
+\subsection{Nonce-Misuse Resistance: AES-GCM-SIV (RFC 8452)}
+In standard AES-GCM or ChaCha20-Poly1305, accidentally repeating a nonce $N$ under key $K$ leaks $P_1 \oplus P_2$ AND exposes the GHASH/Poly1305 authentication key! \textbf{AES-GCM-SIV} (Synthetic Initialization Vector, Gueron--Lindell) eliminates catastrophic failure via a two-pass design:
+\begin{enumerate}
+    \item Derive per-nonce subkeys $(K_{\text{auth}}, K_{\text{enc}})$ from $(K, N)$.
+    \item Compute a deterministic MAC tag $T = \mathrm{AES}_{K_{\text{enc}}}(\mathrm{POLYVAL}_{K_{\text{auth}}}(A, P) \oplus N)$ as the \textbf{Synthetic IV}.
+    \item Encrypt $P$ with AES-CTR using $T$ (with MSB set to 1) as the initial counter block!
+\end{enumerate}
+If $(K, N)$ is accidentally reused, an attacker learns \emph{only} whether $P_1 = P_2$ (exact duplicate message)—no keystream XOR is leaked and authentication keys cannot be extracted!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+AEAD Scheme & Passes & Nonce Reuse Safe? & Hardware Need & Ideal Use Case \\
+\midrule
+AES-GCM & 1 & No (Fatal!) & AES-NI + PCLMULQDQ & High-throughput TLS 1.3, QUIC, IPsec on modern CPUs. \\
+ChaCha20-Poly1305 & 1 & No (Fatal!) & None (fast 32/64b ALU) & Mobile/IoT devices, software TLS, WireGuard. \\
+AES-GCM-SIV & 2 & Yes (SIV) & AES-NI + PCLMULQDQ & Stateless VMs, distributed key-value stores, disk snapshots. \\
+ASCON-128a & 1 & No & Tiny HW footprint & NIST Lightweight Crypto standard (2023) for constrained IoT. \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Comparison of Modern AEAD Standards.}
+\end{table}
+
+\subsection{OCB3 Single-Pass AEAD \& Lucky 13 Block-Boundary Math}
+While AES-GCM requires separate AES-CTR + $\GF(2^{128})$ GHASH hardware (\texttt{PCLMULQDQ}) and ChaCha20-Poly1305 pairs two distinct algorithms, \textbf{OCB3 (Offset Codebook Mode, RFC 7253)} achieves full AEAD using \textit{only} AES block-cipher calls—making $N$ plaintext blocks cost just $N + 2$ AES invocations!
+\begin{itemize}
+    \item \textbf{Core Mechanism:} Every block $P_i$ is masked before and after AES encryption with a cheap Gray-code-derived offset $\Delta_i$: $C_i = E_K(P_i \oplus \Delta_i) \oplus \Delta_i$.
+    \item \textbf{Zero-Cost Checksum:} Because OCB computes an unencrypted XOR checksum $\mathrm{Sum} = P_1 \oplus P_2 \oplus \dots \oplus P_m$ and encrypts $T = E_K(\mathrm{Sum} \oplus \Delta_*)$ plus $\mathrm{PMAC}_K(A)$, OCB3 is roughly $2\times$ faster than AES-GCM on CPUs without \texttt{PCLMULQDQ}!
+\end{itemize}
+
+\begin{examplebox}{Exact SHA-256 Block Boundary Arithmetic in Lucky 13}
+Why did TLS 1.2 HMAC-SHA256 CBC leak a $13\ \mu\text{s}$ timing gap even when padding error messages were identical?
+\begin{enumerate}
+    \item HMAC inner hash compresses $(K^+ \oplus \texttt{ipad}) \parallel \text{seq\_num (8B)} \parallel \text{type (1B)} \parallel \text{ver (2B)} \parallel \text{len (2B)} \parallel P$, which has $64 + 13 = 77$ bytes of header before $P$, plus $9$ bytes of SHA-256 padding (\texttt{0x80} + 8-byte length) $= 86$ bytes + $|P|$.
+    \item SHA-256 compression runs in 64-byte blocks: $2 \times 64 = 128$ bytes, $3 \times 64 = 192$ bytes, $4 \times 64 = 256$ bytes.
+    \item If a 200-byte TLS record ends in forged byte \texttt{\texttt{0x00}} (1-byte padding $\implies |P| = 167$ B after subtracting 32-byte MAC), total HMAC input is $86 + 167 = 253 \le 256$ bytes (\textbf{4 SHA-256 compressions}).
+    \item If the padding check fails, TLS runs a dummy HMAC over all $200 - 32 = 168$ bytes: $86 + 168 = 254 \le 256$; wait---at $|P_{\text{full}}| = 171$ B ($86+171 = 257 > 256$, \textbf{5 compressions}) vs. valid 2-byte pad (\texttt{0x01 0x01}, $|P| = 169$ B, $86+169 = 255 \le 256$, \textbf{4 compressions}), valid padding triggers \textbf{one fewer SHA-256 compression}, leaking the exact plaintext bytes statistically over UDP/DTLS or repeated TLS sessions!
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{Two-Byte CBC Padding Oracle Recovery Trace ($P_n[15]$ and $P_n[14]$)}
+Suppose $C_{n-1}[14] = \texttt{0x7A},\ C_{n-1}[15] = \texttt{0xC3}$, and the server accepts modified block $C'_{n-1}$ ending in $(\dots, \texttt{0x00}, \texttt{0x91})$ as valid PKCS\#7 padding (\texttt{0x01}):
+\begin{enumerate}
+    \item \textbf{Recover Last Byte:} $I_n[15] = \texttt{0x91} \oplus \texttt{0x01} = \texttt{0x90}$, giving $P_n[15] = \texttt{0x90} \oplus \texttt{0xC3} = \mathbf{\texttt{0x53}}$ (\texttt{'S'}).
+    \item \textbf{Force 2-Byte Padding Target (\texttt{0x02 0x02}):} Set $C'_{n-1}[15] = I_n[15] \oplus \texttt{0x02} = \texttt{0x90} \oplus \texttt{0x02} = \texttt{0x92}$, and sweep $C'_{n-1}[14] \in \{\texttt{0x00}..\texttt{0xFF}\}$.
+    \item Suppose the oracle accepts $C'_{n-1}[14] = \texttt{0x31}$. Then $I_n[14] = \texttt{0x31} \oplus \texttt{0x02} = \texttt{0x33}$, revealing $P_n[14] = \texttt{0x33} \oplus \texttt{0x7A} = \mathbf{\texttt{0x49}}$ (\texttt{'I'})!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 14 Practice Exercises}
+\begin{enumerate}
+    \item Explain why Encrypt-and-MAC (EaM) fails IND-CPA even when the underlying cipher is IND-CPA and the MAC is EUF-CMA.
+    \item Trace how an attacker uses a padding oracle to decrypt byte $P_3[14]$ given valid last byte $P_3[15]$ and intermediate value $I_3[15]$.
+    \item Why did Lucky 13 still succeed even after TLS libraries stopped distinguishing \texttt{bad\_padding} from \texttt{bad\_mac} alerts?
+    \item Why must Poly1305 generate a \emph{fresh} one-time $(r, s)$ pair from ChaCha20 block $0$ for every message?
+    \item Explain the trade-off between 1-pass AES-GCM and 2-pass AES-GCM-SIV for streaming large 10-GB files.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 14 Key Takeaways}
+\begin{itemize}
+    \item AEAD guarantees simultaneous confidentiality and integrity of both ciphertext and Associated Data ($\text{IND-CPA} + \text{INT-CTXT} \implies \text{IND-CCA2}$).
+    \item Encrypt-then-MAC is generically CCA2-secure, whereas MAC-then-Encrypt enabled Vaudenay, Lucky 13, and POODLE padding oracles.
+    \item AES-GCM and ChaCha20-Poly1305 require strictly unique nonces; AES-GCM-SIV provides nonce-misuse resistance via a 2-pass synthetic IV.
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,200 @@
+% ==============================================================================
+% CHAPTER 14: PRACTICAL BYZANTINE CONSENSUS (PBFT, TENDERMINT, HOTSTUFF)
+% ==============================================================================
+\chapter{Practical Byzantine Consensus: PBFT, View-Change \& Linear HotStuff}
+\label{ch:pbft}
+
+Chapter~\ref{ch:agreement} established Lamport--Shostak--Pease's theoretical lower bound ($N \ge 3f+1$) under synchronous rounds with exponential messages. Castro and Liskov (1999) bridged this gap to real asynchronous networks with \textbf{Practical Byzantine Fault Tolerance (PBFT)}, inspiring modern blockchain and consortium consensus engines such as \textbf{Tendermint} and \textbf{HotStuff}.
+
+% ==============================================================================
+\section{PBFT Quorum Math \& Normal-Case 3-Phase Commit}
+\label{sec:pbft_normal}
+% ==============================================================================
+
+PBFT tolerates up to $f$ arbitrary Byzantine replicas in a cluster of $N = 3f + 1$ nodes. Why $3f+1$? Because up to $f$ replicas might crash/stay silent, every quorum can wait for at most $N - f = 2f + 1$ responses; and among any two quorums of size $2f+1$, their intersection contains at least:
+\[
+    |Q_1 \cap Q_2| \ge (2f+1) + (2f+1) - (3f+1) = f + 1 \text{ replicas,}
+\]
+guaranteeing \textbf{at least 1 honest (non-Byzantine) replica} in every quorum overlap!
+
+\begin{algobox}{PBFT Normal-Case Pipeline (View $v$, Primary $p = v \bmod N$)}
+All messages carry cryptographic MACs or digital signatures and digest $d = H(m)$:
+\begin{enumerate}
+    \item \textbf{Request:} Client $c$ sends $\langle \texttt{REQUEST}, o, t, c \rangle_{\sigma_c}$ to Primary $p$.
+    \item \textbf{Phase 1 (\texttt{PRE-PREPARE}):} Primary assigns sequence number $n$, multicasts $\langle \langle \texttt{PRE-PREPARE}, v, n, d \rangle_{\sigma_p}, m \rangle$. Backups verify signature, current view $v$, watermark bounds $h < n \le H$, and that no conflicting digest was accepted for $(v, n)$.
+    \item \textbf{Phase 2 (\texttt{PREPARE}):} Each backup logs the pre-prepare and multicasts $\langle \texttt{PREPARE}, v, n, d, i \rangle_{\sigma_i}$ to all peers. A replica marks $(m, v, n)$ as \textbf{\texttt{prepared}} once it collects the \texttt{PRE-PREPARE} plus $2f$ matching \texttt{PREPARE}s from distinct backups (forming a \textbf{Prepared Certificate} of $2f+1$ total nodes).
+    \item \textbf{Phase 3 (\texttt{COMMIT}):} Upon becoming \texttt{prepared}, replica $i$ multicasts $\langle \texttt{COMMIT}, v, n, d, i \rangle_{\sigma_i}$. Once it collects $2f+1$ matching \texttt{COMMIT}s (\textbf{Committed-Local}), and all $n' < n$ have executed, replica $i$ executes operation $o$ and replies $\langle \texttt{REPLY}, v, t, c, i, r \rangle_{\sigma_i}$ to client $c$ (which waits for $f+1$ matching replies).
+\end{enumerate}
+\end{algobox}
+
+\begin{theorem}[Why PBFT Requires Both \texttt{PREPARE} and \texttt{COMMIT}]
+The \texttt{PREPARE} phase guarantees total order \textbf{within the same view} $v$ (two honest replicas cannot prepare different digests $d \neq d'$ at $(v, n)$ because their $2f+1$ quorums overlap at $\ge 1$ honest replica). The \texttt{COMMIT} phase guarantees total order \textbf{across view changes}: if an honest replica commits $(m, v, n)$, at least $f+1$ honest replicas in its commit quorum hold a \texttt{prepared} certificate, ensuring any future $2f+1$ \texttt{VIEW-CHANGE} quorum intersects at $\ge 1$ honest replica that preserves $m$ at slot $n$!
+\end{theorem}
+
+% ==============================================================================
+\section{View-Change Protocol, Garbage Collection \& Watermarks}
+\label{sec:pbft_viewchange}
+% ==============================================================================
+
+When a Byzantine primary $p$ stalls, drops requests, or equivocates by sending conflicting \texttt{PRE-PREPARE}s for the same $(v, n)$, backup timers expire and trigger a \textbf{View Change} to $v + 1$:
+\begin{itemize}
+    \item \textbf{Checkpoints \& Watermarks:} Every $K$ requests (e.g.\ $K = 100$), replicas exchange $\langle \texttt{CHECKPOINT},\allowbreak n, d_{\text{state}}, i \rangle$. Collecting $2f+1$ matching checkpoints forms a \textbf{Stable Checkpoint} $h$, allowing log truncation up to $h$ and bounding active slots within $[h, H = h + L]$ to prevent memory exhaustion from Byzantine sequence inflation.
+    \item \textbf{\texttt{VIEW-CHANGE} Broadcast:} Backup $i$ stops accepting messages in view $v$ and multicasts $\langle \texttt{VIEW-CHANGE},\allowbreak v+1, h, \mathcal{C}, \mathcal{P}, i \rangle$, where $\mathcal{C}$ is the latest stable checkpoint proof and $\mathcal{P}$ contains all \textbf{Prepared Certificates} since $h$.
+    \item \textbf{\texttt{NEW-VIEW} Proof:} New Primary $p' = (v+1) \bmod N$ collects $2f+1$ valid \texttt{VIEW-CHANGE} messages ($\mathcal{V}$), computes minimum $h_{\min}$ and maximum prepared slot $n_{\max}$, fills every gap slot in $(h_{\min}, n_{\max}]$ with either the unique prepared digest from $\mathcal{P}$ or a \texttt{null} no-op, and broadcasts $\langle \texttt{NEW-VIEW}, v+1, \mathcal{V}, \mathcal{O} \rangle$. Replicas verify $\mathcal{V}$ deterministically before entering view $v+1$!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \foreach \y/\lbl in {3.2/Client, 2.2/Primary $R_0$, 1.1/Backup $R_1$, 0.0/Backup $R_2$, -1.1/Byzantine $R_3^*$} {
+        \draw[thick, dsPrimary!55] (0, \y) -- (11.5, \y);
+        \node[left, font=\footnotesize\bfseries] at (0, \y) {\lbl};
+    }
+    \draw[arr, dsSecondary] (0.5, 3.2) -- (1.3, 2.2) node[midway, above right, font=\scriptsize]{\texttt{REQ}};
+    % Pre-prepare
+    \draw[arr, dsPrimary] (1.6, 2.2) -- (2.6, 1.1) node[midway, left, font=\scriptsize]{\texttt{PP}};
+    \draw[arr, dsPrimary] (1.6, 2.2) -- (2.8, 0.0);
+    % Prepare all-to-all (shown cleanly)
+    \draw[arr, dsAmber] (3.2, 1.1) -- (4.2, 2.2) node[midway, left, font=\scriptsize]{\texttt{PREP}};
+    \draw[arr, dsAmber] (3.2, 1.1) -- (4.2, 0.0);
+    \draw[arr, dsAmber] (3.3, 0.0) -- (4.4, 1.1);
+    \draw[arr, dsAmber] (3.3, 0.0) -- (4.4, 2.2);
+    % Commit all-to-all
+    \draw[arr, dsGreen] (5.5, 2.2) -- (6.6, 1.1) node[midway, left, font=\scriptsize]{\texttt{CMT}};
+    \draw[arr, dsGreen] (5.5, 2.2) -- (6.7, 0.0);
+    \draw[arr, dsGreen] (5.6, 1.1) -- (6.8, 2.2);
+    \draw[arr, dsGreen] (5.6, 0.0) -- (7.0, 2.2);
+    % Replies
+    \draw[darr, dsPurple] (8.2, 2.2) -- (9.6, 3.2) node[midway, left, font=\scriptsize]{$f+1$ \texttt{REPLY}};
+    \draw[darr, dsPurple] (8.4, 1.1) -- (9.9, 3.2);
+    \node[blkred, font=\scriptsize] at (6.0, -1.1) {Silent or conflicting ($f=1$ ignored)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{PBFT Normal-Case Message Flow ($N=4, f=1$): $2f+1=3$ Honest Replicas Commit Without $R_3^*$.}
+\end{figure}
+
+% ==============================================================================
+\section{Scaling BFT to Hundreds of Validators: Tendermint \& Linear HotStuff}
+\label{sec:hotstuff_tendermint}
+% ==============================================================================
+
+Classic PBFT suffers $O(N^2)$ all-to-all communication during \texttt{PREPARE} and \texttt{COMMIT}, and $O(N^3)$ during View-Change (because the new primary forwards $2f+1$ full \texttt{VIEW-CHANGE} sets, each containing prepared certificates). Modern BFT consensus lowers this barrier:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} c c c X}
+\toprule
+Protocol & Normal Msgs & View-Change Msgs & Phases & Key Scalability Mechanism \\
+\midrule
+PBFT (1999) & $O(N^2)$ & $O(N^3)$ & 3 & All-to-all MAC broadcasts; stable primary \\
+Tendermint (2014) & $O(N^2)$ & $O(N^2)$ & 2 (Prevote/Precommit) & Unifies normal \& view-change into round-based gossip \\
+HotStuff (2019) & $\mathbf{O(N)}$ & $\mathbf{O(N)}$ & 3-chain pipeline & Star-topology leader + BLS Threshold Signatures ($QC$) \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of PBFT, Tendermint, and Linear HotStuff Message Complexity.}
+\end{table}
+
+\begin{corebox}{How HotStuff Achieves $O(N)$ Linear View-Change \& Pipelining}
+Instead of $N$-to-$N$ broadcasts, every HotStuff phase uses a \textbf{star topology}:
+\begin{enumerate}
+    \item Replicas send partial signatures to the Leader, which aggregates $2f+1$ shares into a single constant-size $O(1)$ \textbf{Quorum Certificate (QC)} via threshold cryptography.
+    \item Adding one extra phase (\texttt{Pre-Commit} $\to$ \texttt{Commit} $\to$ \texttt{Decide}, or pipelined 3-chain \texttt{PrepareQC} $\to$ \texttt{LockedQC} $\to$ \texttt{Decided}) ensures a new leader simply picks the single \texttt{highQC} out of $2f+1$ replicas' $O(1)$ votes --- achieving \textbf{$O(N)$ view-change} and effortless leader rotation per block!
+\end{enumerate}
+\end{corebox}
+
+\begin{examplebox}{PBFT Quorum \& Watermark Arithmetic ($N = 10$ Replicas)}
+For $N = 10$, max tolerable Byzantine faults is $f = \lfloor (10-1)/3 \rfloor = \mathbf{3}$.
+\begin{itemize}
+    \item \textbf{Quorum size:} $N - f = 2f + 1 = \mathbf{7}$ replicas. Notice any two size-$7$ quorums intersect in $7 + 7 - 10 = \mathbf{4} = f+1$ nodes (guaranteeing $\ge 1$ honest witness).
+    \item \textbf{Client commit threshold:} Client waits for $f + 1 = \mathbf{4}$ identical \texttt{REPLY} signatures (since at most $3$ can come from Byzantine nodes, at least $1$ honest node guarantees linearizability).
+    \item \textbf{Message count per request:} $1$ Pre-Prepare ($9$ sends) + $9 \times 9$ Prepares + $10 \times 9$ Commits $\approx \mathbf{180}$ messages per slot!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Detailed PBFT View-Change Trace \& HotStuff 3-Chain Pipeline}
+\label{sec:pbft_vc_hotstuff_trace}
+% ==============================================================================
+
+To appreciate how PBFT preserves committed history across malicious primaries, trace a concrete $N = 4, f = 1$ View-Change where Primary $R_0^*$ stalls after only $R_1$ locally committed slot $n = 5$:
+
+\begin{examplebox}{PBFT View-Change Certificate Preservation Trace ($N = 4, f = 1$, $v=0 \to v=1$)}
+Suppose stable checkpoint is $h = 0$, and for slot $n = 5$ (value $m_5$):
+\begin{itemize}
+    \item $R_1$ received \texttt{PRE-PREPARE} + $2$ \texttt{PREPARE}s (forming Prepared Certificate $\mathcal{P}_5$) AND collected $3$ \texttt{COMMIT}s, so $R_1$ executed $m_5$ and replied to client!
+    \item $R_2$ received $\mathcal{P}_5$ (\texttt{prepared = true}), while $R_3$ never received $m_5$ before timeout!
+    \item Now $R_0^*$ crashes/stalls; backups $\{R_1, R_2, R_3\}$ timeout and broadcast \texttt{VIEW-CHANGE(v=1, h=0, C, P\_i, i)}.
+    \item New Primary $R_1$ collects $2f+1 = 3$ \texttt{VIEW-CHANGE} messages (even if $R_0^*$ stays silent or sends empty sets, $\{R_1, R_2, R_3\}$ gives $3$ valid messages, and notice \textit{any} subset of $3$ including $R_0^*$ must intersect $\{R_1, R_2\}$ in $\ge 1$ honest node holding $\mathcal{P}_5$!).
+    \item $R_1$ includes $\mathcal{P}_5$ in \texttt{NEW-VIEW(1, V, O)}, forcing all honest nodes in View 1 to re-run \texttt{PRE-PREPARE/PREPARE/COMMIT} on the exact same $m_5$ at slot $5$!
+\end{itemize}
+\end{examplebox}
+
+\subsection{HotStuff Pipelined 3-Chain Commit Rule}
+In basic HotStuff, each block goes through three explicit round-trips (\texttt{Prepare} $\to$ \texttt{Pre-Commit} $\to$ \texttt{Commit} $\to$ \texttt{Decide}) so a leader rotates every view in $O(N)$ bandwidth. \textbf{Chained HotStuff} collapses all phases into a single generic \texttt{Vote} step per block height:
+\begin{enumerate}
+    \item Block $B_k$ carries a Quorum Certificate $\text{QC}(B_{k-1})$ aggregating $2f+1$ votes for parent $B_{k-1}$.
+    \item When block $B_{k+1}$ certifies $B_k$, $B_k$ attains \texttt{PrepareQC}.
+    \item When $B_{k+2}$ certifies $B_{k+1}$ (2-chain), honest replicas \textbf{Lock} on $B_k$ (\texttt{PreCommitQC}).
+    \item When $B_{k+3}$ certifies $B_{k+2}$ (\textbf{3-chain} $B_k \leftarrow B_{k+1} \leftarrow B_{k+2} \leftarrow B_{k+3}$ with consecutive view numbers!), $B_k$ is \textbf{Irrevocably Committed} --- pipelining 1 block commit per single network RTT!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    \node[blkblue, text width=2.2cm] (b1) at (0, 1.2) {\textbf{$B_k$}\\(\textbf{COMMITTED!})};
+    \node[blkgreen, text width=2.2cm] (b2) at (3.3, 1.2) {\textbf{$B_{k+1}$}\\($\text{QC}(B_k)$ / Locked)};
+    \node[blkamber, text width=2.2cm] (b3) at (6.6, 1.2) {\textbf{$B_{k+2}$}\\($\text{QC}(B_{k+1})$ / PreCommit)};
+    \node[blkpurple, text width=2.2cm] (b4) at (9.9, 1.2) {\textbf{$B_{k+3}$}\\($\text{QC}(B_{k+2})$ / Prepare)};
+    \draw[arr] (b2.west) -- (b1.east);
+    \draw[arr] (b3.west) -- (b2.east);
+    \draw[arr] (b4.west) -- (b3.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Chained HotStuff 3-Chain Commit Rule: Forming $\text{QC}(B_{k+2})$ Inside $B_{k+3}$ Finalizes $B_k$ in $O(N)$ Messages.}
+\end{figure}
+
+% ==============================================================================
+\section{HotStuff Safety Locking Rule \& Byzantine Equivocation Detection}
+\label{sec:hotstuff_locking}
+% ==============================================================================
+
+Why does Chained HotStuff require a \textbf{3-chain} (instead of Tendermint's 2-chain) to achieve \textbf{Optimistic Responsiveness} (making progress at actual network speed $\delta$ without waiting for worst-case timeout $\Delta$)?
+\begin{itemize}
+    \item \textbf{SafeNode Predicate:} Replica $i$ votes for block $B$ extending $B.\text{parent}$ with $B.\text{justify} = \text{QC}(B_{\text{parent}})$ iff EITHER \textbf{(1) Safety Rule:} $B$ extends from replica $i$'s currently locked block \texttt{lockedQC} (i.e.\ $B_{\text{parent}}$ is a descendant of \texttt{lockedQC.node}), OR \textbf{(2) Liveness Rule:} $B.\text{justify.view} > \texttt{lockedQC.view}$ (meaning a newer view already convinced $2f+1$ replicas!).
+    \item \textbf{Why 3-Chain Unlocks Responsiveness:} Because a replica only locks at the \textit{2nd} phase (\texttt{PreCommitQC}), collecting $2f+1$ votes in the \textit{1st} phase (\texttt{PrepareQC}) proves no conflicting fork can assemble a QC, letting a new leader pick \texttt{highQC} immediately in $O(N)$ without waiting $\Delta$ for stragglers!
+\end{itemize}
+
+\begin{faultbox}{Byzantine Equivocation Attack \& Cryptographic Slashing Evidence}
+In proof-of-stake blockchains (Tendermint / Ethereum Casper FFG), a Byzantine validator $V^*$ may sign \textit{two conflicting votes} $(v, h, H_1)_{\sigma_{V^*}}$ and $(v, h, H_2)_{\sigma_{V^*}}$ at the exact same height $h$ and view $v$ to split honest quorums. Because both messages carry $V^*$'s unforgeable digital signature, any honest node receiving both submits them as an undeniable \textbf{Slashing Proof} on-chain, confiscating $V^*$'s staked collateral!
+\end{faultbox}
+
+\begin{examplebox}{HotStuff Star-Topology Bandwidth Calculation ($N = 128$ Validators)}
+Compare 1 block commit bandwidth with $64\text{ B}$ signatures/QCs across $N = 128$ ($f = 42$):
+\begin{itemize}
+    \item \textbf{PBFT:} $128^2 = 16{,}384$ messages per phase $\times 2$ all-to-all phases $\approx \mathbf{32{,}768}$ messages/block!
+    \item \textbf{Chained HotStuff:} $127$ votes to leader ($8\text{ KB}$) + $127$ leader proposals carrying one $64\text{ B}$ BLS threshold QC ($8\text{ KB}$) $= \mathbf{254}$ messages/block --- a \textbf{$129\times$ reduction} in packet count!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Tendermint BFT Round Mechanics: Polka, Locking \& Nil-Votes}
+Unlike PBFT's separate view-change protocol, \textbf{Tendermint} (Buchman, 2016) merges normal commit and leader rotation into uniform height/round state machines $(h, r)$:
+\begin{enumerate}
+    \item \textbf{Propose:} Deterministic round-robin proposer $\text{prop}(h, r)$ broadcasts block $B$ (or previously locked block).
+    \item \textbf{Prevote:} Validators broadcast \texttt{Prevote(h, r, hash(B))} (or \texttt{nil} if timer expires). Collecting $\ge 2f+1$ prevotes for $B$ forms a \textbf{Polka}, locking the validator on $B$!
+    \item \textbf{Precommit:} Locked validators broadcast \texttt{Precommit(h, r, hash(B))}; collecting $\ge 2f+1$ precommits commits block $B$ at height $h$ immediately with finality (zero probabilistic forks!).
+\end{enumerate}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Why can a PBFT client trust a result after collecting only $f + 1$ matching replies, whereas replicas require $2f + 1$ \texttt{COMMIT} messages internally?
+    \item Construct an example with $N = 4, f = 1$ showing how omitting the \texttt{COMMIT} phase (committing directly after $2f+1$ \texttt{PREPARE}s) violates safety across a View Change.
+    \item In PBFT with checkpoint interval $K = 100$ and window size $L = 200$, why must $L$ exceed $K$, and what prevents a Byzantine Primary from jumping sequence number directly to $n = 10^9$?
+    \item Compare Tendermint's \textit{responsive} vs.\ \textit{non-responsive} view-change timing against HotStuff's optimistic responsiveness (advancing as fast as actual network delay $\delta$ rather than fixed timeout $\Delta$).
+\end{enumerate}

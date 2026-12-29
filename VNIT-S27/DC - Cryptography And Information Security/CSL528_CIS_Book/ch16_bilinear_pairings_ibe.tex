@@ -1,0 +1,191 @@
+% ==============================================================================
+% CHAPTER 16: BILINEAR PAIRINGS, IDENTITY-BASED ENCRYPTION & BLS SIGNATURES
+% ==============================================================================
+\chapter{Bilinear Pairings, Identity-Based Encryption \& BLS Signatures}
+\label{ch:pairings}
+
+\begin{corebox}{Moving From 2-Party Diffie--Hellman to Tripartite Cryptography}
+Classical Diffie--Hellman lets two parties multiply their secrets once in the exponent ($g^{ab}$), yet cannot support three-way non-interactive key agreement ($g^{abc}$), short aggregatable signatures, or encrypting directly to an email address without certificates. \textbf{Bilinear Pairings} (Weil and Tate pairings on pairing-friendly elliptic curves) lift discrete-log arithmetic from one multiplication to a bilinear map $e : G_1 \times G_2 \to G_T$, unlocking \textbf{Identity-Based Encryption (IBE)} and \textbf{BLS Signatures}.
+\end{corebox}
+
+% ==============================================================================
+\section{Bilinear Maps, Weil/Tate Pairings \& DBDH Assumption}
+\label{sec:bilinear_maps}
+% ==============================================================================
+
+Let $G_1, G_2$ be additive cyclic elliptic curve groups of prime order $q$, and $G_T$ be a multiplicative finite-field extension subgroup $\mathbb{F}_{p^k}^*$ of the same prime order $q$ (where $k$ is the curve's \textbf{embedding degree}, e.g., $k = 12$ for BLS12-381). An admissible \textbf{bilinear pairing} $e : G_1 \times G_2 \to G_T$ satisfies three axioms:
+\begin{enumerate}
+    \item \textbf{Bilinearity:} For all $P \in G_1$, $Q \in G_2$, and $a, b \in \Z_q$:
+    \[
+        e(aP,\ bQ) = e(P,\ Q)^{ab} = e(bP,\ aQ) = e(abP,\ Q).
+    \]
+    \item \textbf{Non-Degeneracy:} If $G_1 = \langle P \rangle$ and $G_2 = \langle Q \rangle$, then $e(P, Q) \neq 1_{G_T}$ (it generates $G_T$).
+    \item \textbf{Computability:} $e(P, Q)$ is efficiently computable via \textbf{Miller's Algorithm} in $O(\log q)$ steps.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.7cm] (g1) {Alice: $aP \in G_1$};
+    \node[blkamber, below=0.7cm of g1, minimum width=2.7cm] (g2) {Bob: $bQ \in G_2$};
+    \node[blkpurple, right=1.3cm of g1, yshift=-0.55cm, minimum width=3.1cm] (pair) {Bilinear Pairing\\$e : G_1 \times G_2 \to G_T$\\(Miller's Algorithm)};
+    \node[blkgreen, right=1.1cm of pair, minimum width=3.2cm] (gt) {Target Secret in $G_T$\\$K = e(P, Q)^{abc}$\\(Joux 1-Round 3-Party DH!)};
+
+    \draw[arr] (g1.east) -- (pair.west);
+    \draw[arr] (g2.east) -- (pair.west);
+    \draw[arr] (pair) -- (gt);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Bilinear Pairing Mapping Curve Points $(aP, bQ)$ Into Multiplicative Group $G_T$ for Tripartite Key Agreement.}
+\end{figure}
+
+\begin{examplebox}{Joux's One-Round Tripartite Diffie--Hellman}
+In 2000, Antoine Joux showed how Alice ($a$), Bob ($b$), and Carol ($c$) establish a shared key in a \emph{single} broadcast round using a symmetric pairing $e : G \times G \to G_T$:
+\begin{itemize}
+    \item Alice broadcasts $aP$, Bob broadcasts $bP$, and Carol broadcasts $cP$.
+    \item Alice computes $e(bP, cP)^a = e(P, P)^{abc}$; Bob computes $e(aP, cP)^b = e(P, P)^{abc}$; Carol computes $e(aP, bP)^c = e(P, P)^{abc}$.
+\end{itemize}
+All three obtain the exact same key $e(P, P)^{abc}$ without any second round!
+\end{examplebox}
+
+\begin{mathbox}{Decisional Bilinear Diffie--Hellman (DBDH) \& MOV Reduction Warning}
+\textbf{DBDH Assumption:} Given $(P, aP, bP, cP) \in G^4$ and $T \in G_T$, no PPT adversary can distinguish $T = e(P, P)^{abc}$ from a uniformly random element $R \xleftarrow{\$} G_T$.\\
+\textbf{MOV Attack Warning:} Because a pairing maps ECDLP in $G_1$ to standard DLP in $\mathbb{F}_{p^k}^*$, the embedding degree $k$ must be neither too small nor too large! If $k = 1$ or $k = 2$ (supersingular curves over $\mathbb{F}_p$), Index Calculus / NFS in $\mathbb{F}_{p^2}^*$ breaks ECDLP rapidly; modern curves like \textbf{BN254} and \textbf{BLS12-381} choose $k = 12$ so $\mathbb{F}_{p^{12}}^*$ matches 128-bit security ($381 \times 12 = 4572$ bits).
+\end{mathbox}
+
+% ==============================================================================
+\section{Boneh--Franklin Identity-Based Encryption (IBE)}
+\label{sec:boneh_franklin}
+% ==============================================================================
+
+In traditional PKI, Alice cannot encrypt an email to \texttt{bob@vnit.ac.in} until Bob creates a key pair and fetches an X.509 certificate. Shamir (1984) proposed \textbf{Identity-Based Encryption (IBE)}, where a user's arbitrary string identity (\texttt{ID}) acts directly as their public key! Boneh and Franklin (2001) gave the first practical pairing-based IBE scheme.
+
+\begin{algobox}{Boneh--Franklin BasicIdent Scheme (Setup, Extract, Encrypt, Decrypt)}
+Let $e : G_1 \times G_1 \to G_T$ be a symmetric pairing of prime order $q$, with generator $P \in G_1$, $H_1 : \{0,1\}^* \to G_1^*$, and $H_2 : G_T \to \{0,1\}^n$:
+\begin{enumerate}
+    \item \textbf{Setup (PKG):} Private Key Generator picks master secret $s \xleftarrow{\$} \Z_q^*$ and publishes master public key $P_{\text{pub}} = sP$.
+    \item \textbf{Extract (for identity $\mathrm{ID}$):} PKG computes $Q_{\mathrm{ID}} = H_1(\mathrm{ID}) \in G_1$ and hands Bob his private decryption key $d_{\mathrm{ID}} = s Q_{\mathrm{ID}}$.
+    \item \textbf{Encrypt ($M \in \{0,1\}^n$ to $\mathrm{ID}$):} Alice computes $Q_{\mathrm{ID}} = H_1(\mathrm{ID})$, picks random $r \xleftarrow{\$} \Z_q^*$, computes pairing mask $g_{\mathrm{ID}} = e(Q_{\mathrm{ID}}, P_{\text{pub}})$, and outputs:
+    \[
+        C = \big(U,\ V\big) = \big(rP,\ M \oplus H_2(g_{\mathrm{ID}}^r)\big).
+    \]
+    \item \textbf{Decrypt ($C = (U, V)$ using $d_{\mathrm{ID}}$):} Bob evaluates $e(d_{\mathrm{ID}}, U)$ and recovers $M$:
+    \[
+        e(d_{\mathrm{ID}}, U) = e(s Q_{\mathrm{ID}},\ rP) = e(Q_{\mathrm{ID}},\ sP)^r = e(Q_{\mathrm{ID}}, P_{\text{pub}})^r = g_{\mathrm{ID}}^r \implies M = V \oplus H_2\big(e(d_{\mathrm{ID}}, U)\big).
+    \]
+\end{enumerate}
+\end{algobox}
+
+\begin{securitybox}{Key Escrow Trade-off in IBE}
+Because the PKG holds master secret $s$, it can derive $d_{\mathrm{ID}} = s H_1(\mathrm{ID})$ for \emph{every} user—creating inherent \textbf{key escrow}. While desirable for corporate compliance/archival, public privacy systems avoid single-PKG escrow by splitting $s$ across $t$-of-$n$ threshold PKGs using Shamir secret sharing!
+\end{securitybox}
+
+% ==============================================================================
+\section{BLS Short Signatures \& Non-Interactive Signature Aggregation}
+\label{sec:bls}
+% ==============================================================================
+
+Designed by Boneh, Lynn, and Shacham (2001), \textbf{BLS Signatures} produce the shortest cryptographic signatures in deployment (just a \emph{single} compressed curve point: 48 bytes in BLS12-381 for 128-bit security) and support \textbf{non-interactive aggregation} of thousands of signatures into one 48-byte signature (deployed in Ethereum Consensus/Beacon Chain and Filecoin!).
+
+\begin{algobox}{BLS KeyGen, Sign, Verify \& Multi-Signature Aggregation}
+Let $e : G_1 \times G_2 \to G_T$ be an asymmetric pairing with generator $g_2 \in G_2$ and hash-to-curve $H : \{0,1\}^* \to G_1$:
+\begin{itemize}
+    \item \textbf{KeyGen:} Pick secret key $sk \xleftarrow{\$} \Z_q^*$ and publish public key $pk = sk \cdot g_2 \in G_2$.
+    \item \textbf{Sign($sk, M$):} Compute deterministic signature point $\sigma = sk \cdot H(M) \in G_1$ (zero nonce $k$ needed!).
+    \item \textbf{Verify($pk, M, \sigma$):} Check the bilinear pairing equality:
+    \[
+        e(\sigma,\ g_2) \stackrel{?}{=} e(H(M),\ pk).
+    \]
+    \textit{Correctness:} $e(sk \cdot H(M),\ g_2) = e(H(M),\ g_2)^{sk} = e(H(M),\ sk \cdot g_2) = e(H(M), pk)$.
+    \item \textbf{Aggregation:} Given $n$ signatures $\sigma_1, \dots, \sigma_n$ on the \emph{same} message $M$ (or distinct messages $M_i$), compute $\sigma_{\text{agg}} = \sum_{i=1}^{n} \sigma_i \in G_1$. For a shared message $M$, verification collapses to \textbf{two pairings total}:
+    \[
+        e(\sigma_{\text{agg}},\ g_2) \stackrel{?}{=} e\!\left(H(M),\ \sum_{i=1}^{n} pk_i\right).
+    \]
+\end{itemize}
+\end{algobox}
+
+\begin{securitybox}{The BLS Rogue-Key Attack \& Proof-of-Possession (PoP)}
+If validators submit raw public keys without proving knowledge of $sk_i$, Mallory can observe Alice's $pk_1$, pick her own secret $\alpha$, and register $pk_2 = \alpha g_2 - pk_1$! Then the aggregated public key is $pk_1 + pk_2 = \alpha g_2$, allowing Mallory to forge $\sigma_{\text{agg}} = \alpha H(M)$ purporting to be signed by \emph{both} Alice and Mallory! \textbf{Defense:} Require every signer to register a \textbf{Proof-of-Possession} signature $\pi_i = sk_i \cdot H_{\text{pop}}(pk_i)$ (or verify distinct messages / key-weighted coefficients).
+\end{securitybox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} c c c X}
+\toprule
+Signature Scheme & Sig. Size (128b) & Nonce Needed? & Aggregation? & Primary Advantage \\
+\midrule
+ECDSA (P-256) & 64 bytes & Yes (Fatal reuse!) & No & Universal hardware/TLS support. \\
+Ed25519 & 64 bytes & Deterministic & Interactive (MuSig2) & Fastest signing/verification; constant-time. \\
+BLS12-381 & \textbf{48 bytes} & \textbf{No} & \textbf{Non-Interactive} & Compresses 1000s of validator votes to 48 bytes. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of ECDSA, Ed25519, and BLS Pairing Signatures.}
+\end{table}
+
+\section{Miller's Algorithm \& Boneh--Franklin FullIdent (IND-CCA2)}
+\label{sec:miller_fullident}
+% ==============================================================================
+
+How does a computer actually evaluate $e(P, Q) \in G_T$ when $q$ is a 256-bit prime? Victor Miller (1986) adapted binary Double-and-Add to evaluate rational functions $f_{m, P}(Q)$ along the chord-and-tangent lines of $E(\mathbb{F}_{p^k})$ in $O(\log q)$ iterations!
+
+\begin{algobox}{Miller's Algorithm for Tate Pairing $e_q(P, Q)$}
+Let $P \in E(\mathbb{F}_p)[q]$ have prime order $q = (q_{\ell-1} \dots q_0)_2$, and $Q \in E(\mathbb{F}_{p^k})$ be linearly independent of $P$:
+\begin{algorithmic}[1]
+\State Initialize $T \leftarrow P$ and accumulator $f \leftarrow 1 \in \mathbb{F}_{p^k}^*$.
+\For{$i = \ell - 2$ down to $0$}
+    \State Compute tangent line $\ell_{T, T}(Q)$ at $T$ and vertical line $v_{2T}(Q)$ at $2T$.
+    \State $f \leftarrow f^2 \cdot \frac{\ell_{T, T}(Q)}{v_{2T}(Q)} \in \mathbb{F}_{p^k}$; \quad $T \leftarrow 2T$.
+    \If{$q_i = 1$}
+        \State Compute chord line $\ell_{T, P}(Q)$ through $T, P$ and vertical line $v_{T+P}(Q)$.
+        \State $f \leftarrow f \cdot \frac{\ell_{T, P}(Q)}{v_{T+P}(Q)}$; \quad $T \leftarrow T + P$.
+    \EndIf
+\EndFor
+\Return \textbf{Final Exponentiation:} $f^{(p^k - 1)/q} \in \mu_q \subset \mathbb{F}_{p^k}^*$ (maps coset cleanly into unique $q$-th root of unity!).
+\end{algorithmic}
+\end{algobox}
+
+\subsection{Upgrading BasicIdent to IND-CCA2 FullIdent}
+Boneh--Franklin's \texttt{BasicIdent} ($U = rP,\ V = M \oplus H_2(g_{\mathrm{ID}}^r)$) is only IND-CPA secure because flipping bit $j$ of $V$ flips bit $j$ of $M$! Applying the \textbf{Fujisaki--Okamoto} transform creates \textbf{FullIdent}: pick random $\sigma \xleftarrow{\$} \{0,1\}^n$, derive ephemeral exponent $r = H_3(\sigma \parallel M)$, and output $(rP,\ \sigma \oplus H_2(g_{\mathrm{ID}}^r),\ M \oplus H_4(\sigma))$. During decryption, Bob recovers $(\sigma', M')$ and checks $r' P \stackrel{?}{=} U$ before releasing $M'$, achieving full IND-CCA2 security in the Random Oracle Model!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blk, minimum width=2.1cm] (msg) {Message $M$};
+    \node[blkblue, right=0.55cm of msg, minimum width=2.7cm] (h2c) {\textbf{Hash-to-Curve (SWU)}\\RFC 9380 constant-time\\map to $H(M) \in G_1$};
+    \node[blkamber, right=0.55cm of h2c, minimum width=2.6cm] (sign) {\textbf{Sign / Aggregate}\\$\sigma_i = sk_i H(M)$\\$\sigma_{\text{agg}} = \sum \sigma_i \in G_1$};
+    \node[blkgreen, right=0.55cm of sign, minimum width=3.1cm] (ver) {\textbf{Pairing Check}\\$e(\sigma_{\text{agg}}, g_2) \stackrel{?}{=} e(H(M), \sum pk_i)$\\(Miller + Final Exp.)};
+
+    \draw[arr] (msg)--(h2c); \draw[arr] (h2c)--(sign); \draw[arr] (sign)--(ver);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{End-to-End BLS12-381 Pipeline: RFC 9380 Hash-to-Curve, Non-Interactive Aggregation, and Miller Pairing Verification.}
+\end{figure}
+
+\begin{examplebox}{BLS Signature Verification \& Batch Aggregation Check}
+In Ethereum's Beacon Chain, 64 validators sign the same block header digest $H(M) \in G_1$ using BLS12-381 ($G_1$ points are 48 bytes compressed, $G_2$ public keys are 96 bytes compressed):
+\begin{itemize}
+    \item Without aggregation: verifying 64 separate ECDSA signatures takes 64 separate scalar multiplications and consumes $64 \times 64 = 4096$ bytes on-chain.
+    \item With BLS aggregation: the block proposer sums all 64 points $\sigma_{\text{agg}} = \sum_{i=1}^{64} \sigma_i \in G_1$ (just \textbf{48 bytes total!}) and sums public keys $pk_{\text{agg}} = \sum_{i=1}^{64} pk_i \in G_2$. Every full node verifies all 64 signatures at once with just 2 pairings: $e(\sigma_{\text{agg}}, g_2) \stackrel{?}{=} e(H(M), pk_{\text{agg}})$!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 16 Practice Exercises}
+\begin{enumerate}
+    \item Prove that if an attacker can solve the Computational Diffie--Hellman (CDH) problem in $G_T$, then DBDH is broken? Wait---show carefully why pairing $e$ makes Decisional Diffie--Hellman (DDH) \emph{easy} inside a symmetric pairing group $G_1$ even though CDH remains hard!
+    \item Verify the correctness of Boneh--Franklin IBE decryption using the three axioms of a bilinear pairing.
+    \item Why does BLS signing require \emph{no} random nonce $k$, eliminating the Sony PS3 ECDSA failure mode?
+    \item Trace the Rogue-Key Attack on aggregated BLS signatures with $n = 3$ signers and explain how Proof-of-Possession stops it.
+    \item Why do modern pairing curves like BLS12-381 use asymmetric pairings $e: G_1 \times G_2 \to G_T$ (Type 3) instead of symmetric supersingular curves?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 16 Key Takeaways}
+\begin{itemize}
+    \item Bilinear pairings map $G_1 \times G_2 \to G_T$, shifting multiplication into the exponent ($e(aP, bQ) = e(P,Q)^{ab}$).
+    \item Boneh--Franklin IBE turns arbitrary strings $\mathrm{ID}$ into public keys via $Q_{\mathrm{ID}} = H_1(\mathrm{ID})$.
+    \item BLS produces deterministic 48-byte signatures that aggregate non-interactively, provided Proof-of-Possession stops rogue keys.
+\end{itemize}
+\end{summarybox}

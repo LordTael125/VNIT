@@ -1,0 +1,167 @@
+% ==============================================================================
+% CHAPTER 21: DISTRIBUTED COORDINATION SERVICES (ZOOKEEPER, ZAB & LOCKS)
+% ==============================================================================
+\chapter{Distributed Coordination Services: ZooKeeper ZAB, Leases \& Fencing}
+\label{ch:zookeeper}
+
+Large distributed systems rarely embed raw Paxos or Raft inside every application service; instead they delegate leader election, service discovery, configuration management, and distributed locks to dedicated coordination kernels such as \textbf{Apache ZooKeeper} (Hunt et al., 2010), \textbf{Google Chubby}, and \textbf{etcd}.
+
+% ==============================================================================
+\section{ZooKeeper Data Model: ZNodes, Ephemeral Keys \& Watches}
+\label{sec:zk_model}
+% ==============================================================================
+
+ZooKeeper exposes a hierarchical in-memory namespace of small data nodes (\textbf{ZNodes}, $< 1\text{ MB}$) akin to a filesystem tree (\texttt{/locks/db-primary/lock-000042}):
+\begin{itemize}
+    \item \textbf{Persistent vs.\ Ephemeral ZNodes:} Persistent ZNodes survive client disconnects until explicitly deleted; \textbf{Ephemeral ZNodes} are tied to a client's heartbeated \textbf{Session} and automatically deleted by the quorum if the session expires --- turning crash detection into atomic lock release!
+    \item \textbf{Sequential Flags:} Appending \texttt{SEQUENTIAL} causes the ZooKeeper leader to atomically suffix a monotonically increasing 10-digit counter (\texttt{0000000001}, \texttt{0000000002}, \dots) per parent directory.
+    \item \textbf{One-Time Watches:} Clients attach event triggers (\texttt{Exists}, \texttt{GetChildren}, \texttt{GetData}) that fire asynchronously \textit{once} when the ZNode changes, avoiding wasteful polling loops.
+\end{itemize}
+
+\begin{algobox}{Herd-Effect-Free Distributed Lock \& Leader Election Recipe}
+Naive lock waiters all watch the \textit{same} \texttt{/lock} ZNode; when it deletes, $1{,}000$ clients wake up simultaneously (\textbf{Herd Effect})! Instead, use \textbf{Ephemeral Sequential} ZNodes:
+\begin{enumerate}
+    \item Client $C$ calls \texttt{create("/locks/req-", EPHEMERAL | SEQUENTIAL)}, receiving e.g.\ \texttt{req-0007}.
+    \item Client calls \texttt{getChildren("/locks", watch=false)}. If \texttt{req-0007} has the \textbf{smallest sequence number}, $C$ holds the lock!
+    \item Otherwise, $C$ sets an \texttt{exists()} watch \textbf{only on its immediate predecessor} (e.g.\ \texttt{req-0006}) and sleeps.
+    \item When \texttt{req-0006} releases or crashes, \textbf{exactly 1 waiter} wakes up, re-checks \texttt{getChildren()}, and acquires the lock --- achieving $O(1)$ notification wakeups per lock handoff!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkpurple, text width=2.4cm] (root) at (0, 2.2) {\texttt{/locks}\\Parent ZNode};
+    \node[blkgreen, text width=2.4cm] (n1) at (-3.5, 0.5) {\texttt{req-0001}\\Holder (Owner)};
+    \node[blkblue, text width=2.4cm] (n2) at (0, 0.5) {\texttt{req-0002}\\Watches \texttt{req-0001}};
+    \node[blkamber, text width=2.4cm] (n3) at (3.5, 0.5) {\texttt{req-0003}\\Watches \texttt{req-0002}};
+
+    \draw[arr] (root) -- (n1);
+    \draw[arr] (root) -- (n2);
+    \draw[arr] (root) -- (n3);
+    \draw[darr, dsAccent] (n2.west) -- node[below, font=\scriptsize]{watch} (n1.east);
+    \draw[darr, dsAccent] (n3.west) -- node[below, font=\scriptsize]{watch} (n2.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{ZooKeeper Predecessor-Chain Lock Queue Eliminating the Thundering Herd Effect.}
+\end{figure}
+
+% ==============================================================================
+\section{ZAB Protocol (ZooKeeper Atomic Broadcast) vs.\ Multi-Paxos}
+\label{sec:zab}
+% ==============================================================================
+
+Unlike standard Multi-Paxos (where independent slots can commit out of order and a new leader can propose unrelated values in open slots), ZooKeeper enforces \textbf{Primary-Order State Transitions}: every mutation is an incremental state delta $s_{\text{new}} = \delta(s_{\text{old}})$ identified by a 64-bit \texttt{zxid} $= (\text{epoch}_{32}, \text{counter}_{32})$!
+\begin{itemize}
+    \item \textbf{FIFO Client Order + Linearizable Writes:} All writes forward to the ZAB Leader, which transforms non-idempotent relative updates (e.g.\ \texttt{setVersion++}) into idempotent state proposals committed via 2-phase majority broadcast (\texttt{PROPOSAL} $\to$ \texttt{ACK} $\to$ \texttt{COMMIT}).
+    \item \textbf{Causal Prefix Property:} In ZAB, if message $m$ is committed by a leader and $m'$ is proposed later by the same leader, $m$ is \textit{always} delivered before $m'$ on every replica --- guaranteeing no gaps in incremental state deltas!
+    \item \textbf{Local Reads vs.\ \texttt{sync()}:} To scale read throughput $10\times$, clients read directly from any local Follower in $O(1)$ RTT (\textbf{Sequential Consistency}, never out-of-order, though potentially stale by a few milliseconds!). If a client needs strict Linearizable read-after-write across replicas, it issues \texttt{sync()} followed by \texttt{read()}.
+\end{itemize}
+
+% ==============================================================================
+\section{Fencing Tokens: Solving GC-Pause Split-Brain in Distributed Locks}
+\label{sec:fencing_tokens}
+% ==============================================================================
+
+\begin{faultbox}{Why Distributed Locks Alone Fail Under JVM GC Pauses or Clock Skew}
+Suppose Client 1 acquires ZooKeeper lease/lock on \texttt{/storage/lock}, then freezes for $40\text{ s}$ inside a Stop-The-World JVM Garbage Collection pause:
+\begin{enumerate}
+    \item Client 1's ZooKeeper session times out at $t=30\text{ s}$; ZooKeeper deletes Client 1's ephemeral ZNode and grants the lock to Client 2!
+    \item Client 2 writes safely to the storage server.
+    \item Client 1 wakes up from GC pause, completely unaware its lease expired, and sends a delayed \texttt{WRITE} request that \textbf{overwrites and corrupts} Client 2's data!
+\end{enumerate}
+\textbf{Solution --- Monotonic Fencing Tokens:} ZooKeeper attaches the monotonic \texttt{zxid} (or sequential ZNode number $t_1 = 33 < t_2 = 34$) as a \textbf{Fencing Token}. Every downstream storage server checks \texttt{token >= last\_seen\_token}, rejecting Client 1's stale token $33$ after accepting Client 2's $34$!
+\end{faultbox}
+
+\begin{examplebox}{Read/Write Scaling \& Quorum Sizing in ZooKeeper}
+Consider a 5-node ZooKeeper ensemble ($f = 2$ failures tolerated, majority $= 3$):
+\begin{itemize}
+    \item Adding a 6th voting node actually \textbf{degrades} fault tolerance per node cost ($6 \to$ majority $4$, still tolerating only $2$ crashes while increasing write quorum from $3 \to 4$)! Always deploy \textbf{odd ensemble sizes} ($3, 5, 7$).
+    \item To scale read-heavy discovery workloads to $100{,}000+\text{ reads/sec}$ without bloating ZAB write quorum latency, add non-voting \textbf{Observers} that receive committed \texttt{INFORM} streams asynchronously without voting in quorums!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{ZAB Phase-by-Phase Recovery \& ZooKeeper vs.\ etcd Comparison}
+\label{sec:zab_recovery_etcd}
+% ==============================================================================
+
+How does ZAB recover cleanly when a Leader crashes mid-broadcast? ZAB operates in three phases driven by the monotonic 64-bit \texttt{zxid} $= (\text{epoch}_{32}, \text{counter}_{32})$:
+\begin{algobox}{ZAB Recovery, Synchronization \& Broadcast Phases}
+\begin{enumerate}
+    \item \textbf{Phase 1 (Leader Activation / Discovery):} Prospective leader gathers \texttt{CEPOCH} from a majority quorum, selects new epoch $e' = \max(e) + 1$, and picks the peer with the highest \texttt{(acceptedEpoch, lastZxid)} as the authoritative log source.
+    \item \textbf{Phase 2 (Synchronization):} New Leader ships missing \texttt{DIFF} (or \texttt{SNAP} / \texttt{TRUNC}) packets to every follower in the quorum so all quorum logs match prefix-for-prefix up to $e'$, then commits a \texttt{NEWLEADER} proposal across the quorum \textit{before} serving any new client requests!
+    \item \textbf{Phase 3 (Broadcast):} Normal 2-phase majority commit of state updates (\texttt{PROPOSAL} $\to$ \texttt{ACK} $\to$ \texttt{COMMIT}).
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{2.9cm} X}
+\toprule
+Feature & Apache ZooKeeper & Google Chubby & CoreOS \texttt{etcd} \\
+\midrule
+Consensus Engine & ZAB (Primary-order) & Multi-Paxos + Leases & Raft (with Pre-Vote) \\
+Data Model & Hierarchical ZNodes + Ephemeral & Coarse Lock Files + Sequencers & Flat Key-Value + MVCC Revisions \\
+Default Read Mode & Local Follower (Sequential) & Master Lease (Linearizable) & Leader ReadIndex (Linearizable) \\
+Watch Persistence & One-time (must re-register!) & File-change notifications & Continuous gRPC Watch streams (no missed events!) \\
+Max Value Size & $\sim 1\text{ MB}$ & Small config/lock files & $\sim 1.5\text{ MB}$ default \\
+\bottomrule
+\end{tabularx}
+\caption{Production Coordination Service Comparison: ZooKeeper vs.\ Chubby vs.\ etcd.}
+\end{table}
+
+\begin{notebox}{Exam Check: Why One-Time ZooKeeper Watches Can Miss Intermediate Events}
+In ZooKeeper, if a client receives a \texttt{NodeDataChanged} watch notification at version $v_2$, it must issue a new \texttt{getData(watch=true)} RPC to re-arm the watch. If another writer updates the ZNode to $v_3$ \textit{between} the watch firing and the client's re-arm RPC, the client observes $v_3$ directly on \texttt{getData()} and never sees $v_2$! By contrast, \texttt{etcd} streams every historical MVCC \texttt{revision} reliably over gRPC without gaps!
+\end{notebox}
+
+% ==============================================================================
+\section{Shared Read--Write Lock Recipe, Barriers \& Google Chubby Leases}
+\label{sec:zk_rwlock_chubby}
+% ==============================================================================
+
+How do you build a Distributed Shared/Exclusive Read--Write Lock in ZooKeeper without starving writers or triggering a herd?
+\begin{algobox}{Herd-Free Distributed Read--Write Lock Over Sequential ZNodes}
+\begin{enumerate}
+    \item \textbf{Acquire Shared Read Lock:} Client creates \texttt{read-000N} (\texttt{EPHEMERAL|SEQUENTIAL}) under \texttt{/rwlock}. It fetches children and sets an \texttt{exists()} watch \textbf{only on the highest-numbered \texttt{write-*} node strictly preceding \texttt{read-000N}}! If no earlier \texttt{write-*} node exists, all concurrent readers enter immediately!
+    \item \textbf{Acquire Exclusive Write Lock:} Client creates \texttt{write-000M}. It sets an \texttt{exists()} watch \textbf{only on the single immediate predecessor} (whether \texttt{read-*} or \texttt{write-*}) strictly smaller than \texttt{M}!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked ZooKeeper Fencing Token Trace Under JVM Stop-The-World GC}
+Suppose Primary $P_1$ holds lock \texttt{lock-00010} (fencing token $= 10$), pauses for $35\text{ s}$ (exceeding $20\text{ s}$ session timeout), while $P_2$ acquires \texttt{lock-00011} (token $= 11$):
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c l l X}
+\toprule
+Time (s) & Actor & Token Sent & Storage Server Action (\texttt{max\_token = 0}) \\
+\midrule
+$0$ & $P_1$ acquires lock & $10$ & Accepts write; updates \texttt{max\_token $\leftarrow 10$} \\
+$21$ & $P_1$ session expires & -- & ZooKeeper deletes \texttt{lock-00010}; notifies $P_2$ \\
+$22$ & $P_2$ acquires lock & $11$ & Accepts write; updates \texttt{max\_token $\leftarrow 11$} \\
+$35$ & $P_1$ wakes from GC & $10$ (stale!) & \textbf{REJECTS} ($10 < 11$) $\implies$ zero corruption! \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\subsection{Distributed Double-Barrier Synchronization Pattern}
+To coordinate $K$ distributed worker processes so none starts Phase 2 until all $K$ enter, and none exits until all $K$ finish:
+\begin{enumerate}
+    \item \textbf{Enter Barrier:} Every worker calls \texttt{create("/barrier/node\_" + id, EPHEMERAL)} and polls \texttt{getChildren("/barrier", watch=true)} until $|\text{children}| \ge K$ (with \texttt{ready} flag ZNode trigger).
+    \item \textbf{Leave Barrier:} Each worker deletes its own ephemeral ZNode and sets an \texttt{exists()} watch on the \textit{lowest remaining child} until $|\text{children}| == 0$ (avoiding herd wakeups upon exit!).
+\end{enumerate}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Contrast ZooKeeper's default read semantics (Sequential Consistency with FIFO client order) against \texttt{etcd}'s default Linearizable reads. When must a ZooKeeper application explicitly invoke \texttt{sync()}?
+    \item Walk through the exact sequence of ZNode creates, \texttt{getChildren}, and \texttt{exists} watches for 3 concurrent clients implementing a Distributed Read--Write Lock (allowing concurrent shared readers, exclusive writers) in ZooKeeper.
+    \item Explain why a 4-node ZooKeeper cluster has the same crash tolerance ($f = 1$) as a 3-node cluster while having \textit{lower} availability during a $2$-vs-$2$ network partition.
+    \item Draw a space-time diagram showing how a storage server using Monotonic Fencing Tokens rejects a delayed write from a GC-paused lock holder.
+\end{enumerate}

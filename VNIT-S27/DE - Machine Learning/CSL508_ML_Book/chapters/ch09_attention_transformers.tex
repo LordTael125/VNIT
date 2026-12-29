@@ -1,0 +1,193 @@
+% ==============================================================================
+% Chapter 9: Attention Mechanisms & The Transformer Architecture
+% ==============================================================================
+\chapter{Attention Mechanisms and the Transformer Architecture}
+\label{ch:transformers}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 3 Extension | CO1, CO3, CO5)}
+\textbf{Topics Covered:} Seq2Seq information bottleneck; Bahdanau/Luong attention; \textbf{Scaled Dot-Product Self-Attention} ($Q, K, V$ and $\sqrt{d_k}$ scaling derivation); Multi-Head Attention; Positional Encodings (Sinusoidal \& RoPE); Encoder--Decoder vs.\ Decoder-only Transformers; Causal Masking; Complexity comparison ($O(n^2 d)$ vs.\ RNN $O(n d^2)$); Vision Transformers (\texttt{ViT}).\\
+\textbf{Learning Outcomes:} Compute exact self-attention matrices by hand, explain why $\sqrt{d_k}$ prevents softmax saturation, contrast encoder-only vs.\ decoder-only LLM architectures, and patchify images for \texttt{ViT}.
+\end{notebox}
+
+\section{From Seq2Seq Bottlenecks to Attention}
+
+In classical RNN Encoder--Decoder architectures, the entire source sentence $(\vx_1, \dots, \vx_n)$ must be compressed into a single fixed-dimensional vector $\mathbf{h}_n \in \R^H$, creating an information bottleneck for long sequences. \textbf{Attention} (Bahdanau et al., 2015) allows the decoder at step $t$ to dynamically inspect \textit{all} encoder states $\{\mathbf{h}_1, \dots, \mathbf{h}_n\}$ via learned alignment weights $\alpha_{t,i}$, forming a custom context vector $\mathbf{c}_t = \sum_{i=1}^n \alpha_{t,i} \mathbf{h}_i$.
+
+\section{Scaled Dot-Product Self-Attention}
+
+Vaswani et al.\ (2017, \textit{``Attention Is All You Need''}) eliminated recurrence altogether, introducing the \textbf{Transformer} built entirely on parallelizable \textbf{Self-Attention}. Given input token embeddings $\mX \in \R^{n \times d_{\text{model}}}$, linear projections produce Queries ($\mathbf{Q}$), Keys ($\mathbf{K}$), and Values ($\mathbf{V}$):
+\[
+\mathbf{Q} = \mX \mW^Q, \qquad \mathbf{K} = \mX \mW^K, \qquad \mathbf{V} = \mX \mW^V,
+\]
+where $\mW^Q, \mW^K \in \R^{d_{\text{model}} \times d_k}$ and $\mW^V \in \R^{d_{\text{model}} \times d_v}$.
+
+\begin{defbox}{Scaled Dot-Product Attention}
+\[
+\mathrm{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \softmax\!\left(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} + \mathbf{M}\right)\mathbf{V},
+\]
+where $\softmax$ is applied row-wise, and $\mathbf{M} \in \{0, -\infty\}^{n \times n}$ is an optional mask (for causal autoregressive decoding, $M_{ij} = -\infty$ whenever $j > i$, forcing zero attention to future tokens).
+\end{defbox}
+
+\textbf{Why Divide by $\sqrt{d_k}$?} Suppose entries of $\mathbf{q}, \mathbf{k} \in \R^{d_k}$ are independent zero-mean unit-variance random variables. Then $\E[\mathbf{q}^T \mathbf{k}] = 0$, but:
+\[
+\Var(\mathbf{q}^T \mathbf{k}) = \sum_{i=1}^{d_k} \Var(q_i k_i) = d_k.
+\]
+For large $d_k$ (e.g., $d_k = 64$), dot products have standard deviation $\sqrt{d_k} = 8$, pushing $\softmax$ into saturated regions with near-zero gradients. Dividing by $\sqrt{d_k}$ restores unit variance!
+
+\begin{exbox}{Hand Trace of 2-Token Self-Attention ($n=2, d_k=d_v=2$)}
+Let $\mathbf{Q} = \begin{bmatrix} 1 \& 0 \\ 0 \& 1 \end{bmatrix}$, $\mathbf{K} = \begin{bmatrix} 1 \& 1 \\ 0 \& 2 \end{bmatrix}$, $\mathbf{V} = \begin{bmatrix} 2 \& 0 \\ 0 \& 4 \end{bmatrix}$.
+\begin{enumerate}
+    \item Raw similarity scores: $\mathbf{Q}\mathbf{K}^T = \begin{bmatrix} 1 \& 0 \\ 1 \& 2 \end{bmatrix}$.
+    \item Scale by $\sqrt{d_k} = \sqrt{2} \approx 1.414$: $\mathbf{S} = \begin{bmatrix} 0.707 \& 0.000 \\ 0.707 \& 1.414 \end{bmatrix}$.
+    \item Row-wise Softmax:
+    \begin{itemize}
+        \item Row 1: $\frac{e^{0.707}}{e^{0.707} + e^0} = \frac{2.028}{3.028} = 0.670$, $1 - 0.670 = 0.330$.
+        \item Row 2: $\frac{e^{0.707}}{e^{0.707} + e^{1.414}} = \frac{2.028}{2.028 + 4.112} = 0.330$, $0.670$.
+    \end{itemize}
+    \item Weighted Value Output:
+    \[
+    \mathbf{A}\mathbf{V} = \begin{bmatrix} 0.670 \& 0.330 \\ 0.330 \& 0.670 \end{bmatrix} \begin{bmatrix} 2 \& 0 \\ 0 \& 4 \end{bmatrix} = \begin{bmatrix} 1.34 \& 1.32 \\ 0.66 \& 2.68 \end{bmatrix}.
+    \]
+\end{enumerate}
+\end{exbox}
+
+\section{Multi-Head Attention and Positional Encoding}
+
+\subsection{Multi-Head Attention (MHA)}
+Running $h$ parallel attention heads in distinct subspaces allows the model to attend simultaneously to syntactic, semantic, and positional relationships:
+\[
+\mathrm{MultiHead}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \mathrm{Concat}(\text{head}_1, \dots, \text{head}_h)\mW^O, \qquad
+\text{head}_i = \mathrm{Attention}(\mathbf{Q}\mW_i^Q, \mathbf{K}\mW_i^K, \mathbf{V}\mW_i^V),
+\]
+typically choosing $d_k = d_v = d_{\text{model}} / h$ (e.g., $d_{\text{model}} = 512, h = 8 \implies d_k = 64$) so total FLOPs match single-head full-dimension attention.
+
+\subsection{Positional Encodings}
+Because self-attention is \textbf{permutation-equivariant} (bag-of-tokens without order), order must be injected explicitly:
+\begin{itemize}
+    \item \textbf{Sinusoidal Positional Encoding:}
+    \[
+    PE_{(pos, 2i)} = \sin\!\left(\frac{pos}{10000^{2i / d_{\text{model}}}}\right), \qquad
+    PE_{(pos, 2i+1)} = \cos\!\left(\frac{pos}{10000^{2i / d_{\text{model}}}}\right).
+    \]
+    \item \textbf{Rotary Position Embedding (RoPE):} Rotates $\mathbf{q}_m, \mathbf{k}_n$ in 2D subspaces by angles proportional to $m, n$, making $\mathbf{q}_m^T \mathbf{k}_n$ depend strictly on relative offset $m - n$ (used in LLaMA, Gemma, Mistral).
+\end{itemize}
+
+\section{Transformer Blocks and Architectural Families}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blk, minimum width=2.8cm] (in) {Token + Pos Emb.};
+    \node[blkblue, right=0.6cm of in, minimum width=3.0cm] (mha) {Multi-Head Attention\\(Causal if Decoder)};
+    \node[blkgreen, right=0.6cm of mha, minimum width=2.3cm] (an1) {Add \& LayerNorm};
+    \node[blkamber, right=0.6cm of an1, minimum width=2.4cm] (ffn) {Position-Wise FFN\\(2-layer MLP)};
+    \node[blkgreen, right=0.6cm of ffn, minimum width=2.3cm] (an2) {Add \& LayerNorm};
+
+    \draw[arr] (in) -- (mha);
+    \draw[arr] (mha) -- (an1);
+    \draw[arr] (an1) -- (ffn);
+    \draw[arr] (ffn) -- (an2);
+    \draw[arr, mlAccent] (in.north) to[out=30, in=150] (an1.north);
+    \draw[arr, mlAccent] (an1.south) to[out=-30, in=-150] (an2.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Core Transformer Layer with Residual Connections, Layer Normalization, and Position-Wise FFN.}
+\label{fig:transformer_block}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.7cm} p{2.8cm} p{3.0cm} X}
+\toprule
+Family & Attention Mask & Training Objective & Representative Models \& Use Cases \\
+\midrule
+Encoder-Only & Bidirectional (unmasked) & Masked Language Modeling (MLM) & BERT, RoBERTa: classification, NER, retrieval embeddings. \\
+Decoder-Only & Causal ($j \le i$) & Next-Token Prediction (Autoregressive) & GPT-4, LLaMA, Gemini: open-ended generation, reasoning, code. \\
+Encoder--Decoder & Bidirectional Enc. + Causal Dec. + Cross-Attn & Span Corruption / Seq2Seq & T5, BART: translation, summarization. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of the Three Transformer Families.}
+\label{tab:transformer_families}
+\end{table}
+
+\section{Computational Complexity and Vision Transformers (ViT)}
+
+\begin{itemize}
+    \item \textbf{Self-Attention vs.\ RNN Complexity:} Self-attention costs $O(n^2 d)$ compute and memory per layer (quadratic in sequence length $n$), whereas RNNs cost $O(n d^2)$. However, self-attention has $O(1)$ sequential path length (fully parallel on GPUs during training) vs.\ $O(n)$ sequential steps in RNNs.
+    \item \textbf{Vision Transformers (ViT, Dosovitskiy et al., 2020):} Splits an $H \times W \times C$ image into $N = \frac{HW}{P^2}$ non-overlapping $P \times P$ patches (e.g., $16 \times 16$), linearly projects each flattened patch into $\R^{d_{\text{model}}}$, prepends a learnable \texttt{[CLS]} token, adds positional embeddings, and processes the sequence through a standard Transformer Encoder. With large pretraining datasets, ViT matches or surpasses deep ResNets.
+\end{itemize}
+
+\section{Causal Masking, Positional Encoding Trace, and KV-Caching}
+
+\begin{exbox}{Worked Trace: Causal Masking \& Sinusoidal Positional Vectors ($d_{\text{model}}=4$)}
+\textbf{Part A (Causal Masking for $n=3$ tokens):} Adding upper-triangular mask $\mathbf{M}$ before $\softmax$ zeroes future attention:
+\[
+\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}} = \begin{bmatrix} 1.0 \& 2.0 \& 0.5 \\ 0.4 \& 1.2 \& 1.8 \\ 0.2 \& 0.9 \& 1.5 \end{bmatrix}
+\xrightarrow{+\mathbf{M}}
+\begin{bmatrix} 1.0 \& -\infty \& -\infty \\ 0.4 \& 1.2 \& -\infty \\ 0.2 \& 0.9 \& 1.5 \end{bmatrix}
+\xrightarrow{\softmax}
+\begin{bmatrix} 1.000 \& 0 \& 0 \\ 0.310 \& 0.690 \& 0 \\ 0.149 \& 0.301 \& 0.550 \end{bmatrix}.
+\]
+Token 1 attends strictly to Token 1; Token 2 attends to Tokens 1--2; Token 3 attends to Tokens 1--3.
+
+\textbf{Part B (Sinusoidal Encoding at $pos = 2, d_{\text{model}}=4$):}
+For $i=0$ ($10000^{0} = 1$) and $i=1$ ($10000^{2/4} = 100$):
+\begin{align*}
+PE_{(2, 0)} &= \sin(2) = 0.909, & PE_{(2, 1)} &= \cos(2) = -0.416, \\
+PE_{(2, 2)} &= \sin(0.02) = 0.020, & PE_{(2, 3)} &= \cos(0.02) = 1.000.
+\end{align*}
+\end{exbox}
+
+\subsection{Inference Efficiency: KV-Caching}
+During autoregressive decoding of token $t$, recomputing $\mathbf{K}_{1:t-1}$ and $\mathbf{V}_{1:t-1}$ from scratch would cost $O(t^2 d)$ per step ($O(n^3)$ total!). \textbf{KV-Caching} stores past key/value tensors in GPU memory so step $t$ computes only $\mathbf{q}_t, \mathbf{k}_t, \mathbf{v}_t$ and attends against the cached $(\mathbf{K}_{1:t}, \mathbf{V}_{1:t})$, dropping total generation compute from $O(n^3)$ to $O(n^2)$!
+
+\section{Python Implementation: Multi-Head Attention \& ViT Patcher}
+
+\begin{lstlisting}[caption={Chapter 9: PyTorch Multi-Head Self-Attention and ViT Patch Embedding}]
+import torch
+import torch.nn as nn
+
+# Multi-Head Self-Attention with Causal Mask
+mha = nn.MultiheadAttention(embed_dim=512, num_heads=8, batch_first=True)
+x = torch.randn(2, 10, 512)
+causal_mask = nn.Transformer.generate_square_subsequent_mask(10)
+attn_out, attn_weights = mha(x, x, x, attn_mask=causal_mask)
+print("MHA Out:", attn_out.shape, "Weights:", attn_weights.shape)
+
+# Vision Transformer (ViT) Patch Embedding via Conv2d(P, stride=P)
+patch_embed = nn.Conv2d(in_channels=3, out_channels=768, kernel_size=16, stride=16)
+img = torch.randn(2, 3, 224, 224)
+patches = patch_embed(img).flatten(2).transpose(1, 2)  # (B, 196, 768)
+print("ViT Patch Sequence Shape:", patches.shape)
+\end{lstlisting}
+
+\begin{notebox}{Chapter 9 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Scaled dot-product divides by $\sqrt{d_k}$ because dot products of $d_k$-dimensional unit-variance vectors have variance $d_k$, avoiding softmax gradient saturation.
+    \item Self-attention has $O(1)$ path length between any two tokens and $O(n^2 d)$ complexity; RNNs have $O(n)$ sequential path length and $O(n d^2)$ compute.
+    \item \textbf{Encoder-only} (BERT) uses bidirectional attention + MLM; \textbf{Decoder-only} (GPT/LLaMA) uses causal masking + autoregressive prediction + KV-caching.
+    \item \textbf{ViT} treats $16 \times 16$ image patches identically to token embeddings prepended with a \texttt{[CLS]} vector.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: FlashAttention, Long Context, and Weight Tying}
+
+\begin{enumerate}
+    \item \textbf{IO-Aware Exact Attention (FlashAttention):} Standard attention materializes the huge $n \times n$ attention matrix $\mathbf{Q}\mathbf{K}^T$ in slow GPU High-Bandwidth Memory (HBM), hitting memory-bandwidth walls at $n \ge 8{,}192$. \textbf{FlashAttention} tiles $\mathbf{Q}, \mathbf{K}, \mathbf{V}$ into fast on-chip SRAM using online softmax rescaling, computing *exact* self-attention in $O(n)$ HBM memory rather than $O(n^2)$!
+    \item \textbf{Why Transformers Need Residual + LayerNorm Warmup:} Without Pre-LayerNorm, stacking deep self-attention blocks causes early-layer gradients to explode or vanish at step 0; learning-rate warmup + Pre-LN stabilizes training across hundreds of billions of tokens.
+    \item \textbf{SwiGLU Position-Wise FFN:} Modern LLMs replace the 2-layer ReLU FFN with a gated bilinear \textbf{SwiGLU} block $(\mathrm{SiLU}(\vx \mW_1) \odot (\vx \mW_3))\mW_2$, reducing inner width to $\frac{8}{3}d_{\text{model}}$ for matched parameter counts and superior perplexity.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{9.\arabic*}]
+    \item Prove that if $q_i, k_i$ are i.i.d.\ with mean $0$ and variance $1$, $\Var(\mathbf{q}^T\mathbf{k}) = d_k$, justifying the $1/\sqrt{d_k}$ scaling.
+    \item For a Transformer layer with $d_{\text{model}} = 512$, $h = 8$ heads, and FFN inner dimension $d_{ff} = 2048$, compute the exact number of learnable parameters (excluding LayerNorm).
+    \item Explain how causal masking works during training so all $n$ next-token predictions are computed in a single parallel forward pass, whereas inference is sequential ($O(n)$ steps with KV-caching).
+    \item Compute the sequence length $N$ and patch embedding dimension for a $224 \times 224 \times 3$ image fed to ViT-Base with patch size $P = 16$.
+    \item Compare RNN/LSTM vs.\ Transformer on (a) parallelizability, (b) maximum path length between tokens at distance $n$, and (c) memory scaling for $n = 32{,}768$ tokens.
+    \item Explain why Pre-LayerNorm ($x + \mathrm{MHA}(\mathrm{LN}(x))$) trains more stably without learning-rate warmup than Post-LayerNorm ($\mathrm{LN}(x + \mathrm{MHA}(x))$).
+    \item Contrast Multi-Head Attention (MHA), Multi-Query Attention (MQA), and Grouped-Query Attention (GQA) with respect to KV-cache memory size.
+\end{enumerate}

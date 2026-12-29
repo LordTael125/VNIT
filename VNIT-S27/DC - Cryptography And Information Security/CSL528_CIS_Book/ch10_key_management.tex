@@ -277,6 +277,35 @@ Client Privacy & High (bulk download) & Poor (CA sees visited sites) & High (bro
 \caption{Five-Stage X.509 Certificate Path Validation Pipeline.}
 \end{figure}
 
+\subsection{Kerberos Cross-Realm Trust \& OCSP Stapling / Certificate Transparency}
+Large federated enterprises split users and services across distinct Kerberos realms (e.g., \texttt{ENG.VNIT.AC.IN} and \texttt{LAB.VNIT.AC.IN}) via shared inter-realm keys $K_{\text{TGS\_A, TGS\_B}}$.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.6cm]
+    \node[blk, minimum width=2.2cm] (c) {Client $C$\\(Realm A)};
+    \node[blkblue, right=0.55cm of c, minimum width=2.4cm] (tgsa) {$\text{TGS}_A$\\(Local Realm A)};
+    \node[blkamber, right=0.55cm of tgsa, minimum width=2.4cm] (tgsb) {$\text{TGS}_B$\\(Remote Realm B)};
+    \node[blkgreen, right=0.55cm of tgsb, minimum width=2.4cm] (srv) {Service $V$\\(Realm B)};
+
+    \draw[arr] (c) -- node[above, font=\scriptsize\sffamily] {1. $\text{TGT}_A$} (tgsa);
+    \draw[arr] (tgsa.south) -| node[below, near start, font=\scriptsize\sffamily] {2. Referral $\text{TGT}_{AB}$ ($K_{AB}$)} (c.south);
+    \draw[arr] (c.north) to[bend left=18] node[above, font=\scriptsize\sffamily] {3. $\text{TGT}_{AB}$ + Req($V$)} (tgsb.north);
+    \draw[arr] (tgsb.south) to[bend left=18] node[below, font=\scriptsize\sffamily] {4. $\text{Ticket}_V$ ($K_{C,V}$)} (c.south);
+    \draw[arr] (c.north) to[bend left=28] node[above, font=\scriptsize\sffamily] {5. AP-REQ ($\text{Ticket}_V$)} (srv.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Kerberos v5 Cross-Realm Authentication: Inter-Realm Referral Ticket From $\text{TGS}_A$ to $\text{TGS}_B$.}
+\end{figure}
+
+\begin{securitybox}{OCSP Stapling \& Certificate Transparency (CT)}
+\begin{itemize}
+    \item \textbf{OCSP Privacy \& Latency Fix (OCSP Stapling, RFC 6066):} Classic OCSP forces every browser to query the CA's responder directly, leaking user browsing history to the CA and adding a blocking round-trip. With \textbf{OCSP Stapling}, the web server periodically fetches its own short-lived CA-signed OCSP response and \emph{staples} it inside the TLS handshake (\texttt{CertificateStatus}), giving browsers real-time freshness with zero CA tracking!
+    \item \textbf{Certificate Transparency (CT, RFC 6962):} To detect rogue or compromised CAs issuing unauthorized certificates (like the 2011 DigiNotar breach), public CAs must log every issued certificate into append-only Merkle-tree \textbf{CT Logs}, returning a \textbf{Signed Certificate Timestamp (SCT)} embedded in the X.509 certificate or TLS extension.
+\end{itemize}
+\end{securitybox}
+
 \section*{Chapter 10 Practice Exercises}
 \begin{enumerate}
     \item Calculate how many secret keys are needed for 500 users under pairwise symmetric sharing versus a single KDC.

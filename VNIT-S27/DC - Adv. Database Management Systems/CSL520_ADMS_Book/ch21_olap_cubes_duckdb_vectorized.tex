@@ -1,0 +1,172 @@
+% ==============================================================================
+% CHAPTER 21: OLAP CUBES, MORSEL PARALLELISM & DUCKDB VECTORIZED ENGINES
+% ==============================================================================
+\chapter{OLAP Data Cubes, Morsel Parallelism \& DuckDB Vectorized Engines}
+\label{ch:olap_duckdb}
+
+Analytical queries scan billions of rows to compute multi-dimensional aggregations (\texttt{CUBE}, \texttt{ROLLUP}), star-schema joins, and window statistics. Classical row-at-a-time Volcano iterators (Chapter~6) suffer catastrophic virtual-function call overhead and CPU instruction cache misses on modern CPUs. High-speed OLAP engines overcome this via \textbf{Data Cubes / Bitmap Join Indexes}, \textbf{Vectorized Push-Based Execution (DuckDB / MonetDB X100)}, and \textbf{Morsel-Driven Parallelism (HyPer)}.
+
+\section{OLAP Data Cubes, Star Schemas \& Bitmap Join Indexes}
+
+OLAP warehouses model business metrics inside \textbf{Star} or \textbf{Snowflake Schemas}: a massive central \textbf{Fact Table} (\texttt{FactSales(date\_id, store\_id, prod\_id, qty, rev)}) surrounded by small descriptive \textbf{Dimension Tables} (\texttt{DimDate}, \texttt{DimStore}, \texttt{DimProd}).
+
+\subsection{Precomputed Data Cubes \& Bitmap Join Indexes}
+Computing a $k$-dimensional \texttt{CUBE(d1, d2, ..., dk)} evaluates $2^k$ group-by cuboids simultaneously! To accelerate ad-hoc star joins without materializing every cuboid:
+\begin{itemize}
+    \item \textbf{Star Transformation + Bitmap Join Index:} Instead of storing pointers on \texttt{DimProd}, a \textbf{Bitmap Join Index} stores bitmaps directly on \texttt{FactSales} indexed by dimension predicates (e.g., bitmap for \texttt{DimProd.category = 'Electronics'} over Fact RIDs!).
+    \item Answering a conjunctive star filter such as \texttt{DimProd.category = 'Electronics' AND DimDate.year = 2026 AND DimStore.city = 'Nagpur'} reduces to a bitwise \texttt{AND} across three compressed Roaring Bitmaps at $>10\text{ GB/s}$, touching only matching Fact rows!
+\end{itemize}
+
+\section{Vectorized Execution vs. Volcano Tuple-at-a-Time (DuckDB)}
+
+In the classical Volcano iterator model, calling \texttt{next()} once per row on 100M tuples incurs 100M virtual function dispatches per operator—spending $>80\%$ of CPU time in loop control rather than arithmetic! \textbf{Vectorized Execution (MonetDB/X100, DuckDB, Snowflake, ClickHouse)} passes fixed-size \textbf{DataChunks (Vectors)} of $N = 1{,}024$ or $2{,}048$ column values per call:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=3.1cm] (scan) {\textbf{Parquet / Column Scan}\\Emit 2048-val \texttt{Vector}\\(Fits in L1/L2 Cache!)};
+    \node[blkgreen, right=0.85cm of scan, minimum width=3.1cm] (flt) {\textbf{Vectorized Filter}\\Produces \texttt{SelectionVector}\\(Zero Row Copying!)};
+    \node[blkamber, right=0.85cm of flt, minimum width=3.1cm] (agg) {\textbf{SIMD Hash Agg}\\Process Tight Loops\\Across 2048 Elements};
+    \node[blkpurple, right=0.85cm of agg, minimum width=2.6cm] (sink) {\textbf{Sink / Materialize}\\Final Result Batch};
+    \draw[arr] (scan)--(flt); \draw[arr] (flt)--(agg); \draw[arr] (agg)--(sink);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Vectorized Execution Pipeline Passing L1-Cache-Sized 2,048-Element Columnar Vectors with Selection Vectors.}
+\label{fig:ch21_vectorized}
+\end{figure}
+
+\begin{corebox}{Why Vector Size $N = 2048$ Is the Sweet Spot}
+Suppose a query processes 3 columns of 8-byte values ($3 \times 2048 \times 8\text{ B} = 48\text{ KB}$). This entire working chunk fits comfortably inside a modern CPU core's \textbf{L1/L2 Data Cache} ($32\text{--}256\text{ KB}$)! Unlike full-column materialization (early MonetDB, which spilled intermediate columns out of L3 cache to DRAM), passing $2{,}048$-element vectors amortizes virtual call overhead by $2048\times$ while keeping all intermediates hot in CPU cache and enabling \textbf{AVX2/AVX-512 SIMD vectorization} and \textbf{Selection Vectors} (passing arrays of surviving indices rather than copying filtered tuples!).
+\end{corebox}
+
+\section{Push-Based Execution \& Morsel Parallelism (HyPer / DuckDB)}
+
+Classical parallel Volcano places static \texttt{Exchange} operators into the query plan, locking parallelism into fixed partition boundaries that suffer severe thread skew when one partition receives $10\times$ more rows. Modern engines (HyPer, DuckDB, Umbra) adopt \textbf{Push-Based Morsel-Driven Parallelism (Leis et al., 2014)}:
+
+\begin{algobox}{Morsel-Driven Execution \& NUMA-Aware Work Stealing}
+\begin{enumerate}
+    \item \textbf{Divide Data into Morsels:} Base columns are partitioned logically into tiny uniform chunks (\textbf{Morsels}) of $\sim 100{,}000$ rows ($\approx 2048 \times 50$ vectors).
+    \item \textbf{Push Pipelines (Pipeline Breakers):} Operators between blocking pipeline breakers (such as \texttt{HashJoin Build} or \texttt{Sort}) form a linear push pipeline. Worker threads grab a morsel, pull 2048-row vectors, and \textit{push} them straight into the pipeline sink (local hash table) without intermediate queues.
+    \item \textbf{Elastic NUMA Work Stealing:} Each worker prefers morsels located on its local NUMA socket; if a worker finishes early, it steals remaining morsels from any busy thread—eliminating stragglers and scaling linearly across 64--128 CPU cores!
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Execution Paradigm & Call / Cache Overhead & Multi-Core Scaling \& Materialization \\
+\midrule
+Volcano (Pull, Row) & 1 virtual call + tuple unpack per row (very high). & Static Exchange operators; sensitive to partition skew. \\
+Full-Column (MonetDB) & Minimal call overhead; tight loops. & Spills full intermediate columns to DRAM (cache miss!). \\
+Vectorized (DuckDB) & Amortized $2048\times$; hot L1/L2 cache + SIMD + Selection Vectors. & Push-based pipelines + Morsel work stealing; zero skew! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Analytical Query Execution Engines.}
+\label{tab:ch21_exec}
+\end{table}
+
+\begin{examplebox}{DuckDB Out-of-Core Vectorized Analytics on 100M-Row Parquet}
+Notice how DuckDB combines Chapter~10's Parquet Zone Maps with Chapter~21's Vectorized Push Pipelines directly inside an embedded process (no JVM or cluster needed):
+\begin{lstlisting}[language=SQL]
+-- Runs zero-copy vectorized push pipeline over partitioned Parquet files:
+SELECT region,
+       DATE_TRUNC('month', order_ts) AS mth,
+       APPROX_COUNT_DISTINCT(cust_id) AS hll_cust,
+       SUM(revenue) AS total_rev
+FROM read_parquet('s3://lake/orders/year=2026/*.parquet')
+WHERE status = 'COMPLETED' AND revenue > 0
+GROUP BY ALL
+ORDER BY total_rev DESC;
+\end{lstlisting}
+DuckDB filters Row Groups via Zone Maps, streams 2048-row vectors per morsel across all CPU cores, builds thread-local HyperLogLog + Sum hash tables, and merges them in parallel—achieving $>1\text{ billion rows/sec}$ on a single laptop/server!
+\end{examplebox}
+
+\section{OLAP Materialization Strategies: Cube Lattices \& Late Tuple Stitching}
+
+When precomputing an OLAP Data Cube over $k$ dimensions with hierarchies (e.g., $\text{Day} \to \text{Month} \to \text{Year}$), the search space forms a \textbf{Cube Lattice} of candidate views. Harinarayan, Rajaraman, and Ullman (SIGMOD 1996) proved that a \textbf{Greedy Benefit Algorithm}—iteratively selecting the view $v$ maximizing total query cost reduction across all dependent descendant cuboids—achieves at least $(1 - 1/e) \approx 63\%$ of the optimal possible speedup under a fixed disk space budget!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={Vector Batch Size $N$ (Elements per Operator Call)},
+    ylabel={CPU Cycles per Tuple},
+    xmode=log, log basis x=2,
+    xmin=1, xmax=65536, ymin=0, ymax=60,
+    grid=major,
+    title={\sffamily\bfseries Vector Size Sweet Spot: Amortizing Dispatch vs. L1/L2 Cache Spill}
+]
+\addplot[domain=1:65536, samples=40, ultra thick, color=dbPrimary] {45.0/x + 3.0 + 0.00045*x};
+\draw[dashed, thick, color=dbGreen] (axis cs:2048,0) -- (axis cs:2048,45);
+\node[fill=white, font=\scriptsize\sffamily, color=dbGreen] at (axis cs:2048,30) {Optimal $N=2048$ (L1/L2 Fit)};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Vectorized Execution Trade-Off: $N=2048$ Minimizes Total CPU Cycles per Tuple Between Call Dispatch ($N=1$) and Cache Spill ($N=65536$).}
+\label{fig:ch21_vec_curve}
+\end{figure}
+
+\subsection{Out-of-Core Vectorized Spilling in DuckDB}
+Modern laptops and single-node servers frequently analyze $500\text{ GB}$ Parquet datasets using only $32\text{ GB}$ RAM. When a Hash Aggregation or Hash Join exceeds its memory limit, DuckDB dynamically partitions overflow hash buckets via radix bits into compressed temporary blocks on NVMe SSDs, keeping hot frequent keys in a resident \textbf{Partitioned Aggregation Cache} while spilling cold tail groups out-of-core seamlessly!
+
+\section{Unified Vector Formats: Flat, Constant, Dictionary \& Sequence Vectors}
+
+Passing uncompressed 2,048-element arrays everywhere wastes memory bandwidth when a column contains constants or low-cardinality strings! DuckDB extends vectorized execution with \textbf{Compressed Vector Representations} evaluated lazily without decompression:
+\begin{itemize}
+    \item \textbf{Constant Vector:} Represents $2{,}048$ identical values (e.g., literal \texttt{2026} or post-filter \texttt{WHERE region='West'}) using a \textit{single} scalar value in RAM ($8\text{ B}$ instead of $16\text{ KB}$!).
+    \item \textbf{Dictionary Vector:} Stores a pointer to a shared dictionary plus a 2,048-element array of integer selection indices; string comparisons execute once per dictionary entry instead of 2,048 times!
+    \item \textbf{Sequence Vector:} Encodes arithmetic sequences (\texttt{start + i * increment}, e.g., row IDs) in 16 bytes total!
+\end{itemize}
+
+\begin{examplebox}{Evaluating \texttt{SELECT SUM(qty * price)} Over Compressed Vectors}
+Suppose \texttt{price} is a Constant Vector ($100$) after filtering \texttt{item\_id = 5}, and \texttt{qty} is a Flat Vector of 2,048 integers. DuckDB dispatches a specialized vectorized kernel multiplying Flat $\times$ Constant directly into an AVX2 accumulator without expanding \texttt{price} into 2,048 copies—reducing memory traffic by $50\%$!
+\end{examplebox}
+
+\section{Art of Vectorized Hash Aggregation \& SIMD Grouping}
+
+Computing \texttt{SELECT dept, SUM(sal) FROM Emp GROUP BY dept} across 100M rows in a vectorized engine relies on \textbf{Partitioned Two-Level Radix Hash Aggregation}:
+\begin{enumerate}
+    \item \textbf{Thread-Local Pre-Aggregation:} Each Morsel worker maintains a tiny L2-cache-sized open-addressed hash table ($4{,}096$ slots). Common groups aggregate locally with zero cross-core atomic contention!
+    \item \textbf{Radix Partition Spill:} If distinct groups exceed the local L2 hash table, tuples scatter into $64$ radix buckets by hash bits; Phase~2 merges matching buckets in parallel per core without locks.
+    \item \textbf{Vectorized Key Comparison:} Hash probes check 8-byte key equality across 8 slots simultaneously via bit-packed comparison, updating \texttt{SUM}/\texttt{COUNT} state arrays directly by slot index.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+OLAP Optimization & Bottleneck Eliminated & Typical Speedup \\
+\midrule
+Bitmap Join Index & Multi-way star dimension-to-fact joins. & $10\times\text{--}50\times$ via bitwise \texttt{AND}. \\
+Selection Vector (2048) & Copying filtered rows across operators. & $3\times\text{--}5\times$ lower DRAM bandwidth. \\
+Dictionary / Constant Vectors & Decompressing low-cardinality strings/literals. & $4\times\text{--}10\times$ faster filter/agg loops. \\
+Morsel Work Stealing & Thread stragglers on skewed Parquet partitions. & Near-linear scaling to 64+ cores. \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of Vectorized and Morsel-Driven OLAP Performance Multipliers.}
+\label{tab:ch21_olap_mult}
+\end{table}
+
+\section*{Chapter 21 Practice Exercises}
+\begin{enumerate}
+    \item Explain how a Bitmap Join Index resolves a 4-way Star Schema join without scanning dimension tables repeatedly.
+    \item Why does DuckDB pass vectors of $2{,}048$ rows rather than $1$ row (Volcano) or $10{,}000{,}000$ rows (early MonetDB)?
+    \item What is a \textbf{Selection Vector} in a vectorized engine, and why does it avoid memory copies on selective filters?
+    \item Contrast static \texttt{Exchange}-based parallelism with Morsel-Driven Work Stealing when filtering skewed IoT partitions.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 21 Key Takeaways}
+\begin{itemize}
+    \item Star schemas and Bitmap Join Indexes turn multi-dimensional OLAP filters into ultra-fast bitwise operations.
+    \item Vectorized engines process 2,048-row L1/L2-cache-resident chunks with Selection Vectors and SIMD loops, cutting Volcano overhead by orders of magnitude.
+    \item Push-based Morsel-Driven Parallelism achieves elastic, NUMA-aware linear multi-core scaling with zero straggler skew.
+\end{itemize}
+\end{summarybox}

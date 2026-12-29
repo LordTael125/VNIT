@@ -1,0 +1,196 @@
+% ==============================================================================
+% CHAPTER 34: VIRTUAL SYNCHRONY, HUYGENS CLOCK SYNC & VECTOR-CLOCK COMPACTION
+% ==============================================================================
+\chapter{Virtual Synchrony, Huygens Clock Calibration \& Vector Compaction}
+\label{ch:vsync_huygens}
+
+While Paxos and Raft linearize replicated logs via static quorums, high-throughput telemetry buses, financial exchanges, and stateful process groups often rely on Birman's \textbf{Virtual Synchrony} (\texttt{ISIS / Horus}). Simultaneously, modern datacenter systems push physical clock accuracy from milliseconds down to nanoseconds (\textbf{TrueTime} and \textbf{Huygens SVM Calibration}) while bounding logical causality metadata in $O(1)$ space!
+
+% ==============================================================================
+\section{Birman's Virtual Synchrony: Process Groups, Views \& Flush Protocol}
+\label{sec:virtual_synchrony}
+% ==============================================================================
+
+Introduced in the \textbf{ISIS} toolkit (Birman \& Joseph, SOSP 1987), \textbf{Virtual Synchrony} organizes replicas into dynamic \textbf{Process Groups} whose membership evolves through a totally ordered sequence of \textbf{Views} $V_0, V_1, V_2, \dots$ (e.g.\ $V_0 = \{P_1, P_2, P_3\} \xrightarrow{P_3\text{ crashes}} V_1 = \{P_1, P_2\}$):
+
+\begin{definition}[Strong Virtual Synchrony Axioms]
+A group communication system satisfies \textbf{Virtual Synchrony} iff:
+\begin{enumerate}
+    \item \textbf{Same View Delivery:} All processes surviving from view $V_i$ into view $V_{i+1}$ deliver the \textbf{exact same set of multicast messages} during view $V_i$ before installing $V_{i+1}$!
+    \item \textbf{Sending View Delivery (Strong VS):} Every message $m$ sent in view $V_i$ is delivered in that \textit{exact same view} $V_i$ (never slipping silently into $V_{i+1}$ after a join/crash!).
+    \item \textbf{State Transfer Hook:} Whenever a new process $P_4$ joins in $V_{i+1}$, a synchronized checkpoint of application state is transferred atomically at the view boundary so $P_4$ starts identical to $\{P_1, P_2\}$.
+\end{enumerate}
+\end{definition}
+
+Why is it called \textit{Virtual} Synchrony? Because inside a stable view $V_i$, fast asynchronous multicasts (FIFO, Causal CBCAST, or Total ABCAST) stream concurrently without global barriers; processes only synchronize at rare \textbf{View Change Flush Boundaries} --- creating the \textit{illusion} that failures and group joins happen synchronously between messages!
+
+\begin{algobox}{The View-Change Flush Protocol (Preventing Cross-View Bleed)}
+When a failure detector suspects $P_3$ crashed in view $V_i$, Group Coordinator $P_1$ proposes new view $V_{i+1} = \{P_1, P_2\}$:
+\begin{enumerate}
+    \item \textbf{Block New Sends:} $P_1$ broadcasts \texttt{VIEW\_PREPARE($V_{i+1}$)}. Every member freezes outgoing multicasts in $V_i$ immediately upon receipt.
+    \item \textbf{Unstable Message Exchange:} Each member forwards any multicast $m$ from $V_i$ in its send/receive buffers that might not have reached all survivors (preventing ``half-delivered'' messages from vanishing if $P_3$ died mid-send!).
+    \item \textbf{Flush Barrier:} Each member emits a \texttt{FLUSH($V_i$)} marker down every FIFO link after its last $V_i$ message. Once $P_1$ receives \texttt{FLUSH($V_i$)} from every survivor in $V_{i+1}$, all messages of $V_i$ are guaranteed delivered identically; $P_1$ commits \texttt{INSTALL\_VIEW($V_{i+1}$)}!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \foreach \y/\lbl in {2.6/$P_1$ (Coord), 1.3/$P_2$, 0.0/$P_3$ (Crashes!)} {
+        \draw[thick, dsPrimary!55] (0, \y) -- (12.4, \y);
+        \node[left, font=\footnotesize\bfseries] at (0, \y) {\lbl};
+    }
+    % Crash X
+    \node[font=\bfseries\color{dsAccent}] at (2.8, 0.0) {\Large $\times$};
+    \draw[arr, dsAccent] (2.6, 0.0) -- (3.8, 2.6) node[midway, left=2pt, font=\scriptsize]{$m_1$ (partial!)};
+    \draw[arr, dsSecondary] (4.5, 2.6) -- (5.9, 1.3) node[midway, left=3pt, font=\scriptsize]{Fwd $m_1$ + \texttt{FLUSH}};
+    \draw[arr, dsSecondary] (6.4, 1.3) -- (7.8, 2.6) node[midway, below right=2pt, font=\scriptsize]{\texttt{FLUSH($V_0$)}};
+    \draw[dashed, thick, dsPurple] (8.7, 3.0) -- (8.7, -0.4);
+    \node[blkpurple, text width=3.1cm] at (10.7, 1.8) {\textbf{Install $V_1 = \{P_1, P_2\}$}\\Both $P_1, P_2$ delivered $\{m_1\}$ before $V_1$!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Virtual Synchrony Flush Barrier Replicating Half-Delivered $m_1$ Across Survivors Before Installing View $V_1$.}
+\end{figure}
+
+\begin{faultbox}{Virtual Synchrony vs.\ Paxos/Raft Under Split-Brain Partitions}
+In classic ISIS, if a network split isolates $\{P_1\}$ from $\{P_2, P_3\}$, two non-quorum views could form independently unless gated by a \textbf{Primary Partition} rule: only a new view $V_{i+1}$ containing a strict majority of $V_i$ (or holding a Paxos/ZooKeeper lease) may proceed --- otherwise minority partitions freeze into read-only degraded mode!
+\end{faultbox}
+
+% ==============================================================================
+\section{Network Asymmetry \& Huygens SVM Clock Calibration}
+\label{sec:huygens_clock_sync}
+% ==============================================================================
+
+Classic NTP assumes symmetric link delays ($\Delta_{\text{up}} = \Delta_{\text{down}}$). In real datacenters, microburst queueing on one switch port can make forward delay $50\text{ }\mu\text{s}$ while reverse delay is $5\text{ }\mu\text{s}$ --- introducing $22.5\text{ }\mu\text{s}$ of systematic clock error! While \textbf{Google TrueTime} solves WAN synchronization via GPS receivers + Rubidium atomic oscillators inside every datacenter ($1\text{--}7\text{ ms}$ uncertainty), \textbf{Huygens} (Geng et al., NSDI 2018) achieves \textbf{$<100\text{ ns}$ accuracy across commodity NICs} without PTP hardware switches using machine learning!
+
+\begin{algobox}{Huygens Three-Stage Nanosecond Clock Calibration}
+Consider two nodes $A$ and $B$ whose true offset is $\theta_{AB} = C_B(t) - C_A(t)$:
+\begin{enumerate}
+    \item \textbf{Coded Probes (Noise Rejection):} Nodes exchange back-to-back pairs of hardware-timestamped UDP probes spaced by a fixed tiny gap $\Delta_{\text{send}}$ (e.g.\ $10\text{ }\mu\text{s}$). If the pair experienced \textit{zero queueing}, its inter-arrival spacing at $B$ stays $\Delta_{\text{recv}} \approx \Delta_{\text{send}}$; any queued pair exhibits distorted spacing and is discarded immediately!
+    \item \textbf{SVM Max-Margin Offset Separation:} Every clean forward probe ($A \to B$) satisfies $t_{\text{recv}}^B - t_{\text{send}}^A = \theta_{AB} + d_{\text{min}} + \eta_{\text{fwd}} \ge \theta_{AB} + d_{\text{min}}$ (upper bound on offset when plotted negatively), while every reverse probe ($B \to A$) satisfies $t_{\text{send}}^B - t_{\text{recv}}^A = \theta_{AB} - d_{\text{min}} - \eta_{\text{rev}} \le \theta_{AB} - d_{\text{min}}$! Huygens trains a linear \textbf{Support Vector Machine (SVM)} separating the forward constraint cloud above from the reverse cloud below --- the exact midpoint of the maximum-margin hyperplane recovers $\theta_{AB}$ even under asymmetric bursty traffic!
+    \item \textbf{Network-Effect Loop Closure:} Over any 3-node cycle $A \to B \to C \to A$, true physical offsets MUST sum to zero ($\theta_{AB} + \theta_{BC} + \theta_{CA} = 0$)! Huygens solves a global weighted least-squares graph optimization across the cluster mesh, canceling residual single-link asymmetry errors down to \textbf{$\sim 20\text{--}100\text{ ns}$}!!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Huygens SVM Midpoint \& Loop-Closure Offset Calculation}
+Suppose forward clean probes $A \to B$ record minimum $t_{\text{recv}}^B - t_{\text{send}}^A = +18.4\text{ }\mu\text{s}$, and reverse clean probes $B \to A$ record maximum $t_{\text{send}}^B - t_{\text{recv}}^A = +10.2\text{ }\mu\text{s}$:
+\begin{itemize}
+    \item \textbf{SVM Midpoint:} $\hat{\theta}_{AB} = \frac{18.4 + 10.2}{2} = \mathbf{+14.3\text{ }\mu\text{s}}$, estimating one-way wire propagation delay $d_{\min} = \frac{18.4 - 10.2}{2} = \mathbf{4.1\text{ }\mu\text{s}}$!
+    \item \textbf{Loop Closure Check:} If pairwise SVM estimates yield $\hat{\theta}_{AB} = +14.3\text{ }\mu\text{s}$, $\hat{\theta}_{BC} = +5.0\text{ }\mu\text{s}$, and $\hat{\theta}_{CA} = -19.0\text{ }\mu\text{s}$, their sum $+0.3\text{ }\mu\text{s} \neq 0$ exposes minor residual asymmetry; distributing $-0.1\text{ }\mu\text{s}$ across edges locks the global cycle to $0$!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Vector-Clock Compaction: ITC, Plausible Clocks \& DVV}
+\label{sec:vc_compaction}
+% ==============================================================================
+
+Standard Vector Clocks require an $O(N)$-sized array proportional to total historical clients/servers --- fatal when millions of ephemeral serverless containers or mobile clients write to Dynamo/Riak! Three production techniques compact causality cleanly:
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.5cm} p{3.1cm} X}
+\toprule
+Compaction Scheme & Metadata Size & Exact Causality? & Key Mechanism \& Use Case \\
+\midrule
+Dotted Version Vectors (DVV) & $O(N_{\text{replicas}})$ & Exact per-key server causality & Riak/Dynamo: binds causal dots to $N=3$ storage replicas, \textit{not} $10^7$ clients! \\
+Interval Tree Clocks (ITC) & Variable ($\sim O(\log k)$) & Exact fork/join causality & Dynamic node joins/leaves via binary interval $[0, 1]$ splitting/merging \\
+Plausible Clocks & Fixed $O(k)$ ($k \ll N$) & Conservative ($a \to b \implies C(a) < C(b)$, rare false $\to$) & Hash-bucket / modulo folding; zero false concurrency! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Vector-Clock Compaction Schemes for Dynamic Large-Scale Systems.}
+\end{table}
+
+\subsection{Interval Tree Clocks (ITC) \& Dotted Version Vectors (DVV)}
+\begin{itemize}
+    \item \textbf{Dotted Version Vectors (DVV, Almeida et al.):} Classic Dynamo vector clocks tracked \textit{client} IDs, bloating endlessly as millions of clients came and went! DVV moves all version counters strictly onto the \textbf{fixed $N$ storage replicas} for that key while tagging each incoming client write with a single \textbf{Dot} $(s, c)$ representing the server event that stored it alongside the client's causal context vector --- capping clock length at $N = 3$ forever without sibling false conflicts!
+    \item \textbf{Interval Tree Clocks (ITC):} Instead of static process slots $[1..N]$, ITC starts a genesis node with the entire unit interval $\text{id} = [0, 1)$ and event tree $0$. When a process \textbf{forks} a child, it splits its ID interval cleanly in half ($[0, 1/2)$ and $[1/2, 1)$); when a worker \textbf{terminates/joins} back, it merges its interval back into its parent and compacts flat tree leaves --- supporting unbounded elastic autoscaling with zero centralized ID coordinator!
+\end{itemize}
+
+\begin{notebox}{Exam Check: Virtual Synchrony vs.\ Paxos/Raft Mental Model}
+Use \textbf{Paxos/Raft} for durable replicated state machines across storage disks where minority partitions must stall safely and leaders persist logs. Use \textbf{Virtual Synchrony} for in-memory high-rate process groups (real-time telemetry, trading engines, cluster membership) where surviving nodes quickly reconfigure Views via the Flush protocol and resynchronize RAM state at view boundaries!
+\end{notebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    \node[blkblue, text width=2.8cm] (itc0) at (0, 1.3) {\textbf{Root Node}\\$\text{id}=[0,1),\; e=0$};
+    \node[blkgreen, text width=3.1cm] (itc1) at (4.3, 2.2) {\textbf{Fork Left Child}\\$\text{id}=[0, 1/2)$\\Local increments on $[0, 1/2)$};
+    \node[blkamber, text width=3.1cm] (itc2) at (4.3, 0.4) {\textbf{Fork Right Child}\\$\text{id}=[1/2, 1)$\\Local increments on $[1/2, 1)$};
+    \node[blkpurple, text width=3.2cm] (join) at (9.0, 1.3) {\textbf{Join \& Normalize}\\Merges $[0,1/2) \cup [1/2,1)$\\back to $\text{id}=[0,1)$!};
+    \draw[arr, dsGreen] (itc0.north east) -- (itc1.west);
+    \draw[arr, dsAmber] (itc0.south east) -- (itc2.west);
+    \draw[arr, dsPurple] (itc1.east) -- (join.north west);
+    \draw[arr, dsPurple] (itc2.east) -- (join.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Interval Tree Clocks (ITC) Supporting Unbounded Dynamic Fork/Join Scaling Without Central ID Allocation.}
+\end{figure}
+
+\begin{examplebox}{Worked Dotted Version Vector (DVV) Sibling Trace ($N = 3$ Replicas)}
+Suppose key $k$ lives on replicas $\{S_1, S_2, S_3\}$ (initially empty):
+\begin{enumerate}
+    \item Client $C_1$ reads $\bot$ (context $[]$) and writes \texttt{"v1"} via Coordinator $S_1 \implies S_1$ assigns dot $(S_1, 1)$, storing $\mathcal{D} = \{((S_1, 1), \texttt{"v1"})\}$ with summary vector $[S_1{:}1]$.
+    \item Two clients $C_1$ and $C_2$ concurrently read $([S_1{:}1], \texttt{"v1"})$ and write updates: $C_1$ hits $S_1 \implies$ dot $(S_1, 2)$ replaces $(S_1, 1)$ because $[S_1{:}1]$ dominates $(S_1, 1)$! Meanwhile $C_2$ hits $S_2 \implies$ dot $(S_2, 1)$ replaces $(S_1, 1)$ locally at $S_2$.
+    \item Anti-entropy merges $S_1$ and $S_2$: $(S_1, 2)$ is NOT dominated by $S_2$'s context $[S_1{:}1, S_2{:}1]$, and $(S_2, 1)$ is NOT dominated by $S_1$'s context $[S_1{:}2]$. Both siblings survive cleanly in \textbf{$O(N=3)$ space} regardless of whether $10$ or $10{,}000{,}000$ clients wrote to $k$!
+\end{enumerate}
+\end{examplebox}
+
+\begin{corebox}{Causal Stability Matrix-Clock Watermark Pruning}
+In geo-replicated OR-Sets or Virtual Synchrony groups of $M$ nodes, node $i$ maintains a local $M \times M$ \textbf{Matrix Clock} $MC_i$ where row $j$ records $i$'s knowledge of $j$'s vector clock. Taking the column-wise minimum $t_k^{\text{stable}} = \min_{0 \le j < M} MC_i[j][k]$ yields the exact timestamp below which \textbf{every} node has already received all events from node $k$ --- safely purging tombstones and replay buffers forever!
+\end{corebox}
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.9cm} p{3.1cm} X}
+\toprule
+Coordination Paradigm & Membership Model & Steady-State Latency & Recovery / Partition Behavior \\
+\midrule
+Virtual Synchrony (ISIS / Horus) & Dynamic Views $V_0, V_1, \dots$ with State Transfer & Fast async CBCAST/ABCAST inside stable view & Flush barrier freezes sends; Primary Partition gates minority splits \\
+Quorum SMR (Paxos / Raft) & Static or Joint-Consensus Cluster Config & $1$ RTT leader-to-quorum disk append & Minority stalls automatically; surviving majority continues uninterrupted \\
+\bottomrule
+\end{tabularx}
+\caption{Virtual Synchrony Process Groups vs.\ Quorum-Based Replicated State Machines.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[arr] (0, 0) -- (7.5, 0) node[below right, font=\scriptsize]{Probe Index $k$};
+    \draw[arr] (0, -1.5) -- (0, 2.0) node[above, font=\scriptsize]{Measured Offset};
+    % Forward cloud (upper)
+    \foreach \x/\y in {0.8/1.3, 1.6/1.1, 2.4/1.5, 3.2/1.05, 4.0/1.25, 4.8/1.4, 5.6/1.15, 6.4/1.3} {
+        \filldraw[dsSecondary] (\x, \y) circle (2.2pt);
+    }
+    % Reverse cloud (lower)
+    \foreach \x/\y in {1.0/-0.6, 1.8/-0.9, 2.6/-0.55, 3.4/-0.85, 4.2/-0.65, 5.0/-0.95, 5.8/-0.6, 6.6/-0.8} {
+        \filldraw[dsAccent] (\x, \y) circle (2.2pt);
+    }
+    % SVM Hyperplane
+    \draw[dsGreen, very thick] (0.3, 0.25) -- (7.0, 0.25) node[right, font=\scriptsize\bfseries, dsGreen]{SVM Midpoint $\hat{\theta}_{AB}$};
+    \draw[dashed, dsPrimary] (0.3, 1.0) -- (7.0, 1.0) node[right, font=\scriptsize]{Fwd min ($\theta + d_{\min}$)};
+    \draw[dashed, dsPrimary] (0.3, -0.5) -- (7.0, -0.5) node[right, font=\scriptsize]{Rev max ($\theta - d_{\min}$)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Huygens SVM Max-Margin Hyperplane Separating Clean Forward and Reverse Probes Under Network Asymmetry.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Trace what goes wrong if a Virtual Synchrony view change installs $V_1 = \{P_1, P_2\}$ \textit{immediately} when $P_3$ crashes without running the Flush barrier, given that $P_3$ delivered $m_1$ to $P_1$ only before dying.
+    \item Why does NTP fail when forward network delay is $120\text{ }\mu\text{s}$ and reverse delay is $20\text{ }\mu\text{s}$, and how does Huygens' \textbf{Coded Probes + SVM + Loop Closure} recover the true offset?
+    \item Given clean forward Huygens probes giving $\min(t_{\text{recv}}^B - t_{\text{send}}^A) = +22.0\text{ }\mu\text{s}$ and clean reverse probes giving $\max(t_{\text{send}}^B - t_{\text{recv}}^A) = +14.0\text{ }\mu\text{s}$, compute the SVM offset $\hat{\theta}_{AB}$ and minimum one-way wire delay $d_{\min}$.
+    \item Explain why storing \textbf{client IDs} inside Dynamo vector clocks fails at web scale, and how \textbf{Dotted Version Vectors (DVV)} bound vector length strictly to $N$ replicas while preserving exact concurrency detection!
+\end{enumerate}

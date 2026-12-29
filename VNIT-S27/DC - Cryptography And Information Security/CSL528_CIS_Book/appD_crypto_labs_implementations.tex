@@ -1,0 +1,526 @@
+% ==============================================================================
+% APPENDIX D: CRYPTOGRAPHIC REFERENCE LABS & IMPLEMENTATIONS (C & PYTHON)
+% ==============================================================================
+\chapter{Cryptographic Reference Labs \& Working Implementations}
+\label{app:crypto_labs}
+
+\begin{corebox}{Bridging Mathematical Equations to Constant-Time Code}
+This appendix translates five core algorithms from Chapters 2, 6, 7, 13, 15, and 20 into self-contained, executable C99 and Python reference implementations: (1) 4-Round Toy SPN Differential Attack, (2) Miller--Rabin + RSA-CRT \& Bellcore Fault Simulator, (3) Shamir $(t, n)$ Secret Sharing, (4) Elliptic Curve Arithmetic \& ECDSA Nonce-Reuse Extractor, and (5) Constant-Time ChaCha20 Quarter-Round.
+\end{corebox}
+
+% ==============================================================================
+\section{Lab 1: 4-Round Toy SPN Differential Key-Recovery Attack (Python)}
+\label{lab:spn_diff}
+% ==============================================================================
+
+This lab builds the Difference Distribution Table (DDT) for the PRESENT 4-bit S-box, finds high-probability input-to-output transitions, and recovers a 4-bit subkey nibble of $K_5$ from chosen-plaintext pairs.
+
+\begin{lstlisting}[language=Python, caption={Lab 1: DDT Construction and 4-Round SPN Subkey Filtering (Python 3).}]
+import random
+
+SBOX = [0xC, 0x5, 0x6, 0xB, 0x9, 0x0, 0xA, 0xD,
+        0x3, 0xE, 0xF, 0x8, 0x4, 0x7, 0x1, 0x2]
+INV_SBOX = [SBOX.index(i) for i in range(16)]
+PERM = [0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15]
+
+def build_ddt():
+    ddt = [[0]*16 for _ in range(16)]
+    for dx in range(16):
+        for x in range(16):
+            ddt[dx][SBOX[x] ^ SBOX[x ^ dx]] += 1
+    return ddt
+
+def s_layer(state):
+    out = 0
+    for nib in range(4):
+        v = (state >> (4*nib)) & 0xF
+        out |= SBOX[v] << (4*nib)
+    return out
+
+def p_layer(state):
+    out = 0
+    for i in range(16):
+        if (state >> i) & 1:
+            out |= 1 << PERM[i]
+    return out
+
+def encrypt_spn(pt, keys):
+    s = pt
+    for r in range(3):
+        s = p_layer(s_layer(s ^ keys[r]))
+    s = s_layer(s ^ keys[3]) ^ keys[4]
+    return s
+
+def recover_k5_nibble(keys, target_nib=1, dx_in=0x00F0, expected_du=0x0040):
+    counts = [0]*16
+    for _ in range(600):
+        p1 = random.randrange(65536)
+        p2 = p1 ^ dx_in
+        c1, c2 = encrypt_spn(p1, keys), encrypt_spn(p2, keys)
+        # Filter pairs with zero difference on inactive nibbles
+        if ((c1 ^ c2) & ~(0xF << (4*target_nib))) != 0:
+            continue
+        n1 = (c1 >> (4*target_nib)) & 0xF
+        n2 = (c2 >> (4*target_nib)) & 0xF
+        for k_guess in range(16):
+            u1 = INV_SBOX[n1 ^ k_guess]
+            u2 = INV_SBOX[n2 ^ k_guess]
+            if (u1 ^ u2) == ((expected_du >> (4*target_nib)) & 0xF):
+                counts[k_guess] += 1
+    return counts
+
+if __name__ == "__main__":
+    ddt = build_ddt()
+    print("DDT[0xF]:", ddt[0xF])
+    keys = [0x1A2B, 0x3C4D, 0x5E6F, 0x7081, 0x92A3]
+    scores = recover_k5_nibble(keys)
+    print("Best K5 nibble guess:", hex(scores.index(max(scores))), "scores:", scores)
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 2: Miller--Rabin Primality, RSA-CRT \& Bellcore Fault Lab (Python)}
+\label{lab:rsa_crt_bellcore}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 2: Miller--Rabin Primality, CRT Signing, and Bellcore Fault Extraction.}]
+import math, random
+
+def is_probable_prime(n, rounds=40):
+    if n < 2 or n % 2 == 0:
+        return n == 2
+    s, d = 0, n - 1
+    while d % 2 == 0:
+        s += 1
+        d //= 2
+    for _ in range(rounds):
+        a = random.randrange(2, n - 1)
+        x = pow(a, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(s - 1):
+            x = (x * x) % n
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+def rsa_crt_sign(m, p, q, d, inject_fault=False):
+    dp, dq = d % (p - 1), d % (q - 1)
+    qinv = pow(q, -1, p)
+    sp = pow(m, dp, p)
+    sq = pow(m, dq, q)
+    if inject_fault:
+        sq = (sq + 1) % q  # Single voltage-glitch fault in sq!
+    h = (qinv * (sp - sq)) % p
+    return (sq + h * q) % (p * q)
+
+def bellcore_attack(m, e, n, faulty_sig):
+    # Recovers p immediately from single faulty CRT signature!
+    return math.gcd((pow(faulty_sig, e, n) - m) % n, n)
+
+if __name__ == "__main__":
+    p, q, e = 61, 53, 17
+    n = p * q
+    d = pow(e, -1, (p - 1) * (q - 1))
+    m = 65
+    sig_ok = rsa_crt_sign(m, p, q, d, inject_fault=False)
+    sig_bad = rsa_crt_sign(m, p, q, d, inject_fault=True)
+    print(f"Valid sig={sig_ok}, Faulty sig={sig_bad}")
+    print(f"Bellcore recovered prime factor: {bellcore_attack(m, e, n, sig_bad)}")
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 3: Shamir $(t, n)$ Secret Sharing Over $\mathbb{F}_p$ (Python)}
+\label{lab:shamir_lab}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 3: Shamir (t, n) Polynomial Share Splitting and Lagrange Reconstruction.}]
+import random
+
+def split_secret(secret, t, n, prime):
+    coeffs = [secret] + [random.randrange(1, prime) for _ in range(t - 1)]
+    shares = []
+    for x in range(1, n + 1):
+        y = sum(c * pow(x, idx, prime) for idx, c in enumerate(coeffs)) % prime
+        shares.append((x, y))
+    return shares
+
+def reconstruct_secret(shares, prime):
+    total = 0
+    for j, (xj, yj) in enumerate(shares):
+        num, den = 1, 1
+        for m, (xm, _) in enumerate(shares):
+            if m != j:
+                num = (num * (-xm)) % prime
+                den = (den * (xj - xm)) % prime
+        lagrange = (num * pow(den, -1, prime)) % prime
+        total = (total + yj * lagrange) % prime
+    return total
+
+if __name__ == "__main__":
+    PRIME = 2**127 - 1  # Mersenne prime M127
+    secret = 0xDEADBEEFCAFEBABE123456789ABCDEF0
+    shares = split_secret(secret, t=3, n=5, prime=PRIME)
+    rec = reconstruct_secret([shares[0], shares[2], shares[4]], PRIME)
+    assert rec == secret
+    print("Recovered 128-bit secret matches:", hex(rec))
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 4: Elliptic Curve Point Arithmetic \& ECDSA Nonce-Reuse Extractor}
+\label{lab:ecc_lab}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 4: Affine Weierstrass ECC Group Operations and Sony-PS3 Style Nonce Recovery.}]
+def ec_add(P, Q, a, p):
+    if P is None: return Q
+    if Q is None: return P
+    x1, y1 = P
+    x2, y2 = Q
+    if x1 == x2 and (y1 + y2) % p == 0:
+        return None
+    if P == Q:
+        lam = ((3 * x1 * x1 + a) * pow(2 * y1, -1, p)) % p
+    else:
+        lam = ((y2 - y1) * pow(x2 - x1, -1, p)) % p
+    x3 = (lam * lam - x1 - x2) % p
+    y3 = (lam * (x1 - x3) - y1) % p
+    return (x3, y3)
+
+def ec_mul(k, P, a, p):
+    res, cur = None, P
+    while k > 0:
+        if k & 1:
+            res = ec_add(res, cur, a, p)
+        cur = ec_add(cur, cur, a, p)
+        k >>= 1
+    return res
+
+def ecdsa_recover_from_reused_nonce(z1, s1, z2, s2, r, n):
+    k = ((z1 - z2) * pow((s1 - s2) % n, -1, n)) % n
+    d = (pow(r, -1, n) * (s1 * k - z1)) % n
+    return k, d
+
+if __name__ == "__main__":
+    p, a, n, G = 17, 2, 19, (5, 1)
+    d_true, k_true = 7, 10
+    R = ec_mul(k_true, G, a, p)
+    r = R[0] % n
+    z1, z2 = 13, 4
+    s1 = (pow(k_true, -1, n) * (z1 + r * d_true)) % n
+    s2 = (pow(k_true, -1, n) * (z2 + r * d_true)) % n
+    k_rec, d_rec = ecdsa_recover_from_reused_nonce(z1, s1, z2, s2, r, n)
+    print(f"Recovered k={k_rec}, private key d={d_rec}")
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 5: Constant-Time ChaCha20 Block Function (C99)}
+\label{lab:chacha_c}
+% ==============================================================================
+
+\begin{lstlisting}[language=C, caption={Lab 5: Constant-Time RFC 8439 ChaCha20 Block Function in Portable C99.}]
+#include <stdint.h>
+#include <string.h>
+
+#define ROTL32(v, n) (((v) << (n)) | ((v) >> (32 - (n))))
+#define QR(a, b, c, d) do { \
+    a += b; d ^= a; d = ROTL32(d, 16); \
+    c += d; b ^= c; b = ROTL32(b, 12); \
+    a += b; d ^= a; d = ROTL32(d,  8); \
+    c += d; b ^= c; b = ROTL32(b,  7); \
+} while (0)
+
+void chacha20_block(uint32_t out[16], const uint32_t key[8],
+                    uint32_t counter, const uint32_t nonce[3]) {
+    uint32_t x[16];
+    x[0] = 0x61707865; x[1] = 0x3320646e;
+    x[2] = 0x79622d32; x[3] = 0x6b206574;
+    for (int i = 0; i < 8; i++) x[4 + i] = key[i];
+    x[12] = counter;
+    x[13] = nonce[0]; x[14] = nonce[1]; x[15] = nonce[2];
+
+    uint32_t init[16];
+    memcpy(init, x, sizeof(x));
+    for (int r = 0; r < 10; r++) {
+        QR(x[0], x[4], x[ 8], x[12]); QR(x[1], x[5], x[ 9], x[13]);
+        QR(x[2], x[6], x[10], x[14]); QR(x[3], x[7], x[11], x[15]);
+        QR(x[0], x[5], x[10], x[15]); QR(x[1], x[6], x[11], x[12]);
+        QR(x[2], x[7], x[ 8], x[13]); QR(x[3], x[4], x[ 9], x[14]);
+    }
+    for (int i = 0; i < 16; i++) out[i] = x[i] + init[i];
+}
+\end{lstlisting}
+
+\begin{securitybox}{Lab Verification \& Constant-Time Checklist}
+\begin{itemize}
+    \item Never use Python's \texttt{random} module for production key generation—always use \texttt{secrets} (\texttt{os.urandom}) in Python or \texttt{getrandom()} / \texttt{BCryptGenRandom} in C.
+    \item In Lab 5, all rotations, 32-bit additions, and XORs execute in fixed cycles independent of key or plaintext values, making the C99 implementation immune to cache-timing attacks.
+\end{itemize}
+\end{securitybox}
+
+% ==============================================================================
+\section{Lab 6: Constant-Time AES $\GF(2^8)$ \texttt{MixColumns} \& Key Expansion (C99)}
+\label{lab:aes_c}
+% ==============================================================================
+
+\begin{lstlisting}[language=C, caption={Lab 6: Constant-Time xtime and AES MixColumns Column Transformation (C99).}]
+#include <stdint.h>
+
+static inline uint8_t xtime(uint8_t x) {
+    /* Constant-time mask avoids secret-dependent branch on MSB */
+    uint8_t mask = (uint8_t)(-(x >> 7));
+    return (uint8_t)((x << 1) ^ (0x1B & mask));
+}
+
+void aes_mix_column(uint8_t col[4]) {
+    uint8_t a0 = col[0], a1 = col[1], a2 = col[2], a3 = col[3];
+    uint8_t t = a0 ^ a1 ^ a2 ^ a3;
+    col[0] ^= t ^ xtime(a0 ^ a1);
+    col[1] ^= t ^ xtime(a1 ^ a2);
+    col[2] ^= t ^ xtime(a2 ^ a3);
+    col[3] ^= t ^ xtime(a3 ^ a0);
+}
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 7: HKDF-SHA256, Constant-Time Tag Compare \& Merkle Inclusion Proof (Python)}
+\label{lab:hkdf_merkle}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 7: RFC 5869 HKDF-SHA256, Constant-Time HMAC Verify, and RFC 6962 Merkle Proof.}]
+import hashlib, hmac
+
+def hkdf_extract(salt: bytes, ikm: bytes) -> bytes:
+    if not salt:
+        salt = b"\x00" * 32
+    return hmac.new(salt, ikm, hashlib.sha256).digest()
+
+def hkdf_expand(prk: bytes, info: bytes, length: int) -> bytes:
+    out, prev, counter = b"", b"", 1
+    while len(out) < length:
+        prev = hmac.new(prk, prev + info + bytes([counter]), hashlib.sha256).digest()
+        out += prev
+        counter += 1
+    return out[:length]
+
+def ct_verify_tag(tag_a: bytes, tag_b: bytes) -> bool:
+    if len(tag_a) != len(tag_b):
+        return False
+    diff = 0
+    for x, y in zip(tag_a, tag_b):
+        diff |= (x ^ y)
+    return diff == 0
+
+def merkle_verify(leaf_data: bytes, index: int, siblings: list, root: bytes) -> bool:
+    cur = hashlib.sha256(b"\x00" + leaf_data).digest()
+    for sib in siblings:
+        if index & 1:
+            cur = hashlib.sha256(b"\x01" + sib + cur).digest()
+        else:
+            cur = hashlib.sha256(b"\x01" + cur + sib).digest()
+        index >>= 1
+    return ct_verify_tag(cur, root)
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 8: Pollard's $\rho$ Integer Factorization \& Pohlig--Hellman DLP (Python)}
+\label{lab:pollard_pohlig}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 8: Pollard Rho Factoring and Pohlig-Hellman Smooth-Order DLP Solver.}]
+import math
+
+def pollard_rho(n):
+    if n % 2 == 0:
+        return 2
+    x, y, d = 2, 2, 1
+    while d == 1:
+        x = (x * x + 1) % n
+        y = (y * y + 1) % n
+        y = (y * y + 1) % n
+        d = math.gcd(abs(x - y), n)
+    return d if d < n else None
+
+def bsgs_small(g, h, p, order):
+    m = math.isqrt(order) + 1
+    table = {pow(g, j, p): j for j in range(m)}
+    inv_gm = pow(pow(g, m, p), -1, p)
+    gamma = h
+    for i in range(m):
+        if gamma in table:
+            return i * m + table[gamma]
+        gamma = (gamma * inv_gm) % p
+    return None
+
+def pohlig_hellman(g, h, p, prime_powers):
+    N = p - 1
+    residues, moduli = [], []
+    for q, e in prime_powers:
+        pe = q ** e
+        gamma = pow(g, N // q, p)
+        xk, h_cur = 0, h
+        for j in range(e):
+            tj = pow(h_cur, N // (q ** (j + 1)), p)
+            dj = bsgs_small(gamma, tj, p, q)
+            xk += dj * (q ** j)
+            h_cur = (h_cur * pow(pow(g, dj * (q ** j), p), -1, p)) % p
+        residues.append(xk)
+        moduli.append(pe)
+    # CRT recombination
+    total = 0
+    for r, m in zip(residues, moduli):
+        Mi = N // m
+        total = (total + r * Mi * pow(Mi, -1, m)) % N
+    return total
+
+if __name__ == "__main__":
+    print("Pollard rho(8051) =", pollard_rho(8051))
+    print("Pohlig-Hellman 2^x = 18 mod 29 -> x =",
+          pohlig_hellman(2, 18, 29, [(2, 2), (7, 1)]))
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 9: Schnorr $\Sigma$-Protocol \& Fiat--Shamir NIZK (Python)}
+\label{lab:schnorr_nizk}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 9: Non-Interactive Schnorr Proof of Discrete-Log Knowledge (Fiat-Shamir).}]
+import hashlib, secrets
+
+def schnorr_prove(p, q, g, x, msg=b""):
+    y = pow(g, x, p)
+    r = secrets.randbelow(q - 1) + 1
+    t = pow(g, r, p)
+    h_in = f"{g}|{y}|{t}|".encode() + msg
+    c = int.from_bytes(hashlib.sha256(h_in).digest(), "big") % q
+    s = (r + c * x) % q
+    return (t, s)
+
+def schnorr_verify(p, q, g, y, proof, msg=b""):
+    t, s = proof
+    h_in = f"{g}|{y}|{t}|".encode() + msg
+    c = int.from_bytes(hashlib.sha256(h_in).digest(), "big") % q
+    return pow(g, s, p) == (t * pow(y, c, p)) % p
+
+if __name__ == "__main__":
+    p, q, g, x = 23, 11, 4, 6
+    y = pow(g, x, p)
+    proof = schnorr_prove(p, q, g, x, b"CSL528-ZKP")
+    print("Schnorr NIZK proof:", proof, "valid:", schnorr_verify(p, q, g, y, proof, b"CSL528-ZKP"))
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 10: Paillier Additive Homomorphic Encryption (Python)}
+\label{lab:paillier_lab}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 10: Paillier Encryption, Homomorphic Tallying, and Decryption.}]
+import math, secrets
+
+def paillier_keygen(p, q):
+    n = p * q
+    lam = math.lcm(p - 1, q - 1)
+    g = n + 1
+    mu = pow(lam, -1, n)
+    return (n, g), (lam, mu, n)
+
+def paillier_enc(pk, m):
+    n, g = pk
+    n2 = n * n
+    while True:
+        r = secrets.randbelow(n - 1) + 1
+        if math.gcd(r, n) == 1:
+            break
+    return (pow(g, m, n2) * pow(r, n, n2)) % n2
+
+def paillier_dec(sk, c):
+    lam, mu, n = sk
+    n2 = n * n
+    u = pow(c, lam, n2)
+    return (((u - 1) // n) * mu) % n
+
+if __name__ == "__main__":
+    pk, sk = paillier_keygen(61, 53)
+    n2 = pk[0] ** 2
+    c1, c2 = paillier_enc(pk, 120), paillier_enc(pk, 305)
+    c_sum = (c1 * c2) % n2
+    print("Decrypted Paillier sum:", paillier_dec(sk, c_sum))
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 11: AES-GCM $\GF(2^{128})$ GHASH \& Joux Forbidden Attack (Python)}
+\label{lab:ghash_joux}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 11: $\GF(2^{128})$ GHASH Multiplication and Joux Nonce-Reuse Key Recovery.}]
+R_GCM = 0xE1 << 120  # x^128 + x^7 + x^2 + x + 1 in big-endian bit order
+
+def gf128_mul(X: int, Y: int) -> int:
+    Z, V = 0, Y
+    for i in range(128):
+        if (X >> (127 - i)) & 1:
+            Z ^= V
+        lsb = V & 1
+        V >>= 1
+        if lsb:
+            V ^= R_GCM
+    return Z
+
+def gf128_inv(a: int) -> int:
+    # Fermat inverse in GF(2^128): a^(2^128 - 2)
+    res, base = 1 << 127, a  # 1 in GCM representation is 0x8000...00
+    exp = (1 << 128) - 2
+    while exp:
+        if exp & 1:
+            res = gf128_mul(res, base)
+        base = gf128_mul(base, base)
+        exp >>= 1
+    return res
+
+def recover_H_from_1block_reuse(C1, T1, C2, T2):
+    # (C1 ^ C2) * H^2 = T1 ^ T2  => H^2 = (T1^T2)*(C1^C2)^-1
+    H2 = gf128_mul(T1 ^ T2, gf128_inv(C1 ^ C2))
+    # Square root in GF(2^128) is H2^(2^127)
+    H = H2
+    for _ in range(127):
+        H = gf128_mul(H, H)
+    return H
+\end{lstlisting}
+
+% ==============================================================================
+\section{Lab 12: Constant-Time X25519 Montgomery Ladder (Python)}
+\label{lab:x25519_ladder}
+% ==============================================================================
+
+\begin{lstlisting}[language=Python, caption={Lab 12: RFC 7748 Constant-Time Curve25519 x-Only Montgomery Ladder.}]
+P25519 = (1 << 255) - 19
+A24 = 121665  # (486662 - 2) // 4
+
+def cswap(swap, a, b):
+    mask = -swap
+    diff = (a ^ b) & mask
+    return a ^ diff, b ^ diff
+
+def x25519_scalarmult(k: int, u: int) -> int:
+    x1 = u % P25519
+    x2, z2, x3, z3, swap = 1, 0, x1, 1, 0
+    for t in range(254, -1, -1):
+        kt = (k >> t) & 1
+        swap ^= kt
+        x2, x3 = cswap(swap, x2, x3)
+        z2, z3 = cswap(swap, z2, z3)
+        swap = kt
+        A = (x2 + z2) % P25519; AA = (A * A) % P25519
+        B = (x2 - z2) % P25519; BB = (B * B) % P25519
+        E = (AA - BB) % P25519
+        C = (x3 + z3) % P25519; D = (x3 - z3) % P25519
+        DA = (D * A) % P25519; CB = (C * B) % P25519
+        x3 = pow(DA + CB, 2, P25519)
+        z3 = (x1 * pow(DA - CB, 2, P25519)) % P25519
+        x2 = (AA * BB) % P25519
+        z2 = (E * (AA + A24 * E)) % P25519
+    x2, x3 = cswap(swap, x2, x3)
+    z2, z3 = cswap(swap, z2, z3)
+    return (x2 * pow(z2, P25519 - 2, P25519)) % P25519
+\end{lstlisting}

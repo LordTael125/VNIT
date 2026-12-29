@@ -1,0 +1,251 @@
+% ==============================================================================
+% ch06_rpki_bgpsec.tex
+% ==============================================================================
+\chapter{Cryptographic Inter-Domain Defense: RPKI \& BGPsec}
+\label{ch:ch06}
+
+\begin{objbox}{CO1 --- Resource Public Key Infrastructure, ROV, RTR \& Path Validation}
+\begin{itemize}
+    \item Construct the RPKI cryptographic trust hierarchy aligned with IANA and the five RIRs.
+    \item Define Route Origin Authorizations (ROAs) and execute the Route Origin Validation (ROV) state machine (\texttt{Valid}, \texttt{Invalid}, \texttt{Unknown}).
+    \item Describe the Relying Party cache and RPKI-to-Router (\texttt{RTR}) asynchronous protocol separating crypto verification from router CPU.
+    \item Analyze \textbf{BGPsec} hop-by-hop ECDSA path signatures, ASPA route-leak prevention, and partial-deployment challenges (VNIT PYQ).
+\end{itemize}
+\end{objbox}
+
+\section{RPKI Cryptographic Hierarchy \& ROAs}
+\label{sec:ch06_rpki}
+
+\textbf{Resource Public Key Infrastructure (RPKI, RFC 6480)} cryptographically binds IP address prefixes and ASNs to their legitimate holders using X.509 certificates with RFC 3779 IP/ASN resource extensions. Crucially, the RPKI certificate tree mirrors the physical address delegation hierarchy:
+\[
+\text{RIR Trust Anchors (5)} \longrightarrow \text{NIRs / LIRs} \longrightarrow \text{Resource Holder End-Entity (EE) Certs} \longrightarrow \text{Signed ROAs}.
+\]
+
+A \textbf{Route Origin Authorization (ROA, RFC 6482)} is a cryptographically signed object stating:
+\[
+\mathrm{ROA} = \big\langle \mathrm{Origin\ ASN},\; \mathrm{Prefix}\ P/m,\; \mathrm{MaxLength}\ M_{\max},\; \mathrm{Signature}_{K_{\mathrm{priv}}} \big\rangle.
+\]
+The \texttt{MaxLength} field permits the holder to originate any more-specific sub-prefix up to length $M_{\max}$ (e.g., ROA $\langle \text{AS } 100,\ 100.20.0.0/23,\ \text{maxLen } 24 \rangle$ authorizes both $/23$ and $/24$, whereas $\text{maxLen } 23$ blocks unauthorized $/24$ deaggregation!).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkpurple, minimum width=3.2cm] (ta) {\textbf{RIR Trust Anchor}\\(ARIN/RIPE/APNIC/LACNIC/AFRINIC)};
+    \node[blkblue, below=0.8cm of ta, minimum width=3.4cm] (repo) {\textbf{RPKI Publication Repo}\\(RRDP / rsync: Certs, CRLs, ROAs)};
+    \node[blkgreen, right=1.8cm of repo, minimum width=3.6cm] (rp) {\textbf{Relying Party (RP) Validator}\\(Routinator / OctoRPKI)\\Verifies Crypto Off-Router};
+    \node[blkamber, right=1.8cm of rp, minimum width=3.2cm] (rtr) {\textbf{Border Router (BGP)}\\Receives Verified ROA Table\\Runs ROV (\texttt{Valid/Invalid})};
+
+    \draw[arr] (ta) -- node[right, font=\scriptsize] {Signs Child CA Certs} (repo);
+    \draw[arr] (repo) -- node[above, font=\scriptsize] {HTTPS RRDP} (rp);
+    \draw[arr] (rp) -- node[above, font=\scriptsize] {\textbf{RTR Protocol}} node[below, font=\scriptsize] {(TCP 323 / SSH)} (rtr);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{RPKI Off-Router Cryptographic Validation Pipeline Using Relying Party Software and RTR.}
+\label{fig:ch06_rpki}
+\end{figure}
+
+\section{Route Origin Validation (ROV) \& the RTR Protocol}
+\label{sec:ch06_rov}
+
+To avoid burdening border router CPUs with X.509 RSA/ECDSA verification of $> 400{,}000$ ROAs, operators run an off-router \textbf{Relying Party (RP)} validator (e.g., \textit{Routinator}, \textit{rpki-client}) that fetches objects via RRDP, verifies signatures, and pushes validated $\langle \text{Prefix}, \text{MaxLen}, \text{ASN} \rangle$ tuples (VRPs) to routers over the lightweight \textbf{RPKI-to-Router (RTR, RFC 8210)} binary protocol.
+
+Upon receiving a BGP route $\langle P_{\mathrm{route}}/m,\ \mathrm{Origin}_{\mathrm{route}} \rangle$, a router assigns one of three \textbf{ROV states} (RFC 6811):
+\begin{enumerate}
+    \item \textbf{\texttt{Valid}:} At least one covering VRP satisfies $P_{\mathrm{VRP}} \supseteq P_{\mathrm{route}}$, $m \le M_{\max}$, AND $\mathrm{ASN}_{\mathrm{VRP}} = \mathrm{Origin}_{\mathrm{route}}$.
+    \item \textbf{\texttt{Invalid}:} One or more covering VRPs cover $P_{\mathrm{route}}$, \textbf{none} match both $\mathrm{Origin}_{\mathrm{route}}$ and $m \le M_{\max}$. Under strict ROV enforcement, \texttt{Invalid} routes are \textbf{dropped}.
+    \item \textbf{\texttt{NotFound (Unknown)}:} No covering VRP exists for $P_{\mathrm{route}}$ in the RPKI database (prefix not yet enrolled). Legacy interoperability requires accepting \texttt{NotFound} routes.
+\end{enumerate}
+
+\begin{pitfallbox}{The Loose \texttt{MaxLength} Trap (Gilad et al.)}
+If an operator creates a ROA for \texttt{100.20.0.0/22} with overly permissive \texttt{MaxLength=24} while only announcing the $/22$, an attacker AS $M$ can forge \texttt{AS\_PATH = [M, Victim]} for the unannounced sub-prefix \texttt{100.20.1.0/24}! Because the origin matches \texttt{Victim} and $/24 \le 24$, ROV marks the hijacked $/24$ as \textbf{\texttt{Valid}}! Best practice: set \texttt{MaxLength} equal to the longest prefix actually announced in BGP.
+\end{pitfallbox}
+
+\section{BGPsec: Cryptographic AS-Path Validation}
+\label{sec:ch06_bgpsec}
+
+Because RPKI ROV verifies only the \textit{origin}, it cannot stop AS-Path forgery (e.g., AS 500 announcing \texttt{[500, 100]}). \textbf{BGPsec (RFC 8205)} extends BGP with cryptographic path validation:
+\begin{itemize}
+    \item Every AS along the propagation path owns a router certificate issued under RPKI.
+    \item Before exporting an \texttt{UPDATE} from AS $A_i$ to neighbor AS $A_{i+1}$, $A_i$ signs the tuple containing the NLRI prefix, its own ASN $A_i$, the \textit{intended target peer ASN} $A_{i+1}$, and all nested prior signatures using ECDSA P-256.
+    \item Any intermediate AS $M$ attempting to strip hops or insert a fake neighbor link cannot forge the predecessor's signature bound to $M$'s ASN!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.2cm]
+    \node[blkgreen, minimum width=2.4cm] (as1) {\textbf{AS 100}\\Origin};
+    \node[blkblue, right=2.4cm of as1, minimum width=2.6cm] (as2) {\textbf{AS 200}\\Transit};
+    \node[blkamber, right=2.4cm of as2, minimum width=2.6cm] (as3) {\textbf{AS 600}\\Verifier};
+
+    \draw[arr] (as1) -- node[above, font=\scriptsize, align=center] {$\mathrm{Sig}_1(P, 100 \to 200)$} (as2);
+    \draw[arr] (as2) -- node[above, font=\scriptsize, align=center] {$\mathrm{Sig}_2(P, 200 \to 600, \mathrm{Sig}_1)$} (as3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Nested Forward-Signed BGPsec Path Attestation Chain.}
+\label{fig:ch06_bgpsec}
+\end{figure}
+
+\section{Deployment Challenges of RPKI \& BGPsec (VNIT PYQ Analysis)}
+\label{sec:ch06_challenges}
+
+\begin{exambox}{VNIT PYQ Focus: Challenges in RPKI \& BGPsec Adoption (2023 \& 2024 Midsem Q2)}
+\begin{center}
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} X X}
+\toprule
+Dimension & RPKI / ROV Challenges & BGPsec Challenges \\
+\midrule
+Security Scope & Validates origin only; vulnerable to Type-3 AS-Path forgery and route leaks. & Validates full path; still vulnerable to route leaks (requires ASPA/OTC). \\
+Compute \& Memory & Minimal router overhead via off-router RP + RTR; risk of RP cache outage/stale ROAs. & \textbf{Severe:} On-router ECDSA P-256 verification per \texttt{UPDATE} during churn storms; larger \texttt{BGPsec\_PATH} attribute. \\
+Misconfiguration Risk & Stale or wrong ROA / \texttt{maxLen} accidentally drops legitimate customer prefixes (self-blackhole). & Requires synchronized key rollover and monotonic clock/certificate propagation. \\
+Partial Deployment & Provides immediate unilateral benefit: a single Tier-1 enforcing ROV blocks hijacks for its cone. & \textbf{Cliff Effect:} If \textit{any} single AS in the path lacks BGPsec, path degrades to unsigned BGP-4! \\
+Legacy Hardware & Supported on almost all modern NOS (Cisco IOS-XR, Juniper, FRR, BIRD). & Requires router control-plane CPU upgrades or hardware crypto offload. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{exambox}
+
+To bridge BGPsec's partial-deployment hurdle, recent IETF work standardizes \textbf{ASPA (Autonomous System Provider Authorization)} objects inside RPKI, allowing ASes to declare their customer--provider relationships so downstream routers detect valley-violating route leaks without requiring inline path signatures.
+
+\section{ASPA (RFC Draft) \& RFC 9234 Route-Leak Prevention}
+\label{sec:ch06_aspa}
+
+While RPKI ROV secures origin announcements and BGPsec secures path integrity, \textbf{neither} prevents an authorized customer from leaking a provider's route to another provider (RFC 7908 Type-1 leak). Two lightweight extensions close this gap without expensive inline ECDSA path signatures:
+\begin{enumerate}
+    \item \textbf{BGP Roles \& \texttt{Only-To-Customer (OTC)} Attribute (RFC 9234):} Border routers explicitly tag their commercial role on eBGP session setup (\texttt{Provider}, \texttt{Customer}, \texttt{Peer}, \texttt{RS}). When sending a route from a provider or peer to a customer, the sender stamps the non-removable optional transitive \texttt{OTC = Sender\_ASN} attribute. If a downstream provider later receives a route from a \textit{customer} carrying \texttt{OTC} set, it proves a valley violation occurred and immediately drops the leaked route!
+    \item \textbf{ASPA (Autonomous System Provider Authorization):} Each participating AS publishes a signed RPKI object listing all of its authorized upstream transit providers. Any router receiving an \texttt{AS\_PATH = [A\_1, A\_2, \dots, A\_k]} verifies valley-freeness algorithmically: there can exist at most one apex, meaning no AS $A_i$ on the downhill side can appear as a provider of a subsequent AS $A_{i+1}$ unless authorized in $A_{i+1}$'s ASPA record!
+\end{enumerate}
+
+\begin{netbox}{Seminal Paper Spotlight: Securing Inter-Domain Routing with RPKI (Gilad et al., SIGCOMM 2017)}
+Evaluating global RPKI deployment revealed that $> 15\%$ of ROAs initially suffered from overly permissive \texttt{maxLength} fields (e.g., signing a \texttt{/16} with \texttt{maxLen=24} while only announcing \texttt{/16}), enabling attackers to spoof valid origin announcements for unannounced sub-prefixes. Tightening \texttt{maxLength} to match exact BGP announcements and combining ROV with strict IRR customer prefix filtering closes this vulnerability completely.
+\end{netbox}
+
+\section{RPKI Relying Party Architecture, RRDP vs.\ rsync \& ASPA Algorithm}
+\label{sec:ch06_rrdp_aspa}
+
+Early RPKI repositories relied on \texttt{rsync} over TCP port 873, which suffered high CPU synchronization spikes across thousands of validators. Modern deployments use \textbf{RRDP (RPKI Repository Delta Protocol, RFC 8182)} over standard HTTPS/CDN infrastructure, serving cryptographically hashed XML snapshot and incremental delta files (\texttt{serial}, \texttt{session\_id}) to Relying Party caches every $5\text{--}10\text{ minutes}$.
+
+\begin{lstlisting}[language=Python, caption={ASPA Valley-Free Route-Leak Verification Algorithm on an AS\_PATH}, label={lst:ch06_aspa_py}]
+def verify_aspa_from_customer(as_path, aspa_providers):
+    """
+    Received from a CUSTOMER edge: every consecutive pair (A_i, A_{i+1}) moving
+    toward the origin MUST be a customer->provider step (A_{i+1} in Providers(A_i)
+    Wait: moving right-to-left from origin A_k toward receiver A_1 must be c2p!).
+    """
+    # Reverse path so index 0 is origin ASN, moving toward receiver
+    rev = list(reversed(as_path))
+    for i in range(len(rev) - 1):
+        cust, prov = rev[i], rev[i + 1]
+        if cust in aspa_providers and prov not in aspa_providers[cust]:
+            return "INVALID_ROUTE_LEAK"  # Valley violation detected!
+    return "VALID_OR_UNKNOWN"
+\end{lstlisting}
+
+Observe how Listing~\ref{lst:ch06_aspa_py} enforces the Gao--Rexford invariant cryptographically: on a route arriving from a customer link, the path from origin to receiver must consist \textit{exclusively} of uphill customer-to-provider steps; any missing provider attestation flags a Type-1/Type-4 leak immediately!
+
+\section{ROV Policy Deployment: Drop Invalid vs.\ De-Prefer \& RTR Session Trace}
+\label{sec:ch06_rov_policy}
+
+When an ISP deploys RPKI ROV in production, operators choose between two enforcement policies:
+\begin{itemize}
+    \item \textbf{Soft De-Preference:} Lower \texttt{LOCAL\_PREF} on \texttt{Invalid} routes (e.g., $\mathrm{LP}=50 < 100$). Safer during initial rollouts, \textit{but fails against sub-prefix hijacks} because Longest Prefix Match bypasses \texttt{LOCAL\_PREF}!
+    \item \textbf{Strict Drop Invalid (Recommended Best Practice):} Reject \texttt{Invalid} prefixes outright on import before RIB installation, neutralizing both exact and sub-prefix hijacks completely.
+\end{itemize}
+
+\begin{tracebox}{Worked RTR (RPKI-to-Router) Incremental Sync Trace}
+\begin{enumerate}
+    \item Router opens TCP port 323 to local Relying Party (\texttt{Routinator}) and sends \texttt{Reset Query}.
+    \item RP responds with \texttt{Cache Response} (\texttt{session\_id=42}), streaming $450{,}000$ compact binary \texttt{IPv4/IPv6 Prefix PDUs} (\texttt{flags=1 Announce}, prefix, len, maxLen, ASN) ending with \texttt{End of Data} (\texttt{serial=105}).
+    \item Every $10\text{ min}$, router sends \texttt{Serial Query(serial=105)}; RP sends only the 12 newly added/revoked ROAs (\texttt{flags=0 Withdraw} or \texttt{flags=1 Announce}), keeping router overhead $< 50\text{ KB/min}$!
+\end{enumerate}
+\end{tracebox}
+
+\section{RPKI Cryptographic Object Hierarchy \& Deployment Timeline}
+\label{sec:ch06_objects}
+
+Inside an RPKI publication point, five standardized ASN.1 DER-encoded object types form a verifiable chain of custody:
+\begin{enumerate}
+    \item \textbf{CA Certificates (RFC 6487):} Carry RFC 3779 IP/ASN resource extensions delegating sub-ranges from RIR $\to$ LIR $\to$ Organization.
+    \item \textbf{Manifests (\texttt{.mft}, RFC 9286):} Signed file inventories listing exact SHA-256 hashes of every valid object currently published in a directory, defeating rollback or omission attacks.
+    \item \textbf{Certificate Revocation Lists (\texttt{.crl}):} Lists compromised or rotated End-Entity certificates ahead of natural expiry.
+    \item \textbf{ROAs (\texttt{.roa}, RFC 6482) \& ASPA (\texttt{.asa}):} Signed Cryptographic Message Syntax (CMS) objects binding origin ASNs and authorized provider lists to prefix blocks.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.8cm, height=4.8cm,
+    xlabel={Year}, ylabel={Global IPv4 Prefixes Covered by RPKI ROAs (\%)},
+    xmin=2018, xmax=2026, ymin=0, ymax=70,
+    grid=both, grid style={gray!20},
+    xtick={2018,2019,2020,2021,2022,2023,2024,2025,2026},
+    xticklabel style={/pgf/number format/set thousands separator={}},
+    title={\sffamily\bfseries Empirical Global Growth of RPKI ROA Prefix Coverage}
+]
+\addplot[thick, mark=*, color=netPrimary] coordinates {
+    (2018, 9) (2019, 15) (2020, 23) (2021, 31) (2022, 38) (2023, 45) (2024, 51) (2025, 56) (2026, 61)
+};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Global Adoption Trajectory of RPKI Route Origin Authorizations (2018--2026).}
+\label{fig:ch06_adoption}
+\end{figure}
+
+\begin{netbox}{Operational Checklist: Deploying RPKI ROV Safely in Production}
+\begin{enumerate}
+    \item Publish ROAs for all originated prefixes with \texttt{maxLength} strictly equal to the longest prefix actually announced in BGP (never leave loose $/24$ headroom on an unsplit $/20$).
+    \item Run at least two geographically redundant Relying Party validators (\texttt{Routinator} + \texttt{rpki-client}) syncing via HTTPS RRDP.
+    \item Monitor BGPStream/IRR conflicts for 14 days in \textit{log-only} mode before flipping border routers from soft logging to strict \texttt{Invalid} drop.
+\end{enumerate}
+\end{netbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.1cm]
+    \node[blkblue, minimum width=2.8cm] (bgp) {\textbf{BGP UPDATE}\\Prefix $P/m$, Origin $A$};
+    \node[blkamber, right=1.0cm of bgp, minimum width=3.1cm] (vrp) {\textbf{VRP Cache (via RTR)}\\Covering ROAs $P_{\mathrm{VRP}} \supseteq P$};
+    \node[blkgreen, above right=0.5cm and 1.3cm of vrp, minimum width=2.9cm] (v) {\textbf{\texttt{Valid}} (Accept)\\$\exists$ ROA: $m \le M_{\max}$ \& $A$};
+    \node[blkred, right=1.3cm of vrp, minimum width=2.9cm] (inv) {\textbf{\texttt{Invalid}} (Drop)\\Covering ROA, mismatch};
+    \node[blk, below right=0.5cm and 1.3cm of vrp, minimum width=2.9cm] (nf) {\textbf{\texttt{NotFound}} (Accept)\\No covering ROA};
+
+    \draw[arr] (bgp) -- (vrp);
+    \draw[arr, color=netGreen] (vrp.north east) -- (v.west);
+    \draw[arr, color=netAccent] (vrp.east) -- (inv.west);
+    \draw[arr] (vrp.south east) -- (nf.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{RFC 6811 Route Origin Validation (ROV) Three-State Decision Logic.}
+\label{fig:ch06_rov_fsm}
+\end{figure}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch06_exercises}
+
+RPKI cryptographically anchors prefix origin ownership via ROAs and offloads signature checks via Relying Party validators and RTR, stopping origin hijacks incrementally. BGPsec closes the AS-Path forgery gap via nested forward signatures, though ECDSA churn overhead and all-or-nothing path requirements have limited deployment relative to RPKI+ASPA.
+
+\begin{enumerate}
+    \item Given ROA $\langle \text{AS } 200,\ 198.51.100.0/22,\ \text{maxLen}=23 \rangle$, determine the ROV outcome (\texttt{Valid}, \texttt{Invalid}, or \texttt{NotFound}) for: (a) \texttt{198.51.100.0/23} from AS 200; (b) \texttt{198.51.100.0/24} from AS 200; (c) \texttt{198.51.102.0/23} from AS 300; (d) \texttt{203.0.113.0/24} from AS 200.
+    \item Why does signing the \textit{intended next-hop ASN} ($A_i \to A_{i+1}$) inside each BGPsec hop prevent a malicious third party from replaying a valid BGPsec signature elsewhere in the Internet?
+    \item Explain the ``partial-deployment cliff'' of BGPsec compared to the incremental deployability of RPKI ROV.
+    \item Why is the RTR protocol run over TCP between a local Relying Party server and the border router rather than performing ASN.1 X.509 parsing inside the router's BGP daemon?
+    \item Explain how ASPA objects inside RPKI detect an RFC 7908 Type-1 route leak on a customer-to-provider edge.
+    \item Why does soft de-preferencing RPKI \texttt{Invalid} routes (\texttt{LOCAL\_PREF = 10}) fail to stop a \texttt{/24} sub-prefix hijack when the legitimate ROA covers \texttt{/22} with \texttt{maxLen = 22}?
+    \item Contrast \textbf{RRDP (HTTPS)} and \textbf{rsync} for synchronizing RPKI publication repositories across global Relying Party validators.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: RPKI ROV vs.\ BGPsec Challenges (2023/2024 PYQs)}
+Contrast RPKI (validates origin AS + \texttt{maxLen} incrementally via ROAs and off-router RTR validators, but misses AS-Path forgery and Type-1 route leaks without ASPA) against BGPsec (signs each hop's intended next-hop ASN, but faces the partial-deployment cliff and ECDSA churn overhead).
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 6)}
+\textbf{Standards:} RFC 6480 (RPKI), RFC 6811 (ROV), RFC 8205 (BGPsec), RFC 8210 (RTR), RFC 9234 (OTC).\\
+\textbf{Seminal Papers:} Gilad et al.\ (SIGCOMM 2017), \textit{Are We There Yet? On RPKI's Deployment and Security}; Chung et al.\ (IMC 2019), \textit{RPKI Is Coming of Age}.
+\end{netbox}
+\clearpage

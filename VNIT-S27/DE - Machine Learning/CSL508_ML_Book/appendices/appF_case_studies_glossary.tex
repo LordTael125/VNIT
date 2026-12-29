@@ -1,0 +1,243 @@
+% ==============================================================================
+% Appendix F: 6 Real-World ML Case Studies & 90-Term A-Z Glossary
+% ==============================================================================
+\chapter{Real-World ML Case Studies and Comprehensive Glossary}
+\label{app:case_studies_glossary}
+
+\section{Six End-to-End Machine Learning System Design Case Studies (CO5)}
+
+\subsection{Case Study 1: Real-Time Credit Card Fraud Detection (Extreme Imbalance)}
+\textbf{Problem Statement \& Constraints:} Detect $0.15\%$ fraudulent transactions among $10^7$ daily card swipes under a strict $< 40\text{ ms}$ p99 scoring SLA and asymmetric dollar cost ($\mathrm{FN} \gg \mathrm{FP}$).
+\begin{itemize}
+    \item \textbf{Data Splitting \& Leakage Guard:} Temporal train/validation/test cutoffs with a 7-day label-maturation gap (preventing chargeback delay leakage; never random $k$-fold).
+    \item \textbf{Feature Store Engineering:} Real-time sliding-window aggregations (1h/24h velocity counts, amount $z$-score vs.\ cardholder 30-day baseline, Haversine geo-velocity between consecutive swipes).
+    \item \textbf{Modeling Stack \& Loss:} \textbf{XGBoost / LightGBM} trained with cost-sensitive \texttt{scale\_pos\_weight} and Focal/weighted BCE loss, augmented with an unsupervised \textbf{Isolation Forest} anomaly score feature.
+    \item \textbf{Evaluation, Calibration \& Drift:} Offline \textbf{PR-AUC} and Recall@FPR=0.5\%; \textbf{Isotonic Calibration} mapping scores to expected fraud dollar risk; hourly \textbf{PSI} feature-drift and delayed-label precision alerts.
+\end{itemize}
+
+\subsection{Case Study 2: Automated Chest X-Ray Pneumonia Triage (Vision + Calibration)}
+\textbf{Problem Statement \& Constraints:} Triage frontal chest radiographs into Normal vs.\ Bacterial/Viral Pneumonia with calibrated uncertainty and clinician interpretability.
+\begin{itemize}
+    \item \textbf{Data Hygiene \& Augmentation:} Patient-level group split (preventing repeat-patient leakage); CLAHE contrast normalization; horizontal flips, mild $\pm 10^\circ$ rotations, and brightness jitter (strictly excluding vertical flips).
+    \item \textbf{Modeling Stack \& Loss:} Pretrained \textbf{ResNet-50 / DenseNet-121} backbone fine-tuned with label-smoothed cross-entropy and cosine learning-rate annealing.
+    \item \textbf{Uncertainty \& Explainability:} Post-hoc \textbf{Temperature Scaling} on held-out logits to minimize ECE; \textbf{Grad-CAM} heatmaps overlaid on lung fields for radiologist verification.
+    \item \textbf{Safe Deployment:} \textbf{Split Conformal Prediction} guaranteeing $1-\alpha = 95\%$ marginal coverage; multi-label prediction sets $\{ \text{Normal}, \text{Pneumonia} \}$ trigger automatic escalation to senior clinicians.
+\end{itemize}
+
+\subsection{Case Study 3: E-Commerce Hybrid Recommender (Scale + Cold Start)}
+\textbf{Problem Statement \& Constraints:} Serve personalized top-10 ranked items across $20\text{M}$ active users and $500\text{K}$ dynamic SKUs within $< 25\text{ ms}$ end-to-end latency.
+\begin{itemize}
+    \item \textbf{Stage 1 --- Candidate Retrieval:} Dual-encoder \textbf{Two-Tower Neural Network} (user history + context tower, item metadata + embedding tower) paired with \textbf{ALS} implicit matrix factorization, indexed in \textbf{FAISS HNSW} for top-200 ANN retrieval in $< 6\text{ ms}$.
+    \item \textbf{Stage 2 --- Pointwise/Listwise Ranking:} Gradient Boosted Trees / DeepFM scoring user-item cross features to optimize weighted click-through + purchase \textbf{NDCG@10}.
+    \item \textbf{Cold-Start \& Exploration:} Content metadata embeddings handle zero-interaction SKUs; \textbf{Thompson Sampling} contextual bandits allocate a $5\%$ exploration budget to break popularity bias.
+    \item \textbf{Online Verification:} Interleaved A/B testing tracking revenue-per-session, diversity coverage, and position-bias debiasing via inverse propensity weighting.
+\end{itemize}
+
+\subsection{Case Study 4: Predictive Maintenance on Industrial IoT Turbines (Time-Series)}
+\textbf{Problem Statement \& Constraints:} Predict Remaining Useful Life (RUL) and early bearing degradation from 50 kHz triaxial accelerometer streams deployed on factory-floor edge gateways.
+\begin{itemize}
+    \item \textbf{Signal Processing \& Features:} Hann-windowed Fast Fourier Transform (FFT) spectral band energies, kurtosis, crest factor, and rolling RMS envelopes computed over 2-second frames.
+    \item \textbf{Modeling Stack \& Validation:} Dilated \textbf{Temporal Convolutional Network (TCN)} / \textbf{LSTM} encoder trained under expanding \textbf{Walk-Forward Validation} with asymmetric Huber RUL loss.
+    \item \textbf{Unsupervised Fallback:} \textbf{One-Class SVM} (RBF kernel) fit exclusively on commissioning healthy spectra flags novel vibration harmonics unseen in historical fault logs.
+    \item \textbf{Edge Deployment:} Post-training static \textbf{INT8 Quantization} via TensorRT/ONNX Runtime achieving $< 8\text{ ms}$ inference on embedded ARM/PLC hardware with sensor SNR watchdog checks.
+\end{itemize}
+
+\subsection{Case Study 5: Hospital Readmission Risk with XAI \& Fairness Auditing}
+\textbf{Problem Statement \& Constraints:} Predict 30-day ICU readmission from longitudinal EHR records while satisfying clinical auditability and demographic fairness across protected age/sex/race groups.
+\begin{itemize}
+    \item \textbf{Feature Pipeline:} Irregular time-series vital aggregations (min/max/slope/missingness indicators over 48h prior to discharge) combined with ICD-10 diagnosis embeddings and comorbidity indices.
+    \item \textbf{Modeling \& Explainability:} Regularized GBDT ensemble paired with exact \textbf{TreeSHAP} values computing per-patient top-5 additive risk drivers in clinician discharge summaries.
+    \item \textbf{Fairness Auditing:} Stratified subgroup auditing for \textbf{Equal Opportunity} ($\Delta \mathrm{TPR} \le 0.03$) and calibration parity across demographic cohorts prior to clinical sign-off.
+    \item \textbf{Governance:} Group-specific post-processing decision thresholds tuned via constrained optimization when subgroup base rates or feature missingness differ systematically.
+\end{itemize}
+
+\subsection{Case Study 6: Warehouse Autonomous Mobile Robot Routing (Deep RL)}
+\textbf{Problem Statement \& Constraints:} Route a fleet of warehouse mobile robots around dynamic human workers and forklifts to maximize pick-station throughput with zero collisions.
+\begin{itemize}
+    \item \textbf{MDP Formulation:} Continuous ego-centric observation (360$^\circ$ planar LiDAR scan, velocity vector, relative waypoint polar coordinates) and continuous $(v, \omega)$ velocity commands.
+    \item \textbf{Training Algorithm:} \textbf{Proximal Policy Optimization (PPO)} with Generalized Advantage Estimation (GAE, $\lambda=0.95$) and curriculum dense reward shaping (progress potential + sparse goal bonus -- collision penalty).
+    \item \textbf{Sim-to-Real Transfer:} \textbf{Domain Randomization} perturbing floor friction, payload mass, wheel slip, and LiDAR dropout inside a GPU-parallelized physics digital twin.
+    \item \textbf{Runtime Safety Shield:} Control Barrier Function (CBF) kinematic safety filter overriding unsafe PPO actions whenever minimum LiDAR obstacle clearance drops below $d_{\text{safe}}$.
+\end{itemize}
+
+\subsection{Consolidated System Architecture \& Engineering Matrix}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.6cm} p{2.7cm} p{2.8cm} p{2.7cm} X}
+\toprule
+System & Primary Data & Model Stack & Offline / Online Metric & Latency \& Monitoring \\
+\midrule
+Fraud Detection & Tabular streams & XGBoost + IsoForest + Isotonic & PR-AUC / Dollar Loss & $<40\text{ ms}$; PSI hourly drift \\
+X-Ray Triage & $512^2$ radiographs & DenseNet-121 + TempScale + Conformal & AUROC / Coverage & $<150\text{ ms}$; human abstention rate \\
+E-Commerce RecSys & Implicit clicks & Two-Tower + FAISS + GBDT + Bandit & NDCG@10 / CTR & $<25\text{ ms}$; cold-start impression share \\
+IoT Maintenance & 50 kHz FFT series & TCN/LSTM + One-Class SVM & MAE(RUL) / F1 & Edge INT8; sensor SNR check \\
+ICU Readmission & EHR + ICD codes & LightGBM + TreeSHAP & PR-AUC / Eq.\ Opp. & Batch hourly; subgroup TPR disparity \\
+Robot Routing & Lidar + Pose MDP & PPO + GAE + Domain Rand. & Success Rate / Collisions & $20\text{ Hz}$ control; sim-to-real gap \\
+\bottomrule
+\end{tabularx}
+\caption{End-to-End Production Architecture Blueprint Across Six Case Studies.}
+\label{tab:case_study_matrix}
+\end{table}
+
+% ==============================================================================
+\section{Comprehensive 90-Term A--Z Machine Learning Glossary}
+% ==============================================================================
+
+\begin{longtable}{>{\bfseries\color{mlPrimary}}p{4.0cm} p{10.8cm}}
+\caption{90-Term A--Z Reference Glossary for CSL508: Machine Learning.} \label{tab:glossary}\\
+\toprule
+\textbf{Term} & \textbf{Concise Technical Definition} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Term} & \textbf{Concise Technical Definition} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Activation Function & Nonlinear scalar map ($\sigma$, $\tanh$, ReLU, GELU) applied to pre-activations enabling deep networks to represent nonlinear functions. \\
+Active Learning & Paradigm where the learner actively queries an oracle for labels on maximally uncertain or informative instances. \\
+AdaBoost & Sequential boosting algorithm exponentially increasing weights of misclassified samples; bounds training error exponentially. \\
+Adam Optimizer & Adaptive moment estimation combining momentum ($\beta_1$) and RMSProp ($\beta_2$) with bias correction. \\
+Agnostic PAC Learning & PAC framework dropping the realizability assumption ($c \notin \calH$), bounding $|\mathrm{err}_{\calD} - \mathrm{err}_S|$. \\
+Analytical Learning & Deduction-driven learning using prior domain theory $B$ to explain single training examples (e.g., EBL). \\
+Anomaly Detection & Identifying rare, abnormal observations via density, distance, One-Class SVM, or Isolation Forests. \\
+Attention Mechanism & Weighted dynamic aggregation over sequence values guided by query--key compatibility scores. \\
+Autoencoder & Unsupervised encoder--decoder network learning compressed latent representations via reconstruction loss. \\
+Backpropagation & Exact reverse-mode automatic differentiation computing weight gradients via the multivariable chain rule. \\
+Bagging & Bootstrap Aggregating: training parallel models on bootstrap resamples to reduce prediction variance. \\
+Batch Normalization & Layer normalizing mini-batch feature activations to zero mean and unit variance with learnable $(\gamma, \beta)$. \\
+Baum--Welch Algorithm & EM specialization for unsupervised estimation of HMM parameters $(\boldsymbol{\pi}, \mathbf{A}, \mathbf{B})$. \\
+Bayes Optimal Classifier & Theoretical gold-standard classifier voting across all $h \in \calH$ weighted by posterior $P(h \mid D)$. \\
+Bayesian Belief Network & Directed Acyclic Graph encoding conditional independencies and joint factorization $\prod P(X_i \mid \mathrm{Pa}(X_i))$. \\
+Bellman Equation & Recursive decomposition expressing state/action values as immediate reward plus discounted successor value. \\
+Bias--Variance Trade-off & Exact squared-error decomposition into model bias$^2$, sampling variance, and irreducible noise $\sigma^2$. \\
+BIC (Bayesian Info.\ Crit.) & Model selection score $p_K \ln n - 2\ell(\hat{\vtheta})$ penalizing parameter count to avoid overfitting. \\
+Boosting & Sequential ensemble converting weak learners into a strong learner by targeting residual errors/weights. \\
+BPTT & Backpropagation Through Time: unrolling an RNN over $T$ steps to compute recurrent weight gradients. \\
+Candidate-Elimination & Version space algorithm maintaining maximally specific ($S$) and maximally general ($G$) boundary sets. \\
+CART & Classification and Regression Trees: binary decision tree builder using Gini impurity or MSE reduction. \\
+Co-Training & Semi-supervised method where two learners on conditionally independent feature views label data for each other. \\
+Concept Drift & Temporal shift in the conditional target relationship $P(y \mid \vx)$ degrading deployed models. \\
+Conformal Prediction & Distribution-free calibration wrapping predictions into sets guaranteeing $1-\alpha$ coverage under exchangeability. \\
+Confusion Matrix & $C \times C$ contingency table recording $TP, FP, FN, TN$ counts across true and predicted classes. \\
+Convolution (CNN) & Parameter-shared sliding spatial dot product enforcing local connectivity and translation equivariance. \\
+Cosine Similarity & Scale-invariant angle similarity $\frac{\vx^T\vz}{\|\vx\|\|\vz\|}$ widely used in text and embedding retrieval. \\
+Covariate Shift & Distribution shift where input density $P(\vx)$ changes between train and test while $P(y \mid \vx)$ stays fixed. \\
+Cross-Entropy Loss & Negative log-likelihood objective $-\sum y_k \ln \hat{p}_k$ measuring divergence from true class distributions. \\
+Cross-Validation ($k$-Fold) & Resampling evaluation partitioning data into $k$ folds to estimate generalization error with low bias. \\
+Curse of Dimensionality & Exponential sparsity and distance concentration phenomena occurring as feature dimension $d$ grows large. \\
+DBSCAN & Density-based clustering discovering arbitrary shapes via $\varepsilon$-neighborhood core points and isolating noise. \\
+Decision Tree & Hierarchical rule model partitioning feature space recursively via Entropy, Gain Ratio, or Gini splits. \\
+Delta Rule (LMS) & Gradient descent weight update on linear unthresholded units minimizing sum of squared errors. \\
+Dendrogram & Tree diagram recording nested cluster merges and linkage heights in hierarchical clustering. \\
+Differential Privacy & Mathematical guarantee bounding individual record influence via gradient clipping and Gaussian noise (DP-SGD). \\
+D-Separation & Graphical criterion on DAGs (Chain, Fork, Collider) determining conditional independence $X \perp Y \mid Z$. \\
+Dropout & Stochastic regularization randomly zeroing hidden activations during training to prevent co-adaptation. \\
+Eager Learning & Paradigm constructing a global hypothesis during training before seeing test queries (ID3, SVM, ANN). \\
+Early Stopping & Terminating iterative training when held-out validation error stops improving. \\
+ELBO & Evidence Lower Bound maximized in EM and VAEs via Jensen's inequality. \\
+EM Algorithm & Alternating E-step (posterior over latents) and M-step (expected complete log-likelihood maximization). \\
+Ensemble Learning & Combining multiple diverse models (Bagging, Boosting, Stacking) to beat single estimators. \\
+Entropy (Shannon) & Information-theoretic impurity $-\sum p_i \log_2 p_i$ measuring expected bits needed to encode a label. \\
+Epoch & One complete forward-and-backward pass over the entire training dataset. \\
+Explaining Away & Collider (V-structure) phenomenon where observing a common effect induces dependence between independent causes. \\
+Explanation-Based Learning & Analytical method generalizing a deductive proof trace of one example into an operational rule. \\
+FGSM & Fast Gradient Sign Method generating adversarial perturbations along $\epsilon \sign(\nabla_{\vx}\calL)$. \\
+FIND-S & Specific-to-general concept learner returning the single maximally specific hypothesis consistent with positives. \\
+FOIL & First-Order Inductive Learner inducing relational Horn clauses using Foil Gain. \\
+Forward--Backward & Dynamic programming algorithm computing HMM observation likelihood $P(O \mid \lambda)$ and state posteriors in $O(N^2 T)$. \\
+Gain Ratio (C4.5) & Information Gain divided by SplitInfo to correct bias toward high-cardinality attributes. \\
+Gaussian Mixture Model & Generative soft clustering modeling density as a weighted sum of $K$ multivariate Gaussians. \\
+Genetic Algorithm & Evolutionary population search applying selection, crossover, and mutation over chromosomes. \\
+Genetic Programming & Evolutionary search evolving variable-sized executable syntax trees. \\
+Gibbs Algorithm & Randomized Bayesian predictor sampling one hypothesis from $P(h \mid D)$; error $\le 2\times$ Bayes Optimal. \\
+Gibbs Sampling & MCMC sampler iteratively drawing each variable conditioned on its Markov Blanket. \\
+Gini Impurity & Probability of misclassifying a randomly chosen label under class proportions: $1 - \sum p_i^2$. \\
+Gradient Boosting & Sequential additive tree ensemble fitting negative functional gradients of any differentiable loss. \\
+Graph Neural Network & Permutation-equivariant neural architecture passing messages across graph neighborhoods (GCN, GAT). \\
+GRU & Gated Recurrent Unit simplifying LSTM into update and reset gates without a separate cell state. \\
+Hidden Markov Model & Doubly stochastic sequential model linking latent Markov states to observed emissions. \\
+Hinge Loss & Convex margin-based loss $\max(0, 1 - y f(\vx))$ minimized by soft-margin SVMs. \\
+Hoeffding's Inequality & Concentration bound showing empirical averages deviate from true means exponentially rarely. \\
+Inductive Bias & Assumptions a learner uses beyond training data to generalize to unseen instances. \\
+Information Gain & Expected reduction in Shannon entropy achieved by splitting on a feature. \\
+InfoNCE & Contrastive self-supervised loss pulling augmented positive pairs together while pushing batch negatives apart. \\
+Isolation Forest & Unsupervised anomaly detector scoring outliers by shorter random binary tree path lengths. \\
+KBANN & Hybrid neural-symbolic architecture initializing ANN topology/weights from Horn-clause domain rules. \\
+KD-Tree & Axis-aligned binary spatial tree accelerating low-dimensional $k$-NN queries to $O(d \log n)$. \\
+Kernel Trick & Evaluating inner products in high-dimensional feature spaces directly via Mercer kernel $K(\vx, \vz)$. \\
+KKT Conditions & Necessary/sufficient first-order optimality conditions (stationarity, feasibility, complementary slackness) for constrained optimization. \\
+$K$-Means & Iterative centroid clustering minimizing WCSS in $O(T n K d)$ time. \\
+$k$-NN & Non-parametric lazy classifier/regressor predicting via majority/mean of $k$ closest training neighbors. \\
+Knowledge Distillation & Compressing a large Teacher network into a compact Student trained on temperature-softened logits. \\
+L1 / Lasso Regularization & Adding $\lambda \|\vw\|_1$ penalty to induce exact parameter sparsity and embedded feature selection. \\
+L2 / Ridge Regularization & Adding $\frac{\lambda}{2}\|\vw\|_2^2$ penalty to shrink weights and fix collinearity. \\
+Lazy Learning & Deferring generalization until test query evaluation ($k$-NN, LWR, CBR). \\
+LDA (Fisher) & Supervised linear projection maximizing between-class scatter relative to within-class scatter. \\
+LIME & Model-agnostic local surrogate fitting an interpretable sparse linear model near a single prediction. \\
+Locally Weighted Reg. & Lazy regression fitting a local linear model per query weighted by Gaussian proximity. \\
+Logistic Regression & Discriminative linear classifier modeling log-odds via sigmoid activation and cross-entropy loss. \\
+LSTM & Recurrent cell with additive cell-state highway and forget/input/output gates mitigating vanishing gradients. \\
+MAP / ML Estimation & Maximum A Posteriori (maximizing $P(D\mid h)P(h)$) vs.\ Maximum Likelihood (uniform prior, maximizing $P(D\mid h)$). \\
+Markov Decision Process & Formal RL tuple $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$ obeying the Markov transition property. \\
+McNemar's Test & Paired $\chi_1^2$ hypothesis test comparing error disagreements $(n_{01}, n_{10})$ on a shared test set. \\
+MDL Principle & Selecting hypotheses minimizing combined code length $L(h) + L(D \mid h)$. \\
+Mercer's Theorem & Characterizes valid inner-product kernels as symmetric functions generating positive semi-definite Gram matrices. \\
+Multilayer Perceptron & Feedforward neural network stacking nonlinear hidden layers trained via Backpropagation. \\
+Naive Bayes & Generative classifier assuming attributes are conditionally independent given the class label. \\
+NDCG@K & Normalized Discounted Cumulative Gain evaluating top-$K$ ranked recommendations weighted by position. \\
+Overfitting & Learning training noise/spurious patterns such that training error drops while true test error rises. \\
+PAC Learning & Theoretical framework guaranteeing error $\le \epsilon$ with confidence $\ge 1-\delta$ in polynomial samples. \\
+PCA & Unsupervised orthogonal linear projection onto covariance eigenvectors capturing maximal variance. \\
+Perceptron & Single-layer linear threshold unit updated iteratively on misclassifications; guaranteed convergence on separable data. \\
+PPO & Proximal Policy Optimization stabilizing RL via a clipped probability-ratio surrogate objective. \\
+$Q$-Learning & Off-policy model-free TD algorithm learning optimal $Q^*(s,a)$ via greedy $\max_{a'} Q(s',a')$ backups. \\
+Random Forest & Decorrelated ensemble of bagged decision trees sampling random feature subsets per split. \\
+Reinforcement Learning & Sequential decision learning maximizing cumulative discounted rewards through environment interaction. \\
+RLHF & Aligning language models with human preferences via SFT, Reward Modeling, and KL-regularized PPO. \\
+ROC--AUC & Area under True Positive Rate vs.\ False Positive Rate curve across thresholds; equals pairwise ranking accuracy. \\
+SARSA & On-policy TD control updating $Q(s_t, a_t)$ using the actual next action $a_{t+1}$ taken by the policy. \\
+Schema Theorem & Holland's bound showing short, low-order, fit schemas grow exponentially under GA selection/crossover. \\
+Semi-Supervised Learning & Learning from small labeled $\calD_L$ combined with abundant unlabeled $\calD_U$. \\
+SHAP / Shapley Values & Game-theoretic feature attributions uniquely satisfying efficiency, symmetry, dummy, and additivity axioms. \\
+SMOTE & Synthetic Minority Over-sampling interpolating new minority points between nearest neighbors. \\
+Spectral Clustering & Clustering non-convex manifolds via eigenvectors of the Graph Laplacian $\mathbf{L} = \mathbf{D} - \mathbf{W}$. \\
+Stacking & Meta-learning combining heterogeneous base models via out-of-fold predictions fed to a level-1 model. \\
+Support Vector Machine & Maximum-margin classifier solving a convex QP whose boundary depends strictly on sparse support vectors. \\
+Transformer & Parallel sequence architecture built on Scaled Dot-Product Multi-Head Self-Attention and positional encodings. \\
+VC Dimension & Largest dataset size that a hypothesis class $\calH$ can shatter across all $2^d$ binary labelings. \\
+Version Space & Subset of all hypotheses in $\calH$ consistent with observed training data $D$, bounded by $(S, G)$. \\
+Viterbi Algorithm & Dynamic programming decoder finding the single highest-probability HMM hidden state sequence in $O(N^2 T)$. \\
+XGBoost & Regularized second-order gradient boosted tree system using exact gradient/Hessian split gains. \\
+\end{longtable}
+
+\section{Production ML Failure Modes, Anti-Patterns, and Pre-Launch Audit}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} p{4.2cm} X}
+\toprule
+Failure Mode & Root Cause in Pipeline & Concrete Architectural Safeguard \\
+\midrule
+Train--Serve Skew & Offline Pandas vs.\ online Java/C++ feature logic mismatch & Single-definition Feature Store serving both batch training \& online inference. \\
+Target / Temporal Leakage & Future outcomes or post-event columns used as features & Strict point-in-time joins (\texttt{asof\_join}) and chronological Walk-Forward splits. \\
+Silent Covariate Drift & Upstream sensor/schema change shifts feature distributions & Automated PSI ($>0.25$) and KS-test alerts plus null-rate schema contracts. \\
+Feedback Loop Bias & Recommender/fraud model trains only on items it surfaced & Randomized $\varepsilon$-exploration budget (bandits) and IPS propensity reweighting. \\
+Unmonitored Calibration Decay & Predicted probabilities drift from true outcome rates & Weekly ECE / Brier score tracking with held-out Temperature / Isotonic recalibration. \\
+\bottomrule
+\end{tabularx}
+\caption{Five Common Production ML Failure Modes and Engineering Safeguards.}
+\label{tab:mlops_failure_modes}
+\end{table}
+
+\begin{notebox}{Pre-Deployment Production ML Readiness Checklist (CO5)}
+\begin{enumerate}
+    \item \textbf{Baselines First:} Verified that the complex deep/ensemble stack outperforms a fast regularized linear or shallow GBDT baseline on business-aligned metrics (PR-AUC, NDCG@K, Expected Dollar Loss).
+    \item \textbf{Latency \& Resource Budgets:} Validated p99 inference latency, peak GPU/CPU memory, and fallback behavior under load spikes or missing upstream features.
+    \item \textbf{Trustworthiness Sign-off:} Audited subgroup fairness parity (Equal Opportunity / Calibration), sanity-checked SHAP/LIME feature attributions with domain experts, and confirmed Canary rollback hooks.
+\end{enumerate}
+\end{notebox}

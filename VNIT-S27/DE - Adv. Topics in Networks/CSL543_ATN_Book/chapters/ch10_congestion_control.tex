@@ -1,0 +1,233 @@
+% ==============================================================================
+% ch10_congestion_control.tex
+% ==============================================================================
+\chapter{Congestion Control Evolution: Reno, CUBIC, BBR \& DCTCP}
+\label{ch:ch10}
+
+\begin{objbox}{CO1, CO3 --- Loss-Based, Cubic, Bottleneck-Probing \& ECN Congestion Control}
+\begin{itemize}
+    \item Derive TCP Reno AIMD throughput ($\mathrm{MSS}/(\mathrm{RTT}\sqrt{p})$), buffer sizing, and critically evaluate the 75\% bottleneck claim (VNIT PYQ).
+    \item Formulate \textbf{TCP CUBIC}'s concave--convex window growth function $W(t)$ for high-BDP paths.
+    \item Contrast delay-based Vegas with model-based \textbf{TCP BBR} (\texttt{BtlBw} and \texttt{RTprop} estimation and pacing state machine).
+    \item Derive \textbf{DCTCP}'s ECN marking threshold $K$ and proportional backoff $\alpha$ for ultra-low-latency data centers.
+\end{itemize}
+\end{objbox}
+
+\section{TCP Reno AIMD, Bufferbloat \& the Harry Bovik 75\% Question}
+\label{sec:ch10_reno}
+
+Classical \textbf{TCP Reno} couples \textit{Slow Start} (exponential cwnd doubling) with \textit{Congestion Avoidance} using Additive Increase Multiplicative Decrease (\textbf{AIMD}): upon every RTT without loss, $\mathrm{cwnd} \leftarrow \mathrm{cwnd} + 1\text{ MSS}$; upon triple duplicate ACK, $\mathrm{cwnd} \leftarrow \mathrm{cwnd}/2$.
+
+Under random packet loss probability $p$, Padhye et al.\ (SIGCOMM 1998) derived the famous square-root steady-state throughput formula:
+\[
+\mathrm{Throughput}_{\mathrm{Reno}} \approx \frac{1.22 \cdot \mathrm{MSS}}{\mathrm{RTT} \sqrt{p}}.
+\]
+At $10\text{ Gbps}$ with $\mathrm{RTT}=100\text{ ms}$ ($\mathrm{BDP} \approx 83{,}333$ segments of $1500\text{ B}$), sustaining full link rate with Reno demands $p < 2 \times 10^{-10}$---requiring $1.5\text{ hours}$ without a single bit error between drops! This high-BDP failure motivated CUBIC and BBR.
+
+\begin{exambox}{VNIT PYQ Analysis: Is TCP Steady-State Throughput 75\% of Bottleneck? (2024 S24 Q6)}
+Harry Bovik argues that because TCP halves its window from $100\%$ to $50\%$ upon loss and climbs linearly back to $100\%$, average throughput is $\frac{50\% + 100\%}{2} = 75\%$ of bottleneck bandwidth $C$. \textbf{Is he right or wrong?}
+\begin{itemize}
+    \item \textbf{Case 1: Router Buffer Size $B \ge \mathrm{BDP} = C \cdot \mathrm{RTT}_{\min}$ (Classical Rule-of-Thumb):} Bovik is \textbf{WRONG}! When the bottleneck buffer holds at least $1\text{ BDP}$, loss occurs when $W_{\max} = C \cdot \mathrm{RTT}_{\min} + B = 2\,\mathrm{BDP}$. Halving cwnd yields $W_{\max}/2 = \mathrm{BDP}$, which still keeps the bottleneck pipe \textbf{100\% full} while the queue drains! Thus achieved bottleneck utilization is $\mathbf{100\%}$, not $75\%$.
+    \item \textbf{Case 2: Zero / Tiny Router Buffer ($B \approx 0$):} Bovik is \textbf{RIGHT}! With $B \approx 0$, loss triggers at $W_{\max} = \mathrm{BDP}$, and halving drops cwnd to $0.5\,\mathrm{BDP}$, instantly dropping link utilization to $50\%$, so the sawtooth achieves $\mathbf{75\%}$ utilization.
+    \item \textbf{General Formula:} Utilization is $100\%$ whenever $B \ge \mathrm{BDP}$, and $\frac{3}{4}(1 + B/\mathrm{BDP})$ (more precisely integrated over changing RTT when $B < \mathrm{BDP}$) otherwise.
+\end{itemize}
+\end{exambox}
+
+\section{TCP CUBIC: Concave--Convex High-Speed Growth}
+\label{sec:ch10_cubic}
+
+Default in Linux, macOS, and Windows, \textbf{TCP CUBIC} (Ha et al., 2008) replaces Reno's RTT-dependent linear ramp with a cubic function of elapsed time $t$ since the last congestion event:
+\[
+W_{\mathrm{cubic}}(t) = C_{\mathrm{cubic}} (t - K)^3 + W_{\max}, \qquad K = \sqrt[3]{\frac{W_{\max} \cdot \beta_{\mathrm{cubic}}}{C_{\mathrm{cubic}}}},
+\]
+where $\beta_{\mathrm{cubic}} = 0.7$ (multiplicative decrease factor $0.7$, gentler than Reno's $0.5$) and $C_{\mathrm{cubic}} = 0.4$.
+\begin{itemize}
+    \item \textbf{Concave Region ($t < K$):} Quickly recovers toward the prior saturation point $W_{\max}$, then flattens near $W_{\max}$ to avoid premature buffer overflow.
+    \item \textbf{Convex Region ($t > K$):} Slowly probes slightly past $W_{\max}$, then accelerates aggressively if no loss occurs, achieving RTT-fair high-BDP scaling.
+\end{itemize}
+
+\section{Delay-Based Vegas vs.\ Model-Based TCP BBR}
+\label{sec:ch10_bbr}
+
+Loss-based protocols (Reno, CUBIC) deliberately fill router buffers until packets drop, causing severe \textbf{bufferbloat} (hundreds of ms of queueing delay). \textbf{TCP Vegas} used RTT inflation to back off early, but got starved when sharing queues with aggressive CUBIC flows.
+
+Google's \textbf{BBR (Bottleneck Bandwidth and Round-trip propagation time, Cardwell et al., ACM Queue 2016)} rejects loss as the primary congestion signal and operates directly at \textbf{Kleinrock's optimal operating point} ($\text{Inflight} = \mathrm{BtlBw} \times \mathrm{RTprop}$), where throughput is maximized and queue delay is near zero!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.1cm and 1.5cm]
+    \node[blkgreen, minimum width=2.8cm] (start) {\textbf{Startup}\\($2.89\times$ gain; exponential probe for \texttt{BtlBw})};
+    \node[blkamber, right=1.5cm of start, minimum width=2.8cm] (drain) {\textbf{Drain}\\($1/2.89$ gain; flush startup queue to $1\,\mathrm{BDP}$)};
+    \node[blkblue, below=1.1cm of start, minimum width=3.4cm] (pbw) {\textbf{ProbeBW} (Steady State)\\8-phase pacing gain cycle:\\$[1.25, 0.75, 1, 1, 1, 1, 1, 1]$};
+    \node[blkpurple, right=1.5cm of pbw, minimum width=3.2cm] (prtt) {\textbf{ProbeRTT} (Every 10s)\\Cap $\mathrm{cwnd} = 4\text{ pkts}$ for $200\text{ ms}$\\to measure true $\mathrm{RTprop}$};
+
+    \draw[arr] (start) -- node[above, font=\tiny] {\texttt{BtlBw} plateaus} (drain);
+    \draw[arr] (drain) -- node[right, font=\tiny] {$\mathrm{inflight} \le \mathrm{BDP}$} (pbw);
+    \draw[biarr] (pbw) -- node[above, font=\tiny] {$\mathrm{RTprop}$ timer expired} (prtt);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TCP BBR Four-State Control Loop Operating at Kleinrock's Optimal Operating Point.}
+\label{fig:ch10_bbr}
+\end{figure}
+
+\begin{tracebox}{Worked TCP BBR BDP \& Pacing Calculation}
+Suppose a path has bottleneck bandwidth $\mathrm{BtlBw} = 100\text{ Mbps}$ and minimum propagation delay $\mathrm{RTprop} = 40\text{ ms}$.
+\begin{enumerate}
+    \item Optimal Operating Point: $\mathrm{BDP} = 100 \times 10^6 \times 0.040 / 8 = 500{,}000\text{ bytes} \approx 333\text{ MSS}$ ($1500\text{ B}$).
+    \item During \texttt{ProbeBW} phase 0 ($\text{pacing\_gain} = 1.25$), BBR paces packets at $1.25 \times 100 = 125\text{ Mbps}$ for one $\mathrm{RTprop}$, injecting $0.25\,\mathrm{BDP}$ probe bytes to detect if bottleneck capacity grew, then drains in phase 1 ($\text{pacing\_gain} = 0.75$) at $75\text{ Mbps}$ to clear that temporary queue!
+\end{enumerate}
+\end{tracebox}
+
+\section{DCTCP \& ECN Marking in Data Centers}
+\label{sec:ch10_dctcp}
+
+In multi-tenant data centers, switches have shallow shared buffers (few MBs) and RTTs are $50$--$250\,\mu\text{s}$. Standard TCP fills shallow buffers and triggers catastrophic timeouts. \textbf{DCTCP (Alizadeh et al., SIGCOMM 2010)} leverages Explicit Congestion Notification (\textbf{ECN}) with a tiny instantaneous queue marking threshold $K$:
+\begin{itemize}
+    \item Switch marks CE (Congestion Experienced) on IP header immediately when instantaneous queue length exceeds $K \approx \frac{C \cdot \mathrm{RTT}}{7}$ (around $20$--$65$ packets at $10\text{ Gbps}$).
+    \item Receiver echoes exact per-packet ECN marks using ECE flags; sender computes an EWMA fraction $F$ of ECN-marked packets per RTT: $\alpha \leftarrow (1-g)\alpha + gF$.
+    \item Sender reduces window \textbf{proportionally to congestion extent} rather than cutting by half:
+    \[
+    \mathrm{cwnd} \leftarrow \mathrm{cwnd} \left(1 - \frac{\alpha}{2}\right).
+    \]
+    When ECN marking is light ($\alpha = 0.1$), cwnd shrinks only $5\%$, keeping queue depth tiny ($< K$) and avoiding burst-loss incast!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11.0cm, height=5.2cm,
+    xlabel={Time (RTTs)}, ylabel={Queue Occupancy (Packets)},
+    xmin=0, xmax=20, ymin=0, ymax=120,
+    grid=both, grid style={gray!20},
+    legend pos=north east,
+    title={\sffamily\bfseries Bottleneck Queue Dynamics: TCP Reno/CUBIC vs.\ DCTCP + ECN}
+]
+\addplot[thick, color=netAccent] coordinates {
+    (0,20) (2,60) (4,105) (4.2,35) (6,75) (8,105) (8.2,35) (10,75) (12,105) (12.2,35) (14,75) (16,105) (16.2,35) (18,75) (20,105)
+};
+\addlegendentry{TCP Reno/CUBIC (Sawtooth to Buffer Limit $B=105$)}
+\addplot[thick, color=netGreen] coordinates {
+    (0,18) (2,24) (4,21) (6,23) (8,20) (10,24) (12,22) (14,21) (16,23) (18,22) (20,21)
+};
+\addlegendentry{DCTCP (Tightly Regulated Around $K=20$)}
+\draw[dashed, color=netPrimary] (axis cs:0,20) -- (axis cs:20,20) node[pos=0.85, below, font=\scriptsize] {ECN Threshold $K=20$};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Comparison of Bottleneck Queue Amplitude Between Loss-Based TCP and ECN-Driven DCTCP.}
+\label{fig:ch10_dctcp}
+\end{figure}
+
+\section{TCP Window Evolution Curve \& BBR v2/v3 Fairness}
+\label{sec:ch10_cubic_curve}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11.0cm, height=5.4cm,
+    xlabel={Time $t$ After Loss Event (s)}, ylabel={Congestion Window $W(t)$ (Segments)},
+    xmin=0, xmax=14, ymin=500, ymax=1250,
+    grid=both, grid style={gray!20},
+    legend pos=south east,
+    title={\sffamily\bfseries Post-Loss Window Recovery: TCP Reno AIMD vs.\ TCP CUBIC ($W_{\max}=1000$)}
+]
+\addplot[thick, color=netPrimary, domain=0:14, samples=60] {0.4*(x-9.086)^3 + 1000};
+\addlegendentry{TCP CUBIC ($\beta=0.7$, $K=9.09\text{ s}$)}
+\addplot[thick, dashed, color=netAccent, domain=0:14, samples=2] {500 + 35*x};
+\addlegendentry{TCP Reno AIMD ($\beta=0.5$, Linear)}
+\draw[dotted, color=netGreen] (axis cs:0,1000) -- (axis cs:14,1000) node[pos=0.18, above, font=\scriptsize] {$W_{\max}=1000$};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{CUBIC Concave Stabilization Near $W_{\max}$ Followed by Convex High-BDP Probing vs.\ Reno Linear Ramp.}
+\label{fig:ch10_cubic_plot}
+\end{figure}
+
+While BBR v1 achieved dramatic throughput gains on lossy Wi-Fi and long-haul paths, its fixed $2\,\mathrm{BDP}$ inflight cap caused persistent queue buildup against CUBIC in shallow buffers, starving competing loss-based flows and suffering up to $20\%$ packet drops on shallow $1\,\mathrm{BDP}$ bottlenecks. \textbf{BBR v2 / v3} resolves these flaws by integrating explicit ECN and packet-loss signals (\texttt{inflight\_hi}, \texttt{inflight\_lo}), trimming probe-phase headroom to $1.25\times$ only after checking loss bounds, and yielding bandwidth proportionally when competing against Reno/CUBIC flows.
+
+\begin{netbox}{Seminal Paper Spotlight: DCTCP --- Data Center TCP (Alizadeh et al., SIGCOMM 2010)}
+Measuring production Bing search clusters revealed a fundamental tension: Web search partition-aggregate workers require microsecond tail latency (small buffers), while background HDFS copies demand high throughput (large buffers). DCTCP resolved both simultaneously using single-bit ECN marking at shallow threshold $K$ combined with multi-bit feedback $\alpha$ at the sender---delivering $99.9\%$ throughput with $10\times$ smaller queue occupancy.
+\end{netbox}
+
+\section{Bufferbloat, Router Buffer Sizing \& App-Limited Pacing}
+\label{sec:ch10_bufferbloat}
+
+A famous Stanford study (Appenzeller et al., SIGCOMM 2004) revised the classical $B = \mathrm{BDP}$ router buffer rule for core links carrying $N$ independent multiplexed TCP flows: because independent TCP sawtooths desynchronize by the Central Limit Theorem, the required buffer shrinks by $\sqrt{N}$:
+\[
+B_{\mathrm{core}} = \frac{C \cdot \mathrm{RTT}}{\sqrt{N}}.
+\]
+At $N = 10{,}000$ concurrent flows on a $100\text{ Gbps}$ link ($\mathrm{RTT}=100\text{ ms}$, $\mathrm{BDP}=1.25\text{ GB}$), the core router needs only $1.25\text{ GB} / 100 = \mathbf{12.5\text{ MB}}$ of fast on-chip SRAM rather than gigabytes of slow DRAM!
+
+\begin{pitfallbox}{App-Limited Flows \& Pacing vs.\ Burstiness}
+When an RPC or video-chunk sender transmits intermittently (idle gaps between bursts), naive congestion estimators underestimate bottleneck capacity because the sender---not the network---throttled the rate! \textbf{TCP BBR} explicitly tags samples during idle/application-limited intervals as \texttt{is\_app\_limited = true}, preventing false \texttt{BtlBw} collapse, and uses Linux \texttt{FQ} kernel pacing to smooth microbursts instead of blasting full cwnd trains back-to-back.
+\end{pitfallbox}
+
+\section{HyStart++ Slow-Start Exit \& Explicit Congestion Signaling (L4S)}
+\label{sec:ch10_hystart_l4s}
+
+Standard TCP Slow Start doubles \texttt{cwnd} every RTT until overflowing the router buffer, causing massive packet-loss bursts on initial startup. Linux \textbf{HyStart++ (RFC 9406)} monitors RTT inflation across consecutive ACK trains and exits Slow Start cleanly into Congestion Avoidance \textit{before} filling the buffer.
+
+Building on DCTCP's success in data centers, IETF \textbf{L4S (Low Latency, Low Loss, Scalable Throughput, RFC 9330)} brings sub-millisecond queuing delay to the public Internet:
+\begin{itemize}
+    \item Senders tag packets with codepoint \textbf{ECT(1)} (distinct from legacy ECT(0)).
+    \item Bottleneck switches run \textbf{DualQ Coupled AQM}, maintaining a shallow L4S queue marking ECN at $< 1\text{ ms}$ sojourn threshold alongside a classic queue protecting legacy CUBIC/Reno flows from starvation.
+\end{itemize}
+
+\begin{tracebox}{Worked BBR vs.\ CUBIC Buffer Occupancy Comparison}
+Over a $100\text{ Mbps}$, $\mathrm{RTprop}=50\text{ ms}$ link ($\mathrm{BDP} = 625\text{ KB}$) with a $2\text{ MB}$ deep bufferbloat queue:
+\begin{itemize}
+    \item \textbf{TCP CUBIC:} Ramps \texttt{cwnd} to $625\text{ KB} + 2000\text{ KB} = 2625\text{ KB}$ before tail drop, inflating RTT from $50\text{ ms}$ to $50 + \frac{2000\times 8}{100{,}000} = \mathbf{210\text{ ms}}$ ($+160\text{ ms}$ bufferbloat!).
+    \item \textbf{TCP BBR:} Paces at $100\text{ Mbps}$ targeting $\mathrm{inflight} = 1\text{ BDP} = 625\text{ KB}$, keeping standing queue near zero and RTT at $\mathbf{50\text{--}55\text{ ms}}$!
+\end{itemize}
+\end{tracebox}
+
+\section{Comparative Steady-State \& Transient Fairness Analysis}
+\label{sec:ch10_fairness_table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.6cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Algorithm & RTT Fairness & Shallow-Buffer Behavior & Co-Existence Hazard \\
+\midrule
+TCP Reno & Severe ($1/\mathrm{RTT}^2$ bias) & Drops prematurely; low util. & Starves on high-BDP WANs at $p > 10^{-7}$. \\
+TCP CUBIC & Strong (time-based $t$) & Fills buffer to drop & Induces high standing queue delay (bufferbloat). \\
+TCP BBR v1 & Biased toward high-RTT & Near-zero queue if isolated & Can starve CUBIC in $1\text{-BDP}$ buffers ($2\,\mathrm{BDP}$ cap). \\
+TCP BBR v3 & Balanced (ECN + loss) & Respects ECN/loss caps & Coexists fairly with both CUBIC and L4S flows. \\
+DCTCP & Sub-ms RTT domain & Microsecond tiny queues & Starves classic loss-based flows unless DualQ isolated. \\
+\bottomrule
+\end{tabularx}
+\caption{Fairness and Buffer-Interaction Trade-Offs Across Modern Congestion Control Loops.}
+\label{tab:ch10_fairness}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch10_exercises}
+
+Congestion control evolved from Reno's $1/\sqrt{p}$ AIMD sawtooth to CUBIC's time-based cubic probing for high-BDP WANs, BBR's dual-parameter ($\mathrm{BtlBw}, \mathrm{RTprop}$) Kleinrock-optimal pacing, and DCTCP's proportional ECN backoff for microsecond-scale data centers.
+
+\begin{enumerate}
+    \item Using Padhye's formula ($\mathrm{MSS}=1460\text{ B}$, $\mathrm{RTT}=50\text{ ms}$), compute the maximum packet loss rate $p$ tolerable for TCP Reno to sustain $1\text{ Gbps}$.
+    \item A $100\text{ Mbps}$ bottleneck with $\mathrm{RTT}_{\min} = 20\text{ ms}$ has a tail-drop buffer of size $B = 125\text{ KB}$. Calculate steady-state link utilization for a single long-lived TCP Reno flow.
+    \item For TCP CUBIC ($C=0.4, \beta=0.7$), if loss occurs at $W_{\max} = 1000\text{ packets}$, compute $K$ (in seconds) and the window size at $t=0\text{ s}$, $t=K/2$, and $t=K$.
+    \item Why can BBR v1 starve co-existing CUBIC flows in shallow buffers, and how did BBR v2/v3 incorporate ECN and loss signals to restore fairness?
+    \item Compute DCTCP's updated $\alpha$ and new $\mathrm{cwnd}$ if $\mathrm{cwnd}=100\text{ pkts}$, prior $\alpha = 0.2$, $g = 1/16$, and in the latest RTT $40$ of $100$ ACKs carry the ECE mark.
+    \item Why does Appenzeller's rule $B_{\mathrm{core}} = C \cdot \mathrm{RTT} / \sqrt{N}$ reduce required core router SRAM when $N = 10{,}000$ independent flows share a $100\text{ Gbps}$ backbone?
+    \item Explain how IETF \textbf{L4S DualQ Coupled AQM} prevents scalable ECN flows (DCTCP/Prague) from starving legacy loss-based CUBIC flows on a shared residential bottleneck.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Harry Bovik 75\% vs.\ 100\% Bottleneck Utilization}
+When solving steady-state TCP throughput questions, always check router buffer depth $B$ relative to $\mathrm{BDP} = C \cdot \mathrm{RTT}_{\min}$: if $B \ge \mathrm{BDP}$, halving \texttt{cwnd} leaves $\ge 1\,\mathrm{BDP}$ inflight so the bottleneck stays $100\%$ busy; only when $B \approx 0$ does utilization oscillate $50\%\leftrightarrow 100\%$ averaging $75\%$.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 10)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 3.6--3.7 (TCP Congestion Control).\\
+\textbf{Seminal Papers:} Padhye et al.\ (SIGCOMM 1998), \textit{Modeling TCP Throughput}; Ha, Rhee, \& Xu (OSR 2008), \textit{CUBIC}; Cardwell et al.\ (ACM Queue 2016), \textit{BBR}; Alizadeh et al.\ (SIGCOMM 2010), \textit{DCTCP}.
+\end{netbox}
+\clearpage

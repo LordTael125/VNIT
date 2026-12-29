@@ -1,0 +1,324 @@
+% ==============================================================================
+% Appendix D: VNIT Previous Year Question Papers (2018-2024) & Mock Exams
+% ==============================================================================
+\chapter{VNIT Previous Year Question Papers (2018--2024) and Mock Exams}
+\label{app:vnit_pyqs}
+
+This appendix compiles authentic questions transcribed from archived VNIT Nagpur CSL508/CSL450 examination papers (\texttt{2018--2024}), complete with step-by-step solutions, followed by two full-length Mock Honor Question Papers with marking rubrics and complete model solutions.
+
+% ==============================================================================
+\section{CSL508 Mid-Sessional Examination (Winter 2024, 25 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+    \item \textbf{(a)} Given 6 rows $(\text{GPA}, \text{Studied}) \to \text{Passed}$: $(L,F)\to F$, $(L,T)\to T$, $(M,F)\to F$, $(M,T)\to T$, $(H,F)\to T$, $(H,T)\to T$. Compute $\Entropy(\text{Passed})$ and construct the ID3 tree. \textbf{(b)} Write the ID3 algorithm and discuss its limitations.\\
+    \textbf{Solution:} Complete worked calculation in Chapter~\ref{ch:decision_trees}: $\Entropy(S) = -\frac{4}{6}\log_2\frac{4}{6} - \frac{2}{6}\log_2\frac{2}{6} = \mathbf{0.9183}$ bits; $\Gain(\text{Studied}) = 0.4591 > \Gain(\text{GPA}) = 0.2516$, placing \texttt{Studied} at the root. Subtree \texttt{Studied=T} yields leaf \texttt{Passed=T} ($[3+,0-]$); subtree \texttt{Studied=F} splits on \texttt{GPA} into $L \to F$, $M \to F$, $H \to T$. Limitations of ID3: (1) bias toward multi-valued attributes, (2) greedy local search without backtracking, (3) handles only discrete attributes natively, (4) prone to overfitting without pruning.
+
+    \item \textbf{(a)} Write the $k$-NN algorithm and discuss its computational complexity ($O(1)$ train, $O(nd)$ brute-force test; $O(d\log n)$ KD-tree in low $d$). \textbf{(b)} Classify $(\text{Brightness}=20, \text{Saturation}=35)$ with $K=5$ on the 7-point Red/Blue dataset.\\
+    \textbf{Solution:} Full table trace in Chapter~\ref{ch:instance_based}: top-5 neighbors are 3 Red ($d=14.14, 25.00, 47.17$) and 2 Blue ($d=33.54, 45.28$) $\implies$ \textbf{Red}.
+
+    \item \textbf{(a)} Define linear regression and write OLS cost functions for simple ($J(w_0, w_1) = \frac{1}{2n}\sum(y_i - w_0 - w_1 x_i)^2$) and multiple regression ($J(\vw) = \frac{1}{2n}\|\vy - \mX\vw\|_2^2$). \textbf{(b)} Explain Gradient Descent in linear regression: iterative update $\vw \leftarrow \vw - \eta \nabla_{\vw} J(\vw)$ descends a strictly convex quadratic bowl, guaranteeing convergence to the global minimum for $0 < \eta < 2/\lambda_{\max}(\mathbf{H})$. \textbf{(c)} Contrast linear vs.\ logistic regression (continuous target + MSE + identity link vs.\ probability + BCE + sigmoid).
+
+    \item \textbf{(a)} Define SVM and explain Linear, Polynomial, RBF, and Sigmoid kernels. \textbf{(b)} Select maximum-margin hyperplane among $H_1, H_2, H_3$: choose the line maximizing perpendicular distance to the closest positive and negative points ($H_3$ separates cleanly with maximum margin width, whereas $H_1$ and $H_2$ pass tightly near boundary points). \textbf{(c)} Does removing a circled red support vector change the decision boundary? \textbf{Yes} (Ch.~\ref{ch:svm}, Example~16.1 computes exact hyperplane $x_1 = 3$). \textbf{(d)} Soft-margin SVM is preferred over hard-margin when data is non-separable or contains noisy outliers.
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL508 End-Semester Examination (Winter 2023, 50 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+    \item \textbf{What is clustering? List two applications in learning environments. [4M]}\\
+    \textbf{Solution:} Unsupervised partitioning of unlabeled data into coherent groups maximizing intra-cluster similarity and minimizing inter-cluster similarity. Applications: (1) Grouping students into engagement personas (active, procrastinating, at-risk) from LMS clickstreams; (2) Clustering peer-forum posts into conceptual difficulty topics for targeted TA intervention.
+    \item \textbf{Given student performance, attendance, and engagement data, design an exam-performance prediction pipeline. [4M]}\\
+    \textbf{Solution:} Collect features (past quiz scores, attendance \%, LMS video completion, forum activity) alongside target final score/pass label; split temporally/stratified into Train/Val/Test; standardize continuous features; train regularized Linear/Logistic Regression or Random Forest; evaluate via RMSE or $F_1$/ROC-AUC.
+    \item \textbf{Discuss different types of regression. [5M]}\\
+    \textbf{Solution:} Simple \& Multiple Linear Regression (OLS), Polynomial Basis Regression, Ridge ($L_2$) and Lasso ($L_1$) Regularized Regression, Logistic Regression (classification log-odds), Locally Weighted Regression (LWR), and Support Vector Regression ($\epsilon$-SVR).
+    \item \textbf{Gaussian Naive Bayes on Attendance vs.\ Pass ($x=64\%$). [5M]}\\
+    \textbf{Solution:} Complete step-by-step trace in Chapter~\ref{ch:bayesian_learning} Example~11.2: $\mu_{\text{Yes}}=64.17, s_{\text{Yes}}=10.51$; $\mu_{\text{No}}=51.67, s_{\text{No}}=10.41$; $P(\text{Yes}\mid 64) = \mathbf{80.0\%}$ (Predicts \textbf{Yes}).
+    \item \textbf{What is a Decision Tree? Explain the ID3 classifier algorithm. [5M]}\\
+    \textbf{Solution:} Recursive top-down tree partitioning feature space into pure leaves using Shannon Entropy and Information Gain (full pseudocode in Chapter~\ref{ch:decision_trees}).
+    \item \textbf{Given text ``Learner's engagement in class and their interaction with peer impact their performance in the assessments'', extract unigrams, bigrams, and trigrams. [6M]}\\
+    \textbf{Solution:} Tokenizing into 15 lowercase words $[w_1, \dots, w_{15}]$: \textbf{Unigrams} ($n=1$, 15 tokens: \textit{learner's, engagement, in, class, ...}); \textbf{Bigrams} ($n=2$, 14 pairs: \textit{(learner's, engagement), (engagement, in), (in, class), ...}); \textbf{Trigrams} ($n=3$, 13 triples: \textit{(learner's, engagement, in), (engagement, in, class), ...}). General $N$-gram count on $L$ tokens is $L - N + 1$.
+    \item \textbf{Q7--Q10 (NLP in Learning Analytics, Affective Computing, Facial Expression Drawbacks, Eye Trackers) [21M]:}
+    \begin{itemize}
+        \item \textbf{NLP in Learning Analytics:} Automated essay scoring, sentiment/confusion detection in MOOC discussion forums, intelligent tutoring dialogue feedback, and curriculum topic modeling (LDA/BERT).
+        \item \textbf{Affective Computing:} Detecting frustration, boredom, engagement, and confusion via multimodal cues (facial Action Units FACS, prosodic speech pitch, galvanic skin response, keystroke dynamics). Challenges: cultural display variability, illumination/occlusion, label subjectivity, and privacy ethics.
+        \item \textbf{Eye Tracking:} Measures fixation duration, saccade velocity, and gaze heatmaps to quantify cognitive load, reading comprehension regressions, and attention drift during online lectures.
+    \end{itemize}
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL508 Mid-Semester Examination (Winter 2023, 25 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+    \item \textbf{ML in Education / Learning Analytics Trends [8M]:} Early dropout warning systems, Knowledge Tracing (BKT via HMMs / Deep Knowledge Tracing via LSTMs), personalized adaptive learning paths, and automated grading.
+    \item \textbf{Data Collection in Learning Environments [5M]:} LMS event logs (Moodle/Coursera clickstreams), IDE compilation traces, intelligent tutoring interaction logs, biometric/eye-tracking sensors, and survey instruments.
+    \item \textbf{Logistic vs.\ Linear Regression \& Classification vs.\ Regression [4M]:} Continuous vs.\ discrete target spaces; squared error vs.\ cross-entropy; identity vs.\ sigmoid link.
+    \item \textbf{Sequential Pattern Mining on 3 Student Activity Traces [5M]:}
+    $S_1$: \texttt{Video, Forum, Video, Quiz, Read, Quiz, Forum, Read, Video};
+    $S_2$: \texttt{Forum, Video, Read, Quiz, Read, Forum, Read, Video};
+    $S_3$: \texttt{Video, Quiz, Read, Forum, Quiz, Read, Video, Video, Read, Quiz}.\\
+    \textbf{Solution:} Computing 2-item contiguous/sequential pattern support across the 3 sequences:
+    $\langle \text{Video}, \text{Quiz} \rangle$ appears in $S_1, S_3$ (support $2/3 = 66.7\%$, total count $2$);
+    $\langle \text{Quiz}, \text{Read} \rangle$ appears in $S_1, S_2, S_3$ (support $\mathbf{3/3 = 100\%}$, total count $4$, mean frequency $4/3 = 1.33$);
+    $\langle \text{Read}, \text{Video} \rangle$ appears in $S_1, S_2, S_3$ (support $\mathbf{3/3 = 100\%}$, count $3$, mean $1.00$);
+    $\langle \text{Forum}, \text{Read} \rangle$ appears in $S_1, S_2$ ($2/3 = 66.7\%$).
+    \item \textbf{Confusion Matrix Metrics ($N=10$ Students) [3M]:} $TP=3, FN=3, FP=2, TN=2 \implies$ Accuracy $= \mathbf{50\%}$, Precision $= \mathbf{0.60}$, Recall $= \mathbf{0.50}$ (Ch.~\ref{ch:evaluating_hypotheses}).
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL508 End-Semester Examination (December 2022, 60 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+    \item \textbf{True / False with Justification (14 Marks):}
+    \begin{enumerate}[label=(\roman*)]
+        \item \textit{ANN is the most accurate, efficient and robust method to classify data.} \textbf{False.} By the No Free Lunch theorem, no single classifier dominates universally; on small tabular datasets Random Forests/XGBoost often outperform ANNs with far less tuning and higher robustness.
+        \item \textit{Probabilistic learning methods invent newer hypotheses beyond the space under consideration.} \textbf{False (with Bayes Optimal nuance).} Bayesian learning assigns posterior probabilities over existing $H$; however, Bayes Optimal voting combines all $h \in H$, producing an effective decision boundary that may not correspond to any single $h \in H$.
+        \item \textit{EM algorithm is a probabilistic version of K-means.} \textbf{True} (K-Means is the $\epsilon \to 0$ isotropic hard-assignment limit of EM on a GMM; Ch.~\ref{ch:em_algorithm}).
+        \item \textit{HMM analysis can improve the assumed model itself.} \textbf{True} (via Baum--Welch EM re-estimation; Ch.~\ref{ch:hmm}).
+        \item \textit{Genetic algorithms are an efficient hypothesis search algorithm.} \textbf{True} for rugged/non-differentiable combinatorial spaces via schema recombination (though slower than SGD on smooth convex tasks).
+        \item \textit{Density-based clustering may group two very dissimilar items together.} \textbf{True} (chaining across dense bridges in DBSCAN; Ch.~\ref{ch:clustering_1}).
+        \item \textit{Availability of training data is necessary for inductive, analytical, and RL methods.} \textbf{False} (pure EBL uses a domain theory + 1 example; RL generates experience interactively).
+    \end{enumerate}
+
+    \item \textbf{(a) Cost-Sensitive Medical Checkup Tree (4 Marks):} Given BP (0), Diabetes (100), Cholesterol (500), TMT (2000) across 4 patient rows: $(N,N,N,\text{Neg},\text{Neg})\to\text{No}$, $(H,Y,H,\text{Pos},\text{Pos})\to\text{Yes}$, $(N,N,H,\text{Pos},\text{Pos})\to\text{Yes}$, $(N,Y,H,\text{Pos},\text{Neg})\to\text{No}$. Using $\text{Score}(A) = \frac{2^{\Gain(S,A)}-1}{(C(A)+1)^w}$ ($w=0.5$), free \texttt{BP} ($C=0$) is tested first (separating \texttt{High} $\to$ Yes immediately), followed by \texttt{Diabetes} ($C=100$) or \texttt{Cholesterol} ($C=500$), avoiding costly \texttt{TMT} ($2000$) whenever earlier cheap tests resolve the diagnosis. \textbf{(b) Hierarchical Clustering:} Full trace and TikZ dendrograms in Chapter~\ref{ch:hierarchical_gmm}.
+
+    \item \textbf{(a--b) ANN Early Stopping \& $N$-Fold Data Scaling:} See Chapter~\ref{ch:mlp_backprop} PYQ Box. \textbf{(c) BBN Example:} Pearl's Alarm or Rain--Sprinkler--WetGrass DAG illustrating factorization $P(R)P(S\mid R)P(W\mid R,S)$.
+
+    \item \textbf{(a) Linear SVM on 8 Points:} True $\{(1,3),(3,1),(2,4),(5,3)\}$, False $\{(6,5),(7,8),(8,6),(8,7)\}$. Support vectors: $(5,3)$ and $(6,5)$ (closest opposing points); the maximum-margin bisector passes through midpoint $\mathbf{(5.5, 4.0)}$ with normal $(1, 2)$, giving $x_1 + 2x_2 = 13.5$. \textbf{(b) $K=3$ NN at $(5,4)$:} Neighbors $(5,3)$[T, $d=1$], $(6,5)$[F, $d=1.41$], $(2,4)$[T, $d=3.0$] $\implies$ \textbf{True}. \textbf{(c) Bagging/Boosting/Stacking:} See Chapter~\ref{ch:ensembles}.
+
+    \item \textbf{(a) Lazy ID3:} See Chapter~\ref{ch:instance_based}. \textbf{(b) GA EnjoySport Bit-String:} See Chapter~\ref{ch:genetic_algorithms}.
+
+    \item \textbf{Compare \& Contrast Any 3 ML Algorithms (12 Marks):} Refer to Appendix~\ref{app:reference_sheets} Table~\ref{tab:master_algo_matrix} (e.g., ID3 vs.\ SVM vs.\ Naive Bayes across inductive bias, pros, cons, remedies, and ideal/unsuitable domains).
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL508 Sessional-2 Examination (October 2022, 15 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+    \item \textbf{Justify or Criticise (6 Marks):}
+    \begin{enumerate}[label=(\alph*)]
+        \item \textit{Lattice structure helps devise efficient concept learning algorithms.} \textbf{Justify:} $\ge_g$ partial order lets Candidate-Elimination represent an exponential Version Space compactly via only $(S, G)$ boundary sets.
+        \item \textit{Generalization may lead to inaccuracies in prediction.} \textbf{Justify:} Over-generalizing beyond observed positives (e.g., setting constraints to \texttt{?}) risks admitting true negative regions (false positives) if negative coverage is sparse.
+        \item \textit{Restriction bias is better than preference bias.} \textbf{Criticise:} Restriction bias risks excluding the true concept ($c \notin H$, underfitting), whereas preference bias searches a complete $H$ while favoring simpler hypotheses first.
+        \item \textit{Node pruning is better than rule pruning.} \textbf{Criticise:} Rule post-pruning (C4.5) converts branches into decoupled rules and drops individual preconditions independently across rules, offering finer control than chopping whole subtrees.
+        \item \textit{Linear regression can model effective nonlinear curves.} \textbf{Justify:} Basis expansion $\vw^T \boldsymbol{\phi}(\vx)$ remains linear in $\vw$ while fitting arbitrary polynomials/splines.
+        \item \textit{Sum of squared error has many advantages.} \textbf{Justify:} Smooth differentiability, global convexity for linear models, closed-form normal equations, Gaussian MLE equivalence.
+    \end{enumerate}
+
+    \item \textbf{(a) First 6 Rows of PlayTennis (D1--D6):}\\
+    $D_1(\text{Sunny}, \text{Hot}, \text{High}, \text{Weak}) \to \text{No}$,
+    $D_2(\text{Sunny}, \text{Hot}, \text{High}, \text{Strong}) \to \text{No}$,\\
+    $D_3(\text{Overcast}, \text{Hot}, \text{High}, \text{Weak}) \to \text{Yes}$,
+    $D_4(\text{Rain}, \text{Mild}, \text{High}, \text{Weak}) \to \text{Yes}$,\\
+    $D_5(\text{Rain}, \text{Cool}, \text{Normal}, \text{Weak}) \to \text{Yes}$,
+    $D_6(\text{Rain}, \text{Cool}, \text{Normal}, \text{Strong}) \to \text{No}$.
+    \begin{itemize}
+        \item \textbf{FIND-S:} After $D_3(+)$: $\langle \text{Overcast}, \text{Hot}, \text{High}, \text{Weak} \rangle$. After $D_4(+)$: $\langle ?, ?, \text{High}, \text{Weak} \rangle$. After $D_5(+)$: $\langle ?, ?, ?, \text{Weak} \rangle$. Notice $D_6(-)$ has \texttt{Wind=Strong}, so FIND-S outputs $\mathbf{\langle ?, ?, ?, \text{Weak} \rangle}$ (which misclassifies $D_1$ because FIND-S ignores negatives!).
+        \item \textbf{Candidate-Elimination:} Processing $D_1(-)$ and $D_2(-)$ specializes $G_2$ to hypotheses excluding \texttt{Sunny/Hot/High}. Processing $D_3(+), D_4(+), D_5(+)$ forces $S_5 = \{\langle ?, ?, ?, \text{Weak} \rangle\}$, which conflicts with $D_1(-)$ so $S$ is pruned to $\varnothing$, collapsing the Version Space ($\mathrm{VS} = \varnothing$)! This illustrates why non-conjunctive targets fail under conjunctive Candidate-Elimination.
+        \item \textbf{ID3 on D1--D6:} Base $\Entropy(3+, 3-) = 1.0$. Splitting on \texttt{Outlook}: \texttt{Sunny} $[0+,2-]$ (No), \texttt{Overcast} $[1+,0-]$ (Yes), \texttt{Rain} $[2+,1-]$. Under \texttt{Rain}, test \texttt{Wind}: \texttt{Weak} $[2+,0-]\to\text{Yes}$, \texttt{Strong} $[0+,1-]\to\text{No}$ (\textbf{100\% training accuracy}). Testing on $D_7$--$D_{10}$ gives $3/4 = \mathbf{75\%}$ accuracy ($D_7$: Yes, $D_8$: No, $D_9$: misclassifies Yes as No, $D_{10}$: Yes).
+    \end{itemize}
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL508 End-Semester Examination (April 2018, 60 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{Q\arabic*.}]
+    \item \textbf{True / False with Justification (10 Marks):}
+    \begin{enumerate}[label=(\roman*)]
+        \item \textit{Availability of training data is necessary for each of inductive, analytical, and reinforcement learning methods.} \textbf{False.} Pure EBL requires a domain theory and a single example; RL interacts online without static datasets.
+        \item \textit{EM algorithm is a probabilistic version of K-means.} \textbf{True.} K-Means is the $\epsilon \to 0$ hard-assignment limit of EM on an isotropic GMM.
+        \item \textit{Among classification methods, SVM is the most robust method to classify data into two parts.} \textbf{False.} By the No Free Lunch theorem, no classifier dominates universally; soft-margin SVM handles outliers well via $C$, yet tree ensembles or Naive Bayes can outperform it on mixed categorical/noisy tabular features.
+        \item \textit{HMM analysis can be used to improve the assumed model itself.} \textbf{True.} Baum--Welch (EM) iteratively refines $(\boldsymbol{\pi}, \mathbf{A}, \mathbf{B})$ to raise $P(O \mid \lambda)$.
+        \item \textit{Probabilistic learning methods invent newer hypotheses than the set under consideration.} \textbf{False (with Bayes Optimal nuance).} Prior/posterior weights sit over $H$, though Bayes Optimal ensemble voting induces boundaries outside any single $h \in H$.
+    \end{enumerate}
+
+    \item \textbf{6-Row Mammal Dataset (10 Marks):}
+    \begin{center}
+    \small
+    \begin{tabular}{ccccc|c}
+    \toprule
+    Row & GiveBirth & CanFly & LiveInWater & HaveLegs & Class \\
+    \midrule
+    1 & Yes & No & No & Yes & Mammal \\
+    2 & No & No & No & No & Non-Mammal \\
+    3 & No & No & Yes & No & Mammal \\
+    4 & Yes & No & Yes & No & Non-Mammal \\
+    5 & No & No & Sometimes & Yes & Non-Mammal \\
+    6 & No & No & No & Yes & Mammal \\
+    \bottomrule
+    \end{tabular}
+    \end{center}
+    \textbf{(a) Decision Tree for $\langle \text{GiveBirth=Yes}, \text{CanFly=No}, \text{LiveInWater=Yes}, \text{HaveLegs=No} \rangle$ [3M]:} Evaluate Information Gain across the 6 rows ($3$ Mammal, $3$ Non-Mammal, $\Entropy = 1.0$). \texttt{CanFly=No} for all 6 rows ($\Gain=0$). \texttt{LiveInWater}: No $[2M, 1NM]$, Yes $[1M, 1NM]$, Sometimes $[0M, 1NM]$; \texttt{GiveBirth}: Yes $[1M, 1NM]$, No $[2M, 2NM]$; \texttt{HaveLegs}: Yes $[2M, 1NM]$, No $[1M, 2NM]$. Splitting on \texttt{LiveInWater} then \texttt{GiveBirth} reaches $(Yes, Yes) \to$ Row 4 \textbf{Non-Mammal} (whereas on the slightly shifted row ordering in Ch.~\ref{app:vnit_pyqs} summary, always follow exact leaf matching!).
+    \textbf{(b) Naive Bayes [3M]:} Without Laplace smoothing, compute $P(a_k \mid c)$ across all 4 attributes; with Laplace $\alpha = 1$, zero-counts are smoothed cleanly.
+    \textbf{(c) Perceptron A ($w_0=1,w_1=2,w_2=1$) vs.\ B ($w_0=0,w_1=2,w_2=1$) [4M]:} \textbf{True:} $2x_1+x_2 > 0 \implies 2x_1+x_2+1 > 0$, so Perceptron A strictly covers every positive region of B plus the strip $-1 < 2x_1+x_2 \le 0$ ($A >_g B$).
+
+    \item \textbf{(a) Hierarchical Clustering Applications [4M]:} Bioinformatics gene expression / phylogenetics and hierarchical document clustering; measure distance via Single, Complete, Average, or Ward linkage based on cluster geometry and outlier tolerance. \textbf{(b) HMM Constrained Viterbi [6M]:} Full numerical trace solved in Chapter~\ref{ch:hmm} Example~14.1: optimal path $(S_3, S_3, S_3, S_3)$, probability $0.0096$.
+
+    \item \textbf{(a) Zero-Probability Pitfall in Naive Bayes [4M]:} Solved in Chapter~\ref{ch:bayesian_learning} via Laplace / $m$-estimate smoothing. \textbf{(b) 6-Point Hierarchical Clustering [6M]:} Solved completely in Chapter~\ref{ch:hierarchical_gmm} Example~19.1 with TikZ Dendrograms.
+
+    \item \textbf{(a) Linear SVM [3M], (b) $K=3$ NN [2M], (c) $K$-Means Termination [2M], (d) Bagging/Boosting/Cross-Validation [3M]:} All four parts solved in Chapters~\ref{ch:svm}, \ref{ch:instance_based}, \ref{ch:clustering_1}, and \ref{ch:ensembles}.
+
+    \item \textbf{(a) Lazy ID3 [5M] \& (b) GA EnjoySport [5M]:} Solved completely in Chapters~\ref{ch:instance_based} and \ref{ch:genetic_algorithms}.
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL508 Sessional-1 (Feb 2018), Sessional-2 (Mar 2018), \& Sessional-1 (Feb 2019)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{S\arabic*.}]
+    \item \textbf{2018 Sess-I Q1 (Reverse-Order Candidate-Elimination):} Full 4-step reverse trace in Chapter~\ref{ch:concept_learning} Example~2.2: final $\mathrm{VS}_{H,D}$ is order-invariant; intermediate $(S_k, G_k)$ sets differ. Placing positive examples first keeps $G_k$ singleton until negatives arrive, minimizing intermediate boundary sizes.
+    \item \textbf{2018 Sess-I Q2 (Inductive Biases of FIND-S, CE, ID3):} FIND-S: restriction + maximally-specific preference; CE: pure restriction ($c \in H$); ID3: preference bias favoring shorter trees with high Information Gain near the root.
+    \item \textbf{2018 Sess-I Q3 (Minimal Boolean Decision Trees):} Exact minimal trees for $A\land\neg B$, $A\lor(B\land C)$, $A\oplus B$, and $(A\land B)\lor(C\land D)$ solved in Appendix~\ref{app:worked_exercises} Exercise~3.3.
+    \item \textbf{2018 Sess-I Q4 (ID3 vs.\ Candidate-Elimination on 4-Row EnjoySport + 5th Negative):} On the first 4 positives/negatives, ID3 splits on \texttt{Sky} ($\text{Sunny} \to \text{Yes}, \text{Rainy} \to \text{No}$). Adding a 5th row $(\text{Sunny}, \text{Warm}, \text{Normal}, \text{Weak}, \text{Warm}, \text{Same}) \to \text{No}$ introduces \texttt{Wind=Weak}, dropping \texttt{Sky} purity to $[3+, 1-]$ and forcing ID3 to split on \texttt{Wind=Strong} ($+$) vs.\ \texttt{Weak} ($-$)!
+    \item \textbf{2018 Sess-II Q1 (Overfitting \& Local Minima in ANNs):} Overfitting: $L_2$ weight decay, Dropout, Early Stopping, Data Augmentation; Local Minima: Momentum/Adam, Xavier/He initialization, random restarts.
+    \item \textbf{2018 Sess-II Q2 (Bayes Rule \& Collider D-Separation):} (a) $P(A=T \mid B=F) = \frac{0.6(0.3)}{0.6(0.3)+0.4(0.7)} = \mathbf{0.3913}$; (b) Statement 1 True (observing $C$ explains away $A, B$), Statement 2 False (unobserved collider blocks $A \perp B$).
+    \item \textbf{2019 Sess-I Q1--Q2 (Non-Conjunctive / Noisy CE \& EnjoySport):} Non-conjunctive targets or label noise cause Candidate-Elimination to collapse ($S=G=\varnothing$). On 2019 Sess-I Table~1, $\Entropy(3+, 1-) = 0.8113$ bits and $\Gain(\text{Sky}) = 0.8113$ yields a 1-split pure ID3 tree; choosing a 5th query with \texttt{Sky=Sunny, Humidity=High} bisects the remaining version space regardless of label.
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Honor Examinations with Marking Rubrics \& Complete Solutions}
+% ==============================================================================
+
+\subsection{Mock Mid-Semester Honor Paper (25 Marks, 90 Minutes)}
+\begin{enumerate}[label=\textbf{M\arabic*.}]
+    \item \textbf{[6 Marks]} Define a well-posed $(T, P, E)$ system for Autonomous Lane Keeping. Trace Candidate-Elimination on three examples $(A, B) \in \{0,1\}^2$: $(1,1)\to +$, $(0,0)\to -$, $(1,0)\to +$.\\
+    \textbf{Rubric \& Solution (2M + 4M):} $T$: Keep vehicle centered within highway lane markings; $P$: Mean lateral deviation (cm) and human interventions per 100 km; $E$: Front-camera images paired with expert steering angles. Trace: $S_0=\{\langle\varnothing,\varnothing\rangle\}, G_0=\{\langle?,?\rangle\}$; after $(1,1)+$: $S_1=\{\langle 1,1\rangle\}, G_1=G_0$; after $(0,0)-$: $S_2=S_1, G_2=\{\langle 1,?\rangle, \langle ?,1\rangle\}$; after $(1,0)+$: prune $\langle ?,1\rangle$ from $G_2$, generalize $S_2$ $\implies$ $S_3 = \{\langle 1,?\rangle\}, G_3 = \{\langle 1,?\rangle\}$ (exact convergence to $A=1$!).
+    \item \textbf{[6 Marks]} Compute $\Entropy(S)$ and $\Gini(S)$ for $[6+, 4-]$, find the optimal binary split among Attribute $X$ ($[4+,1-]$ vs $[2+,3-]$) and Attribute $Y$ ($[5+,0-]$ vs $[1+,4-]$), and contrast Reduced-Error vs.\ Rule Post-Pruning.\\
+    \textbf{Rubric \& Solution (3M + 3M):} $\Entropy(S) = -0.6\log_2 0.6 - 0.4\log_2 0.4 = \mathbf{0.9710}$ bits; $\Gini(S) = 1 - 0.36 - 0.16 = \mathbf{0.480}$. For $X$: $\Entropy = 0.5(0.7219) + 0.5(0.9710) = 0.846 \implies \Gain(X) = 0.125$. For $Y$: $\Entropy = 0.5(0) + 0.5(0.7219) = 0.361 \implies \Gain(Y) = \mathbf{0.610}$ ($Y$ wins!). Pruning: REP cuts whole subtrees via validation accuracy; Rule Post-Pruning drops single preconditions via pessimistic bounds.
+    \item \textbf{[7 Marks]} Derive the Normal Equations for Ridge Regression $\frac{1}{2}\|\vy-\mX\vw\|^2 + \frac{\lambda}{2}\|\vw\|^2$. Perform one forward+backward step of a 1--1--1 Sigmoid MLP with $x=1, y=0, w_1=0.5, w_2=-0.5, \eta=1.0$ (zero biases, $E = \frac{1}{2}(\hat{y}-y)^2$).\\
+    \textbf{Rubric \& Solution (3M + 4M):} $\nabla_{\vw} J = -\mX^T(\vy-\mX\vw) + \lambda\vw = \mathbf{0} \implies \vw^* = (\mX^T\mX+\lambda\mI)^{-1}\mX^T\vy$. MLP trace: $z_1 = 0.5 \implies a_1 = \sigma(0.5) = 0.6225$; $z_2 = -0.5(0.6225) = -0.3112 \implies \hat{y} = \sigma(-0.3112) = 0.4228$. Output delta: $\delta_2 = (0.4228 - 0)(0.4228)(0.5772) = 0.1032$. Weight update: $w_2^{\text{new}} = -0.5 - 1.0(0.1032)(0.6225) = \mathbf{-0.5642}$; hidden delta $\delta_1 = (0.1032)(-0.5)(0.6225)(0.3775) = -0.0121 \implies w_1^{\text{new}} = 0.5 - 1.0(-0.0121)(1) = \mathbf{0.5121}$.
+    \item \textbf{[6 Marks]} Classify $(2, 2)$ using $K=3$ NN and Linear Hard-Margin SVM given positives $\{(1,1),(1,3)\}$ and negatives $\{(4,1),(4,3)\}$.\\
+    \textbf{Rubric \& Solution (3M + 3M):} Distances from $(2,2)$: to $(1,1)$ is $\sqrt{2}=1.41$ ($+$), to $(1,3)$ is $\sqrt{2}=1.41$ ($+$), to $(4,1)$ is $\sqrt{5}=2.24$ ($-$) $\implies$ $K=3$ NN votes $2(+)$ vs $1(-)$ $\to \mathbf{+}$. SVM: all 4 points are symmetric corners at $x_1=1$ ($+$) and $x_1=4$ ($-$), so maximum-margin bisector is $\mathbf{x_1 = 2.5}$ with $\vw = (-2/3, 0)^T, b = 5/3$ (geometric margin $= 1.5$), predicting $(2,2)$ as $\mathbf{+}$.
+\end{enumerate}
+
+\subsection{Mock End-Semester Honor Paper (60 Marks, 3 Hours)}
+\begin{enumerate}[label=\textbf{E\arabic*.}]
+    \item \textbf{[10 Marks]} Compare Bayes Optimal Classifier vs.\ $h_{\mathrm{MAP}}$ vs.\ Gibbs Algorithm. Compute $P(\text{Spam}\mid \text{``win money''})$ using Multinomial Naive Bayes ($\alpha=1$) on 2 Spam docs (\textit{``win money'', ``win prize''}) and 2 Ham docs (\textit{``meeting notes'', ``money report''}).\\
+    \textbf{Solution:} $|V|=6$, $N_+=4$, $N_-=4$, priors $0.5$. $\hat{P}(\text{win}\mid +) = \frac{2+1}{10} = \frac{3}{10}$, $\hat{P}(\text{money}\mid +) = \frac{1+1}{10} = \frac{2}{10} \implies S(+) = 0.5(0.06) = 0.030$. $\hat{P}(\text{win}\mid -) = \frac{1}{10}$, $\hat{P}(\text{money}\mid -) = \frac{2}{10} \implies S(-) = 0.5(0.02) = 0.010$. Posterior $P(\text{Spam}\mid q) = \frac{0.03}{0.04} = \mathbf{75.0\%}$.
+    \item \textbf{[10 Marks]} State the 3 D-Separation rules and test $A \perp B$ vs.\ $A \perp B \mid D$ in $A \to C \leftarrow B$, $C \to D$. Derive the EM ELBO lower bound using Jensen's inequality.\\
+    \textbf{Solution:} $A \perp B$ holds when $C, D$ are unobserved (collider $C$ blocks); conditioning on descendant $D$ opens collider $C$ so $A \not\perp B \mid D$. ELBO proof in Appendix~\ref{app:formal_proofs} Proof~5.
+    \item \textbf{[10 Marks]} Given 2-state HMM ($\boldsymbol{\pi}=[0.7, 0.3]$, $A=\begin{bmatrix}0.6 & 0.4 \\ 0.3 & 0.7\end{bmatrix}$, $B=\begin{bmatrix}0.8 & 0.2 \\ 0.1 & 0.9\end{bmatrix}$), run Forward DP and Viterbi decoding for $O=(v_1, v_2)$.\\
+    \textbf{Solution:} $\alpha_1=[0.56, 0.03]$. $\alpha_2(1) = (0.56(0.6)+0.03(0.3))(0.2) = 0.069$,\\
+    $\alpha_2(2) = (0.56(0.4)+0.03(0.7))(0.9) = 0.2205 \implies P(O) = \mathbf{0.2895}$.\\
+    \textit{Viterbi:} $\delta_1=[0.56, 0.03]$; $\delta_2(1)=\max(0.336, 0.009)(0.2)=0.0672$ (from $s_1$);\\
+    $\delta_2(2)=\max(0.224, 0.021)(0.9)=\mathbf{0.2016}$ (from $s_1$) $\implies$ Optimal path $(s_1, s_2)$.
+    \item \textbf{[10 Marks]} Derive the Lagrangian Dual of Hard-Margin SVM, state KKT Complementary Slackness, and verify Mercer's condition.\\
+    \textbf{Solution:} Complete derivation in Chapter~\ref{ch:svm} and Appendix~\ref{app:formal_proofs} Proof~6.
+    \item \textbf{[10 Marks]} Compute top-1 Principal Component of centered covariance $\begin{bmatrix}4 & 2\\2 & 1\end{bmatrix}$ and perform 1 merge step of Ward's vs.\ Single linkage on points $A(0,0), B(0,2), C(3,1), D(5,1)$.\\
+    \textbf{Solution:} $\det\begin{bmatrix}4-\lambda & 2\\2 & 1-\lambda\end{bmatrix} = \lambda^2 - 5\lambda = 0 \implies \lambda_1 = \mathbf{5}, \lambda_2 = \mathbf{0}$, $\mathbf{u}_1 = \mathbf{(2/\sqrt{5}, 1/\sqrt{5})^T}$ ($100\%$ variance!). Single linkage merges $\{A, B\}$ ($d=2$) and $\{C, D\}$ ($d=2$) first; Ward also merges $\{A,B\}$ ($\Delta\mathrm{ESS}=2$) and $\{C,D\}$ ($\Delta\mathrm{ESS}=2$) before merging both pairs ($\Delta\mathrm{ESS}=16$).
+    \item \textbf{[10 Marks]} Execute 1 round of AdaBoost ($\epsilon_1 = 0.25$ on $n=4$ samples), write $Q$-Learning vs.\ SARSA updates, and trace \texttt{PROLOG-EBG} goal regression.\\
+    \textbf{Solution:} $\alpha_1 = \frac{1}{2}\ln\frac{0.75}{0.25} = \frac{1}{2}\ln 3 = \mathbf{0.5493}$, $Z_1 = 2\sqrt{0.25(0.75)} = 0.8660$; misclassified point weight updates to $\frac{0.25\sqrt{3}}{0.8660} = \mathbf{0.50}$, while 3 correct points drop to $\mathbf{1/6}$ each.
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Honor Exam 3: 30-Question Rapid-Fire Conceptual \& Numerical Blitz}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{B\arabic*.}]
+    \item \textbf{True/False:} An unbiased learner over $H = \mathcal{P}(X)$ can generalize to $\vx \notin D$ if $D$ contains at least 100 positive examples. \textbf{Ans:} False (exact 50/50 tie persists for any $\vx \notin D$).
+    \item \textbf{True/False:} Increasing ID3 training examples guarantees zero overfitting. \textbf{Ans:} False (label noise still causes spurious deep splits unless pruned).
+    \item \textbf{MCQ:} Which penalty forces exact zero weights? (a) Ridge (b) Lasso (c) Dropout (d) BatchNorm. \textbf{Ans:} (b) Lasso ($L_1$).
+    \item \textbf{True/False:} Squared error loss on $\sigma(\vw^T\vx)$ is convex in $\vw$. \textbf{Ans:} False (non-convex; BCE is convex).
+    \item \textbf{Numerical:} What is the maximum derivative of Sigmoid $\sigma'(z)$? \textbf{Ans:} $0.25$ (at $z=0$).
+    \item \textbf{Conceptual:} Why does BatchNorm behave differently during training vs.\ inference? \textbf{Ans:} Training uses mini-batch $(\mu_B, \sigma_B^2)$; inference uses frozen exponential moving averages.
+    \item \textbf{Numerical:} A Conv2D layer has $64$ $1\times 1$ filters over $C_{\text{in}} = 256$ channels (no bias). Param count? \textbf{Ans:} $256 \times 64 = \mathbf{16{,}384}$.
+    \item \textbf{Conceptual:} What single mechanism lets LSTMs carry gradients over 200+ steps? \textbf{Ans:} Additive cell-state update $\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \dots$ gated by $\mathbf{f}_t \approx 1$.
+    \item \textbf{Numerical:} In Transformer self-attention with $d_k = 64$, what divisor prevents softmax saturation? \textbf{Ans:} $\sqrt{64} = \mathbf{8}$.
+    \item \textbf{Conceptual:} Which statistical test compares two classifiers evaluated on the exact same test instances? \textbf{Ans:} McNemar's $\chi_1^2$ test.
+    \item \textbf{True/False:} The Bayes Optimal Classifier always picks a single hypothesis $h \in H$. \textbf{Ans:} False (it averages posterior votes across all $h \in H$).
+    \item \textbf{Conceptual:} In BBN $A \to C \leftarrow B$, when are $A$ and $B$ dependent? \textbf{Ans:} Whenever $C$ or any descendant of $C$ is observed (Explaining Away).
+    \item \textbf{True/False:} EM is guaranteed to find the global maximum of log-likelihood. \textbf{Ans:} False (guaranteed monotonic ascent to a local optimum/saddle).
+    \item \textbf{Numerical:} Viterbi time complexity for $N=5$ states, $T=20$ steps? \textbf{Ans:} $O(N^2 T) = O(500)$.
+    \item \textbf{Conceptual:} Why does $k$-NN degrade in $d=500$ dimensions? \textbf{Ans:} Curse of dimensionality concentrates pairwise distances toward a uniform shell.
+    \item \textbf{True/False:} Removing a non-support vector ($\alpha_i = 0$) shifts the SVM hyperplane. \textbf{Ans:} False (boundary depends strictly on $\alpha_i > 0$).
+    \item \textbf{Conceptual:} What condition must a Gram matrix satisfy by Mercer's Theorem? \textbf{Ans:} Symmetry and positive semi-definiteness ($\mathbf{c}^T\mathbf{K}\mathbf{c} \ge 0$).
+    \item \textbf{True/False:} $K$-Means can discover concentric ring clusters if $K$ is tuned carefully. \textbf{Ans:} False (Voronoi cells are always convex polygons).
+    \item \textbf{Conceptual:} Which hierarchical linkage minimizes ANOVA within-cluster variance increase? \textbf{Ans:} Ward's linkage.
+    \item \textbf{Numerical:} Maximum number of LDA features for a 5-class classification problem? \textbf{Ans:} $C - 1 = \mathbf{4}$.
+    \item \textbf{Conceptual:} Which two schema attributes favor exponential growth in Holland's Theorem? \textbf{Ans:} Short defining length $d(s)$ and low order $o(s)$ (with above-average fitness).
+    \item \textbf{True/False:} EBL requires a large training dataset to learn an operational rule. \textbf{Ans:} False (one example + complete domain theory suffices).
+    \item \textbf{Conceptual:} Why is $Q$-Learning called off-policy while SARSA is on-policy? \textbf{Ans:} $Q$-Learning bootstraps greedy $\max_{a'} Q(s',a')$, independent of exploratory behavior policy.
+    \item \textbf{Conceptual:} Name the two mechanisms that stabilize DQN against the Deadly Triad. \textbf{Ans:} Experience Replay buffer and periodic Target Network $Q_{\theta^-}$.
+    \item \textbf{True/False:} Bagging primarily reduces model bias. \textbf{Ans:} False (Bagging reduces variance; Boosting reduces bias).
+    \item \textbf{Numerical:} VC dimension of linear hyperplanes in $\R^{10}$? \textbf{Ans:} $d + 1 = \mathbf{11}$.
+    \item \textbf{Conceptual:} State the two view assumptions required by Blum--Mitchell Co-Training. \textbf{Ans:} Conditional independence given the label, and individual sufficiency.
+    \item \textbf{Conceptual:} Why does ALS alternate fixing $\mathbf{P}$ and $\mathbf{Q}$ in Matrix Factorization? \textbf{Ans:} Each subproblem becomes strictly convex quadratic with a closed-form ridge solution.
+    \item \textbf{True/False:} Temperature Scaling ($T > 1$) can alter a classifier's top-1 accuracy. \textbf{Ans:} False (scaling all logits by $1/T > 0$ preserves $\argmax$).
+    \item \textbf{Conceptual:} Why is random $k$-fold CV invalid for forecasting stock prices or ECG trends? \textbf{Ans:} Leaks future autocorrelated observations into training folds (use Walk-Forward Validation).
+\end{enumerate}
+
+% ==============================================================================
+\section{VNIT CSL508 PYQ Weightage Trend (2018--2024) \& Official Marking Rubrics}
+% ==============================================================================
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.8cm} c c c X}
+\toprule
+Syllabus Topic Cluster & Midsem Freq. & Endsem Freq. & Avg.\ Marks & Canonical Question Pattern \\
+\midrule
+Concept Learning (FIND-S, CE) & 90\% & 65\% & 6--8 & Step-by-step $(S_k, G_k)$ trace + inductive bias \\
+Decision Trees (ID3, C4.5, Pruning) & 85\% & 75\% & 6--10 & Entropy/IG root selection + overfitting remedies \\
+Linear/Logistic Reg. \& ANNs & 70\% & 80\% & 8--10 & Gradient derivation, Backprop trace, XOR Perceptron \\
+Bayesian Learning, BBNs \& EM & 20\% & 95\% & 8--12 & Naive Bayes Laplace text + Collider D-Sep + EM step \\
+HMMs (Viterbi, Forward--Backward) & 0\% & 85\% & 6--10 & Constrained Viterbi decoding DP table trace \\
+$k$-NN, SVMs \& Kernel Trick & 0\% & 90\% & 8--10 & Geometric margin, KKT Dual, $K=3$ distance tie \\
+Clustering (K-Means, Hierarchical) & 0\% & 95\% & 8--10 & 6-point linkage matrix + Dendrogram + K-Means stop \\
+GA, EBL, RL \& Ensembles & 0\% & 85\% & 8--12 & Schema Theorem, EBL goal regression, AdaBoost / $Q$-step \\
+\bottomrule
+\end{tabularx}
+\caption{Empirical CSL508 VNIT Exam Frequency and Marks Breakdown (2018--2024).}
+\end{table}
+
+\begin{notebox}{VNIT Grading Rubric Breakdown for Numerical \& Proof Questions}
+\begin{itemize}
+    \item \textbf{Step-wise Formula \& Setup (25\%):} Explicitly state exact objective, likelihood, or DP recurrence before plugging numbers (earns full partial credit even if arithmetic slips later).
+    \item \textbf{Intermediate Iteration Tables (50\%):} Show $(S_k, G_k)$ updates per training row, entropy splits per attribute, Viterbi $\delta_t(i)$ \& backpointer $\psi_t(i)$ tables, or $(d_{ij})$ merge matrices cleanly.
+    \item \textbf{Final Highlighted Decision \& Interpretation (25\%):} Box final probabilities/classes/paths and state why assumptions (e.g., Laplace smoothing, D-separation, bias--variance trade-off) govern the result.
+\end{itemize}
+\end{notebox}
+
+% ==============================================================================
+\section{Mock End-Semester Honor Paper 2: Deep Learning, PGM \& Modern ML (60 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{H\arabic*.}]
+    \item \textbf{[10 Marks --- CNNs \& Transformers]} (a) A Conv2D layer receives input $(32 \times 32 \times 64)$ and applies $128$ filters of size $5 \times 5$ with stride $S=2$ and padding $P=2$ (with bias). Compute output spatial resolution and total learnable parameters. (b) In Scaled Dot-Product Attention $\mathrm{softmax}(\mathbf{Q}\mathbf{K}^T/\sqrt{d_k})\mathbf{V}$, why is dividing by $\sqrt{d_k}$ mathematically necessary?\\
+    \textbf{Solution:} (a) $H_{\text{out}} = \lfloor(32 - 5 + 4)/2\rfloor + 1 = \mathbf{16} \implies$ output $(16 \times 16 \times 128)$. Params $= 128 \times (5 \times 5 \times 64 + 1) = 128 \times 1601 = \mathbf{204{,}928}$. (b) If entries of $\mathbf{q}, \mathbf{k}$ have zero mean and unit variance, $\Var(\mathbf{q}^T\mathbf{k}) = d_k$; dividing by $\sqrt{d_k}$ restores unit variance so softmax avoids vanishing gradients in saturated tails.
+
+    \item \textbf{[10 Marks --- Backpropagation Numerical Pass]} A 1-hidden-unit MLP computes $z_1 = w_1 x + b_1$, $h = \max(0, z_1)$ (ReLU), $\hat{y} = w_2 h$, and MSE loss $L = \frac{1}{2}(\hat{y} - y)^2$. Given $x=2, y=5, w_1=1.5, b_1=0, w_2=1.0$, compute the exact gradients $\frac{\partial L}{\partial w_2}$ and $\frac{\partial L}{\partial w_1}$ and perform one SGD step ($\eta = 0.1$).\\
+    \textbf{Solution:} Forward: $z_1 = 3.0 > 0 \implies h = 3.0$, $\hat{y} = 3.0$, $L = \frac{1}{2}(3 - 5)^2 = 2.0$. Backward: $\frac{\partial L}{\partial \hat{y}} = \hat{y}-y = -2.0$; $\frac{\partial L}{\partial w_2} = (-2.0)(3.0) = \mathbf{-6.0}$; $\frac{\partial L}{\partial h} = (-2.0)(1.0) = -2.0$; $\text{ReLU}'(3.0)=1 \implies \frac{\partial L}{\partial w_1} = (-2.0)(1)(2) = \mathbf{-4.0}$. SGD updates: $w_2^{\text{new}} = 1.0 - 0.1(-6.0) = \mathbf{1.6}$, $w_1^{\text{new}} = 1.5 - 0.1(-4.0) = \mathbf{1.9}$.
+
+    \item \textbf{[10 Marks --- 1D 2-Gaussian EM Responsibility Step]} Two 1D Gaussians have $\pi_1=\pi_2=0.5$, $\mu_1=0, \mu_2=4$, $\sigma_1^2=\sigma_2^2=1$. Compute the E-step posterior responsibilities $\gamma(z_{i1}), \gamma(z_{i2})$ for points $x_1=0, x_2=2, x_3=5$.\\
+    \textbf{Solution:} Ratios depend on $\exp(-\frac{1}{2}(x-\mu_k)^2)$:
+    At $x_1=0$: $e^0=1$ vs.\ $e^{-8}=0.000335 \implies \gamma_1 = \mathbf{0.9997}, \gamma_2 = 0.0003$.
+    At $x_2=2$: symmetric distance ($2^2=4$) $\implies \gamma_1 = \mathbf{0.500}, \gamma_2 = \mathbf{0.500}$.
+    At $x_3=5$: $e^{-12.5}$ vs.\ $e^{-0.5} \implies \gamma_1 \approx 6.1\times 10^{-6}, \gamma_2 = \mathbf{0.999994}$.
+
+    \item \textbf{[10 Marks --- Statistical Hypothesis Testing (McNemar)]} Classifiers $A$ and $B$ evaluated on $n=200$ identical test instances agree as correct on $140$, agree as wrong on $20$, $A$-only correct on $32$, and $B$-only correct on $8$. Test at $\alpha=0.05$ ($\chi^2_{1, 0.95} = 3.841$) whether their error rates differ significantly.\\
+    \textbf{Solution:} Discordant counts $n_{10}=32$, $n_{01}=8$. Continuity-corrected McNemar statistic:
+    \[
+    \chi^2 = \frac{(|32 - 8| - 1)^2}{32 + 8} = \frac{23^2}{40} = \frac{529}{40} = \mathbf{13.225} > 3.841.
+    \]
+    Reject $H_0$: Classifier $A$ significantly outperforms $B$ ($p < 0.001$).
+
+    \item \textbf{[10 Marks --- Gradient Boosting (XGBoost Gain)]} A parent node with $n=4$ samples has gradients $g = [-0.6, -0.4, +0.5, +0.5]$ and Hessians $h = [0.25, 0.25, 0.25, 0.25]$ ($\lambda = 1.0, \gamma = 0$). Compute optimal leaf score if split into $L=\{1,2\}$ and $R=\{3,4\}$, and compute split gain.\\
+    \textbf{Solution:} Parent: $G=0, H=1 \implies \text{Score}_P = 0$. Left: $G_L=-1.0, H_L=0.5 \implies w_L^* = -\frac{-1.0}{1.5} = \mathbf{+0.667}$, $\frac{G_L^2}{H_L+\lambda} = \frac{1.0}{1.5} = 0.667$. Right: $G_R=+1.0, H_R=0.5 \implies w_R^* = \mathbf{-0.667}$, $\frac{G_R^2}{H_R+\lambda} = 0.667$. Split Gain $= \frac{1}{2}(0.667 + 0.667 - 0) = \mathbf{0.667}$.
+
+    \item \textbf{[10 Marks --- PAC Bound \& VC Dimension]} (a) How many labeled examples guarantee $(\epsilon=0.04, \delta=0.05)$ PAC generalization for a finite hypothesis class of size $|\calH|=5{,}000$? (b) Verify whether 2D origin-centered disks $\{ \vx : \|\vx\|_2 \le r \}$ can shatter 2 arbitrary points in $\R^2$, and determine its VC dimension.\\
+    \textbf{Solution:} (a) $m \ge \frac{1}{0.04}(\ln 5000 + \ln 20) = 25(8.5172 + 2.9957) = 25(11.5129) = \mathbf{288}$ samples. (b) Any two points at distinct radii ($r_1 < r_2$) cannot receive $(-, +)$ because any origin-centered disk containing the outer point $r_2$ automatically contains the inner point $r_1$! Thus $\VC = \mathbf{1}$ (shatters 1 point, never 2).
+\end{enumerate}
+
+% ==============================================================================
+\section{Mock Mid-Semester Honor Paper 2: Core Modules 1--2 (30 Marks)}
+% ==============================================================================
+\begin{enumerate}[label=\textbf{M2.\arabic*.}]
+    \item \textbf{[8 Marks --- Well-Posed Learning \& Concept Lattice]} Define a well-posed learning system $(T, P, E)$ for Autonomous Lane-Keeping. Then trace \texttt{FIND-S} and \texttt{Candidate-Elimination} on a 2-attribute domain (\texttt{Color} $\in\{\text{Red, Blue}\}$, \texttt{Shape} $\in\{\text{Circle, Square}\}$): $x_1=(\text{Red, Circle})\to +$, $x_2=(\text{Blue, Circle})\to +$, $x_3=(\text{Blue, Square})\to -$.\\
+    \textbf{Solution:} $T$: predict steering angle from camera frames; $P$: lane-center RMSE / intervention rate per 100 km; $E$: recorded human-driving highway logs. Trace: $S_0 = \langle \varnothing, \varnothing\rangle$, $G_0 = \{\langle ?, ?\rangle\}$. After $x_1(+)$: $S_1 = \{\langle \text{Red, Circle}\rangle\}$. After $x_2(+)$: $S_2 = \{\langle ?, \text{Circle}\rangle\}$. After $x_3(-)$: $G_2$ specializes to hypotheses consistent with $x_1, x_2$ excluding $x_3$: $\langle ?, \text{Circle}\rangle$ and $\langle \text{Red}, ?\rangle$ — pruning $\langle \text{Red}, ?\rangle$ because it fails $x_2(+)$ leaves $S_3 = G_3 = \{\mathbf{\langle ?, \text{Circle}\rangle}\}$ (Version Space converges to exact singleton!).
+
+    \item \textbf{[8 Marks --- ID3 Gain Ratio \& Continuous Thresholds]} On 6 training points with continuous attribute $X = [1, 2, 4, 6, 8, 9]$ and binary labels $Y = [+, +, -, -, +, +]$, list all candidate split thresholds evaluated by C4.5 and compute Information Gain for the threshold $X \le 3$.\\
+    \textbf{Solution:} Class label transitions occur between $(2,4)$ ($t_1 = \mathbf{3.0}$) and $(6,8)$ ($t_2 = \mathbf{7.0}$), so only 2 candidate thresholds exist! Base entropy $H(4+, 2-) = -\frac{4}{6}\log_2\frac{4}{6} - \frac{2}{6}\log_2\frac{2}{6} = \mathbf{0.9183}$ bits. Splitting at $X \le 3.0$: Left $[2+, 0-]$ ($H=0$), Right $[2+, 2-]$ ($H=1.0$). Conditional entropy $= \frac{2}{6}(0) + \frac{4}{6}(1.0) = 0.6667 \implies \Gain(X \le 3) = 0.9183 - 0.6667 = \mathbf{0.2516}$ bits.
+
+    \item \textbf{[7 Marks --- Ridge vs.\ OLS Matrix Geometry]} Show algebraically why Normal Equations $(\mX^T\mX)\vw = \mX^T\vy$ fail when two columns of $\mX$ are exact linear duplicates ($\vx_{\cdot 2} = 2\vx_{\cdot 1}$), and prove why Ridge ($\lambda > 0$) restores uniqueness.\\
+    \textbf{Solution:} Linear dependence implies $\exists \mathbf{v} \neq \mathbf{0}$ such that $\mX\mathbf{v} = \mathbf{0} \implies \mathbf{v}^T(\mX^T\mX)\mathbf{v} = \|\mX\mathbf{v}\|_2^2 = 0$, so $\mX^T\mX$ is singular ($\det = 0$) with infinitely many least-squares solutions. Adding $\lambda\mI$ yields $\mathbf{v}^T(\mX^T\mX + \lambda\mI)\mathbf{v} = \|\mX\mathbf{v}\|_2^2 + \lambda\|\mathbf{v}\|_2^2 \ge \lambda\|\mathbf{v}\|_2^2 > 0$ for all $\mathbf{v}\neq \mathbf{0}$, guaranteeing strict positive definiteness and unique invertibility.
+
+    \item \textbf{[7 Marks --- Perceptron vs.\ Logistic Regression]} Given 1D threshold dataset $x \in \{-2, -1, +1, +2\}$ with labels $y \in \{0, 0, 1, 1\}$, explain why an unregularized Logistic Regression MLE weight $w \to +\infty$, whereas $L_2$-regularized Logistic Regression converges to a finite optimal $w^*$.\\
+    \textbf{Solution:} Because the classes are strictly separable at $x=0$, increasing $w \to +\infty$ drives $\sigma(wx) \to 1$ for $x > 0$ and $\sigma(wx) \to 0$ for $x < 0$, pushing cross-entropy loss asymptotically toward $0$ with no finite minimizer. Adding $\frac{\lambda}{2} w^2$ creates positive penalty growth as $|w| \to \infty$, yielding a unique strictly convex finite optimum!
+\end{enumerate}

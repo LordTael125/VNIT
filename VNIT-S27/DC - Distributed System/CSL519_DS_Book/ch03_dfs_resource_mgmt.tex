@@ -220,6 +220,71 @@ Suppose a Hadoop cluster stores $1\text{ PB}$ ($10^{15}\text{ B}$) of sensor log
 \end{examplebox}
 
 % ==============================================================================
+\section{Modern DFS Placement \& Storage Efficiency: Ceph CRUSH \& HDFS Erasure Coding}
+\label{sec:ceph_crush_ec}
+% ==============================================================================
+
+Both NFSv4 and HDFS rely on centralized metadata servers (or a small NameNode HA pair) to look up block-to-server mappings. At exabyte scale with thousands of Object Storage Daemons (OSDs), centralized block tables become a hot lookup bottleneck. \textbf{Ceph} eliminates central block-location lookups altogether via \textbf{CRUSH} (Controlled Replication Under Scalable Hashing), while modern \textbf{HDFS 3.x} cuts cold-data storage overhead from $200\%$ ($3\times$ replication) down to $50\%$ using \textbf{Reed--Solomon Erasure Coding}.
+
+\begin{algobox}{Ceph CRUSH Deterministic Pseudo-Random Placement}
+Given object name \texttt{oid}, cluster map $\mathcal{M}$ (a weighted tree of \texttt{root $\to$ datacenter $\to$ rack $\to$ host $\to$ osd}), and placement rules $R$:
+\begin{enumerate}
+    \item \textbf{Object $\to$ Placement Group (PG):} Compute $\texttt{pgid} = \text{hash}(\texttt{oid}) \bmod N_{\text{PG}}$ (coalescing millions of objects into thousands of PGs for fast peering).
+    \item \textbf{PG $\to$ Ordered OSD List via $\text{CRUSH}(\mathcal{M}, \texttt{pgid}, R)$:} Starting at \texttt{root}, recursively traverse each hierarchy level using the weighted consistent pseudo-random selector $c(r, x, i) = \text{OSD}_j$ hashed via Jenkins \texttt{hash(x, i, bucket\_id)} with Straw2 bucket weights.
+    \item \textbf{Failure Domain Separation:} Placement rule \texttt{step chooseleaf firstn 0 type rack} enforces that the $3$ replicas land in \textbf{distinct racks}, preventing correlated top-of-rack switch outages.
+\end{enumerate}
+\textbf{Key Consequence:} Any client computes the exact primary OSD locally in $O(\text{tree depth})$ CPU cycles with \textbf{zero metadata server RPC}!
+\end{algobox}
+
+\subsection{HDFS Erasure Coding: $\text{RS}(6,3)$ vs.\ $3\times$ Replication}
+Under standard $3\times$ replication, storing $6\text{ TB}$ of immutable data requires $18\text{ TB}$ of raw disk ($300\%$ space footprint, tolerating $2$ concurrent drive failures). With \textbf{Reed--Solomon $\text{RS}(k=6, m=3)$} striped coding:
+\begin{itemize}
+    \item Data is striped into $k = 6$ cell units ($D_1, \dots, D_6$) of $1\text{ MB}$ each across $6$ DataNodes, and $m = 3$ parity units ($P_1, P_2, P_3$) are computed over Galois Field $\text{GF}(2^8)$ and placed on $3$ additional DataNodes.
+    \item \textbf{Storage Overhead:} Only $(6 + 3)/6 = \mathbf{1.5\times}$ ($50\%$ overhead $\implies 9\text{ TB}$ raw for $6\text{ TB}$ logical) while surviving \textbf{up to $m = 3$ simultaneous node failures} (even better durability than $3\times$ replication, which only survives $2$!).
+    \item \textbf{Reconstruction Trade-off:} Reading a missing chunk requires fetching $k = 6$ surviving blocks across the rack network and executing matrix inversion, trading higher cross-rack repair bandwidth for $50\%$ disk savings.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} p{2.7cm} p{2.8cm} X}
+\toprule
+System / Scheme & Metadata Lookup & Storage Overhead & Cache / Fault Model \\
+\midrule
+AFS (v3) & Vice path resolution & $1\times$ + local disk cache & Stateful \textbf{callbacks}; whole-file close-to-open consistency \\
+HDFS ($3\times$ Rep) & NameNode RAM map & $3.0\times$ ($200\%$ overhead) & Tolerates $2$ DN failures; rack-aware pipeline writes \\
+HDFS $\text{RS}(6,3)$ EC & NameNode EC block group & $1.5\times$ ($50\%$ overhead) & Tolerates $3$ DN failures; higher degraded-read CPU/IO \\
+Ceph RADOS/CRUSH & Decentralized $\text{CRUSH}()$ math & $3.0\times$ or $\text{EC}(k,m)$ & Primary-copy PG peering; zero central block-map server \\
+\bottomrule
+\end{tabularx}
+\caption{Comparative Architecture of Classic Stateful DFS, Block-Replicated HDFS, Erasure-Coded HDFS, and Ceph CRUSH.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.9cm]
+    \node[blkpurple, text width=2.7cm] (root) at (0, 2.2) {\textbf{Cluster Root}\\$\mathcal{M}$ Weight Map};
+    \node[blkblue, text width=2.4cm] (r1) at (-3.2, 0.9) {\textbf{Rack 1} ($w=12$)};
+    \node[blkblue, text width=2.4cm] (r2) at (0, 0.9) {\textbf{Rack 2} ($w=12$)};
+    \node[blkblue, text width=2.4cm] (r3) at (3.2, 0.9) {\textbf{Rack 3} ($w=12$)};
+    \node[blkgreen, text width=2.2cm] (o1) at (-3.2, -0.4) {\texttt{OSD.2} (Primary)};
+    \node[blkamber, text width=2.2cm] (o2) at (0, -0.4) {\texttt{OSD.7} (Replica 1)};
+    \node[blkamber, text width=2.2cm] (o3) at (3.2, -0.4) {\texttt{OSD.11} (Replica 2)};
+
+    \draw[arr] (root) -- (r1);
+    \draw[arr] (root) -- (r2);
+    \draw[arr] (root) -- (r3);
+    \draw[arr, dsGreen] (r1) -- node[right, font=\scriptsize]{\texttt{CRUSH}} (o1);
+    \draw[arr, dsAmber] (r2) -- node[right, font=\scriptsize]{\texttt{CRUSH}} (o2);
+    \draw[arr, dsAmber] (r3) -- node[right, font=\scriptsize]{\texttt{CRUSH}} (o3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Ceph CRUSH Deterministic Rack-Diverse Replica Placement Without Central Block-Table Lookups.}
+\end{figure}
+
+% ==============================================================================
 \section*{End-of-Chapter Practice Exercises}
 \addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
 % ==============================================================================

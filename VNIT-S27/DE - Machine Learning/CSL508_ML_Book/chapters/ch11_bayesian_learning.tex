@@ -1,0 +1,247 @@
+% ==============================================================================
+% Chapter 11: Bayesian Learning & Naive Bayes Classifier
+% ==============================================================================
+\chapter{Bayesian Learning, MAP/ML Estimation, and Naive Bayes}
+\label{ch:bayesian_learning}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 4 | CO1, CO3, CO4)}
+\textbf{Topics Covered:} Bayes Theorem; \texttt{MAP} vs.\ \texttt{ML} hypotheses; Brute-Force MAP learner and Concept Learning equivalence; Deriving Least-Squares and Cross-Entropy via ML; Minimum Description Length (\texttt{MDL}) principle; \textbf{Bayes Optimal Classifier}; Gibbs Algorithm; \textbf{Naive Bayes Classifier} (Categorical + Laplace smoothing + Gaussian Naive Bayes + Text Classification).\\
+\textbf{Learning Outcomes:} Compute exact posterior probabilities, derive squared error and cross-entropy from maximum likelihood, prove Bayes Optimal error bounds, and run Gaussian/Multinomial Naive Bayes with Laplace smoothing by hand.
+\end{notebox}
+
+\section{Bayes' Theorem and MAP vs.\ ML Hypotheses}
+
+Bayesian learning treats hypotheses as random variables over which a prior belief $P(h)$ is updated into a posterior belief $P(h \mid D)$ upon observing training data $D$:
+\[
+P(h \mid D) = \frac{P(D \mid h)\, P(h)}{P(D)}, \qquad P(D) = \sum_{h \in H} P(D \mid h)\,P(h).
+\]
+Here $P(h)$ is the \textbf{prior}, $P(D \mid h)$ is the \textbf{likelihood} of observing $D$ if $h$ were true, and $P(h \mid D)$ is the \textbf{posterior}.
+
+\begin{defbox}{MAP and ML Hypotheses}
+\begin{itemize}
+    \item \textbf{Maximum A Posteriori ($h_{\mathrm{MAP}}$):} Maximizes posterior probability (omitting $P(D)$ which is independent of $h$):
+    \[
+    h_{\mathrm{MAP}} = \argmax_{h \in H} P(h \mid D) = \argmax_{h \in H} P(D \mid h)\,P(h).
+    \]
+    \item \textbf{Maximum Likelihood ($h_{\mathrm{ML}}$):} Under a uniform prior $P(h_i) = P(h_j)$ over $H$, MAP reduces to maximizing data likelihood:
+    \[
+    h_{\mathrm{ML}} = \argmax_{h \in H} P(D \mid h).
+    \]
+\end{itemize}
+\end{defbox}
+
+\subsection{Connection to Concept Learning and Minimum Description Length (MDL)}
+Suppose $H$ is finite, $D = \{(\vx_i, c(\vx_i))\}_{i=1}^m$ is noise-free, and prior $P(h) = 1/|H|$ is uniform. Then $P(D \mid h) = 1$ if $h$ is consistent with $D$ and $0$ otherwise. Consequently, $P(h \mid D) = \frac{1}{|\mathrm{VS}_{H,D}|}$ for every consistent $h \in \mathrm{VS}_{H,D}$, and $0$ elsewhere---so \textit{every consistent hypothesis is an equally optimal MAP hypothesis}.
+
+Taking $-\log_2$ of $h_{\mathrm{MAP}}$ yields the \textbf{Minimum Description Length (MDL)} principle:
+\[
+h_{\mathrm{MAP}} = \argmin_{h \in H} \Bigl( -\log_2 P(h) - \log_2 P(D \mid h) \Bigr) = \argmin_{h \in H} \Bigl( L_{C_1}(h) + L_{C_2}(D \mid h) \Bigr),
+\]
+where by Shannon's optimal coding theorem, $-\log_2 P(h)$ is the shortest bit-length to encode hypothesis $h$ and $-\log_2 P(D \mid h)$ is the code length to encode training labels/residuals given $h$.
+
+\subsection{Deriving Least-Squares and Cross-Entropy via Maximum Likelihood}
+\begin{thmbox}{MLE Foundations of Regression and Classification Losses}
+\begin{enumerate}
+    \item \textbf{Continuous Targets ($d_i = h(\vx_i) + \epsilon_i$, $\epsilon_i \sim \mathcal{N}(0, \sigma^2)$):}
+    \[
+    h_{\mathrm{ML}} = \argmax_{h \in H} \sum_{i=1}^m \ln \frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left(-\frac{(d_i - h(\vx_i))^2}{2\sigma^2}\right)
+    = \argmin_{h \in H} \sum_{i=1}^m \bigl(d_i - h(\vx_i)\bigr)^2.
+    \]
+    \item \textbf{Binary Probabilistic Targets ($d_i \sim \mathrm{Bernoulli}(h(\vx_i))$):}
+    \[
+    h_{\mathrm{ML}} = \argmax_{h \in H} \sum_{i=1}^m \Bigl[ d_i \ln h(\vx_i) + (1 - d_i)\ln(1 - h(\vx_i)) \Bigr],
+    \]
+    which is precisely minimizing \textbf{Binary Cross-Entropy}!
+\end{enumerate}
+\end{thmbox}
+
+\section{Bayes Optimal Classifier and the Gibbs Algorithm}
+
+Rather than picking a single hypothesis $h_{\mathrm{MAP}}$, the optimal prediction for a new instance $\vx$ combines \textit{every} hypothesis in $H$ weighted by its posterior probability:
+
+\begin{defbox}{Bayes Optimal Classifier}
+\[
+v_{\mathrm{OB}} = \argmax_{v_j \in V} \sum_{h_i \in H} P(v_j \mid h_i)\, P(h_i \mid D).
+\]
+No other classification method using the same hypothesis space $H$ and prior $P(h)$ can achieve a lower expected error rate than the Bayes Optimal Classifier!
+\end{defbox}
+
+\begin{exbox}{Why $h_{\mathrm{MAP}}$ Can Disagree with Bayes Optimal}
+Suppose $H = \{h_1, h_2, h_3\}$ with posteriors $P(h_1 \mid D)=0.4$, $P(h_2 \mid D)=0.3$, $P(h_3 \mid D)=0.3$. On query $\vx$, suppose $h_1(\vx) = +$ while $h_2(\vx) = h_3(\vx) = -$. Then:
+\begin{itemize}
+    \item $h_{\mathrm{MAP}} = h_1$ predicts $\mathbf{+}$ (probability $0.4$).
+    \item Bayes Optimal sums posteriors: $P(+ \mid D, \vx) = 0.4$ vs.\ $P(- \mid D, \vx) = 0.3 + 0.3 = \mathbf{0.6}$, so Bayes Optimal predicts $\mathbf{-}$!
+\end{itemize}
+\end{exbox}
+
+Because summing over large $H$ is intractable, the randomized \textbf{Gibbs Algorithm} samples a single hypothesis $h$ at random according to $P(h \mid D)$ and outputs $h(\vx)$. Under uniform prior over target concept $c$, Haussler et al.\ proved:
+\[
+\E[\text{error}_{\text{Gibbs}}] \le 2\, \E[\text{error}_{\text{Bayes Optimal}}].
+\]
+
+\section{The Naive Bayes Classifier}
+
+For an instance $\vx = \langle a_1, a_2, \dots, a_d \rangle$, the MAP classification rule is $v_{\mathrm{MAP}} = \argmax_{v_j \in V} P(a_1, \dots, a_d \mid v_j) P(v_j)$. Estimating the full joint table $P(a_1, \dots, a_d \mid v_j)$ requires exponential data ($O(|A|^d)$).
+
+\textbf{Naive Bayes} makes the \textbf{conditional independence assumption}: given class $v_j$, all attributes are mutually independent:
+\[
+P(a_1, a_2, \dots, a_d \mid v_j) = \prod_{k=1}^{d} P(a_k \mid v_j),
+\qquad
+v_{\mathrm{NB}} = \argmax_{v_j \in V} P(v_j) \prod_{k=1}^{d} P(a_k \mid v_j).
+\]
+In practice, computations are performed in log-space $\ln P(v_j) + \sum_{k=1}^d \ln P(a_k \mid v_j)$ to prevent floating-point underflow.
+
+\subsection{Zero-Frequency Problem and Laplace (\texorpdfstring{$m$}{m}-Estimate) Smoothing}
+If an attribute value $a_k$ never co-occurs with class $v_j$ in training data, its raw MLE count $n_{jk} = 0$ makes $\prod_k P(a_k \mid v_j) = 0$, wiping out all other attribute evidence! \textbf{Laplace Smoothing} (and more generally $m$-estimate) fixes this:
+\[
+\hat{P}_{\text{Laplace}}(a_k \mid v_j) = \frac{n_{jk} + \alpha}{n_j + \alpha K_k}, \qquad
+\hat{P}_{m\text{-est}}(a_k \mid v_j) = \frac{n_{jk} + m p}{n_j + m},
+\]
+where $\alpha = 1$ for standard Laplace add-one smoothing, $K_k$ is the number of distinct values of attribute $k$, and $p$ is a prior estimate (e.g., $1/K_k$) with equivalent sample size $m$.
+
+\subsection{Gaussian Naive Bayes (Continuous Features)}
+For continuous feature $x_k$, class-conditional density is modeled as a 1D Gaussian $\mathcal{N}(x_k \mid \mu_{jk}, \sigma_{jk}^2)$:
+\[
+P(x_k \mid v_j) = \frac{1}{\sqrt{2\pi \sigma_{jk}^2}} \exp\!\left(-\frac{(x_k - \mu_{jk})^2}{2\sigma_{jk}^2}\right).
+\]
+
+\begin{exbox}{Worked Trace: Gaussian Naive Bayes on VNIT 2023 Endsem Q4}
+Predict whether a student passes ($Y \in \{\text{Yes}, \text{No}\}$) if $\text{Attendance} = 64\%$, given:
+\begin{itemize}
+    \item \textbf{Pass = Yes (6 students):} $[45, 60, 70, 65, 75, 70]$.
+    Mean $\mu_{\text{Yes}} = \frac{385}{6} = 64.17$, sample variance $s_{\text{Yes}}^2 = \frac{552.08}{5} = 110.42$ ($\sigma_{\text{Yes}} = 10.51$).
+    \item \textbf{Pass = No (3 students):} $[40, 60, 55]$.
+    Mean $\mu_{\text{No}} = \frac{155}{3} = 51.67$, sample variance $s_{\text{No}}^2 = \frac{216.67}{2} = 108.33$ ($\sigma_{\text{No}} = 10.41$).
+\end{itemize}
+Priors: $P(\text{Yes}) = \frac{6}{9} = 0.667$, $P(\text{No}) = \frac{3}{9} = 0.333$.
+Likelihoods at $x = 64$:
+\[
+P(64 \mid \text{Yes}) = \frac{1}{\sqrt{2\pi}(10.51)}\exp\!\left(-\frac{(64-64.17)^2}{2(110.42)}\right) = 0.03796,
+\]
+\[
+P(64 \mid \text{No}) = \frac{1}{\sqrt{2\pi}(10.41)}\exp\!\left(-\frac{(64-51.67)^2}{2(108.33)}\right) = 0.03832 \cdot e^{-0.7017} = 0.01900.
+\]
+Unnormalized posteriors:
+\[
+P(\text{Yes}\mid 64) \propto 0.667 \times 0.03796 = 0.02531, \qquad
+P(\text{No}\mid 64) \propto 0.333 \times 0.01900 = 0.00633.
+\]
+Normalizing: $P(\text{Pass=Yes} \mid \text{Att}=64) = \frac{0.02531}{0.02531 + 0.00633} = \mathbf{80.0\%}$ (Predicts \textbf{Yes}).
+\end{exbox}
+
+\begin{pyqbox}{VNIT PYQ Corner (2018 Endsem Q2b, Q4a \& 2018 Sess-II Q2a)}
+\textbf{PYQ 1 (2018 Endsem Q4a):} \textit{In Naive Bayes, a feature having very low conditional probability with few rows causes difficulties. Justify and describe how to avoid this.}\\
+\textbf{Solution:} When a feature value rarely or never appears in class $v_j$, $P(a_k \mid v_j) \approx 0$ collapses the entire product $\prod_k P(a_k \mid v_j)$ to zero, overriding strong evidence from all other attributes. Remedies: (1) \textbf{Laplace / $m$-estimate smoothing} $\frac{n_{jk}+mp}{n_j+m}$, (2) \textbf{log-sum probabilities} to prevent numerical underflow, and (3) gathering more balanced samples or merging rare categorical levels.\\
+\textbf{PYQ 2 (2018 Sess-II Q2a):} \textit{Given $P(A=T)=0.3, P(A=F)=0.7, P(B=T\mid A=T)=0.4, P(B=T\mid A=F)=0.6$, compute $P(A=T \mid B=F)$.}\\
+\textbf{Solution:} $P(B=F\mid A=T)=0.6$, $P(B=F\mid A=F)=0.4$. By Bayes' rule:
+\[
+P(A=T \mid B=F) = \frac{0.6 \times 0.3}{(0.6 \times 0.3) + (0.4 \times 0.7)} = \frac{0.18}{0.18 + 0.28} = \frac{0.18}{0.46} = \mathbf{0.3913}.
+\]
+\end{pyqbox}
+
+\section{Worked Trace: Multinomial Naive Bayes Text Classification}
+
+\begin{exbox}{Hand Calculation: Multinomial Naive Bayes with Laplace Smoothing ($\alpha = 1$)}
+Suppose a 4-document training corpus has vocabulary $V = \{\text{win, prize, cash, meeting, notes, report}\}$ ($|V| = 6$):
+\begin{itemize}
+    \item \textbf{Spam ($+$), 2 docs:} $d_1 =$ ``win prize cash'', $d_2 =$ ``win cash'' $\implies$ total word tokens $N_+ = 5$, counts: $c(\text{win})=2, c(\text{prize})=1, c(\text{cash})=2$, others $= 0$.
+    \item \textbf{Ham ($-$), 2 docs:} $d_3 =$ ``meeting notes'', $d_4 =$ ``notes report'' $\implies$ total word tokens $N_- = 4$, counts: $c(\text{notes})=2, c(\text{meeting})=1, c(\text{report})=1$, others $= 0$.
+\end{itemize}
+Priors: $P(\text{Spam}) = 0.5$, $P(\text{Ham}) = 0.5$. Classify query $q =$ ``win notes'':
+Using $\hat{P}(w \mid c) = \frac{c(w, c) + 1}{N_c + |V|}$:
+\begin{align*}
+\hat{P}(\text{win} \mid +) &= \frac{2 + 1}{5 + 6} = \frac{3}{11}, &
+\hat{P}(\text{notes} \mid +) &= \frac{0 + 1}{5 + 6} = \frac{1}{11}, \\
+\hat{P}(\text{win} \mid -) &= \frac{0 + 1}{4 + 6} = \frac{1}{10}, &
+\hat{P}(\text{notes} \mid -) &= \frac{2 + 1}{4 + 6} = \frac{3}{10}.
+\end{align*}
+Posterior scores:
+\[
+S(\text{Spam}) = 0.5 \times \frac{3}{11} \times \frac{1}{11} = \frac{1.5}{121} = 0.01240, \qquad
+S(\text{Ham}) = 0.5 \times \frac{1}{10} \times \frac{3}{10} = \frac{1.5}{100} = \mathbf{0.01500}.
+\]
+Normalized: $P(\text{Ham} \mid q) = \frac{0.01500}{0.01500 + 0.01240} = \mathbf{54.7\%}$ (Ham wins slightly because $N_- < N_+$ gives a smaller Laplace denominator!).
+\end{exbox}
+
+\section{Generative Naive Bayes Geometry \& Failure Modes}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkamber, minimum width=2.4cm] (y) {\textbf{Class Label $Y$}\\Prior $P(Y)$};
+    \node[blkblue, below left=1.0cm and 1.4cm of y, minimum width=2.1cm] (x1) {Feature $X_1$\\$P(X_1\mid Y)$};
+    \node[blkblue, below=1.0cm of y, minimum width=2.1cm] (x2) {Feature $X_2$\\$P(X_2\mid Y)$};
+    \node[blkblue, below right=1.0cm and 1.4cm of y, minimum width=2.1cm] (xd) {Feature $X_d$\\$P(X_d\mid Y)$};
+    \draw[arr] (y) -- (x1);
+    \draw[arr] (y) -- (x2);
+    \draw[arr] (y) -- (xd);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Bayesian Network Representation of Naive Bayes: All Features Conditionally Independent Given Class $Y$.}
+\label{fig:nb_dag}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} p{3.6cm} X}
+\toprule
+Variant & Feature Distribution & Canonical Application \\
+\midrule
+Gaussian NB & $x_k \mid y \sim \mathcal{N}(\mu_{jk}, \sigma_{jk}^2)$ & Continuous tabular biometrics, iris, sensor measurements. \\
+Multinomial NB & Word counts $\vx \mid y \sim \mathrm{Multinomial}(N, \boldsymbol{\theta}_y)$ & Document/spam classification with bag-of-words or TF-IDF. \\
+Bernoulli NB & Binary presence $x_k \in \{0,1\}$ & Short text/tweet classification where word absence is informative. \\
+Complement NB & Models complement classes $\bar{c}$ & Imbalanced text corpora where standard MNB biases toward majority class. \\
+\bottomrule
+\end{tabularx}
+\caption{Naive Bayes Variants and Feature Assumptions.}
+\label{tab:nb_variants}
+\end{table}
+
+\section{Python Implementation: Categorical \& Gaussian Naive Bayes}
+
+\begin{lstlisting}[caption={Chapter 11: Verifying VNIT 2023 Endsem Q4 Gaussian Naive Bayes}]
+import numpy as np
+from sklearn.naive_bayes import GaussianNB
+
+X_att = np.array([[45],[40],[60],[60],[70],[65],[75],[55],[70]])
+y_pass = np.array([1, 0, 1, 0, 1, 1, 1, 0, 1])
+
+# Manual Gaussian NB check
+for cls in [1, 0]:
+    vals = X_att[y_pass == cls, 0]
+    print(f"Class {cls}: mean={vals.mean():.2f}, sample_std={vals.std(ddof=1):.2f}")
+
+gnb = GaussianNB().fit(X_att, y_pass)
+print("Sklearn GNB P(No, Yes | Att=64):", np.round(gnb.predict_proba([[64]])[0], 4))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 11 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Under uniform prior $P(h)$, $h_{\mathrm{MAP}}$ reduces to $h_{\mathrm{ML}}$; under Gaussian noise MLE becomes OLS; under Bernoulli targets MLE becomes Binary Cross-Entropy.
+    \item \textbf{Bayes Optimal Classifier} sums posteriors over all $h \in H$ (minimizing 0--1 risk); \textbf{Gibbs} samples one $h \sim P(h\mid D)$ with expected error $\le 2\times$ Bayes Optimal.
+    \item Always apply \textbf{Laplace ($+1$) or $m$-estimate smoothing} in Naive Bayes so a single unseen attribute value never zeroes the full product.
+    \item Work in log-space $\ln P(v_j) + \sum_k \ln P(a_k \mid v_j)$ for numerical stability across high-dimensional text vocabularies.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Why Naive Bayes Works Despite Correlated Features}
+
+\begin{enumerate}
+    \item \textbf{Domingos \& Pazzani (1997) Optimality Paradox:} Even when attributes are strongly correlated (e.g., duplicating a feature $x_1 = x_2$ violates independence completely!), Naive Bayes often remains optimal for 0--1 classification because doubling the log-likelihood ratio only changes confidence extremity toward $0$ or $1$ while preserving the decision threshold sign $\ln \frac{P(y=1\mid\vx)}{P(y=0\mid\vx)} > 0$.
+    \item \textbf{Generative vs.\ Discriminative Learning Curves (Ng \& Jordan, 2002):} Naive Bayes (generative) converges to its asymptotic error in $O(\log d)$ samples—outperforming Logistic Regression on tiny datasets ($n < 50$)—whereas Logistic Regression (discriminative) achieves lower asymptotic error once $n$ is large because it does not assume conditional independence.
+    \item \textbf{Variance Floor in Gaussian Naive Bayes:} In continuous GNB, if all samples of one class share identical feature values ($\sigma_{jk}^2 = 0$), dividing by zero breaks density evaluation; libraries add a small variance smoothing floor $\epsilon \cdot \max_m \Var(x_m)$ (e.g., \texttt{var\_smoothing=1e-9} in Scikit-Learn).
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{11.\arabic*}]
+    \item Apply Categorical Naive Bayes (with and without $\alpha=1$ Laplace smoothing) to the 6-row Mammal dataset of VNIT 2018 Endsem Q2 for query $\langle \text{GiveBirth}=\text{Yes}, \text{CanFly}=\text{No}, \text{LiveInWater}=\text{Yes}, \text{HaveLegs}=\text{No} \rangle$.
+    \item Prove that a Multinomial Naive Bayes text classifier is linear in log-probability space with respect to word frequency counts.
+    \item Explain why Naive Bayes can still achieve high classification accuracy even when features are strongly correlated (e.g., Domingos \& Pazzani, 1997).
+    \item Derive the $m$-estimate limit as $m \to 0$ and $m \to \infty$.
+    \item Contrast $h_{\mathrm{ML}}$, $h_{\mathrm{MAP}}$, and the Bayes Optimal Classifier in terms of optimality and computational cost.
+    \item Explain why Naive Bayes is a \textit{generative} classifier and compare its decision boundary against \textit{discriminative} Logistic Regression as sample size $n \to \infty$.
+    \item Show how Gaussian Naive Bayes reduces to a linear decision boundary when class variances satisfy $\sigma_{jk}^2 = \sigma_k^2$ across all classes $j$.
+\end{enumerate}

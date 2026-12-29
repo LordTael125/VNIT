@@ -1,0 +1,181 @@
+% ==============================================================================
+% CHAPTER 26: JIT QUERY COMPILATION (HYPER / LLVM) & SIMD EXECUTION
+% ==============================================================================
+\chapter{JIT Query Compilation (HyPer / LLVM) \& Branchless SIMD Execution}
+\label{ch:jit_compilation}
+
+Vectorized execution (Chapter~21) removes most Volcano virtual-dispatch overhead, yet still reads and writes intermediate 2,048-element arrays through L1/L2 cache between operators. An even more radical execution model—pioneered by \textbf{HyPer (Neumann, 2011)} and adopted by Spark Tungsten, Umbra, NoisePage, and SingleStore—\textbf{compiles the entire SQL query plan directly into native x86-64/ARM machine code via LLVM IR}, keeping tuple attributes entirely inside \textbf{CPU registers}!
+
+\section{Data-Centric Code Generation: Produce/Consume Model}
+
+Traditional Volcano is \textit{operator-centric}: each operator pulls tuples across abstract boundaries. Neumann's \textbf{Produce/Consume} paradigm flips control flow into a \textbf{data-centric} loop spanning an entire pipeline between pipeline breakers:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (ast) {\textbf{Physical Plan Tree}\\ \texttt{Agg(Join(Scan R, Scan S))}};
+    \node[blkamber, right=0.85cm of ast, minimum width=3.1cm] (prod) {\textbf{Produce / Consume}\\Emits Fused Loops\\(Tuples Stay in Registers!)};
+    \node[blkpurple, right=0.85cm of prod, minimum width=2.8cm] (llvm) {\textbf{LLVM IR / C++ JIT}\\ \texttt{-O3} Register Alloc\\+ Loop Unrolling};
+    \node[blkgreen, right=0.85cm of llvm, minimum width=2.6cm] (exe) {\textbf{Native Machine Code}\\Zero Virtual Calls!\\Zero L1 Spill!};
+    \draw[arr] (ast)--(prod); \draw[arr] (prod)--(llvm); \draw[arr] (llvm)--(exe);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HyPer Data-Centric Query Compilation Pipeline: Fusing Operators into Register-Resident Native Loops.}
+\label{fig:ch26_jit}
+\end{figure}
+
+\begin{algobox}{How Produce / Consume Generates One Fused Loop}
+Consider \texttt{SELECT SUM(r.val) FROM R JOIN S ON r.k = s.k WHERE r.x > 10}:
+\begin{enumerate}
+    \item \textbf{Pipeline 1 (Build):} \texttt{Scan(R)} produces tuples, \texttt{Filter(r.x > 10)} checks \texttt{if (r\_x > 10)} inline, and \texttt{HashJoin.consumeLeft()} inserts directly into Hash Table \texttt{HT}.
+    \item \textbf{Pipeline 2 (Probe + Agg):} \texttt{Scan(S)} loops over rows of \texttt{S}, probes \texttt{HT} inline inside the same loop body, and accumulates \texttt{sum += r\_val} directly in a CPU register!
+\end{enumerate}
+Every attribute stays inside hardware registers across Filter $\to$ Probe $\to$ Aggregate with \textbf{zero function calls and zero materialized vectors}!
+\end{algobox}
+
+\begin{examplebox}{Pseudocode Comparison: Volcano vs. Compiled LLVM Loop}
+\begin{lstlisting}[language=C]
+// Generated Native Loop (HyPer / Umbra style) for Pipeline 2:
+int64_t sum_acc = 0; // Lives strictly inside x86 %rax register!
+for (size_t i = 0; i < S.num_rows; ++i) {
+    int64_t sk = S.k[i];
+    for (Entry* e = HT_lookup(sk); e != NULL; e = e->next) {
+        if (e->k == sk) sum_acc += e->val;
+    }
+}
+\end{lstlisting}
+Whereas Volcano executes 3 virtual \texttt{next()} calls and tuple slot extractions per row ($\sim 60$ instructions), the compiled loop executes in $\sim 4$ instructions/row!
+\end{examplebox}
+
+\section{LLVM Compilation Latency vs. Execution Speed (Adaptive JIT)}
+
+Compiling complex 20-way analytical SQL via full LLVM \texttt{-O3} optimization takes $20\text{--}200\text{ ms}$! For sub-millisecond OLTP point lookups, compilation time would exceed query runtime by $100\times$! Production JIT engines (PostgreSQL JIT, Umbra) apply \textbf{Cost-Threshold Adaptive Execution}:
+\begin{itemize}
+    \item \textbf{PostgreSQL LLVM JIT:} Triggers LLVM compilation only when estimated plan cost exceeds \texttt{jit\_above\_cost} (default $100{,}000$), enabling LLVM inlining and optimization passes only at higher cost thresholds.
+    \item \textbf{Umbra Flying Start:} Generates unoptimized machine code directly via a fast single-pass bytecode/template backend in $<0.5\text{ ms}$ first; only if execution runs long (\textit{Adaptive OSR}) does a background thread recompile hot loops with optimizing LLVM!
+\end{itemize}
+
+\section{Branchless Selection \& SIMD Vectorized Filtering}
+
+On modern superscalar CPUs with 14--20 stage instruction pipelines, an unpredictable \texttt{if (col[i] > threshold)} branch at $50\%$ selectivity causes \textbf{CPU Branch Misprediction Flushes} ($\sim 15\text{--}20$ wasted clock cycles per tuple!).
+
+\begin{corebox}{Branchless Predicates \& AVX-512 SIMD Masking}
+Compare standard branching vs. branchless conditional indexing:
+\begin{itemize}
+    \item \textbf{Branching (Slow at $50\%$ selectivity):} \texttt{if (a[i] > c) out[k++] = i;} (CPU predictor guesses wrong half the time!).
+    \item \textbf{Branchless (Constant 2 cycles/tuple):} \texttt{out[k] = i; k += (a[i] > c);} — unconditionally writes \texttt{i} and increments \texttt{k} by $0$ or $1$ using a \texttt{SETG} instruction with \textbf{zero branches}!
+    \item \textbf{SIMD Vector Masking:} Loads 8 or 16 integers into a 512-bit AVX-512 register, runs \texttt{\_mm512\_cmpgt\_epi32\_mask}, and extracts surviving indices via \texttt{\_mm512\_mask\_compressstoreu\_epi32} in a single hardware instruction!
+\end{itemize}
+\end{corebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.3cm} X X}
+\toprule
+Dimension & Vectorized Execution (DuckDB) & Data-Centric JIT (HyPer / Umbra) \\
+\midrule
+CPU Register Usage & Spills vectors to L1/L2 cache between operators. & Keeps tuple columns in CPU registers across whole pipeline! \\
+SIMD Utilization & Very easy! Tight uniform loops over 2,048-element arrays auto-vectorize cleanly. & Harder across irregular hash probes (Relaxed Operator Fusion combines both!). \\
+Compile Startup Cost & $0\text{ ms}$ (precompiled C++ templates). & $20\text{--}150\text{ ms}$ LLVM IR compile (mitigated by Umbra Flying Start). \\
+Debuggability & Standard C++ stack traces and CPU profilers. & Complex generated machine-code debugging. \\
+\bottomrule
+\end{tabularx}
+\caption{Head-to-Head Trade-Offs: Vectorized Interpretation vs. LLVM JIT Compilation.}
+\label{tab:ch26_jit_vs_vec}
+\end{table}
+
+\begin{pitfallbox}{Branch Misprediction Crossover \& Relaxed Operator Fusion}
+Pure branchless code unconditionally writes to \texttt{out[k]} even at $0.1\%$ selectivity, whereas at $0.1\%$ or $99.9\%$ selectivity the CPU hardware branch predictor predicts $99.9\%$ accurately and skips the store! Modern engines (Kersten et al., VLDB 2018) show that \textbf{Vectorized Execution} and \textbf{Data-Centric JIT} tie within $10\%$ overall—and \textbf{Relaxed Operator Fusion (ROF)} unifies both by buffering small cache-sized stage vectors between JIT-compiled SIMD loops!
+\end{pitfallbox}
+
+\section{SIMD Vectorized Hashing, Bloom Probing \& Compression Scans}
+
+Modern analytical engines apply \textbf{AVX2 / AVX-512 SIMD Gather \& Bitmasking} directly inside key inner loops—even without full LLVM JIT:
+\begin{itemize}
+    \item \textbf{SIMD Dictionary Filter:} When a Parquet column chunk is Dictionary-encoded into 16-bit codes, evaluating \texttt{WHERE city = 'Nagpur'} looks up \texttt{'Nagpur'} in the tiny dictionary \textit{once} (say code \texttt{7}), then compares 32 16-bit codes simultaneously in a single 512-bit SIMD register (\texttt{\_mm512\_cmpeq\_epi16\_mask}) at $>50\text{ GB/s}$!
+    \item \textbf{Vectorized SIMD Hash Probes:} Rather than probing one hash bucket at a time (stalling the CPU for $\sim 80\text{ ns}$ per L3 DRAM miss!), vectorized engines batch $N=64$ probe keys, issue parallel \textbf{Software Prefetches} (\texttt{\_mm\_prefetch}) for all 64 hash buckets concurrently, and overlap all 64 DRAM latencies inside the CPU's out-of-order memory subsystem—boosting Hash Join probe throughput by $3\times\text{--}5\times$!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={Predicate Selectivity (\%)},
+    ylabel={CPU Cycles per Tuple},
+    xmin=0, xmax=100, ymin=0, ymax=24,
+    grid=major,
+    legend pos=north east,
+    title={\sffamily\bfseries Branching vs. Branchless Scan Performance Across Selectivity}
+]
+\addplot[ultra thick, color=dbAccent, samples=25, domain=0:100] {2.0 + 18.0 * (x/100.0) * (1.0 - x/100.0) * 4.0};
+\addlegendentry{Branching (\texttt{if (col[i] > c)})}
+\addplot[ultra thick, color=dbGreen, samples=10, domain=0:100] {4.5};
+\addlegendentry{Branchless (\texttt{out[k] = i; k += cond;})}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{CPU Branch Misprediction Curve: Branchless Code Avoids the 20-Cycle Misprediction Peak Around $50\%$ Selectivity.}
+\label{fig:ch26_branch}
+\end{figure}
+
+\section{Umbra Flying Start: Tiered Compilation \& LLVM IR Inspection}
+
+To eliminate the $50\text{--}150\text{ ms}$ LLVM \texttt{-O3} compilation stall on medium-sized queries, \textbf{Umbra (Kersten et al., CIDR 2021)} introduces a two-tier adaptive compiler:
+\begin{enumerate}
+    \item \textbf{Tier 1 (Direct Machine-Code Emission, $<0.5\text{ ms}$):} Translates the engine's linear IR straight into unoptimized x86-64/ARM instructions in a single linear pass—running $5\times$ faster than interpreted bytecode while starting instantaneously!
+    \item \textbf{Tier 2 (Background Optimizing LLVM JIT):} If a query runs longer than $50\text{ ms}$, an asynchronous background thread compiles the hot loop with full LLVM \texttt{-O3} register allocation and vectorization, hot-swapping execution mid-flight via \textbf{On-Stack Replacement (OSR)}!
+\end{enumerate}
+
+\begin{examplebox}{PostgreSQL JIT Threshold Tuning Example}
+Consider an analytical join in PostgreSQL 16 whose estimated cost is $185{,}000$ units:
+\begin{itemize}
+    \item With \texttt{jit\_above\_cost = 100000} and \texttt{jit\_inline\_above\_cost = 500000}, PostgreSQL compiles expressions to LLVM IR ($18\text{ ms}$ compile overhead) and saves $420\text{ ms}$ of tuple-deforming and expression interpretation—a net $400\text{ ms}$ speedup!
+    \item Conversely, setting \texttt{jit\_above\_cost = 100} on a high-QPS OLTP database forces every $0.4\text{ ms}$ primary-key lookup to pay $15\text{ ms}$ of LLVM overhead, collapsing throughput by $35\times$!
+\end{itemize}
+\end{examplebox}
+
+\section{Expression Deforming, Tuple Unpacking \& Relaxed Operator Fusion}
+
+In PostgreSQL, a generic C expression evaluator walks an AST pointer tree (\texttt{ExecInterpExpr}) for every single row, incurring pointer-chasing stalls and slow \texttt{slot\_getattr} null-bitmap unpacking across wide 40-column tables. Enabling LLVM JIT compiles a single flat LLVM function that:
+\begin{enumerate}
+    \item \textbf{Tuple Deforming Compilation:} Specializes byte-offset extraction strictly for the table's exact column types, skipping unused columns completely!
+    \item \textbf{Expression Inlining:} Inlines custom SQL operators and C functions directly into the loop body via LLVM bitcode (\texttt{pg\_bitcode}).
+    \item \textbf{Relaxed Operator Fusion (ROF, Menon et al., VLDB 2017):} Inserts tiny L1-cache-sized staging buffers between JIT-compiled pipeline stages so SIMD vector instructions (\texttt{AVX-512}) and software prefetches execute over dense mini-batches \textit{inside} the compiled machine code!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (ir) {\textbf{HyPer / Umbra IR}\\Fused Pipeline Loop};
+    \node[blkamber, right=0.9cm of ir, yshift=0.55cm, minimum width=3.1cm] (t1) {\textbf{Tier 1: Flying Start}\\Direct Machine Code ($<0.5\text{ ms}$)};
+    \node[blkgreen, right=0.9cm of ir, yshift=-0.55cm, minimum width=3.1cm] (t2) {\textbf{Tier 2: LLVM \texttt{-O3} JIT}\\Async Optimize + OSR Swap!};
+    \node[blkpurple, right=1.0cm of t1, yshift=-0.55cm, minimum width=2.8cm] (simd) {\textbf{Relaxed Fusion}\\SIMD + Prefetch Batching};
+    \draw[arr] (ir.east) |- (t1.west); \draw[arr] (ir.east) |- (t2.west);
+    \draw[arr] (t1.east) -| (simd.north); \draw[arr] (t2.east) -| (simd.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Umbra Two-Tier Adaptive Compilation and Relaxed Operator Fusion Architecture.}
+\label{fig:ch26_umbra_tiers}
+\end{figure}
+
+\section*{Chapter 26 Practice Exercises}
+\begin{enumerate}
+    \item Contrast how the Produce/Consume model differs from Volcano \texttt{open()/next()/close()} regarding pipeline breakers like \texttt{HashJoin Build} and \texttt{Sort}.
+    \item Why does PostgreSQL configure \texttt{jit\_above\_cost = 100000} instead of JIT-compiling every OLTP query?
+    \item Rewrite \texttt{if (x[i] >= 100 \&\& x[i] <= 200) res[cnt++] = i;} into branchless C code and explain at which selectivities it beats branching.
+    \item Explain how Relaxed Operator Fusion bridges Vectorized SIMD execution and Register-Resident JIT loops.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 26 Key Takeaways}
+\begin{itemize}
+    \item Data-centric Produce/Consume compilation fuses entire operator pipelines into native machine loops with zero virtual calls and register-resident attributes.
+    \item Adaptive JIT thresholds (and Umbra's Flying Start) avoid LLVM compilation penalties on short OLTP queries.
+    \item Branchless code and AVX SIMD masking eliminate catastrophic CPU pipeline flushes on mid-selectivity predicates.
+\end{itemize}
+\end{summarybox}

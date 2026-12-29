@@ -239,6 +239,20 @@ When diagnosing slow queries in Lab 6, engineers inspect execution plan nodes fr
 \caption{Systematic Performance Optimization Diagnostic Workflow Across RDBMS and NoSQL.}
 \end{figure}
 
+\subsection{LSM-Tree Cost Model: Write, Read \& Space Amplification (WAF / RAF / SAF)}
+Every storage engine navigates the \textbf{RUM Conjecture} (Read, Update/Write, Memory/Space overheads). Let $T \ge 2$ be the size ratio between consecutive LSM levels $L_i$ and $L_{i+1}$ (typically $T=10$ in RocksDB), and $L = \lceil \log_T(N / M_{\text{mem}}) \rceil$ be the total number of levels:
+\begin{theorybox}{LSM-Tree Amplification Formulas (Leveled vs. Size-Tiered)}
+\begin{itemize}
+    \item \textbf{Space Amplification (SAF):} Ratio of total physical disk bytes to logical live dataset size. Under \textbf{Leveled Compaction (LCS)}, level $L_{\max}$ holds $\approx \frac{T-1}{T} \approx 90\%$ of all data and upper levels hold $\sim 10\%$, bounding $\mathrm{SAF}_{\text{LCS}} \approx 1 + \frac{1}{T-1} \approx \mathbf{1.11\times}$! Under \textbf{Size-Tiered (STCS)}, merging the largest tier temporarily requires a full copy alongside existing files, pushing $\mathrm{SAF}_{\text{STCS}} \ge \mathbf{2.0\times}$ (requiring $50\%$ free disk).
+    \item \textbf{Write Amplification (WAF):} Average physical disk bytes written per logical byte inserted. In LCS, each key pushed from $L_i$ into $L_{i+1}$ merges with up to $T$ overlapping SSTables in $L_{i+1}$, giving $\mathrm{WAF}_{\text{LCS}} = \bigO(T \cdot L) \approx 10 \times 4 = \mathbf{40\times}$ (whereas STCS merges a tier only once per level, achieving $\mathrm{WAF}_{\text{STCS}} = \bigO(L) \approx \mathbf{4\times}$!).
+    \item \textbf{Point Read Amplification (RAF):} With $b$-bit Bloom filters ($p \approx e^{-b (\ln 2)^2}$), a point lookup on an existing key pays $1$ disk I/O at the owning level plus $p$ expected false-positive I/Os across the remaining $L-1$ levels:
+    \[
+        \mathrm{RAF}_{\text{LCS}}^{\text{miss}} = L \cdot p \quad (\text{and } \mathrm{RAF}_{\text{LCS}}^{\text{hit}} \approx 1 + (L-1)p), \qquad \mathrm{RAF}_{\text{STCS}}^{\text{miss}} = T \cdot L \cdot p.
+    \]
+\end{itemize}
+\end{theorybox}
+Modern key-value engines (RocksDB \textbf{FIFO/Tiered+Leveled Hybrid}, Pebble) combine STCS in $L_0$--$L_1$ (absorbing write bursts) with LCS at the bottom levels (bounding disk space at $1.1\times$ and guaranteeing sub-millisecond point reads!).
+
 \section*{Chapter 11 Practice Exercises}
 \begin{enumerate}
     \item Under PACELC, classify Cassandra, Google Spanner, and PostgreSQL Streaming Replication, justifying each label.

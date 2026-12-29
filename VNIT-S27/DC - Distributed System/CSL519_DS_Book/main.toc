@@ -16,150 +16,386 @@
 \contentsline {section}{\numberline {1.5}Fundamental Impossibility Results: FLP Theorem, CAP \& Middleware}{6}{section.1.5}%
 \contentsline {section}{\numberline {1.6}Middleware Evolution \& Event-Driven Publish--Subscribe Routing}{6}{section.1.6}%
 \contentsline {section}{\numberline {1.7}Unreliable Failure Detectors ($\mathcal {P}, \mathcal {S}, \diamond \mathcal {P}, \diamond \mathcal {S}$)}{6}{section.1.7}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{8}{table.1.6}%
-\contentsline {chapter}{\numberline {2}Inter-Process Communication: Sockets, RPC \& RMI}{9}{chapter.2}%
-\contentsline {section}{\numberline {2.1}Communication Taxonomy \& External Data Representation}{9}{section.2.1}%
-\contentsline {section}{\numberline {2.2}Socket Programming: Connection-Oriented vs.\ Connectionless}{9}{section.2.2}%
-\contentsline {subsection}{\numberline {2.2.1}Server Concurrency Models (Connecting Lab 3 \& Lab 4)}{9}{subsection.2.2.1}%
-\contentsline {section}{\numberline {2.3}Remote Procedure Calls (RPC)}{11}{section.2.3}%
-\contentsline {subsection}{\numberline {2.3.1}Parameter Passing Challenges}{11}{subsection.2.3.1}%
-\contentsline {subsection}{\numberline {2.3.2}RPC Invocation Semantics Under Failures}{11}{subsection.2.3.2}%
-\contentsline {section}{\numberline {2.4}Remote Method Invocation (RMI)}{12}{section.2.4}%
-\contentsline {subsection}{\numberline {2.4.1}RMI Architecture \& Distributed Garbage Collection}{12}{subsection.2.4.1}%
-\contentsline {section}{\numberline {2.5}Wire Encoding Internals, Varints \& Reactor Concurrency}{12}{section.2.5}%
-\contentsline {subsection}{\numberline {2.5.1}Comparing Data Marshalling Formats (XDR, CDR, Protobuf, JSON)}{12}{subsection.2.5.1}%
-\contentsline {subsection}{\numberline {2.5.2}Practical Server Engineering: TCP vs.\ UDP Thread Architectures}{13}{subsection.2.5.2}%
-\contentsline {subsection}{\numberline {2.5.3}Non-Blocking I/O (\texttt {select}/\texttt {epoll}) \& At-Most-Once RRA Duplicate Table}{14}{subsection.2.5.3}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{14}{subsection.2.5.3}%
-\contentsline {chapter}{\numberline {3}Distributed File Systems \& Resource Management}{15}{chapter.3}%
-\contentsline {section}{\numberline {3.1}DFS Architectural Components \& Design Trade-Offs}{15}{section.3.1}%
-\contentsline {subsection}{\numberline {3.1.1}Stateless vs.\ Stateful Servers \& Cache Consistency}{15}{subsection.3.1.1}%
-\contentsline {section}{\numberline {3.2}Case Study 1: Sun Network File System (NFSv3 \& NFSv4)}{16}{section.3.2}%
-\contentsline {section}{\numberline {3.3}Case Study 2: Andrew File System (AFS)}{16}{section.3.3}%
-\contentsline {section}{\numberline {3.4}Case Study 3: Hadoop Distributed File System (HDFS)}{17}{section.3.4}%
-\contentsline {section}{\numberline {3.5}Distributed Resource Management (Scheduling, Load Balancing \& DSM)}{17}{section.3.5}%
-\contentsline {subsection}{\numberline {3.5.1}Distributed Scheduling \& Dynamic Load Balancing}{17}{subsection.3.5.1}%
-\contentsline {subsection}{\numberline {3.5.2}Distributed Shared Memory (DSM)}{18}{subsection.3.5.2}%
-\contentsline {section}{\numberline {3.6}Deep Dive: HDFS Crash Recovery, AFS Callbacks \& DSM Consistency}{18}{section.3.6}%
-\contentsline {subsection}{\numberline {3.6.1}HDFS NameNode Startup, Checkpointing \& High Availability}{18}{subsection.3.6.1}%
-\contentsline {subsection}{\numberline {3.6.2}Sequential vs.\ Release Consistency in Distributed Shared Memory}{19}{subsection.3.6.2}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{19}{Item.40}%
-\contentsline {chapter}{\numberline {4}Physical Time, NTP, Logical Clocks \& Vector Clocks}{21}{chapter.4}%
-\contentsline {section}{\numberline {4.1}Physical Clocks, Drift Rate \& Skew Bounds}{21}{section.4.1}%
-\contentsline {section}{\numberline {4.2}Internal vs.\ External Physical Clock Synchronization}{21}{section.4.2}%
-\contentsline {subsection}{\numberline {4.2.1}Cristian's Algorithm (External Passive Time Server)}{22}{subsection.4.2.1}%
-\contentsline {subsection}{\numberline {4.2.2}The Berkeley Algorithm (Internal Active Time Daemon)}{22}{subsection.4.2.2}%
-\contentsline {section}{\numberline {4.3}Network Time Protocol (NTP)}{22}{section.4.3}%
-\contentsline {section}{\numberline {4.4}Logical Clocks (Lamport's Happened-Before Relation)}{23}{section.4.4}%
-\contentsline {section}{\numberline {4.5}Vector Clocks (Mattern--Fidge Isomorphism)}{23}{section.4.5}%
-\contentsline {subsection}{\numberline {4.5.1}Compression Techniques (Singhal--Kshemkalyani Differential Vector Clocks)}{24}{subsection.4.5.1}%
-\contentsline {subsection}{\numberline {4.5.2}Matrix Clocks (Higher-Order Causal Knowledge)}{24}{subsection.4.5.2}%
-\contentsline {section}{\numberline {4.6}Side-by-Side Comparison Trace: Scalar vs.\ Vector Clocks}{25}{section.4.6}%
-\contentsline {section}{\numberline {4.7}Worked Physical-Time Resynchronization \& Slewing Mechanics}{25}{section.4.7}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{26}{figure.4.3}%
-\contentsline {chapter}{\numberline {5}Causal Message Ordering, Termination Detection \& Leader Election}{27}{chapter.5}%
-\contentsline {section}{\numberline {5.1}Consistent Global States (Chandy--Lamport Snapshot Intuition)}{27}{section.5.1}%
-\contentsline {section}{\numberline {5.2}Causally Ordered Broadcast (BSS) \& Unicast (SES)}{27}{section.5.2}%
-\contentsline {subsection}{\numberline {5.2.1}Birman--Schiper--Stephenson (BSS) Broadcast Protocol}{27}{subsection.5.2.1}%
-\contentsline {subsection}{\numberline {5.2.2}Schiper--Eggli--Sandoz (SES) Causally Ordered Unicast Protocol}{28}{subsection.5.2.2}%
-\contentsline {section}{\numberline {5.3}Termination Detection Algorithms}{28}{section.5.3}%
-\contentsline {subsection}{\numberline {5.3.1}Ring-Based Termination Detection (Dijkstra--Feijen--van Gasteren)}{28}{subsection.5.3.1}%
-\contentsline {subsection}{\numberline {5.3.2}Dijkstra--Scholten Algorithm (Diffusing Computation Spanning Tree)}{29}{subsection.5.3.2}%
-\contentsline {section}{\numberline {5.4}Leader Election Algorithms}{29}{section.5.4}%
-\contentsline {subsection}{\numberline {5.4.1}Ring-Based Election (Chang--Roberts Algorithm)}{29}{subsection.5.4.1}%
-\contentsline {subsection}{\numberline {5.4.2}Franklin's Bidirectional Ring Election ($O(N \log N)$ Worst Case)}{30}{subsection.5.4.2}%
-\contentsline {subsection}{\numberline {5.4.3}Garcia-Molina's Bully Algorithm}{30}{subsection.5.4.3}%
-\contentsline {section}{\numberline {5.5}Detailed Traces: Chandy--Lamport Snapshot \& Bully Crash Recovery}{30}{section.5.5}%
-\contentsline {subsection}{\numberline {5.5.1}Bully Election Crash \& Recovery Sequence vs.\ Ring Trace}{31}{subsection.5.5.1}%
-\contentsline {section}{\numberline {5.6}BSS Broadcast Buffering Trace \& Ring Election Comparison}{32}{section.5.6}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{32}{Item.72}%
-\contentsline {chapter}{\numberline {6}Distributed Mutual Exclusion Algorithms}{33}{chapter.6}%
-\contentsline {section}{\numberline {6.1}Requirements, Metrics \& Algorithm Taxonomy}{33}{section.6.1}%
-\contentsline {section}{\numberline {6.2}Permission-Based (Non-Token) Algorithms}{33}{section.6.2}%
-\contentsline {subsection}{\numberline {6.2.1}Lamport's Algorithm ($3(N-1)$ Messages)}{34}{subsection.6.2.1}%
-\contentsline {subsection}{\numberline {6.2.2}Ricart--Agarwala Algorithm ($2(N-1)$ Messages --- Eliminating \texttt {RELEASE})}{34}{subsection.6.2.2}%
-\contentsline {subsection}{\numberline {6.2.3}Maekawa's Quorum-Based Algorithm ($3\sqrt {N}$ to $5\sqrt {N}$ Messages)}{35}{subsection.6.2.3}%
-\contentsline {section}{\numberline {6.3}Token-Based Algorithms}{35}{section.6.3}%
-\contentsline {subsection}{\numberline {6.3.1}Suzuki--Kasami Broadcast Algorithm ($0$ or $N$ Messages --- Lab 6)}{35}{subsection.6.3.1}%
-\contentsline {subsection}{\numberline {6.3.2}Raymond's Tree-Based Algorithm ($O(\log N)$ Average Messages)}{36}{subsection.6.3.2}%
-\contentsline {section}{\numberline {6.4}Comprehensive Comparison \& Scalability Analysis}{36}{section.6.4}%
-\contentsline {section}{\numberline {6.5}Detailed Load-Condition Behavior \& Multi-Node Traces}{38}{section.6.5}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{39}{Item.97}%
-\contentsline {chapter}{\numberline {7}Distributed Deadlock Detection \& Recovery}{40}{chapter.7}%
-\contentsline {section}{\numberline {7.1}Wait-For Graphs: Resource vs.\ Communication Deadlocks}{40}{section.7.1}%
-\contentsline {section}{\numberline {7.2}Centralized Deadlock Detection (Ho--Ramamoorthy)}{41}{section.7.2}%
-\contentsline {section}{\numberline {7.3}Distributed Edge-Chasing (Chandy--Misra--Haas)}{41}{section.7.3}%
-\contentsline {subsection}{\numberline {7.3.1}CMH Algorithm for the AND (Resource) Model}{41}{subsection.7.3.1}%
-\contentsline {subsection}{\numberline {7.3.2}CMH Edge-Chasing for the OR (Communication) Model}{42}{subsection.7.3.2}%
-\contentsline {section}{\numberline {7.4}Distributed Path-Pushing (Obermarck's Algorithm)}{42}{section.7.4}%
-\contentsline {section}{\numberline {7.5}Hierarchical Deadlock Detection \& Deadlock Recovery}{43}{section.7.5}%
-\contentsline {subsection}{\numberline {7.5.1}Hierarchical Controllers (Menasce--Muntz / Ho--Ramamoorthy)}{43}{subsection.7.5.1}%
-\contentsline {subsection}{\numberline {7.5.2}Deadlock Recovery Mechanisms}{43}{subsection.7.5.2}%
-\contentsline {section}{\numberline {7.6}Hierarchical Tree Topology \& Comprehensive Comparison}{43}{section.7.6}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{45}{table.7.2}%
-\contentsline {chapter}{\numberline {8}Fault Tolerance: 2PC, 3PC, Atomic Broadcast \& Voting}{46}{chapter.8}%
-\contentsline {section}{\numberline {8.1}Fault--Error--Failure Chain \& Replication Models}{46}{section.8.1}%
-\contentsline {section}{\numberline {8.2}Two-Phase Commit Protocol (2PC)}{46}{section.8.2}%
-\contentsline {section}{\numberline {8.3}Non-Blocking Three-Phase Commit (3PC)}{47}{section.8.3}%
-\contentsline {section}{\numberline {8.4}Birman--Joseph Atomic Broadcast Protocol (ABCAST)}{48}{section.8.4}%
-\contentsline {section}{\numberline {8.5}Voting Techniques for Fault Tolerance (Static \& Dynamic Quorums)}{48}{section.8.5}%
-\contentsline {subsection}{\numberline {8.5.1}Gifford's Weighted Static Voting Protocol}{49}{subsection.8.5.1}%
-\contentsline {subsection}{\numberline {8.5.2}Dynamic Voting (Surviving Cascading Partitions)}{49}{subsection.8.5.2}%
-\contentsline {subsection}{\numberline {8.5.3}3PC Backup Coordinator Decision Matrix vs.\ 2PC}{49}{subsection.8.5.3}%
-\contentsline {section}{\numberline {8.6}Birman--Joseph ABCAST Two-Phase Timeline \& Holdback State Table}{50}{section.8.6}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{50}{figure.8.3}%
-\contentsline {chapter}{\numberline {9}Fault Recovery, Undo--Redo Logs \& Distributed Checkpointing}{52}{chapter.9}%
-\contentsline {section}{\numberline {9.1}Forward vs.\ Backward Error Recovery}{52}{section.9.1}%
-\contentsline {section}{\numberline {9.2}Stable Storage, Global Cuts \& Message Anomalies}{52}{section.9.2}%
-\contentsline {section}{\numberline {9.3}Undo--Redo Logs \& Message Logging Protocols}{53}{section.9.3}%
-\contentsline {subsection}{\numberline {9.3.1}Log-Based Rollback Recovery in Message-Passing Systems}{53}{subsection.9.3.1}%
-\contentsline {section}{\numberline {9.4}Uncoordinated vs.\ Coordinated Checkpointing Algorithms}{53}{section.9.4}%
-\contentsline {subsection}{\numberline {9.4.1}Uncoordinated (Independent) Checkpointing}{53}{subsection.9.4.1}%
-\contentsline {subsection}{\numberline {9.4.2}Coordinated Checkpointing (Koo--Toueg Blocking \& Non-Blocking)}{54}{subsection.9.4.2}%
-\contentsline {subsection}{\numberline {9.4.3}Communication-Induced Checkpointing (CIC)}{54}{subsection.9.4.3}%
-\contentsline {section}{\numberline {9.5}Stable Storage Implementation \& Checkpointing Worked Trace}{55}{section.9.5}%
-\contentsline {section}{\numberline {9.6}Garbage Collection of Obsolete Checkpoints \& Recovery Line Tracking}{55}{section.9.6}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{56}{section.9.6}%
-\contentsline {chapter}{\numberline {10}Agreement Protocols: Byzantine Generals (Oral \& Signed)}{57}{chapter.10}%
-\contentsline {section}{\numberline {10.1}The Byzantine Generals Problem \& Consensus Conditions}{57}{section.10.1}%
-\contentsline {section}{\numberline {10.2}Why Three Generals Cannot Tolerate One Traitor (Oral Proof)}{57}{section.10.2}%
-\contentsline {section}{\numberline {10.3}Lamport--Shostak--Pease Oral Messages Algorithm ($\text {OM}(m)$)}{58}{section.10.3}%
-\contentsline {section}{\numberline {10.4}Agreement Using Signed Messages ($\text {SM}(m)$ for $N \ge m + 2$)}{59}{section.10.4}%
-\contentsline {section}{\numberline {10.5}Formal Inductive Proof of $\text {OM}(m)$ \& Bridge to Modern PBFT}{59}{section.10.5}%
-\contentsline {subsection}{\numberline {10.5.1}Modern Evolution: Practical Byzantine Fault Tolerance (PBFT)}{60}{subsection.10.5.1}%
-\contentsline {section}{End-of-Chapter Practice Exercises}{61}{Item.161}%
-\contentsline {chapter}{\numberline {A}Master Reference Sheets, Complexity Matrices \& API Guide}{62}{appendix.A}%
-\contentsline {section}{\numberline {A.1}Master Quantitative Formulas Across CSL519}{62}{section.A.1}%
-\contentsline {section}{\numberline {A.2}Comprehensive Algorithm Taxonomy \& Delivery Conditions}{62}{section.A.2}%
-\contentsline {section}{\numberline {A.3}POSIX C Systems \& Synchronization API Cheat Sheet (Labs 1--6)}{64}{section.A.3}%
-\contentsline {section}{\numberline {A.4}Exam Pseudocode Quick-Reference Cards}{64}{section.A.4}%
-\contentsline {chapter}{\numberline {B}Laboratory Manual: Complete POSIX C Implementations (Labs 1--6)}{66}{appendix.B}%
-\contentsline {section}{\numberline {B.1}Lab 1: Readers--Writers Problem (Variant I --- Reader Priority)}{66}{section.B.1}%
-\contentsline {section}{\numberline {B.2}Lab 2: Producer--Consumer Problem with POSIX Semaphores}{67}{section.B.2}%
-\contentsline {section}{\numberline {B.3}Lab 3: Multi-Threaded TCP File Server (Offset \& Count Protocol)}{68}{section.B.3}%
-\contentsline {section}{\numberline {B.4}Lab 4: Block-Oriented 1\,KB UDP File Server \& Client}{70}{section.B.4}%
-\contentsline {section}{\numberline {B.5}Lab 5: Ricart--Agarwala Non-Token Mutual Exclusion (OS Processes)}{71}{section.B.5}%
-\contentsline {section}{\numberline {B.6}Lab 6: Suzuki--Kasami Token Mutex (Two Threads per Node)}{73}{section.B.6}%
-\contentsline {section}{\numberline {B.7}Lab 4 Companion UDP Client (\texttt {lab4\_udp\_client.c})}{75}{section.B.7}%
-\contentsline {section}{\numberline {B.8}Expected Runtime Verification Transcripts (Labs 1--6)}{76}{section.B.8}%
-\contentsline {section}{\numberline {B.9}Laboratory Deadlock Proofs \& Viva Voce Reference Guide (Labs 1--6)}{76}{section.B.9}%
-\contentsline {chapter}{\numberline {C}Comprehensive Problem Bank, Exercise Solutions \& Mock Exams}{78}{appendix.C}%
-\contentsline {section}{\numberline {C.1}Comprehensive Worked Problem Bank (20 Problems Spanning CO1--CO4)}{78}{section.C.1}%
-\contentsline {section}{\numberline {C.2}Answer Key to End-of-Chapter Practice Exercises (Chapters 1--10)}{81}{section.C.2}%
-\contentsline {section}{\numberline {C.3}20-Question Quick Revision Quiz}{82}{section.C.3}%
-\contentsline {section}{\numberline {C.4}Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{83}{section.C.4}%
-\contentsline {subsection}{\numberline {C.4.1}Mock Mid-Semester Examination (CO1 60\%, CO2 40\% --- Max Marks: 30, 90 Mins)}{83}{subsection.C.4.1}%
-\contentsline {subsection}{\numberline {C.4.2}Mock End-Semester Examination (CO1--CO4 --- Max Marks: 60, 3 Hours)}{83}{subsection.C.4.2}%
-\contentsline {section}{\numberline {C.5}Additional Advanced Worked Problems (Problems 21--30)}{84}{section.C.5}%
-\contentsline {section}{\numberline {C.6}Detailed Step-by-Step Model Solutions for Mock Exams}{85}{section.C.6}%
-\contentsline {subsection}{\numberline {C.6.1}Complete Model Solutions: Mock Mid-Semester Examination}{85}{subsection.C.6.1}%
-\contentsline {subsection}{\numberline {C.6.2}Complete Model Solutions: Mock End-Semester Examination}{86}{subsection.C.6.2}%
-\contentsline {chapter}{\numberline {D}End-to-End Systems Case Studies \& Textbook Synthesis}{87}{appendix.D}%
-\contentsline {section}{\numberline {D.1}Case Study 1: Fault-Tolerant Distributed Banking \& Coordination Service}{87}{section.D.1}%
-\contentsline {section}{\numberline {D.2}Case Study 2: Distributed Storage Engine Selection Matrix (NFS vs.\ AFS vs.\ HDFS)}{87}{section.D.2}%
-\contentsline {section}{\numberline {D.3}Case Study 3: Selecting Byzantine-Resilient Agreement Protocols}{87}{section.D.3}%
-\contentsline {section}{\numberline {D.4}Syllabus-to-Textbooks Cross-Reference Matrix}{88}{section.D.4}%
-\contentsline {section}{\numberline {D.5}Case Study 4: Cloud Event-Streaming \& Checkpoint Pipeline Architecture}{90}{section.D.5}%
-\contentsline {section}{\numberline {D.6}Comprehensive CSL519 Technical Glossary (Key Terms A--Z)}{90}{section.D.6}%
-\contentsline {section}{\numberline {D.7}Case Study 5: End-to-End Distributed Lock Service \& Fencing Tokens}{92}{section.D.7}%
-\contentsline {section}{\numberline {D.8}Master Fault-Tolerance \& Protocol Selection Matrix (Modules 1--10)}{92}{section.D.8}%
+\contentsline {section}{\numberline {1.8}FLP Impossibility Proof Architecture: Bivalent Executions \& Commutation}{8}{section.1.8}%
+\contentsline {subsection}{\numberline {1.8.1}Circumventing FLP in Production: Randomization vs.\ Partial Synchrony}{9}{subsection.1.8.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{9}{Item.18}%
+\contentsline {chapter}{\numberline {2}Inter-Process Communication: Sockets, RPC \& RMI}{11}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Communication Taxonomy \& External Data Representation}{11}{section.2.1}%
+\contentsline {section}{\numberline {2.2}Socket Programming: Connection-Oriented vs.\ Connectionless}{11}{section.2.2}%
+\contentsline {subsection}{\numberline {2.2.1}Server Concurrency Models (Connecting Lab 3 \& Lab 4)}{11}{subsection.2.2.1}%
+\contentsline {section}{\numberline {2.3}Remote Procedure Calls (RPC)}{13}{section.2.3}%
+\contentsline {subsection}{\numberline {2.3.1}Parameter Passing Challenges}{13}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {2.3.2}RPC Invocation Semantics Under Failures}{13}{subsection.2.3.2}%
+\contentsline {section}{\numberline {2.4}Remote Method Invocation (RMI)}{14}{section.2.4}%
+\contentsline {subsection}{\numberline {2.4.1}RMI Architecture \& Distributed Garbage Collection}{14}{subsection.2.4.1}%
+\contentsline {section}{\numberline {2.5}Wire Encoding Internals, Varints \& Reactor Concurrency}{14}{section.2.5}%
+\contentsline {subsection}{\numberline {2.5.1}Comparing Data Marshalling Formats (XDR, CDR, Protobuf, JSON)}{14}{subsection.2.5.1}%
+\contentsline {subsection}{\numberline {2.5.2}Practical Server Engineering: TCP vs.\ UDP Thread Architectures}{15}{subsection.2.5.2}%
+\contentsline {subsection}{\numberline {2.5.3}Non-Blocking I/O (\texttt {select}/\texttt {epoll}) \& At-Most-Once RRA Duplicate Table}{16}{subsection.2.5.3}%
+\contentsline {section}{\numberline {2.6}Modern RPC Transport: gRPC Over HTTP/2 Framing \& Flow Control}{16}{section.2.6}%
+\contentsline {subsection}{\numberline {2.6.1}gRPC Wire Frame Format \& End-to-End Idempotency Matrix}{17}{subsection.2.6.1}%
+\contentsline {subsection}{\numberline {2.6.2}Comparing Classic ONC RPC, Java RMI, and Modern gRPC}{17}{subsection.2.6.2}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{18}{table.2.6}%
+\contentsline {chapter}{\numberline {3}Distributed File Systems \& Resource Management}{19}{chapter.3}%
+\contentsline {section}{\numberline {3.1}DFS Architectural Components \& Design Trade-Offs}{19}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}Stateless vs.\ Stateful Servers \& Cache Consistency}{19}{subsection.3.1.1}%
+\contentsline {section}{\numberline {3.2}Case Study 1: Sun Network File System (NFSv3 \& NFSv4)}{20}{section.3.2}%
+\contentsline {section}{\numberline {3.3}Case Study 2: Andrew File System (AFS)}{20}{section.3.3}%
+\contentsline {section}{\numberline {3.4}Case Study 3: Hadoop Distributed File System (HDFS)}{21}{section.3.4}%
+\contentsline {section}{\numberline {3.5}Distributed Resource Management (Scheduling, Load Balancing \& DSM)}{21}{section.3.5}%
+\contentsline {subsection}{\numberline {3.5.1}Distributed Scheduling \& Dynamic Load Balancing}{21}{subsection.3.5.1}%
+\contentsline {subsection}{\numberline {3.5.2}Distributed Shared Memory (DSM)}{22}{subsection.3.5.2}%
+\contentsline {section}{\numberline {3.6}Deep Dive: HDFS Crash Recovery, AFS Callbacks \& DSM Consistency}{22}{section.3.6}%
+\contentsline {subsection}{\numberline {3.6.1}HDFS NameNode Startup, Checkpointing \& High Availability}{22}{subsection.3.6.1}%
+\contentsline {subsection}{\numberline {3.6.2}Sequential vs.\ Release Consistency in Distributed Shared Memory}{23}{subsection.3.6.2}%
+\contentsline {section}{\numberline {3.7}Modern DFS Placement \& Storage Efficiency: Ceph CRUSH \& HDFS Erasure Coding}{23}{section.3.7}%
+\contentsline {subsection}{\numberline {3.7.1}HDFS Erasure Coding: $\text {RS}(6,3)$ vs.\ $3\times $ Replication}{24}{subsection.3.7.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{24}{figure.3.4}%
+\contentsline {chapter}{\numberline {4}Physical Time, NTP, Logical Clocks \& Vector Clocks}{26}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Physical Clocks, Drift Rate \& Skew Bounds}{26}{section.4.1}%
+\contentsline {section}{\numberline {4.2}Internal vs.\ External Physical Clock Synchronization}{26}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Cristian's Algorithm (External Passive Time Server)}{27}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}The Berkeley Algorithm (Internal Active Time Daemon)}{27}{subsection.4.2.2}%
+\contentsline {section}{\numberline {4.3}Network Time Protocol (NTP)}{27}{section.4.3}%
+\contentsline {section}{\numberline {4.4}Logical Clocks (Lamport's Happened-Before Relation)}{28}{section.4.4}%
+\contentsline {section}{\numberline {4.5}Vector Clocks (Mattern--Fidge Isomorphism)}{28}{section.4.5}%
+\contentsline {subsection}{\numberline {4.5.1}Compression Techniques (Singhal--Kshemkalyani Differential Vector Clocks)}{29}{subsection.4.5.1}%
+\contentsline {subsection}{\numberline {4.5.2}Matrix Clocks (Higher-Order Causal Knowledge)}{29}{subsection.4.5.2}%
+\contentsline {section}{\numberline {4.6}Side-by-Side Comparison Trace: Scalar vs.\ Vector Clocks}{30}{section.4.6}%
+\contentsline {section}{\numberline {4.7}Worked Physical-Time Resynchronization \& Slewing Mechanics}{30}{section.4.7}%
+\contentsline {section}{\numberline {4.8}NTP Marzullo Intersection \& Precision Time Protocol (IEEE 1588 PTP)}{31}{section.4.8}%
+\contentsline {subsection}{\numberline {4.8.1}IEEE 1588 Precision Time Protocol (PTP): Sub-Microsecond Hardware Clocks}{32}{subsection.4.8.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{32}{figure.4.4}%
+\contentsline {chapter}{\numberline {5}Causal Message Ordering, Termination Detection \& Leader Election}{33}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Consistent Global States (Chandy--Lamport Snapshot Intuition)}{33}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Causally Ordered Broadcast (BSS) \& Unicast (SES)}{33}{section.5.2}%
+\contentsline {subsection}{\numberline {5.2.1}Birman--Schiper--Stephenson (BSS) Broadcast Protocol}{33}{subsection.5.2.1}%
+\contentsline {subsection}{\numberline {5.2.2}Schiper--Eggli--Sandoz (SES) Causally Ordered Unicast Protocol}{34}{subsection.5.2.2}%
+\contentsline {section}{\numberline {5.3}Termination Detection Algorithms}{34}{section.5.3}%
+\contentsline {subsection}{\numberline {5.3.1}Ring-Based Termination Detection (Dijkstra--Feijen--van Gasteren)}{34}{subsection.5.3.1}%
+\contentsline {subsection}{\numberline {5.3.2}Dijkstra--Scholten Algorithm (Diffusing Computation Spanning Tree)}{35}{subsection.5.3.2}%
+\contentsline {section}{\numberline {5.4}Leader Election Algorithms}{35}{section.5.4}%
+\contentsline {subsection}{\numberline {5.4.1}Ring-Based Election (Chang--Roberts Algorithm)}{35}{subsection.5.4.1}%
+\contentsline {subsection}{\numberline {5.4.2}Franklin's Bidirectional Ring Election ($O(N \log N)$ Worst Case)}{36}{subsection.5.4.2}%
+\contentsline {subsection}{\numberline {5.4.3}Garcia-Molina's Bully Algorithm}{36}{subsection.5.4.3}%
+\contentsline {section}{\numberline {5.5}Detailed Traces: Chandy--Lamport Snapshot \& Bully Crash Recovery}{36}{section.5.5}%
+\contentsline {subsection}{\numberline {5.5.1}Bully Election Crash \& Recovery Sequence vs.\ Ring Trace}{37}{subsection.5.5.1}%
+\contentsline {section}{\numberline {5.6}BSS Broadcast Buffering Trace \& Ring Election Comparison}{38}{section.5.6}%
+\contentsline {section}{\numberline {5.7}Detailed Chandy--Lamport 3-Process Snapshot \& SES Matrix Trace}{38}{section.5.7}%
+\contentsline {subsection}{\numberline {5.7.1}Comparing BSS vs.\ SES Payload Overhead and Pruning}{39}{subsection.5.7.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{39}{subsection.5.7.1}%
+\contentsline {chapter}{\numberline {6}Distributed Mutual Exclusion Algorithms}{40}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Requirements, Metrics \& Algorithm Taxonomy}{40}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Permission-Based (Non-Token) Algorithms}{40}{section.6.2}%
+\contentsline {subsection}{\numberline {6.2.1}Lamport's Algorithm ($3(N-1)$ Messages)}{41}{subsection.6.2.1}%
+\contentsline {subsection}{\numberline {6.2.2}Ricart--Agarwala Algorithm ($2(N-1)$ Messages --- Eliminating \texttt {RELEASE})}{41}{subsection.6.2.2}%
+\contentsline {subsection}{\numberline {6.2.3}Maekawa's Quorum-Based Algorithm ($3\sqrt {N}$ to $5\sqrt {N}$ Messages)}{42}{subsection.6.2.3}%
+\contentsline {section}{\numberline {6.3}Token-Based Algorithms}{42}{section.6.3}%
+\contentsline {subsection}{\numberline {6.3.1}Suzuki--Kasami Broadcast Algorithm ($0$ or $N$ Messages --- Lab 6)}{42}{subsection.6.3.1}%
+\contentsline {subsection}{\numberline {6.3.2}Raymond's Tree-Based Algorithm ($O(\log N)$ Average Messages)}{43}{subsection.6.3.2}%
+\contentsline {section}{\numberline {6.4}Comprehensive Comparison \& Scalability Analysis}{43}{section.6.4}%
+\contentsline {section}{\numberline {6.5}Detailed Load-Condition Behavior \& Multi-Node Traces}{45}{section.6.5}%
+\contentsline {section}{\numberline {6.6}Maekawa Projective Quorum Geometry \& Raymond Tree Reversal Trace}{46}{section.6.6}%
+\contentsline {subsection}{\numberline {6.6.1}Raymond's Tree-Based Token Pointer Reversal Trace}{46}{subsection.6.6.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{47}{figure.6.4}%
+\contentsline {chapter}{\numberline {7}Distributed Deadlock Detection \& Recovery}{48}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Wait-For Graphs: Resource vs.\ Communication Deadlocks}{48}{section.7.1}%
+\contentsline {section}{\numberline {7.2}Centralized Deadlock Detection (Ho--Ramamoorthy)}{49}{section.7.2}%
+\contentsline {section}{\numberline {7.3}Distributed Edge-Chasing (Chandy--Misra--Haas)}{49}{section.7.3}%
+\contentsline {subsection}{\numberline {7.3.1}CMH Algorithm for the AND (Resource) Model}{49}{subsection.7.3.1}%
+\contentsline {subsection}{\numberline {7.3.2}CMH Edge-Chasing for the OR (Communication) Model}{50}{subsection.7.3.2}%
+\contentsline {section}{\numberline {7.4}Distributed Path-Pushing (Obermarck's Algorithm)}{50}{section.7.4}%
+\contentsline {section}{\numberline {7.5}Hierarchical Deadlock Detection \& Deadlock Recovery}{51}{section.7.5}%
+\contentsline {subsection}{\numberline {7.5.1}Hierarchical Controllers (Menasce--Muntz / Ho--Ramamoorthy)}{51}{subsection.7.5.1}%
+\contentsline {subsection}{\numberline {7.5.2}Deadlock Recovery Mechanisms}{51}{subsection.7.5.2}%
+\contentsline {section}{\numberline {7.6}Hierarchical Tree Topology \& Comprehensive Comparison}{51}{section.7.6}%
+\contentsline {section}{\numberline {7.7}Phantom Deadlocks vs.\ CMH Probe Safety Analysis}{53}{section.7.7}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{54}{Item.147}%
+\contentsline {chapter}{\numberline {8}Fault Tolerance: 2PC, 3PC, Atomic Broadcast \& Voting}{55}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Fault--Error--Failure Chain \& Replication Models}{55}{section.8.1}%
+\contentsline {section}{\numberline {8.2}Two-Phase Commit Protocol (2PC)}{55}{section.8.2}%
+\contentsline {section}{\numberline {8.3}Non-Blocking Three-Phase Commit (3PC)}{56}{section.8.3}%
+\contentsline {section}{\numberline {8.4}Birman--Joseph Atomic Broadcast Protocol (ABCAST)}{57}{section.8.4}%
+\contentsline {section}{\numberline {8.5}Voting Techniques for Fault Tolerance (Static \& Dynamic Quorums)}{57}{section.8.5}%
+\contentsline {subsection}{\numberline {8.5.1}Gifford's Weighted Static Voting Protocol}{58}{subsection.8.5.1}%
+\contentsline {subsection}{\numberline {8.5.2}Dynamic Voting (Surviving Cascading Partitions)}{58}{subsection.8.5.2}%
+\contentsline {subsection}{\numberline {8.5.3}3PC Backup Coordinator Decision Matrix vs.\ 2PC}{58}{subsection.8.5.3}%
+\contentsline {section}{\numberline {8.6}Birman--Joseph ABCAST Two-Phase Timeline \& Holdback State Table}{59}{section.8.6}%
+\contentsline {section}{\numberline {8.7}3PC Partition Split-Brain Proof \& Detailed ABCAST Queue Trace}{59}{section.8.7}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{60}{Item.166}%
+\contentsline {chapter}{\numberline {9}Fault Recovery, Undo--Redo Logs \& Distributed Checkpointing}{61}{chapter.9}%
+\contentsline {section}{\numberline {9.1}Forward vs.\ Backward Error Recovery}{61}{section.9.1}%
+\contentsline {section}{\numberline {9.2}Stable Storage, Global Cuts \& Message Anomalies}{61}{section.9.2}%
+\contentsline {section}{\numberline {9.3}Undo--Redo Logs \& Message Logging Protocols}{62}{section.9.3}%
+\contentsline {subsection}{\numberline {9.3.1}Log-Based Rollback Recovery in Message-Passing Systems}{62}{subsection.9.3.1}%
+\contentsline {section}{\numberline {9.4}Uncoordinated vs.\ Coordinated Checkpointing Algorithms}{62}{section.9.4}%
+\contentsline {subsection}{\numberline {9.4.1}Uncoordinated (Independent) Checkpointing}{62}{subsection.9.4.1}%
+\contentsline {subsection}{\numberline {9.4.2}Coordinated Checkpointing (Koo--Toueg Blocking \& Non-Blocking)}{63}{subsection.9.4.2}%
+\contentsline {subsection}{\numberline {9.4.3}Communication-Induced Checkpointing (CIC)}{63}{subsection.9.4.3}%
+\contentsline {section}{\numberline {9.5}Stable Storage Implementation \& Checkpointing Worked Trace}{64}{section.9.5}%
+\contentsline {section}{\numberline {9.6}Garbage Collection of Obsolete Checkpoints \& Recovery Line Tracking}{64}{section.9.6}%
+\contentsline {section}{\numberline {9.7}Juang--Venkatesan Asynchronous Checkpointing \& Rollback Recovery}{65}{section.9.7}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{65}{table.9.3}%
+\contentsline {chapter}{\numberline {10}Agreement Protocols: Byzantine Generals (Oral \& Signed)}{67}{chapter.10}%
+\contentsline {section}{\numberline {10.1}The Byzantine Generals Problem \& Consensus Conditions}{67}{section.10.1}%
+\contentsline {section}{\numberline {10.2}Why Three Generals Cannot Tolerate One Traitor (Oral Proof)}{67}{section.10.2}%
+\contentsline {section}{\numberline {10.3}Lamport--Shostak--Pease Oral Messages Algorithm ($\text {OM}(m)$)}{68}{section.10.3}%
+\contentsline {section}{\numberline {10.4}Agreement Using Signed Messages ($\text {SM}(m)$ for $N \ge m + 2$)}{69}{section.10.4}%
+\contentsline {section}{\numberline {10.5}Formal Inductive Proof of $\text {OM}(m)$ \& Bridge to Modern PBFT}{69}{section.10.5}%
+\contentsline {subsection}{\numberline {10.5.1}Modern Evolution: Practical Byzantine Fault Tolerance (PBFT)}{70}{subsection.10.5.1}%
+\contentsline {section}{\numberline {10.6}Complete $N = 4$ Trace Tables for $\text {OM}(1)$ and $\text {SM}(1)$}{71}{section.10.6}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{72}{table.10.2}%
+\contentsline {chapter}{\numberline {11}CAP Theorem, PACELC \& Distributed Consistency Models}{73}{chapter.11}%
+\contentsline {section}{\numberline {11.1}The CAP Theorem \& Gilbert--Lynch Formal Proof}{73}{section.11.1}%
+\contentsline {section}{\numberline {11.2}The PACELC Theorem: Latency vs.\ Consistency Without Partitions}{74}{section.11.2}%
+\contentsline {section}{\numberline {11.3}Hierarchy of Consistency Models: Formal Definitions \& Traces}{74}{section.11.3}%
+\contentsline {section}{\numberline {11.4}Client-Centric Session Guarantees}{76}{section.11.4}%
+\contentsline {section}{\numberline {11.5}Formal Operational Specification \& Herlihy--Wing History Verification}{76}{section.11.5}%
+\contentsline {subsection}{\numberline {11.5.1}Why Locality (Composability) Matters for Modular Sharding}{77}{subsection.11.5.1}%
+\contentsline {section}{\numberline {11.6}Transaction Isolation vs.\ Distributed Consistency (Adya Taxonomy)}{77}{section.11.6}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{78}{Item.219}%
+\contentsline {chapter}{\numberline {12}Consensus in Practice: Single-Decree Paxos, Multi-Paxos \& EPaxos}{79}{chapter.12}%
+\contentsline {section}{\numberline {12.1}Single-Decree Paxos (The Synod Algorithm)}{79}{section.12.1}%
+\contentsline {section}{\numberline {12.2}Formal Safety Proof: Quorum Intersection \& Invariant P2c}{80}{section.12.2}%
+\contentsline {section}{\numberline {12.3}Dueling Proposers Livelock \& Multi-Paxos Optimization}{80}{section.12.3}%
+\contentsline {section}{\numberline {12.4}EPaxos: Leaderless Egalitarian Consensus \& Dependency Graphs}{81}{section.12.4}%
+\contentsline {section}{\numberline {12.5}Multi-Paxos Log Replication, Snapshots \& Flexible Paxos Quorums}{81}{section.12.5}%
+\contentsline {subsection}{\numberline {12.5.1}Log Compaction \& Pipelined Out-of-Order Commits}{82}{subsection.12.5.1}%
+\contentsline {section}{\numberline {12.6}Worked Multi-Proposer Paxos Ballot Trace \& EPaxos Conflict Graph}{82}{section.12.6}%
+\contentsline {subsection}{\numberline {12.6.1}EPaxos SCC Cycle Execution \& Dependency Pruning}{83}{subsection.12.6.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{83}{figure.12.3}%
+\contentsline {chapter}{\numberline {13}Raft Consensus Internals: Leader Election, Safety \& Linearizable Reads}{84}{chapter.13}%
+\contentsline {section}{\numberline {13.1}State Decomposition, Terms \& Leader Election}{84}{section.13.1}%
+\contentsline {section}{\numberline {13.2}Log Matching Property \& The Figure-8 Commit Hazard}{85}{section.13.2}%
+\contentsline {section}{\numberline {13.3}Cluster Membership Changes: Joint Consensus vs.\ Single-Server}{85}{section.13.3}%
+\contentsline {section}{\numberline {13.4}Linearizable Reads: ReadIndex \& Leader Leases}{86}{section.13.4}%
+\contentsline {section}{\numberline {13.5}Production Raft Hardening: Pre-Vote, CheckQuorum \& Snapshots}{86}{section.13.5}%
+\contentsline {subsection}{\numberline {13.5.1}CheckQuorum \& Log Compaction (\texttt {InstallSnapshot} RPC)}{87}{subsection.13.5.1}%
+\contentsline {section}{\numberline {13.6}Formal Proof Sketch of Raft Leader Completeness \& Joint Consensus Trace}{87}{section.13.6}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{88}{figure.13.2}%
+\contentsline {chapter}{\numberline {14}Practical Byzantine Consensus: PBFT, View-Change \& Linear HotStuff}{89}{chapter.14}%
+\contentsline {section}{\numberline {14.1}PBFT Quorum Math \& Normal-Case 3-Phase Commit}{89}{section.14.1}%
+\contentsline {section}{\numberline {14.2}View-Change Protocol, Garbage Collection \& Watermarks}{89}{section.14.2}%
+\contentsline {section}{\numberline {14.3}Scaling BFT to Hundreds of Validators: Tendermint \& Linear HotStuff}{90}{section.14.3}%
+\contentsline {section}{\numberline {14.4}Detailed PBFT View-Change Trace \& HotStuff 3-Chain Pipeline}{91}{section.14.4}%
+\contentsline {subsection}{\numberline {14.4.1}HotStuff Pipelined 3-Chain Commit Rule}{91}{subsection.14.4.1}%
+\contentsline {section}{\numberline {14.5}HotStuff Safety Locking Rule \& Byzantine Equivocation Detection}{92}{section.14.5}%
+\contentsline {subsection}{\numberline {14.5.1}Tendermint BFT Round Mechanics: Polka, Locking \& Nil-Votes}{92}{subsection.14.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{93}{Item.272}%
+\contentsline {chapter}{\numberline {15}Distributed Hash Tables: Consistent Hashing, Chord \& Kademlia}{94}{chapter.15}%
+\contentsline {section}{\numberline {15.1}Consistent Hashing \& Virtual Nodes (Vnodes)}{94}{section.15.1}%
+\contentsline {section}{\numberline {15.2}Chord DHT: Finger Tables \& $O(\log N)$ Routing Proof}{94}{section.15.2}%
+\contentsline {section}{\numberline {15.3}Kademlia DHT: XOR Distance Metric \& $k$-Buckets}{95}{section.15.3}%
+\contentsline {section}{\numberline {15.4}Chord Stabilization Under Churn \& DHT Taxonomy Comparison}{96}{section.15.4}%
+\contentsline {section}{\numberline {15.5}Worked Kademlia Iterative Lookup \& Sybil / Eclipse Mitigation}{96}{section.15.5}%
+\contentsline {subsection}{\numberline {15.5.1}Proximity Routing \& Server Selection Optimization}{97}{subsection.15.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{97}{subsection.15.5.1}%
+\contentsline {chapter}{\numberline {16}Conflict-Free Replicated Data Types (CRDTs) \& Strong Eventual Consistency}{98}{chapter.16}%
+\contentsline {section}{\numberline {16.1}Mathematical Foundation: Join-Semilattices}{98}{section.16.1}%
+\contentsline {subsection}{\numberline {16.1.1}State-Based (CvRDT) vs.\ Operation-Based (CmRDT) vs.\ Delta-State ($\delta $-CRDT)}{98}{subsection.16.1.1}%
+\contentsline {section}{\numberline {16.2}Canonical Counters \& Sets: G-Counter, PN-Counter, LWW \& OR-Set}{99}{section.16.2}%
+\contentsline {section}{\numberline {16.3}Collaborative Text CRDTs: RGA \& Sequence Ordering}{99}{section.16.3}%
+\contentsline {section}{\numberline {16.4}Delta-State CRDTs ($\delta $-CRDTs) \& Causal Stability Compaction}{100}{section.16.4}%
+\contentsline {subsection}{\numberline {16.4.1}OR-Set Optimization: Causal Contexts (Dotted Version Vectors)}{100}{subsection.16.4.1}%
+\contentsline {section}{\numberline {16.5}Composing Map CRDTs, RGA Worked Trace \& Garbage Collection}{101}{section.16.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{102}{table.16.2}%
+\contentsline {chapter}{\numberline {17}Gossip Protocols, Epidemic Membership \& Merkle Anti-Entropy}{103}{chapter.17}%
+\contentsline {section}{\numberline {17.1}Epidemic Dissemination: Push, Pull \& Push-Pull Bounds}{103}{section.17.1}%
+\contentsline {section}{\numberline {17.2}SWIM: Scalable Weakly-Consistent Infection-Style Membership}{103}{section.17.2}%
+\contentsline {section}{\numberline {17.3}Merkle Trees for Anti-Entropy Replica Synchronization}{104}{section.17.3}%
+\contentsline {section}{\numberline {17.4}Merkle Tree Diff Trace \& Gossip Dissemination Piggyback Buffer}{104}{section.17.4}%
+\contentsline {section}{\numberline {17.5}Plumtree (Epidemic Broadcast Trees) \& HyParView Partial Views}{105}{section.17.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{106}{figure.17.3}%
+\contentsline {chapter}{\numberline {18}Cloud Key-Value Stores: Amazon Dynamo \& Apache Cassandra}{107}{chapter.18}%
+\contentsline {section}{\numberline {18.1}Dynamo Architecture: Tunable Quorums, Sloppy Quorums \& Hinted Handoff}{107}{section.18.1}%
+\contentsline {subsection}{\numberline {18.1.1}Conflict Detection via Vector Clocks vs.\ LWW}{107}{subsection.18.1.1}%
+\contentsline {section}{\numberline {18.2}Apache Cassandra Storage Engine: LSM-Trees, Bloom Filters \& Compaction}{107}{section.18.2}%
+\contentsline {subsection}{\numberline {18.2.1}Compaction Strategies: Size-Tiered (STCS) vs.\ Leveled (LCS)}{108}{subsection.18.2.1}%
+\contentsline {section}{\numberline {18.3}Dynamo Vector-Clock Sibling Trace \& Cassandra Read Repair}{109}{section.18.3}%
+\contentsline {subsection}{\numberline {18.3.1}Read Repair vs.\ Speculative Retry in Cassandra}{109}{subsection.18.3.1}%
+\contentsline {section}{\numberline {18.4}LSM Write Amplification Math, Tombstone Storms \& Hot Partition Mitigation}{110}{section.18.4}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{110}{figure.18.2}%
+\contentsline {chapter}{\numberline {19}Geo-Distributed Databases: Google Spanner TrueTime \& CockroachDB HLC}{111}{chapter.19}%
+\contentsline {section}{\numberline {19.1}Google Spanner Architecture: Paxos Groups + 2PC + TrueTime}{111}{section.19.1}%
+\contentsline {subsection}{\numberline {19.1.1}External Consistency via Start Rule \& Commit-Wait ($2\epsilon $)}{111}{subsection.19.1.1}%
+\contentsline {subsection}{\numberline {19.1.2}Lock-Free Snapshot Reads}{112}{subsection.19.1.2}%
+\contentsline {section}{\numberline {19.2}Commodity Hardware Alternative: CockroachDB \& Hybrid Logical Clocks}{112}{section.19.2}%
+\contentsline {section}{\numberline {19.3}Spanner 2PC Over Paxos Groups \& CockroachDB Parallel Commits}{112}{section.19.3}%
+\contentsline {subsection}{\numberline {19.3.1}CockroachDB Parallel Commits \& Transaction Pipelining}{113}{subsection.19.3.1}%
+\contentsline {section}{\numberline {19.4}Calvin Deterministic Ordering vs.\ Spanner 2PC+Paxos}{113}{section.19.4}%
+\contentsline {subsection}{\numberline {19.4.1}Spanner Read-Only Snapshot Tuning: Bounded Staleness Reads}{114}{subsection.19.4.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{114}{subsection.19.4.1}%
+\contentsline {chapter}{\numberline {20}Distributed Log Brokers: Partitioned Logs, ISR \& Zero-Copy Streaming}{115}{chapter.20}%
+\contentsline {section}{\numberline {20.1}Partitioned Append-Only Logs \& Consumer Group Scaling}{115}{section.20.1}%
+\contentsline {section}{\numberline {20.2}Replication, In-Sync Replicas (ISR) \& High-Watermark Safety}{115}{section.20.2}%
+\contentsline {section}{\numberline {20.3}OS Kernel Zero-Copy \texttt {sendfile()} \& Page Cache Dominance}{116}{section.20.3}%
+\contentsline {section}{\numberline {20.4}Exactly-Once Semantics (EOS): Idempotent Producers \& Transactions}{116}{section.20.4}%
+\contentsline {section}{\numberline {20.5}Kafka Segment Storage, Sparse Indexing \& Cooperative Rebalancing}{117}{section.20.5}%
+\contentsline {subsection}{\numberline {20.5.1}Eager vs.\ Cooperative Incremental Consumer Rebalancing}{117}{subsection.20.5.1}%
+\contentsline {section}{\numberline {20.6}KRaft Architecture (Raft Metadata Quorum) \& Stream Processing Guarantees}{118}{section.20.6}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{118}{figure.20.2}%
+\contentsline {chapter}{\numberline {21}Distributed Coordination Services: ZooKeeper ZAB, Leases \& Fencing}{119}{chapter.21}%
+\contentsline {section}{\numberline {21.1}ZooKeeper Data Model: ZNodes, Ephemeral Keys \& Watches}{119}{section.21.1}%
+\contentsline {section}{\numberline {21.2}ZAB Protocol (ZooKeeper Atomic Broadcast) vs.\ Multi-Paxos}{120}{section.21.2}%
+\contentsline {section}{\numberline {21.3}Fencing Tokens: Solving GC-Pause Split-Brain in Distributed Locks}{120}{section.21.3}%
+\contentsline {section}{\numberline {21.4}ZAB Phase-by-Phase Recovery \& ZooKeeper vs.\ etcd Comparison}{121}{section.21.4}%
+\contentsline {section}{\numberline {21.5}Shared Read--Write Lock Recipe, Barriers \& Google Chubby Leases}{121}{section.21.5}%
+\contentsline {subsection}{\numberline {21.5.1}Distributed Double-Barrier Synchronization Pattern}{122}{subsection.21.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{122}{Item.377}%
+\contentsline {chapter}{\numberline {22}Distributed Compute Engines: MapReduce, Spark DAGs \& Ray Actors}{123}{chapter.22}%
+\contentsline {section}{\numberline {22.1}MapReduce Architecture, Shuffle Sort \& Straggler Mitigation}{123}{section.22.1}%
+\contentsline {section}{\numberline {22.2}Apache Spark: RDD Lineage DAGs vs.\ Narrow \& Wide Shuffles}{123}{section.22.2}%
+\contentsline {section}{\numberline {22.3}Ray: Stateful Actors, Dynamic Task Graphs \& Plasma Object Store}{124}{section.22.3}%
+\contentsline {section}{\numberline {22.4}Spark Lineage Fault Recovery, Checkpointing \& Adaptive Query Execution}{124}{section.22.4}%
+\contentsline {section}{\numberline {22.5}Spark Memory Management, Shuffle Push Service \& Ray GCS Failover}{125}{section.22.5}%
+\contentsline {subsection}{\numberline {22.5.1}Ray Global Control Store (GCS) \& Lineage Reconstruction}{126}{subsection.22.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{126}{subsection.22.5.1}%
+\contentsline {chapter}{\numberline {23}Serverless Computing, Service Meshes \& Saga Patterns}{127}{chapter.23}%
+\contentsline {section}{\numberline {23.1}Serverless Isolation: Firecracker MicroVMs \& Cold Starts}{127}{section.23.1}%
+\contentsline {section}{\numberline {23.2}Service Mesh Sidecars, Circuit Breakers \& Retry Amplification}{127}{section.23.2}%
+\contentsline {section}{\numberline {23.3}Long-Lived Distributed Transactions: The Saga Pattern}{128}{section.23.3}%
+\contentsline {section}{\numberline {23.4}Firecracker MicroVM Architecture, Outbox Pattern \& Semantic Locks}{128}{section.23.4}%
+\contentsline {subsection}{\numberline {23.4.1}The Transactional Outbox Pattern for Reliable Saga Events}{128}{subsection.23.4.1}%
+\contentsline {section}{\numberline {23.5}Choreography vs.\ Orchestration Sagas \& Durable Execution (Temporal)}{129}{section.23.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{130}{figure.23.2}%
+\contentsline {chapter}{\numberline {24}Distributed Tracing \& Observability: Causal Spans \& Tail Sampling}{131}{chapter.24}%
+\contentsline {section}{\numberline {24.1}Traces, Causal Spans \& W3C Context Propagation}{131}{section.24.1}%
+\contentsline {section}{\numberline {24.2}Clock-Skew Correction \& Head vs.\ Tail-Based Sampling}{131}{section.24.2}%
+\contentsline {section}{\numberline {24.3}Critical-Path Analysis, Span Links \& eBPF Zero-Instrumentation Tracing}{132}{section.24.3}%
+\contentsline {subsection}{\numberline {24.3.1}Zero-Code Kernel Context Tracing via eBPF}{133}{subsection.24.3.1}%
+\contentsline {section}{\numberline {24.4}High-Cardinality Telemetry, Exemplars \& Async Queue Span Linking}{133}{section.24.4}%
+\contentsline {subsection}{\numberline {24.4.1}Sampling Bias \& Cardinality Explosion in Observability Backends}{133}{subsection.24.4.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{134}{subsection.24.4.1}%
+\contentsline {chapter}{\numberline {25}High-Performance Kernel-Bypass RPC: RDMA, DPDK, FaRM \& eRPC}{135}{chapter.25}%
+\contentsline {section}{\numberline {25.1}Kernel Network Bottlenecks vs.\ Kernel-Bypass (DPDK \& RDMA)}{135}{section.25.1}%
+\contentsline {subsection}{\numberline {25.1.1}Two-Sided Verbs vs.\ One-Sided RDMA Verbs}{135}{subsection.25.1.1}%
+\contentsline {section}{\numberline {25.2}Case Study 1: FaRM (Optimistic RDMA Distributed Transactions)}{135}{section.25.2}%
+\contentsline {section}{\numberline {25.3}Case Study 2: eRPC --- Fast Commodity Datacenter RPC Without RNIC Offload}{136}{section.25.3}%
+\contentsline {section}{\numberline {25.4}RDMA Completion Queues, RoCEv2 PFC Deadlocks \& Consensus Over RDMA}{136}{section.25.4}%
+\contentsline {subsection}{\numberline {25.4.1}Accelerating Consensus With RDMA (Mu / DARE)}{137}{subsection.25.4.1}%
+\contentsline {section}{\numberline {25.5}Worked FaRM RDMA Commit Trace \& Doorbell Batching Optimization}{137}{section.25.5}%
+\contentsline {subsection}{\numberline {25.5.1}Doorbell Batching \& Unsignaled Completions}{138}{subsection.25.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{138}{subsection.25.5.1}%
+\contentsline {chapter}{\numberline {26}Edge/CDN Systems: Anycast BGP, Origin Shielding \& Maglev Load Balancing}{139}{chapter.26}%
+\contentsline {section}{\numberline {26.1}BGP Anycast, ECMP Routing \& Connection Affinity Hazards}{139}{section.26.1}%
+\contentsline {section}{\numberline {26.2}Google Maglev: Permutation-Table Consistent Load Balancing}{139}{section.26.2}%
+\contentsline {section}{\numberline {26.3}Edge Caching, Request Coalescing \& Origin Shielding}{140}{section.26.3}%
+\contentsline {section}{\numberline {26.4}Stateful Connection Tracking, QUIC Migration \& Geo-DNS Steering}{140}{section.26.4}%
+\contentsline {section}{\numberline {26.5}Edge Compute Isolation (V8 Isolates) \& Cache Invalidation Propagation}{141}{section.26.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{141}{figure.26.2}%
+\contentsline {chapter}{\numberline {27}Content-Addressed Storage, Byzantine Quorums \& Erasure Repair}{143}{chapter.27}%
+\contentsline {section}{\numberline {27.1}Byzantine Quorum Systems: Masking vs.\ Dissemination}{143}{section.27.1}%
+\contentsline {section}{\numberline {27.2}Content-Addressed Storage: IPFS CIDs \& Merkle DAGs}{143}{section.27.2}%
+\contentsline {section}{\numberline {27.3}Erasure Coding Repair Traffic: Reed--Solomon vs.\ LRC}{143}{section.27.3}%
+\contentsline {section}{\numberline {27.4}Byzantine Atomic Register Construction \& IPFS BitSwap Verification}{144}{section.27.4}%
+\contentsline {section}{\numberline {27.5}BitSwap Peer Exchange, Rateless Erasure (Fountain Codes) \& Scrubbing}{145}{section.27.5}%
+\contentsline {subsection}{\numberline {27.5.1}Decentralized Mutability: IPNS \& Verifiable Filecoin Proofs}{146}{subsection.27.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{146}{subsection.27.5.1}%
+\contentsline {chapter}{\numberline {28}Cluster Schedulers: Mesos, Omega, Kubernetes \& Dominant Resource Fairness}{147}{chapter.28}%
+\contentsline {section}{\numberline {28.1}Scheduler Architectures: Monolithic, Two-Level \& Shared-State}{147}{section.28.1}%
+\contentsline {section}{\numberline {28.2}Dominant Resource Fairness (DRF) for Multi-Resource Allocation}{148}{section.28.2}%
+\contentsline {section}{\numberline {28.3}Mesos vs.\ Omega Conflict Model \& Kubernetes Preemption Mechanics}{148}{section.28.3}%
+\contentsline {subsection}{\numberline {28.3.1}Preemption, Gang Scheduling \& Priority Inversion}{149}{subsection.28.3.1}%
+\contentsline {section}{\numberline {28.4}Kubernetes Informer Cache, Descheduler \& Heterogeneous GPU Placement}{149}{section.28.4}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{150}{section.28.4}%
+\contentsline {chapter}{\numberline {29}Formal Verification, Deterministic Simulation \& Jepsen Testing}{151}{chapter.29}%
+\contentsline {section}{\numberline {29.1}TLA+ Specification: Safety Invariants vs.\ Liveness \& Fairness}{151}{section.29.1}%
+\contentsline {section}{\numberline {29.2}FoundationDB Deterministic Simulation Testing (DST)}{151}{section.29.2}%
+\contentsline {section}{\numberline {29.3}Jepsen Chaos Engineering \& Linearizability Checking (Knossos / Elle)}{152}{section.29.3}%
+\contentsline {section}{\numberline {29.4}Worked TLA+ Paxos Invariant \& Jepsen Stale-Read Counterexample}{152}{section.29.4}%
+\contentsline {section}{\numberline {29.5}Elle Transactional Dependency Cycles \& Metamorphic / Property Fuzzing}{153}{section.29.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{153}{figure.29.1}%
+\contentsline {chapter}{\numberline {30}Distributed Machine Learning Systems: SSP, Ring-AllReduce \& FSDP}{155}{chapter.30}%
+\contentsline {section}{\numberline {30.1}Parallelism Strategies \& Parameter Server Consistency (BSP, ASP, SSP)}{155}{section.30.1}%
+\contentsline {section}{\numberline {30.2}Collective Communication: Ring-AllReduce \& Tree-AllReduce}{155}{section.30.2}%
+\contentsline {section}{\numberline {30.3}ZeRO / FSDP Memory Sharding \& Elastic Fault Recovery}{156}{section.30.3}%
+\contentsline {section}{\numberline {30.4}3D Parallelism Topology, Pipeline Bubbles \& Activation Checkpointing}{157}{section.30.4}%
+\contentsline {section}{\numberline {30.5}Activation Checkpointing, All-to-All MoE Routing \& Straggler Profiling}{157}{section.30.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{158}{section.30.5}%
+\contentsline {chapter}{\numberline {31}Active-Active Geo-Replication, Causal+ Consistency \& Local-First CRDTs}{159}{chapter.31}%
+\contentsline {section}{\numberline {31.1}Geo-Replication Physics, PACELC \& Causal+ Consistency (ALPS)}{159}{section.31.1}%
+\contentsline {section}{\numberline {31.2}COPS \& Eiger: Cross-Shard Causal Dependency Tracking}{160}{section.31.2}%
+\contentsline {subsection}{\numberline {31.2.1}COPS-GT Read-Only Transactions vs.\ Eiger Write-Only Transactions}{160}{subsection.31.2.1}%
+\contentsline {section}{\numberline {31.3}Hybrid Conflict Resolution, HLC-LWW \& Causal Stability GC}{161}{section.31.3}%
+\contentsline {section}{\numberline {31.4}Local-First Software: Automerge \& Yjs CRDT Internals}{161}{section.31.4}%
+\contentsline {subsection}{\numberline {31.4.1}Why Naive RGA Suffers Character Interleaving \& How Yjs YATA Fixes It}{161}{subsection.31.4.1}%
+\contentsline {subsection}{\numberline {31.4.2}Automerge Columnar OpSet \& Logarithmic Sync Protocol}{162}{subsection.31.4.2}%
+\contentsline {section}{\numberline {31.5}Session Guarantees, Sticky Routing \& Automerge Sync Trace}{162}{section.31.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{163}{theorem.31.1}%
+\contentsline {chapter}{\numberline {32}Programmable Hardware Offloads: SwitchML, NetCache \& SmartNIC Consensus}{165}{chapter.32}%
+\contentsline {section}{\numberline {32.1}Programmable Switch Architecture: PISA Constraints \& Register ALUs}{165}{section.32.1}%
+\contentsline {section}{\numberline {32.2}SwitchML: In-Network Gradient Aggregation for Distributed ML}{165}{section.32.2}%
+\contentsline {section}{\numberline {32.3}NetCache: Line-Rate Key-Value Caching \& Cache Coherence in P4}{167}{section.32.3}%
+\contentsline {section}{\numberline {32.4}NOPaxos \& SmartNIC / DPU Consensus Offloads}{167}{section.32.4}%
+\contentsline {section}{\numberline {32.5}Worked NOPaxos Sequence-Gap Recovery \& SmartNIC Offload Architecture}{168}{section.32.5}%
+\contentsline {subsection}{\numberline {32.5.1}PISA Pipeline Stage Partitioning \& DPU Control-Plane Offload}{168}{subsection.32.5.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{169}{subsection.32.5.1}%
+\contentsline {chapter}{\numberline {33}Mesh P2P Overlays (GossipSub), Onion Routing \& Sybil Defenses}{170}{chapter.33}%
+\contentsline {section}{\numberline {33.1}Unstructured Pub-Sub Overlays: FloodSub vs.\ GossipSub v1.1}{170}{section.33.1}%
+\contentsline {section}{\numberline {33.2}Onion Routing: Tor Telescoping Circuit Handshake \& Threat Model}{171}{section.33.2}%
+\contentsline {section}{\numberline {33.3}Sybil \& Eclipse Attacks: Identity Puzzles, Subnets \& Feelers}{172}{section.33.3}%
+\contentsline {section}{\numberline {33.4}Bitcoin Eclipse Mitigations \& GossipSub Mesh Grafting Trace}{172}{section.33.4}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{174}{table.33.2}%
+\contentsline {chapter}{\numberline {34}Virtual Synchrony, Huygens Clock Calibration \& Vector Compaction}{175}{chapter.34}%
+\contentsline {section}{\numberline {34.1}Birman's Virtual Synchrony: Process Groups, Views \& Flush Protocol}{175}{section.34.1}%
+\contentsline {section}{\numberline {34.2}Network Asymmetry \& Huygens SVM Clock Calibration}{176}{section.34.2}%
+\contentsline {section}{\numberline {34.3}Vector-Clock Compaction: ITC, Plausible Clocks \& DVV}{177}{section.34.3}%
+\contentsline {subsection}{\numberline {34.3.1}Interval Tree Clocks (ITC) \& Dotted Version Vectors (DVV)}{177}{subsection.34.3.1}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{179}{figure.34.3}%
+\contentsline {chapter}{\numberline {35}Blockchain Sharding, State Channels, MEV \& Cross-Chain Bridges}{180}{chapter.35}%
+\contentsline {section}{\numberline {35.1}Blockchain Sharding \& The Train-and-Hotel Problem}{180}{section.35.1}%
+\contentsline {section}{\numberline {35.2}State Channels, Watchtowers \& Rollup Data Availability}{180}{section.35.2}%
+\contentsline {section}{\numberline {35.3}MEV, Proposer-Builder Separation (PBS) \& Fair Ordering}{181}{section.35.3}%
+\contentsline {section}{\numberline {35.4}Light-Client Merkle Proofs \& Cross-Chain Bridge Security}{182}{section.35.4}%
+\contentsline {section}{\numberline {35.5}Data Availability Sampling (DAS) \& Bridge Exploit Forensics}{183}{section.35.5}%
+\contentsline {section}{End-of-Chapter Practice Exercises}{184}{table.35.2}%
+\contentsline {chapter}{\numberline {A}Master Reference Sheets, Complexity Matrices \& API Guide}{185}{appendix.A}%
+\contentsline {section}{\numberline {A.1}Master Quantitative Formulas Across CSL519}{185}{section.A.1}%
+\contentsline {section}{\numberline {A.2}Comprehensive Algorithm Taxonomy \& Delivery Conditions}{185}{section.A.2}%
+\contentsline {section}{\numberline {A.3}POSIX C Systems \& Synchronization API Cheat Sheet (Labs 1--6)}{187}{section.A.3}%
+\contentsline {section}{\numberline {A.4}Exam Pseudocode Quick-Reference Cards}{187}{section.A.4}%
+\contentsline {section}{\numberline {A.5}Extended Quantitative Formulas \& Complexity Matrix (Chapters 11--30)}{188}{section.A.5}%
+\contentsline {chapter}{\numberline {B}Laboratory Manual: Complete POSIX C Implementations (Labs 1--6)}{190}{appendix.B}%
+\contentsline {section}{\numberline {B.1}Lab 1: Readers--Writers Problem (Variant I --- Reader Priority)}{190}{section.B.1}%
+\contentsline {section}{\numberline {B.2}Lab 2: Producer--Consumer Problem with POSIX Semaphores}{191}{section.B.2}%
+\contentsline {section}{\numberline {B.3}Lab 3: Multi-Threaded TCP File Server (Offset \& Count Protocol)}{192}{section.B.3}%
+\contentsline {section}{\numberline {B.4}Lab 4: Block-Oriented 1\,KB UDP File Server \& Client}{194}{section.B.4}%
+\contentsline {section}{\numberline {B.5}Lab 5: Ricart--Agarwala Non-Token Mutual Exclusion (OS Processes)}{195}{section.B.5}%
+\contentsline {section}{\numberline {B.6}Lab 6: Suzuki--Kasami Token Mutex (Two Threads per Node)}{197}{section.B.6}%
+\contentsline {section}{\numberline {B.7}Lab 4 Companion UDP Client (\texttt {lab4\_udp\_client.c})}{199}{section.B.7}%
+\contentsline {section}{\numberline {B.8}Expected Runtime Verification Transcripts (Labs 1--6)}{200}{section.B.8}%
+\contentsline {section}{\numberline {B.9}Laboratory Deadlock Proofs \& Viva Voce Reference Guide (Labs 1--6)}{200}{section.B.9}%
+\contentsline {section}{\numberline {B.10}Production POSIX C Systems Debugging \& Verification Toolkit}{201}{section.B.10}%
+\contentsline {chapter}{\numberline {C}Comprehensive Problem Bank, Exercise Solutions \& Mock Exams}{203}{appendix.C}%
+\contentsline {section}{\numberline {C.1}Comprehensive Worked Problem Bank (20 Problems Spanning CO1--CO4)}{203}{section.C.1}%
+\contentsline {section}{\numberline {C.2}Answer Key to End-of-Chapter Practice Exercises (Chapters 1--10)}{206}{section.C.2}%
+\contentsline {section}{\numberline {C.3}20-Question Quick Revision Quiz}{207}{section.C.3}%
+\contentsline {section}{\numberline {C.4}Mock Mid-Semester \& End-Semester Examinations (With Solutions)}{208}{section.C.4}%
+\contentsline {subsection}{\numberline {C.4.1}Mock Mid-Semester Examination (CO1 60\%, CO2 40\% --- Max Marks: 30, 90 Mins)}{208}{subsection.C.4.1}%
+\contentsline {subsection}{\numberline {C.4.2}Mock End-Semester Examination (CO1--CO4 --- Max Marks: 60, 3 Hours)}{208}{subsection.C.4.2}%
+\contentsline {section}{\numberline {C.5}Additional Advanced Worked Problems (Problems 21--30)}{209}{section.C.5}%
+\contentsline {section}{\numberline {C.6}Detailed Step-by-Step Model Solutions for Mock Exams}{210}{section.C.6}%
+\contentsline {subsection}{\numberline {C.6.1}Complete Model Solutions: Mock Mid-Semester Examination}{210}{subsection.C.6.1}%
+\contentsline {subsection}{\numberline {C.6.2}Complete Model Solutions: Mock End-Semester Examination}{211}{subsection.C.6.2}%
+\contentsline {section}{\numberline {C.7}Answer Key to End-of-Chapter Practice Exercises (Chapters 11--30)}{211}{section.C.7}%
+\contentsline {section}{\numberline {C.8}Extended Worked Problem Bank: Chapters 11--30 (Problems 31--60)}{214}{section.C.8}%
+\contentsline {chapter}{\numberline {D}End-to-End Systems Case Studies \& Textbook Synthesis}{217}{appendix.D}%
+\contentsline {section}{\numberline {D.1}Case Study 1: Fault-Tolerant Distributed Banking \& Coordination Service}{217}{section.D.1}%
+\contentsline {section}{\numberline {D.2}Case Study 2: Distributed Storage Engine Selection Matrix (NFS vs.\ AFS vs.\ HDFS)}{217}{section.D.2}%
+\contentsline {section}{\numberline {D.3}Case Study 3: Selecting Byzantine-Resilient Agreement Protocols}{217}{section.D.3}%
+\contentsline {section}{\numberline {D.4}Syllabus-to-Textbooks Cross-Reference Matrix}{218}{section.D.4}%
+\contentsline {section}{\numberline {D.5}Case Study 4: Cloud Event-Streaming \& Checkpoint Pipeline Architecture}{220}{section.D.5}%
+\contentsline {section}{\numberline {D.6}Comprehensive CSL519 Technical Glossary (Key Terms A--Z)}{220}{section.D.6}%
+\contentsline {section}{\numberline {D.7}Case Study 5: End-to-End Distributed Lock Service \& Fencing Tokens}{222}{section.D.7}%
+\contentsline {section}{\numberline {D.8}Master Fault-Tolerance \& Protocol Selection Matrix (Modules 1--10)}{222}{section.D.8}%
+\contentsline {section}{\numberline {D.9}Case Study 6: End-to-End Dynamo vs.\ Spanner vs.\ FoundationDB Synthesis}{222}{section.D.9}%
+\contentsline {chapter}{\numberline {E}Advanced Distributed Systems Labs: Vector Clocks \& Raft Simulator (Labs 7--8)}{225}{appendix.E}%
+\contentsline {section}{\numberline {E.1}Lab 7: POSIX C Lamport + Vector Clock \& BSS Causal Broadcast Simulator}{225}{section.E.1}%
+\contentsline {section}{\numberline {E.2}Lab 8: Go Raft Consensus Leader Election \& Log Replication Simulator}{228}{section.E.2}%
+\contentsline {chapter}{\numberline {F}Formal Proofs Compendium, Qualifying Problem Bank \& Honors Mock Exams}{234}{appendix.F}%
+\contentsline {section}{\numberline {F.1}Compendium of Eight Canonical Distributed Systems Proofs}{234}{section.F.1}%
+\contentsline {section}{\numberline {F.2}Extended Qualifying Problem Bank: Problems 61--165 (All 35 Chapters)}{235}{section.F.2}%
+\contentsline {section}{\numberline {F.3}Honors \& Gateway Mock Examinations C \& D (With Complete Solutions)}{240}{section.F.3}%
+\contentsline {subsection}{\numberline {F.3.1}Mock Exam C: Consensus, Geo-Replication \& Storage (60 Marks, 3 Hours)}{240}{subsection.F.3.1}%
+\contentsline {subsection}{\numberline {F.3.2}Mock Exam D: Cloud Scale, Kernel-Bypass, Scheduling \& Distributed ML (60 Marks, 3 Hours)}{241}{subsection.F.3.2}%
+\contentsline {subsection}{\numberline {F.3.3}Complete Model Solutions for Mock Exams C \& D}{241}{subsection.F.3.3}%

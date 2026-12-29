@@ -1,0 +1,178 @@
+% ==============================================================================
+% ch08_ixps_internet_topology.tex
+% ==============================================================================
+\chapter[Internet Exchange Points (IXPs) \& SDX]{Internet Exchange Points (IXPs), Peering \& Topology Flattening}
+\label{ch:ch08}
+
+\begin{objbox}{CO1, CO2 --- IXP Switching Fabrics, Route Servers, PNI \& Software-Defined IXPs}
+\begin{itemize}
+    \item Diagnose why bilateral AS interconnection suffers long provisioning delays and how IXPs compress setup time and transit cost (VNIT PYQ).
+    \item Architect a physical Layer-2 IXP peering fabric and explain multi-lateral peering via \textbf{Route Servers} (BIRD / OpenBGPD).
+    \item Compare Public Peering, Private Network Interconnect (PNI), paid transit, and trombone hairpinning.
+    \item Quantify Internet topology flattening and design Software-Defined Exchange Points (\textbf{SDX}, VNIT 2023 Endsem Q6d).
+\end{itemize}
+\end{objbox}
+
+\section{Why AS Interconnection Takes Weeks---and How IXPs Solve It}
+\label{sec:ch08_interconnection}
+
+\begin{exambox}{VNIT PYQ Analysis: Interconnection Delays \& IXP Value (2023 \& 2024 Midsem Q3)}
+Even when two ASes agree to interconnect, establishing a physical bilateral link traditionally takes weeks to months due to:
+\begin{enumerate}
+    \item \textbf{Physical Fiber \& Colocation Lead Times:} Trenching metro dark fiber, provisioning optical cross-connects, and allocating rack space/power across disparate data centers.
+    \item \textbf{Bilateral Contract \& Legal Negotiation:} Drafting bespoke Master Service Agreements (MSAs), traffic-ratio clauses, and SLA penalties for each peer.
+    \item \textbf{BGP Operational Configuration:} Exchanging AS-SETs, building prefix filters, configuring MD5/TCP-AO session keys, and coordinating maintenance windows per peer ($O(N^2)$ sessions).
+\end{enumerate}
+An \textbf{Internet Exchange Point (IXP)} reduces interconnection time from months to \textbf{minutes} by placing all member routers onto a single shared carrier-neutral Layer-2 Ethernet switch fabric and providing standardized multilateral peering contracts plus a centralized \textbf{Route Server}: a new member plugs in one fiber cross-connect and peers with $500+$ ASes via a single BGP session!
+\end{exambox}
+
+\section{Physical IXP Architecture, Route Servers \& Traffic Economics}
+\label{sec:ch08_architecture}
+
+Historically, regional traffic between two Indian or European ISPs often took a \textbf{trombone (hairpin) path} across transoceanic Tier-1 hubs in London or Singapore before returning locally. An IXP (such as DE-CIX Frankfurt, AMS-IX Amsterdam, LINX London, or NIXI/Extreme-IX in India) keeps local traffic local:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.3cm]
+    \node[blkblue, minimum width=2.4cm] (as1) {\textbf{AS 100}\\Access ISP};
+    \node[blkblue, right=1.3cm of as1, minimum width=2.4cm] (as2) {\textbf{AS 200}\\Cloud / CDN};
+    \node[blkblue, right=1.3cm of as2, minimum width=2.4cm] (as3) {\textbf{AS 300}\\University AS};
+
+    \node[sw, below=1.0cm of as2, minimum width=9.6cm, minimum height=0.85cm] (fabric) {\textbf{Shared IXP Layer-2 Ethernet Switch Fabric} (100G/400G VXLAN/EVPN Core, Peering LAN \texttt{185.1.0.0/24})};
+
+    \node[blkamber, below=0.9cm of fabric, minimum width=4.8cm] (rs) {\textbf{IXP Route Server (BIRD / OpenBGPD)}\\Transparent \texttt{AS\_PATH} (Does NOT prepend IXP ASN)\\Preserves Original \texttt{NEXT\_HOP} IP of Peer};
+
+    \draw[thick, color=netPrimary] (as1.south) -- (as1.south |- fabric.north);
+    \draw[thick, color=netPrimary] (as2.south) -- (as2.south |- fabric.north);
+    \draw[thick, color=netPrimary] (as3.south) -- (as3.south |- fabric.north);
+    \draw[biarr] (fabric) -- node[right, font=\scriptsize] {Multilateral eBGP Control Plane} (rs);
+
+    \draw[arr, color=netGreen, dashed] (as1.south east) to[bend right=15] node[above, font=\scriptsize] {Direct Data Plane Flow (L2 MAC Rewrite)} (as2.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Layer-2 IXP Fabric Separating Multilateral Route-Server Control Plane from Direct Peer-to-Peer Data Plane.}
+\label{fig:ch08_ixp}
+\end{figure}
+
+Crucially, an IXP \textbf{Route Server} acts strictly in the control plane:
+\begin{itemize}
+    \item Unlike an ordinary transit eBGP router, the Route Server \textbf{strips its own ASN} from \texttt{AS\_PATH} and leaves the BGP \texttt{NEXT\_HOP} set to the advertising member's peering-LAN IP!
+    \item Consequently, data packets flow \textit{directly} across the Layer-2 switch from AS 100's port to AS 200's port without touching the Route Server CPU.
+    \item Members enforce selective peering policies via \textbf{BGP Communities} tagged on announcements sent to the Route Server (e.g., ``do not announce to AS 300''), plus RPKI ROV filtering on the Route Server itself.
+\end{itemize}
+
+\subsection{Public Peering vs.\ Private Network Interconnect (PNI)}
+When traffic between two IXP members (e.g., Comcast and Netflix) grows to hundreds of Gbps, sharing a multi-tenant IXP switch port creates congestion and per-Gbps port fees. The pair upgrades to a \textbf{Private Network Interconnect (PNI)}---a dedicated direct dark-fiber cross-connect between their two border routers inside the same colocation facility---offloading bulk traffic while preserving the IXP for long-tail peers.
+
+\section{Flattening of the Internet Topology}
+\label{sec:ch08_flattening}
+
+Labovitz et al.\ (SIGCOMM 2010) and subsequent CAIDA studies documented a profound structural shift known as \textbf{Internet Flattening}:
+\begin{itemize}
+    \item Rather than relying on a deep 4--5 hop hierarchy through Tier-2 and Tier-1 transit providers, hyperscale content/cloud providers (Google, Meta, Amazon, Netflix, Microsoft) build private global WAN backbones directly into hundreds of IXPs worldwide.
+    \item Over $70\%$ of Internet traffic now bypasses Tier-1 transit networks completely, traversing short 1--2 AS-hop peering paths ($\mathrm{AS}_{\mathrm{content}} \to \mathrm{AS}_{\mathrm{access}}$) across IXPs and PNIs.
+\end{itemize}
+
+\section{Software-Defined Internet Exchange Points (SDX)}
+\label{sec:ch08_sdx}
+
+\begin{netbox}{SDX Architecture (Gupta et al., SIGCOMM 2014 --- VNIT 2023 Endsem Q6d)}
+Traditional IXPs restrict forwarding to destination-IP LPM based on BGP routes. A \textbf{Software-Defined IXP (SDX)} replaces the dumb L2 Ethernet switch with an OpenFlow/P4-capable SDN fabric:
+\begin{itemize}
+    \item \textbf{Application-Specific Peering:} Members install match-action rules on L4 ports, DSCP, or source/destination pairs (e.g., ``route video port 443 via Peer $A$, SSH port 22 via Peer $B$'').
+    \item \textbf{DDoS Blackholing \& Scrubbing:} A victim AS installs a fine-grained rule dropping only UDP port 53/123 amplification flows at the IXP ingress fabric before they saturate its port.
+    \item \textbf{Policy Isolation via Virtual Switches:} Each participant programs an isolated virtual SDN switch abstraction; the SDX compiler composes member policies with BGP reachability constraints (ensuring no member can hijack traffic for prefixes it does not hold in BGP) into a single conflict-free TCAM table using Flow-Tagging / Virtual MAC encoding.
+\end{itemize}
+\end{netbox}
+
+\section{Route Server RIB Scaling \& IXP Peering Economics}
+\label{sec:ch08_rs_scaling}
+
+Operating a multilateral Route Server serving $500+$ peers running custom per-peer import/export BGP community filters creates severe memory scaling challenges: a naive separate \texttt{Loc-RIB} per peer requires $500 \times 250{,}000 = 125{,}000{,}000$ route copies in RAM! Modern Route Servers (\textbf{BIRD 2.x / OpenBGPD}) employ \textbf{Shared RIB Views / Master Tables} with lazy per-peer filter evaluation and RPKI ROV rejection ahead of distribution.
+
+\begin{tracebox}{Worked IXP vs.\ Transit Cost Economics}
+A regional ISP generates $400\text{ Gbps}$ peak egress traffic toward content providers and regional peers.
+\begin{itemize}
+    \item \textbf{Without IXP (100\% Paid Transit at \$0.60/Mbps):} Monthly transit bill $= 400{,}000 \times \$0.60 = \mathbf{\$240{,}000/\text{month}}$.
+    \item \textbf{With Dual 100G IXP Ports + PNI:} Suppose $65\%$ ($260\text{ Gbps}$) offloads onto settlement-free IXP/PNI ports (fixed port cost $\approx \$6{,}000/\text{month}$ total), leaving only $140\text{ Gbps}$ on paid transit ($140{,}000 \times \$0.60 = \$84{,}000$). Total monthly cost $= \mathbf{\$90{,}000/\text{month}}$---a \textbf{$62.5\%$ OPEX savings} alongside $3\times$ lower user RTT!
+\end{itemize}
+\end{tracebox}
+
+\begin{netbox}{Seminal Paper Spotlight: SDX --- A Software Defined Internet Exchange (Gupta et al., SIGCOMM 2014)}
+SDX demonstrated that replacing static Layer-2 IXP switches with OpenFlow fabrics unlocks expressive application-level peering across hundreds of ASes without breaking BGP convergence. By encoding member virtual switches into a unified conflict-free match-action table via flow-space tagging and intersecting every rule with BGP reachability, SDX scales to $400+$ participants with sub-second policy updates.
+\end{netbox}
+
+\section{SDX Flow-Space Compilation \& ARP/MAC Resolution at IXPs}
+\label{sec:ch08_sdx_arp}
+
+In a Software-Defined IXP (SDX), scaling OpenFlow rules across $400+$ member ASes cannot install $400 \times 500{,}000 = 200\text{ million}$ naive cross-product prefix rules into switch TCAM! SDX uses \textbf{Policy Composition with Virtual Next-Hop MACs}:
+\begin{enumerate}
+    \item Every member AS $M$ runs its own isolated virtual switch pipeline matching L4 ports / DSCP tags (\texttt{Inbound Policy} + \texttt{Outbound Policy}).
+    \item Instead of writing a rule per BGP prefix per peer, SDX groups prefixes sharing identical reachable next-hop AS sets into \textbf{Augmented Prefix Equivalence Classes} and assigns each member a distinct \textbf{Virtual MAC} tag encoding its policy group.
+    \item Furthermore, the SDX controller acts as an \textbf{ARP Proxy} for the entire peering LAN (\texttt{185.1.0.0/24}), answering member router ARP requests directly without flooding broadcast traffic across hundreds of carrier ports!
+\end{enumerate}
+
+\begin{pitfallbox}{IXP Layer-2 Broadcast Storms \& Spanning Tree Hazards}
+Because all IXP members plug their border routers into one giant shared Ethernet VLAN, a misconfigured router accidentally bridging ports, sending CDP/LLDP/STP BPDUs, or leaking IPv6 Router Advertisements (RAs) can disrupt hundreds of ISPs simultaneously! Production IXPs enforce strict \textbf{Port Security} on every member port: maximum 1--2 permitted MAC addresses, explicit EtherType allowlists (IPv4 \texttt{0x0800}, ARP \texttt{0x0806}, IPv6 \texttt{0x86DD} only), and hard drops on STP/RA/DHCP frames.
+\end{pitfallbox}
+
+\section{Remote Peering, EVPN-VXLAN IXP Fabrics \& PeeringDB}
+\label{sec:ch08_remote_evpn}
+
+Modern mega-IXPs span dozens of metropolitan data centers across tens of kilometers using \textbf{EVPN-VXLAN} multi-site Ethernet fabrics rather than legacy VPLS/STP rings, eliminating MAC-flooding broadcast storms via BGP EVPN control-plane MAC/ARP distribution. Meanwhile, \textbf{Remote Peering} allows an ISP in Nagpur or Nairobi to purchase a virtual L2 pseudowire over a reseller's trunk directly into DE-CIX Frankfurt or AMS-IX without leasing physical racks abroad---trading $50\text{--}120\text{ ms}$ added RTT for instant access to $1{,}000+$ international peers listed in \textbf{PeeringDB}.
+
+\section{Measuring IXP Flattening: Traceroute \& PeeringDB Topology Mapping}
+\label{sec:ch08_ixp_measure}
+
+Mapping IXPs accurately via active probing is notoriously tricky: because Route Servers do not appear in \texttt{AS\_PATH} and IXP peering LAN switches operate transparently at Layer 2, standard AS-level traceroute shows a direct jump between member border routers (\texttt{AS\_1 -> AS\_2}) without naming the IXP! Measurement researchers (\textbf{CAIDA bdrmapIT / PeeringDB}) resolve the hidden IXP hop by matching the observed hop IP address (\texttt{185.1.0.42}) against PeeringDB's public IXP Peering LAN prefix database (\texttt{185.1.0.0/24})---confirming how over $75\%$ of observed metro AS-links now cross regional IXP fabrics rather than Tier-1 transit routers.
+
+\begin{tracebox}{Worked Multilateral vs.\ Bilateral IXP Session Audit}
+An IXP in Mumbai hosts $N = 250$ member ASes. $200$ members enforce \textbf{Open Peering} via the dual Route Servers; $50$ Tier-1/content members enforce \textbf{Selective Peering} via direct bilateral eBGP sessions (averaging 25 peers each):
+\begin{itemize}
+    \item Route Server sessions $= 200 \times 2 = \mathbf{400}$ sessions.
+    \item Bilateral selective sessions $= 50 \times 25 / 2 = \mathbf{625}$ sessions.
+    \item Total BGP sessions across the fabric $= \mathbf{1{,}025}$ (compared to $250 \times 249 / 2 = \mathbf{31{,}125}$ without Route Servers---a \textbf{$30\times$ operational reduction}!).
+\end{itemize}
+\end{tracebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Interconnection Mode & Physical Link & BGP Control Plane & Economic Sweet Spot \\
+\midrule
+Paid Transit & Dedicated to ISP & Full DFZ table & Global reachability for stub/regional ASes. \\
+Public IXP Peering & Shared L2 fabric & Route Server + peers & Long-tail peering ($50\text{ Mbps--}50\text{ Gbps}$ per peer). \\
+Private PNI & Direct dark fiber & Bilateral eBGP & Sustained $> 50\text{--}100\text{ Gbps}$ bilateral traffic. \\
+SDX & OpenFlow/P4 fabric & Virtual switch compiler & L4/L7 steering \& surgical DDoS blackholing. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Inter-Domain Physical and Control Interconnection Models.}
+\label{tab:ch08_peering_modes}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch08_exercises}
+
+IXPs eliminate bilateral provisioning delays and hairpinning by aggregating hundreds of ASes onto a shared L2 fabric coordinated by transparent BGP Route Servers, driving modern Internet topology flattening and enabling programmable traffic steering via SDXs.
+
+\begin{enumerate}
+    \item Explain how an IXP Route Server differs from a standard eBGP transit router regarding \texttt{AS\_PATH} prepending and \texttt{NEXT\_HOP} rewriting. Why is this vital for data-plane scaling?
+    \item Suppose $N = 400$ ASes join an IXP. Compare the total number of BGP sessions required under bilateral full-mesh peering versus using dual redundant Route Servers.
+    \item Why do two high-volume peers migrate from public IXP peering to a PNI, and how does traffic billing (95th percentile transit vs.\ flat port cost) factor into the decision?
+    \item In an SDX, how does the central SDN controller prevent a malicious member AS from installing an OpenFlow rule that steals traffic destined to a prefix owned by another member?
+    \item Trace how Internet flattening lowers average AS-path length and impacts Tier-1 transit revenue models.
+    \item Why do production IXPs drop STP BPDUs, IPv6 Router Advertisements, and limit MAC addresses per member port?
+    \item Contrast local IXP peering against Remote Peering across RTT, capital outlay, and failure-domain isolation.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: IXP Interconnection Delay \& SDX (2023/2024 PYQs)}
+Both 2023 and 2024 Midsems asked why bilateral AS interconnection takes weeks (fiber provisioning, MSA legal contracts, per-peer BGP filtering) and how IXPs compress setup to minutes via shared L2 switches + Route Servers.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 8)}
+\textbf{Seminal Papers:} Augustin et al.\ (IMC 2009), \textit{IXPs: Mapped?}; Ager et al.\ (SIGCOMM 2012), \textit{Anatomy of a Large European IXP}; Labovitz et al.\ (SIGCOMM 2010), \textit{Internet Inter-Domain Traffic} (Flattening); Gupta et al.\ (SIGCOMM 2014), \textit{SDX: A Software Defined Internet Exchange}.
+\end{netbox}
+\clearpage

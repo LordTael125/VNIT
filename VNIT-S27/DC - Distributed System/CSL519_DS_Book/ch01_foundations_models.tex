@@ -325,6 +325,77 @@ Eventually Weak ($\diamond\mathcal{S}$) & Strong & Eventual Weak & Minimal failu
 \end{table}
 
 % ==============================================================================
+\section{FLP Impossibility Proof Architecture: Bivalent Executions \& Commutation}
+\label{sec:flp_proof}
+% ==============================================================================
+
+Fischer, Lynch, and Paterson (1985) proved that no deterministic asynchronous consensus protocol can guarantee both \textbf{Agreement}, \textbf{Validity}, and \textbf{Termination} in the presence of even a \textit{single} unannounced crash failure ($f = 1$). Understanding the proof structure is foundational for all modern consensus protocols (Paxos, Raft, PBFT), because every practical protocol must break at least one FLP premise: determinism (via randomization), asynchrony (via partial synchrony / Global Stabilization Time), or fail-stop crash indistinguishability (via failure detectors).
+
+\begin{definition}[Configuration Valence]
+Let $C$ be a reachable global configuration of an asynchronous consensus system (process local states plus the multiset of in-transit messages). A configuration $C$ is:
+\begin{itemize}
+    \item \textbf{$v$-valent} ($v \in \{0, 1\}$) if every crash-free admissible execution starting from $C$ decides $v$;
+    \item \textbf{univalent} if it is either $0$-valent or $1$-valent;
+    \item \textbf{bivalent} if there exist two crash-free reachable executions from $C$ that decide $0$ and $1$, respectively.
+\end{itemize}
+\end{definition}
+
+\begin{algobox}{Three-Step Structure of the FLP Impossibility Proof}
+Assume for contradiction that a deterministic protocol $\Pi$ solves binary consensus in an asynchronous network despite $f=1$ crash fault:
+\begin{enumerate}
+    \item \textbf{Lemma 1 (Existence of an Initial Bivalent Configuration):} Consider initial input vectors $I_0 = (0,0,\dots,0)$, $I_1 = (0,0,\dots,1)$, \dots, $I_N = (1,1,\dots,1)$ differing by one process input at a time. By Validity, $I_0$ is $0$-valent and $I_N$ is $1$-valent. Therefore some adjacent pair $(I_k, I_{k+1})$ differing only at process $p$ must have opposite valences if all initial configurations were univalent. Yet crashing $p$ before its first step makes $I_k$ and $I_{k+1}$ indistinguishable to all surviving $N-1$ processes, forcing them to decide the same value---a contradiction! Hence some initial configuration $C_0$ is \textbf{bivalent}.
+    \item \textbf{Lemma 2 (Disjoint Steps Commute --- Diamond Property):} If event $e_1 = (p_1, m_1)$ and event $e_2 = (p_2, m_2)$ occur on distinct processes ($p_1 \neq p_2$) and are both applicable in configuration $C$, then applying $e_1$ then $e_2$ reaches the \textit{exact same} configuration $e_2(e_1(C)) = e_1(e_2(C))$ as applying $e_2$ then $e_1$.
+    \item \textbf{Lemma 3 (Forever Bivalent Execution):} Starting from any bivalent configuration $C$, pick any pending event $e = (p, m)$ at the head of the message buffer. Let $\mathcal{D}$ be all configurations reachable from $C$ without applying $e$, and let $e(\mathcal{D}) = \{e(D) \mid D \in \mathcal{D}\}$. By a careful case analysis using the Diamond Property on deciding vs.\ non-deciding neighbors $D_0 \to D_1$ in $\mathcal{D}$, one proves $e(\mathcal{D})$ cannot consist strictly of $0$-valent and $1$-valent configurations separated across a single step of $p$ without making $p$ alone determine the global outcome (which violates $1$-crash tolerance if $p$ crashes!). Thus there exists a reachable bivalent configuration $C' \in e(\mathcal{D})$. Repeating indefinitely yields an infinite admissible schedule that \textbf{never decides}, contradicting Termination.
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.3cm]
+    \node[blkamber, text width=2.4cm] (c) at (0, 1.5) {\textbf{Bivalent $C$}\\Can reach $0$ or $1$};
+    \node[blkblue, text width=2.5cm] (d0) at (3.6, 2.7) {\textbf{$D_0 \in \mathcal{D}$}\\$e(D_0)$ is $0$-valent};
+    \node[blkpurple, text width=2.5cm] (d1) at (3.6, 0.3) {\textbf{$D_1 = e'(D_0) \in \mathcal{D}$}\\$e(D_1)$ is $1$-valent};
+    \node[blkgreen, text width=2.6cm] (ed0) at (7.6, 2.7) {\textbf{$e(D_0)$ ($0$-valent)}\\$e$ applied first};
+    \node[blkred, text width=2.8cm] (ed1) at (7.6, 0.3) {\textbf{$e(D_1) = e'(e(D_0))$}\\Wait: $e,e'$ commute!};
+
+    \draw[arr] (c) -- node[above left, font=\scriptsize]{schedule $\sigma$} (d0);
+    \draw[arr] (d0) -- node[left, font=\scriptsize]{step $e'$ ($q \neq p$)} (d1);
+    \draw[arr] (d0) -- node[above, font=\scriptsize]{step $e$ ($p$)} (ed0);
+    \draw[arr] (d1) -- node[below, font=\scriptsize]{step $e$ ($p$)} (ed1);
+    \draw[darr, dsAccent] (ed0) -- node[right, font=\scriptsize]{Contradiction if $p \neq q$!} (ed1);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The FLP Deciding-Neighbor Commutation Argument: Distinct-Process Steps Cannot Flip Valence Across a Single Step.}
+\end{figure}
+
+\begin{examplebox}{Concrete Failure-Detector Completeness vs.\ Accuracy Trace}
+Suppose $N = 4$ processes $\{P_1, P_2, P_3, P_4\}$ run in a partially synchronous network where Global Stabilization Time occurs at $\text{GST} = 500\text{ ms}$, and $P_4$ crashes at $t = 120\text{ ms}$:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c l l X}
+\toprule
+Time (ms) & Suspected Sets & Detector Property Tested & Interpretation \\
+\midrule
+$80$ & $S_1=\{P_2\}, S_2=\emptyset, S_3=\emptyset$ & Strong Accuracy violated & Temporary congestion caused $P_1$ to falsely suspect live $P_2$ \\
+$120$ & $P_4$ crashes silently & Completeness clock starts & Heartbeat timeout $\Delta = 100\text{ ms}$ begins ticking \\
+$250$ & $S_1=\{P_2,P_4\}, S_2=\{P_4\}, S_3=\{P_4\}$ & Strong Completeness active & All live nodes now suspect crashed $P_4$ \\
+$550$ & $S_1=\{P_4\}, S_2=\{P_4\}, S_3=\{P_4\}$ & Eventual Strong Accuracy ($\diamond\mathcal{P}$) & Post-GST, false suspicion of $P_2$ ceases permanently! \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Notice that $\diamond\mathcal{S}$ requires even less: after GST, merely \textit{one} live process (say $P_1$) need never be suspected by anyone, allowing rotating-coordinator consensus to terminate cleanly!
+\end{examplebox}
+
+\subsection{Circumventing FLP in Production: Randomization vs.\ Partial Synchrony}
+Because FLP proves deterministic asynchronous consensus impossible, real-world distributed systems escape the theorem via three well-defined engineering exits:
+\begin{enumerate}
+    \item \textbf{Partial Synchrony (Paxos, Raft, PBFT):} Safety (Agreement and Validity) holds unconditionally under full asynchrony, while Liveness (Termination) relies on bounded message delays $\Delta$ holding \textit{after} an unknown Global Stabilization Time ($\text{GST}$).
+    \item \textbf{Randomization (Ben-Or, Rabin, HoneyBadgerBFT):} Processes inject local coin flips when proposals split. An adversary scheduling packets deterministically cannot predict random local coins forever, yielding \textbf{Termination with probability $1$} (Las Vegas termination) even in pure asynchrony!
+    \item \textbf{Hardware Failure Detectors / Watchdogs:} Cloud hypervisors and fencing power-switches (STONITH) turn ambiguous network delays into enforced crash-stop failures.
+\end{enumerate}
+
+% ==============================================================================
 \section*{End-of-Chapter Practice Exercises}
 \addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
 % ==============================================================================

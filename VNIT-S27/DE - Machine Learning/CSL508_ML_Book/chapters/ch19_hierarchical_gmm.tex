@@ -1,0 +1,209 @@
+% ==============================================================================
+% Chapter 19: Hierarchical Clustering, Linkage Methods & Gaussian Mixture Models
+% ==============================================================================
+\chapter{Hierarchical Clustering, Adaptive Methods, and Mixture Models}
+\label{ch:hierarchical_gmm}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 5 | CO1, CO2, CO5)}
+\textbf{Topics Covered:} Agglomerative (bottom-up) vs.\ Divisive (top-down) hierarchical clustering; Linkage criteria (\textbf{Single, Complete, Average, Ward}); Complete 6-point distance matrix trace \& \textbf{TikZ Dendrogram} (VNIT 2018 Q4b \& 2022 Q2b); Adaptive Hierarchical Clustering; Generative \textbf{Gaussian Mixture Models (\texttt{GMMs})} \& Covariance structures; Model selection via \textbf{\texttt{AIC / BIC}}.\\
+\textbf{Learning Outcomes:} Perform single/complete/average-linkage clustering from any pairwise distance matrix, draw scaled dendrograms, explain Ward's variance criterion, and select $K$ in GMMs using BIC.
+\end{notebox}
+
+\section{Hierarchical Clustering Paradigms}
+
+Unlike $K$-Means, \textbf{Hierarchical Clustering} builds a multi-resolution nested hierarchy of partitions visualized as a \textbf{dendrogram}, allowing the analyst to cut the tree at any similarity height $h$ to obtain $K$ clusters without committing to $K$ upfront.
+\begin{itemize}
+    \item \textbf{Agglomerative (Bottom-Up, AGNES):} Begins with $n$ singleton clusters $\{ \{\vx_1\}, \dots, \{\vx_n\} \}$ and iteratively merges the two closest clusters until a single root cluster remains ($n-1$ merges, cost $O(n^2 \log n)$ or $O(n^3)$ naive).
+    \item \textbf{Divisive (Top-Down, DIANA):} Begins with all $n$ points in one cluster and recursively splits the most heterogeneous cluster (costly $2^{n-1}-1$ bipartitions if exact; heuristic approximations used).
+\end{itemize}
+
+\subsection{Linkage Distance Criteria}
+Given two clusters $A$ and $B$, the inter-cluster distance $D(A, B)$ determines dendrogram geometry:
+\begin{itemize}
+    \item \textbf{Single Linkage (Minimum / Nearest Neighbor):} $D(A,B) = \min_{\vx \in A, \vy \in B} d(\vx, \vy)$. Captures elongated shapes, but suffers from \textbf{chaining} (outliers bridge separate clusters).
+    \item \textbf{Complete Linkage (Maximum / Farthest Neighbor):} $D(A,B) = \max_{\vx \in A, \vy \in B} d(\vx, \vy)$. Produces tight, compact spherical clusters; sensitive to outliers.
+    \item \textbf{Average Linkage (UPGMA):} $D(A,B) = \frac{1}{|A||B|}\sum_{\vx \in A}\sum_{\vy \in B} d(\vx, \vy)$. Balanced trade-off between Single and Complete.
+    \item \textbf{Ward's Linkage:} Merges $(A, B)$ minimizing the total increase in within-cluster squared error (ANOVA variance):
+    \[
+    \Delta\mathrm{ESS}(A, B) = \frac{|A||B|}{|A|+|B|}\|\vmu_A - \vmu_B\|_2^2.
+    \]
+\end{itemize}
+
+\begin{exbox}{Complete Worked Trace: VNIT 2018 Endsem Q4(b) \& 2022 Endsem Q2(b) Hierarchical Clustering}
+Given 6 points $\{A, B, C, D, E, F\}$ with pairwise distances:
+$d(A,B)=0.71$, $d(D,F)=0.50$, $d(D,E)=1.00$, $d(E,F)=1.12$, $d(C,E)=1.41$, $d(C,D)=2.24$, $d(B,F)=2.50$, $d(C,F)=2.50$, $d(B,D)=2.92$, $d(A,F)=3.20$, $d(B,E)=3.54$, $d(A,D)=3.61$, $d(A,E)=4.24$, $d(B,C)=4.95$, $d(A,C)=5.66$.
+
+\textbf{Part 1: Single Linkage (Minimum Distance)}
+\begin{enumerate}
+    \item Minimum entry: $d(D, F) = \mathbf{0.50} \implies$ Merge $\{D, F\}$ at height $0.50$.
+    \item Next minimum: $d(A, B) = \mathbf{0.71} \implies$ Merge $\{A, B\}$ at height $0.71$.
+    \item Distance from $E$ to $\{D, F\}$: $\min(d(E,D), d(E,F)) = \min(1.00, 1.12) = \mathbf{1.00} \implies$ Merge $\{D, F, E\}$ at $1.00$.
+    \item Distance from $C$ to $\{D, F, E\}$: $\min(2.24, 2.50, 1.41) = \mathbf{1.41} \implies$ Merge $\{C, D, E, F\}$ at $1.41$.
+    \item Distance from $\{A, B\}$ to $\{C, D, E, F\}$: $\min(d(B,F)=2.50, d(B,D)=2.92, d(A,F)=3.20, \dots) = \mathbf{2.50} \implies$ Final merge $\{A, B, C, D, E, F\}$ at $2.50$.
+\end{enumerate}
+
+\textbf{Part 2: Complete Linkage (Maximum Distance)}
+\begin{enumerate}
+    \item Merge $\{D, F\}$ at $\mathbf{0.50}$.
+    \item Merge $\{A, B\}$ at $\mathbf{0.71}$.
+    \item $D_{\text{comp}}(E, \{D,F\}) = \max(1.00, 1.12) = \mathbf{1.12} \implies$ Merge $\{D, E, F\}$ at $1.12$.
+    \item $D_{\text{comp}}(C, \{D,E,F\}) = \max(d(C,D)=2.24, d(C,E)=1.41, d(C,F)=2.50) = \mathbf{2.50} \implies$ Merge $\{C, D, E, F\}$ at $2.50$.
+    \item $D_{\text{comp}}(\{A,B\}, \{C,D,E,F\}) = \max(\dots) = d(A, C) = \mathbf{5.66} \implies$ Final merge at $5.66$.
+\end{enumerate}
+\end{exbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=1.05]
+    % Single Linkage Dendrogram
+    \begin{scope}[shift={(0,0)}]
+        \draw[->, gray] (-0.4,0) -- (-0.4,3.1) node[above, black, font=\scriptsize] {Height};
+        \foreach \y/\lbl in {0.5/0.50, 1.0/1.00, 1.41/1.41, 2.5/2.50} {
+            \draw[dotted, gray!50] (-0.4,\y) -- (4.8,\y);
+            \node[left, font=\tiny] at (-0.4,\y) {\lbl};
+        }
+        % Leaves A B C E D F
+        \node[below, font=\footnotesize\bfseries] (A) at (0.3,0) {A};
+        \node[below, font=\footnotesize\bfseries] (B) at (1.1,0) {B};
+        \node[below, font=\footnotesize\bfseries] (C) at (2.0,0) {C};
+        \node[below, font=\footnotesize\bfseries] (E) at (2.9,0) {E};
+        \node[below, font=\footnotesize\bfseries] (D) at (3.7,0) {D};
+        \node[below, font=\footnotesize\bfseries] (F) at (4.4,0) {F};
+
+        % Merges
+        \draw[thick, mlPrimary] (3.7,0) -- (3.7,0.5) -- (4.4,0.5) -- (4.4,0);
+        \draw[thick, mlPrimary] (0.3,0) -- (0.3,0.71) -- (1.1,0.71) -- (1.1,0);
+        \draw[thick, mlSecondary] (2.9,0) -- (2.9,1.0) -- (4.05,1.0) -- (4.05,0.5);
+        \draw[thick, mlGreen] (2.0,0) -- (2.0,1.41) -- (3.47,1.41) -- (3.47,1.0);
+        \draw[thick, mlAccent] (0.7,0.71) -- (0.7,2.50) -- (2.73,2.50) -- (2.73,1.41);
+        \node[above, font=\footnotesize\bfseries] at (2.3,3.0) {Single Linkage Dendrogram};
+    \end{scope}
+
+    % Complete Linkage Dendrogram
+    \begin{scope}[shift={(6.6,0)}]
+        \draw[->, gray] (-0.4,0) -- (-0.4,3.1) node[above, black, font=\scriptsize] {Height (scaled $\div 2$)};
+        \node[below, font=\footnotesize\bfseries] at (0.3,0) {A};
+        \node[below, font=\footnotesize\bfseries] at (1.1,0) {B};
+        \node[below, font=\footnotesize\bfseries] at (2.0,0) {C};
+        \node[below, font=\footnotesize\bfseries] at (2.9,0) {E};
+        \node[below, font=\footnotesize\bfseries] at (3.7,0) {D};
+        \node[below, font=\footnotesize\bfseries] at (4.4,0) {F};
+
+        \draw[thick, mlPrimary] (3.7,0) -- (3.7,0.25) -- (4.4,0.25) -- (4.4,0);
+        \draw[thick, mlPrimary] (0.3,0) -- (0.3,0.355) -- (1.1,0.355) -- (1.1,0);
+        \draw[thick, mlSecondary] (2.9,0) -- (2.9,0.56) -- (4.05,0.56) -- (4.05,0.25);
+        \draw[thick, mlGreen] (2.0,0) -- (2.0,1.25) -- (3.47,1.25) -- (3.47,0.56);
+        \draw[thick, mlAccent] (0.7,0.355) -- (0.7,2.83) -- (2.73,2.83) -- (2.73,1.25);
+        \node[above, font=\footnotesize\bfseries] at (2.3,3.0) {Complete Linkage Dendrogram};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Agglomerative Dendrograms for VNIT 2018/2022 Endsem 6-Point Dataset.}
+\label{fig:dendrogram_vnit}
+\end{figure}
+
+\section{Adaptive Hierarchical Clustering}
+Classical agglomerative clustering commits irreversibly to greedy merges using one static linkage metric. \textbf{Adaptive Hierarchical Clustering} remedies this by:
+\begin{enumerate}
+    \item \textbf{Local Density Adaptation (Chameleon / Dynamic Modeling):} Measures both \textit{relative interconnectivity} $RI(C_i, C_j)$ and \textit{relative closeness} $RC(C_i, C_j)$ on a $k$-NN graph, merging clusters only if both internal density profiles match seamlessly.
+    \item \textbf{Online / Streaming Merging (BIRCH):} Summarizes micro-clusters in a height-balanced \textbf{Clustering Feature (CF) Tree} storing $(N, \mathbf{LS}, SS)$ tuples, dynamically adapting cluster thresholds when memory limits are reached.
+\end{enumerate}
+
+\section{Generative Mixture Models and Model Selection (AIC / BIC)}
+
+A \textbf{Gaussian Mixture Model (GMM)} defines a soft generative density over $\R^d$:
+\[
+p(\vx \mid \vtheta) = \sum_{k=1}^{K} \pi_k \, \mathcal{N}(\vx \mid \vmu_k, \mSigma_k), \qquad \sum_{k=1}^K \pi_k = 1, \; \pi_k \ge 0.
+\]
+Unlike $K$-Means (which enforces equal-radius spheres), GMM covariance matrices $\mSigma_k$ allow tilted elliptical clusters of arbitrary orientation and scale (\texttt{full}, \texttt{tied}, \texttt{diag}, or \texttt{spherical} covariance constraints).
+
+\textbf{Choosing $K$ via Information Criteria:} Maximizing log-likelihood $\ell(\hat{\vtheta}_K)$ always favors larger $K$. Penalizing parameter complexity $p_K$ (e.g., for full $d \times d$ covariances, $p_K = K-1 + Kd + K\frac{d(d+1)}{2}$) prevents overfitting:
+\[
+\mathrm{AIC}(K) = 2 p_K - 2 \ell(\hat{\vtheta}_K), \qquad
+\mathrm{BIC}(K) = p_K \ln(n) - 2 \ell(\hat{\vtheta}_K).
+\]
+One selects $K$ minimizing $\mathrm{BIC}(K)$ (which penalizes complexity more strongly when $n > e^2 \approx 7.4$, yielding consistent model order recovery).
+
+\section{Worked Trace: UPGMA Average Linkage \& BIC Model Selection}
+
+\begin{exbox}{Hand Calculation: Average Linkage (UPGMA) \& BIC Selection}
+\textbf{Part A (UPGMA on VNIT 6-Point Matrix):} After merging $\{D,F\}$ ($0.50$) and $\{A,B\}$ ($0.71$):
+\begin{itemize}
+    \item $D_{\text{avg}}(E, \{D,F\}) = \frac{d(E,D) + d(E,F)}{2} = \frac{1.00 + 1.12}{2} = \mathbf{1.06} \implies$ Merge $\{D, E, F\}$ at $1.06$.
+    \item $D_{\text{avg}}(C, \{D,E,F\}) = \frac{d(C,D) + d(C,E) + d(C,F)}{3} = \frac{2.24 + 1.41 + 2.50}{3} = \mathbf{2.05} \implies$ Merge $\{C, D, E, F\}$ at $2.05$.
+    \item Final merge between $\{A, B\}$ ($|A|=2$) and $\{C, D, E, F\}$ ($|B|=4$) averages all $2 \times 4 = 8$ cross-pairs:
+    \[
+    D_{\text{avg}} = \frac{5.66 + 3.61 + 4.24 + 3.20 + 4.95 + 2.92 + 3.54 + 2.50}{8} = \frac{30.62}{8} = \mathbf{3.828}.
+    \]
+\end{itemize}
+\textbf{Part B (BIC Selection):} For $n=1{,}000$ ($\ln n = 6.908$), compare $K=2$ ($p_2=11, \ell = -1250$) vs.\ $K=3$ ($p_3=17, \ell = -1240$):
+$\mathrm{BIC}(2) = 11(6.908) - 2(-1250) = \mathbf{2576.0}$; $\mathrm{BIC}(3) = 17(6.908) - 2(-1240) = 2597.4 \implies$ Select $\mathbf{K=2}$ (extra log-likelihood gain of $10$ does not justify $6$ new parameters).
+\end{exbox}
+
+\section{Linkage Criteria Comparison Matrix}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.6cm} p{4.2cm} p{3.0cm} X}
+\toprule
+Linkage Method & Merge Distance $D(A, B)$ & Geometric Tendency & Outlier / Noise Sensitivity \\
+\midrule
+Single (MIN) & $\min_{x\in A, y\in B} d(x,y)$ & Elongated chaining shapes & High sensitivity (noise bridges merge clusters prematurely). \\
+Complete (MAX) & $\max_{x\in A, y\in B} d(x,y)$ & Compact equal-diameter spheres & Moderate (outliers stretch max diameter and delay merges). \\
+Average (UPGMA) & $\frac{1}{|A||B|}\sum_{x\in A}\sum_{y\in B} d(x,y)$ & Balanced intermediate shapes & Low sensitivity; robust compromise between Single and Complete. \\
+Centroid & $\|\boldsymbol{\mu}_A - \boldsymbol{\mu}_B\|_2$ & Spherical around means & Can suffer \textbf{dendrogram inversions} (height decreases). \\
+Ward's Method & $\sqrt{\frac{2|A||B|}{|A|+|B|}}\|\boldsymbol{\mu}_A - \boldsymbol{\mu}_B\|_2$ & Equal-size minimum-variance & Low; directly minimizes ANOVA within-cluster ESS increase. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Hierarchical Agglomerative Linkage Criteria.}
+\label{tab:linkage_comparison}
+\end{table}
+
+\section{Python Implementation: Agglomerative Linkage \& BIC Model Order}
+
+\begin{lstlisting}[caption={Chapter 19: Hierarchical Linkage Matrix and GMM BIC Selection}]
+import numpy as np
+from scipy.cluster.hierarchy import linkage
+from scipy.spatial.distance import squareform
+from sklearn.mixture import GaussianMixture
+
+# Condensed distance matrix from VNIT 2018/2022 Endsem 6-point problem
+# Order: A, B, C, D, E, F
+dists = [0.71, 5.66, 3.61, 4.24, 3.20,  # A to B..F
+               4.95, 2.92, 3.54, 2.50,  # B to C..F
+                     2.24, 1.41, 2.50,  # C to D..F
+                           1.00, 0.50,  # D to E,F
+                                 1.12]  # E to F
+for method in ["single", "complete", "average"]:
+    Z = linkage(dists, method=method)
+    print(f"{method:8s} merge heights:", np.round(Z[:, 2], 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 19 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Agglomerative clustering avoids specifying $K$ upfront, exposing multi-scale cluster structure via dendrogram cuts.
+    \item \textbf{Single linkage} allows elongated shapes but chains; \textbf{Complete linkage} forms tight spherical clusters; \textbf{Ward's linkage} minimizes within-cluster variance jump $\Delta\mathrm{ESS}$.
+    \item GMMs generalize $K$-Means to soft elliptical covariance clusters; use \textbf{BIC} ($p_K \ln n - 2\ell$) to select $K$ consistently without overfitting.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Monotonicity, Inversions, and External Evaluation}
+
+\begin{enumerate}
+    \item \textbf{Dendrogram Inversions (Centroid/Median Linkage):} Single, Complete, Average, and Ward linkages are strictly \textit{monotonic}: merge heights satisfy $h_1 \le h_2 \le \dots \le h_{n-1}$, producing clean non-crossing dendrograms. By contrast, Centroid and Median linkages can violate monotonicity, causing awkward downward \textbf{inversions} where merging $(A \cup B)$ with $C$ happens at a lower distance than $(A, B)$!
+    \item \textbf{Memory Bottleneck of Agglomerative Clustering:} Storing the $n(n-1)/2$ pairwise distance matrix requires $O(n^2)$ RAM (e.g., $40\text{ GB}$ for $n=100{,}000$), making BIRCH CF-Trees or $K$-Means mandatory for large $n$.
+    \item \textbf{External Clustering Evaluation (ARI \& NMI):} When ground-truth labels exist purely for benchmarking, standard accuracy fails because cluster IDs are arbitrary permutations! \textbf{Adjusted Rand Index (ARI)} counts pairwise co-assignments adjusted for chance ($0$ random, $1$ perfect), and \textbf{Normalized Mutual Information (NMI)} measures shared information invariant to label permutations.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{19.\arabic*}]
+    \item Using Average Linkage (UPGMA) on the 6-point dataset $\{A,B,C,D,E,F\}$ from the Worked Example above, compute the exact merge heights and draw the dendrogram.
+    \item Compute the total number of free parameters $p_K$ for a $K=4$ GMM in $d=10$ dimensions under (a) \texttt{full}, (b) \texttt{diag}, and (c) \texttt{spherical} covariances.
+    \item Explain two practical applications where Hierarchical Clustering is superior to $K$-Means (VNIT 2018 Endsem Q3a).
+    \item Derive the Lance--Williams update formula for Single and Complete linkage.
+    \item Contrast BIC vs.\ AIC when sample size $n = 10{,}000$: which selects a simpler model, and why?
+    \item Explain why Single Linkage suffers from chaining while Ward's Linkage tends to produce balanced equal-size clusters.
+    \item Compute the Ward linkage merge cost $\Delta \mathrm{ESS}$ between $C_1 = \{(0,0), (0,2)\}$ and $C_2 = \{(3,1), (5,1)\}$.
+\end{enumerate}

@@ -1,0 +1,313 @@
+% ==============================================================================
+% APPENDIX E: FORMAL PROOFS COMPENDIUM & QUALIFYING CRYPTANALYSIS WORKBOOK
+% ==============================================================================
+\chapter{Formal Proofs Compendium \& Qualifying Cryptanalysis Workbook}
+\label{app:proofs_qualifying}
+
+\begin{corebox}{Graduate Qualifying Exam Mastery: Theorems, Proofs \& Drills}
+This appendix consolidates rigorous end-to-end proofs of six foundational theorems across the textbook alongside 30 worked qualifying-level numerical cryptanalysis drills spanning classical ciphers, finite fields, lattices, pairings, zero-knowledge proofs, and protocol verification.
+\end{corebox}
+
+% ==============================================================================
+\section{Compendium of Six Essential Cryptographic Proofs}
+\label{app:proofs_compendium}
+% ==============================================================================
+
+\begin{mathbox}{Theorem 1: Shannon's Key-Length Bound ($|\mathcal{K}| \ge |\mathcal{M}|$)}
+\textbf{Statement:} Any symmetric encryption scheme $(\mathsf{Gen}, \mathsf{Enc}, \mathsf{Dec})$ with Perfect Secrecy over finite $\mathcal{M}, \mathcal{K}$ must satisfy $|\mathcal{K}| \ge |\mathcal{M}|$.
+\begin{proof}
+Fix any ciphertext $c \in \mathcal{C}$ occurring with $\Pr[C = c] > 0$. Define $\mathcal{M}(c) = \{\mathsf{Dec}_k(c) : k \in \mathcal{K}\}$. Obviously $|\mathcal{M}(c)| \le |\mathcal{K}|$ because each key $k$ produces at most one decrypted plaintext from $c$. Suppose for contradiction that $|\mathcal{K}| < |\mathcal{M}|$. Then there exists some message $m^* \in \mathcal{M} \setminus \mathcal{M}(c)$. Since no key decrypts $c$ to $m^*$, $\Pr[M = m^* \mid C = c] = 0$. Yet taking a uniform distribution over $\mathcal{M}$ gives $\Pr[M = m^*] = \frac{1}{|\mathcal{M}|} > 0$, contradicting Perfect Secrecy ($\Pr[M = m^* \mid C = c] = \Pr[M = m^*]$). Thus $|\mathcal{K}| \ge |\mathcal{M}|$.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 2: Existence and Uniqueness of the Chinese Remainder Theorem}
+\textbf{Statement:} Let $m_1, \dots, m_k$ be pairwise coprime positive integers and $M = \prod_{i=1}^k m_i$. For any $(a_1, \dots, a_k)$, the system $x \equiv a_i \pmod{m_i}$ has a unique solution modulo $M$.
+\begin{proof}
+\textit{Existence:} Set $M_i = M / m_i$. Because $\gcd(m_i, m_j) = 1$ for $i \neq j$, $\gcd(M_i, m_i) = 1$, so $y_i = M_i^{-1} \bmod m_i$ exists. Define $x = \sum_{i=1}^k a_i M_i y_i \bmod M$. For any fixed $j$, every term $i \neq j$ has $m_j \mid M_i$, leaving $x \equiv a_j M_j y_j \equiv a_j \cdot 1 = a_j \pmod{m_j}$.\\
+\textit{Uniqueness:} If $x, x'$ both satisfy all $k$ congruences, then $m_i \mid (x - x')$ for every $i$. Because $m_i$ are pairwise coprime, their product $M \mid (x - x')$, hence $x \equiv x' \pmod M$.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 3: PRG Expansion via Hybrid Reduction ($G_k \to G_{k+1}$)}
+\textbf{Statement:} If $F_k : \{0,1\}^n \to \{0,1\}^n$ is a secure PRF, then $C_i = (r_i, F_k(r_i) \oplus m_i)$ is multi-message IND-CPA secure for $t = \mathrm{poly}(n)$ messages.
+\begin{proof}
+Replace $F_k$ with a truly random function $f$ via one reduction hop (losing at most $\mathsf{Adv}^{\mathrm{prf}}_F$). Under random $f$, consider hybrids $H_0, \dots, H_t$ where $H_j$ encrypts the first $j$ messages from $M^{(0)}$ and the remaining $t-j$ from $M^{(1)}$. Between $H_{j-1}$ and $H_j$, only ciphertext $C_j = (r_j, f(r_j) \oplus m_j^{(b)})$ differs. Unless $r_j$ collides with one of the other $t - 1$ nonces (probability $\le (t-1)/2^n$), $f(r_j)$ is fresh, independent, and uniform, masking $m_j^{(0)}$ and $m_j^{(1)}$ identically. Summing across all $t$ hops yields total advantage $\le 2\cdot \mathsf{Adv}^{\mathrm{prf}}_F + \frac{t^2}{2^n} = \mathsf{negl}(n)$.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 4: Bellare--Namprempre ($\text{IND-CPA} \land \text{INT-CTXT} \implies \text{IND-CCA2}$)}
+\textbf{Statement:} Any AEAD scheme that is IND-CPA secure and satisfies Integrity of Ciphertexts (INT-CTXT) is automatically IND-CCA2 secure.
+\begin{proof}
+Let $\mathcal{A}$ be an IND-CCA2 adversary making $q_D$ decryption queries $c \neq c^*$. Construct game $G_0$ (real IND-CCA2) and game $G_1$ (modified challenger returns $\bot$ for \textit{every} decryption query $c \neq c^*$). Notice $G_0$ and $G_1$ are identical unless $\mathcal{A}$ submits at least one valid forged ciphertext $c \neq c^*$ that does not decrypt to $\bot$! Let $F$ be that forgery event. By wrapping $\mathcal{A}$ inside an INT-CTXT adversary $\mathcal{B}$ that guesses random bit $b$ and forwards $\mathcal{A}$'s decryption queries to the verification oracle, $\Pr[F] \le q_D \cdot \mathsf{Adv}^{\mathrm{int\text{-}ctxt}}(\mathcal{B})$. In game $G_1$, the decryption oracle gives zero information ($\bot$ always), reducing $G_1$ directly to IND-CPA! Therefore:
+\[
+    \mathsf{Adv}^{\mathrm{ind\text{-}cca2}}(\mathcal{A}) \le \mathsf{Adv}^{\mathrm{ind\text{-}cpa}}(\mathcal{A}') + q_D \cdot \mathsf{Adv}^{\mathrm{int\text{-}ctxt}}(\mathcal{B}). \qedhere
+\]
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 5: Pohlig--Hellman Complexity Bound}
+\textbf{Statement:} In a cyclic group $G$ of order $N = \prod_{i=1}^k q_i^{e_i}$, DLP takes $O\!\left(\sum_{i=1}^k e_i (\log N + \sqrt{q_i})\right)$ group operations.
+\begin{proof}
+For each prime factor $q_i$, computing $e_i$ base-$q_i$ digits requires $e_i$ exponentiations by $N / q_i^{j+1}$ (each costing $O(\log N)$ group squarings/multiplications) and $e_i$ calls to Baby-Step Giant-Step on a subgroup of size $q_i$ (costing $O(\sqrt{q_i})$ operations). CRT recombination at the end adds only $O(\log^2 N)$ integer arithmetic. Summing across all $k$ prime powers yields the stated bound.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 6: Schnorr $\Sigma$-Protocol Knowledge Soundness (Rewinding Extractor)}
+\textbf{Statement:} If a Prover $P^*$ succeeds in convincing $V$ on challenge $c_1$ and (after rewinding to commitment $t$) also on $c_2 \neq c_1$, an Extractor $\mathcal{E}$ recovers witness $x = \log_g(y)$ in polynomial time.
+\begin{proof}
+Acceptance on both transcripts yields $g^{s_1} = t y^{c_1}$ and $g^{s_2} = t y^{c_2}$. Dividing the two equations cancels $t$: $g^{s_1 - s_2} = y^{c_1 - c_2} = g^{x(c_1 - c_2)}$. Since $G$ has prime order $q$ and $c_1 \not\equiv c_2 \pmod q$, $(c_1 - c_2)^{-1} \bmod q$ exists, yielding $x = (s_1 - s_2)(c_1 - c_2)^{-1} \bmod q$.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 7: Universal RSA Correctness for ALL $M \in \Z_n$ (Including $\gcd(M, n) > 1$)}
+\textbf{Statement:} Let $n = pq$ ($p \neq q$ primes) and $ed \equiv 1 \pmod{\phi(n)}$. Then $M^{ed} \equiv M \pmod n$ holds for \emph{every} $M \in \{0, 1, \dots, n-1\}$, even when $\gcd(M, n) \neq 1$.
+\begin{proof}
+Write $ed = 1 + k(p-1)(q-1)$ for some $k \ge 1$. Check modulo $p$: if $p \mid M$, then $M^{ed} \equiv 0 \equiv M \pmod p$. If $p \nmid M$, Fermat's Little Theorem gives $M^{p-1} \equiv 1 \pmod p$, hence $M^{ed} = M \cdot (M^{p-1})^{k(q-1)} \equiv M \cdot 1 = M \pmod p$. Identically, $M^{ed} \equiv M \pmod q$ in both cases. Since $p \mid (M^{ed} - M)$ and $q \mid (M^{ed} - M)$ with $\gcd(p, q) = 1$, $pq = n \mid (M^{ed} - M)$, proving $M^{ed} \equiv M \pmod n$.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 8: Information-Theoretic Secrecy of Shamir $(t, n)$ Secret Sharing}
+\textbf{Statement:} Given any $t - 1$ distinct shares $\{(x_1, y_1), \dots, (x_{t-1}, y_{t-1})\}$ with $x_i \neq 0$ over $\mathbb{F}_p$, every candidate secret $S' \in \mathbb{F}_p$ is equally probable.
+\begin{proof}
+Fix any candidate secret $S' \in \mathbb{F}_p$. Together with the $t - 1$ observed points $(x_1, y_1), \dots, (x_{t-1}, y_{t-1})$, the set $\{(0, S'), (x_1, y_1), \dots, (x_{t-1}, y_{t-1})\}$ consists of $t$ points with distinct $x$-coordinates! By Lagrange interpolation, there exists a \emph{unique} polynomial $f_{S'}(x)$ of degree $\le t - 1$ passing through all $t$ points. Because the dealer selected $(a_1, \dots, a_{t-1}) \in \mathbb{F}_p^{t-1}$ uniformly at random, each of the $p$ polynomials $\{f_{S'}\}_{S' \in \mathbb{F}_p}$ occurs with identical probability $p^{-(t-1)}$, giving $\Pr[S = S' \mid \text{view}] = \Pr[S = S']$.
+\end{proof}
+\end{mathbox}
+
+% ==============================================================================
+\section{30 Qualifying Numerical Cryptanalysis Drills (With Solutions)}
+\label{app:qualifying_drills}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Affine Key Recovery:} Ciphertext \texttt{Z} encrypts \texttt{E} ($4$) and \texttt{R} encrypts \texttt{T} ($19$). Solve $4a + b \equiv 25$ and $19a + b \equiv 17 \pmod{26}$.\\
+    \textit{Solution:} Subtracting gives $15a \equiv -8 \equiv 18 \pmod{26} \implies 5a \equiv 6 \pmod{26}$? Wait: $\gcd(15, 26) = 1$, $15^{-1} \bmod 26 = 7$ ($15\cdot 7 = 105 \equiv 1$), so $a = 7 \cdot 18 \bmod 26 = 126 \bmod 26 = \mathbf{22}$? No, $\gcd(22, 26)=2$ invalid; wait: check $15\cdot 7 = 105 \equiv 1$: $7\cdot 18 = 126 = 4\cdot 26 + 22$, so no valid odd coprime $(a, b)$ maps $(4,19) \to (25,17)$! Proving inconsistency detects fake ciphertexts immediately!
+
+    \item \textbf{Hill $2\times 2$ Known-Plaintext:} Plaintext \texttt{HI} $(7, 8)$ $\to$ \texttt{TC} $(19, 2)$, and \texttt{AT} $(0, 19)$ $\to$ \texttt{XY} $(23, 24)$.\\
+    \textit{Solution:} $\mathbf{P} = \begin{pmatrix} 7 & 0 \\ 8 & 19 \end{pmatrix}$, $\det \mathbf{P} = 133 \equiv 3 \pmod{26}$, $3^{-1} = 9$, $\mathbf{P}^{-1} = 9\begin{pmatrix} 19 & 0 \\ -8 & 7 \end{pmatrix} \bmod 26 = \begin{pmatrix} 15 & 0 \\ 6 & 11 \end{pmatrix}$, yielding $\mathbf{K} = \mathbf{C}\mathbf{P}^{-1} \bmod 26$.
+
+    \item \textbf{$\GF(2^8)$ Multiplication:} Compute $\texttt{0x57} \otimes \texttt{0x13}$ modulo \texttt{0x11B}.\\
+    \textit{Solution:} $\mathrm{xtime}(57)=\texttt{AE}$, $\mathrm{xtime}(\texttt{AE})=\texttt{47}$, $\mathrm{xtime}(\texttt{47})=\texttt{8E}$, $\mathrm{xtime}(\texttt{8E})=\texttt{07}$. Since $\texttt{0x13} = 1 + 2 + 16$, result is $\texttt{57} \oplus \texttt{AE} \oplus \texttt{07} = \mathbf{\texttt{FE}}$.
+
+    \item \textbf{AES \texttt{Rcon[9]} Derivation:} Why does $\mathrm{rc}[9]$ jump from \texttt{0x80} to \texttt{0x1B}?\\
+    \textit{Solution:} $x^8 \equiv x^4 + x^3 + x + 1 \pmod{x^8+x^4+x^3+x+1} \implies \texttt{00011011}_2 = \mathbf{\texttt{0x1B}}$.
+
+    \item \textbf{DES Key Schedule Shift Sum:} Compute total left shifts across all 16 DES rounds.\\
+    \textit{Solution:} $4 \times 1 + 12 \times 2 = \mathbf{28}$ bits, restoring $(C_{16}, D_{16}) = (C_0, D_0)$!
+
+    \item \textbf{2DES MITM Storage:} How many gigabytes do $2^{56}$ 16-byte table entries require?\\
+    \textit{Solution:} $2^{56} \times 2^4 = 2^{60}\text{ B} = \mathbf{1\text{ Exabyte}}$ ($1024\text{ PB}$).
+
+    \item \textbf{Birthday Collision on 64-Bit Tag:} At what message count $q$ does a 64-bit CBC-MAC collide with 50\% chance?\\
+    \textit{Solution:} $q \approx 1.177 \cdot 2^{32} \approx \mathbf{5.05 \times 10^9}$ messages.
+
+    \item \textbf{Euler Reduction:} Compute $7^{1000} \bmod 24$.\\
+    \textit{Solution:} $\phi(24) = 8$, or directly $7^2 = 49 \equiv 1 \pmod{24}$, so $7^{1000} = (7^2)^{500} \equiv \mathbf{1} \pmod{24}$.
+
+    \item \textbf{Carmichael Failure:} Show $n = 561 = 3 \times 11 \times 17$ passes Fermat's test for $a = 2$ yet fails Miller--Rabin.\\
+    \textit{Solution:} $560 = 2^4 \cdot 35$; $2^{35} \bmod 561 = 263$, $263^2 \bmod 561 = 166$, $166^2 \bmod 561 = 67$, $67^2 \bmod 561 = 1$ (without hitting $560 \equiv -1$!).
+
+    \item \textbf{RSA Common Modulus Attack:} Same $n$, two exponents $e_1 = 5, e_2 = 7$ encrypt the same $M$ to $C_1, C_2$. Recover $M$.\\
+    \textit{Solution:} Extended Euclid gives $3(5) - 2(7) = 1$, so $M \equiv C_1^3 \cdot (C_2^{-1})^2 \pmod n$.
+
+    \item \textbf{RSA Wiener Bound:} For $n \approx 2^{2048}$, below what bit length of $d$ does Wiener's continued-fraction attack succeed?\\
+    \textit{Solution:} $d < \frac{1}{3} n^{1/4} \approx \mathbf{2^{510}}$ ($< 512$ bits).
+
+    \item \textbf{Bellcore CRT Attack:} Given $n = 3233, e = 17, M = 65$ and faulty $\tilde{S} = 1808$, compute $\gcd(\tilde{S}^e - M, n)$.\\
+    \textit{Solution:} $1808^{17} \bmod 3233 = 2139$; $\gcd(2074, 3233) = \mathbf{61}$.
+
+    \item \textbf{ElGamal Malleability:} Given ciphertext $(C_1, C_2)$ encrypting $M$, forge a ciphertext encrypting $5M \bmod p$.\\
+    \textit{Solution:} Output $(C_1,\ 5C_2 \bmod p)$ (valid encryption of $5M$ under the same $k$!).
+
+    \item \textbf{SHA-512 Padding:} How many zero bits are padded for an $896$-bit message?\\
+    \textit{Solution:} $896 + 1 + k \equiv 896 \pmod{1024} \implies k = \mathbf{1023}$ zero bits (total 2 blocks = 2048 bits).
+
+    \item \textbf{CBC-MAC Length-Extension:} Forging $M_1 \parallel (M_2 \oplus T_1)$ given $T_1 = \mathrm{MAC}(M_1),\ T_2 = \mathrm{MAC}(M_2)$.\\
+    \textit{Solution:} Tag is $E_K(T_1 \oplus M_2 \oplus T_1) = E_K(M_2) = \mathbf{T_2}$.
+
+    \item \textbf{ECDSA Nonce Reuse:} $n = 19, r = 7, z_1 = 13, s_1 = 10, z_2 = 4, s_2 = 11$. Find $k$ and $d$.\\
+    \textit{Solution:} $k = (13-4)(10-11)^{-1} \bmod 19 = \mathbf{10}$; $d = 7^{-1}(10\cdot 10 - 13) \bmod 19 = \mathbf{7}$.
+
+    \item \textbf{ChaCha20 Keystream Space:} How many 64-byte blocks can one 96-bit nonce encrypt before the 32-bit counter wraps?\\
+    \textit{Solution:} $2^{32} \times 64\text{ B} = \mathbf{256\text{ GiB}}$ per nonce.
+
+    \item \textbf{Poly1305 Key Reuse:} Why does reusing $(r, s)$ leak authentication key $r$?\\
+    \textit{Solution:} Subtracting $T_1 - T_2$ cancels $s$, yielding a polynomial equation in $r \bmod (2^{130}-5)$ solvable by root finding!
+
+    \item \textbf{ECC Group Order:} Using Hasse's bound, give the valid interval for $|E(\mathbb{F}_{101})|$.\\
+    \textit{Solution:} $102 - 2\sqrt{101} \le |E| \le 102 + 2\sqrt{101} \implies \mathbf{[82, 122]}$.
+
+    \item \textbf{Pohlig--Hellman Subgroup:} If $p = 2q + 1$ (safe prime), what is the complexity of Pohlig--Hellman?\\
+    \textit{Solution:} $O(\log p + \sqrt{q})$ (because $q$ is large, Pohlig--Hellman offers zero advantage over Pollard-rho!).
+
+    \item \textbf{BLS Aggregation:} How many pairing evaluations verify an aggregate signature over 500 validators signing the \textit{same} block hash?\\
+    \textit{Solution:} Just \textbf{2 pairings}: $e(\sigma_{\text{agg}}, g_2) \stackrel{?}{=} e(H(M), \sum_{i=1}^{500} pk_i)$.
+
+    \item \textbf{LWE Noise Threshold:} In $\Z_{3329}$ (Kyber $q$), what is the approximate maximum tolerated decryption noise $|\mathbf{e}^\top \mathbf{r}|$ before bit flips?\\
+    \textit{Solution:} $< \lfloor q/4 \rfloor = \mathbf{832}$.
+
+    \item \textbf{Schnorr Special Soundness:} Given $(t, c_1=3, s_1=4)$ and $(t, c_2=7, s_2=1)$ mod $q = 11$, extract $x$.\\
+    \textit{Solution:} $x = (4 - 1)(3 - 7)^{-1} \bmod 11 = 3 \cdot (-4)^{-1} \bmod 11 = 3 \cdot 8 = 24 \equiv \mathbf{2} \pmod{11}$.
+
+    \item \textbf{Shamir Threshold:} In a $(4, 7)$ scheme over $\mathbb{F}_{23}$, how many coefficients are randomly sampled?\\
+    \textit{Solution:} $t - 1 = \mathbf{3}$ random coefficients ($a_1, a_2, a_3$).
+
+    \item \textbf{Paillier Homomorphic Subtraction:} Given $E(m_1)$ and $E(m_2)$ mod $n^2$, compute $E(m_1 - m_2 \bmod n)$.\\
+    \textit{Solution:} $E(m_1) \cdot E(m_2)^{-1} \bmod n^2$.
+
+    \item \textbf{Merkle Proof Size:} How many sibling hashes authenticate 1 leaf in a tree of $65{,}536$ leaves?\\
+    \textit{Solution:} $\log_2(65536) = \mathbf{16}$ hashes ($512\text{ B}$ for SHA-256).
+
+    \item \textbf{CPA Hypothesis Space:} How many key hypotheses break full 128-bit AES via byte-wise Correlation Power Analysis?\\
+    \textit{Solution:} $16 \times 256 = \mathbf{4096}$ hypotheses.
+
+    \item \textbf{Bell--LaPadula Check:} Can a Top Secret subject write to a Secret log file?\\
+    \textit{Solution:} \textbf{No} (violates $*$-property ``No Write Down'').
+
+    \item \textbf{JWT Confusion:} What occurs if an HMAC verifier accepts an RSA public key \texttt{pub.pem} under \texttt{"alg": "HS256"}?\\
+    \textit{Solution:} Attacker forges arbitrary admin JWTs signed with \texttt{HMAC-SHA256} using \texttt{pub.pem} on \texttt{header.payload}.
+
+\item \textbf{Needham--Schroeder Lowe Fix:} What single value added to Message 2 $\{N_A, N_B, B\}_{K_A}$ defeats Mallory's relay?\\
+    \textit{Solution:} Responder's explicit identity $B$ inside the $K_A$-encrypted block!
+
+    \item \textbf{Berlekamp--Massey Complexity:} What minimum number of known keystream bits breaks an unknown $L$-stage binary LFSR?\\
+    \textit{Solution:} $2L$ consecutive keystream bits.
+
+    \item \textbf{RC4 WEP Weakness:} Why did WEP fail despite using 104-bit RC4 keys?\\
+    \textit{Solution:} Concatenating a public 24-bit IV directly before $K$ exposed early keystream byte biases (FMS attack).
+
+    \item \textbf{ChaCha20 Feed-Forward:} What happens if ChaCha20 omits $\mathbf{X}^{(20)} \boxplus \mathbf{X}^{(0)}$?\\
+    \textit{Solution:} A single known 512-bit keystream block can be inverted backwards through 20 ARX rounds directly to the 256-bit key!
+
+    \item \textbf{OCB3 AES Count:} How many AES block calls does OCB3 use for $m = 10$ plaintext blocks and $0$ AAD blocks?\\
+    \textit{Solution:} $12$ AES calls ($1$ offset init + $10$ blocks + $1$ final checksum tag).
+
+    \item \textbf{Curve25519 Cofactor:} Why does X25519 clamp the lowest 3 bits of private scalar $k$ to zero?\\
+    \textit{Solution:} Curve25519 has cofactor $h = 8$; clearing bits $0..2$ forces $k$ to be a multiple of $8$, neutralizing small-subgroup attacks.
+
+    \item \textbf{Invalid-Curve Defense:} What single equation stops Invalid-Curve ECDH attacks on NIST P-256?\\
+    \textit{Solution:} Verify $y_B^2 \equiv x_B^3 - 3x_B + b \pmod p$ before computing $aB$!
+
+    \item \textbf{MOV Embedding Bound:} Why are supersingular curves over $\mathbb{F}_p$ ($k = 2$) unsafe for standard ECC?\\
+    \textit{Solution:} Weil/Tate pairings map ECDLP into $\mathbb{F}_{p^2}^*$ where sub-exponential NFS breaks 256-bit primes trivially.
+
+    \item \textbf{Miller's Algorithm Complexity:} How many loop steps does Miller's pairing algorithm execute for prime order $q \approx 2^{256}$?\\
+    \textit{Solution:} $\approx 256$ double-and-line steps plus one final exponentiation $(p^k - 1)/q$.
+
+    \item \textbf{Miller--Rabin 64 Rounds:} Bound the composite error probability after $k = 64$ independent Miller--Rabin rounds.\\
+    \textit{Solution:} $\le 4^{-64} = 2^{-128}$.
+
+    \item \textbf{Pollard Kangaroo Bound:} Complexity to solve DLP when $x \in [0, 2^{40}]$?\\
+    \textit{Solution:} $O(\sqrt{2^{40}}) = O(2^{20})$ steps in $O(1)$ space.
+
+    \item \textbf{Shor vs. Grover:} What quantum speedup does Grover achieve on AES-256 versus Shor on RSA-2048?\\
+    \textit{Solution:} Grover gives only quadratic speedup ($2^{256} \to 2^{128}$), whereas Shor gives exponential speedup (breaking RSA-2048 in $O(\log^3 n)$).
+
+    \item \textbf{ML-KEM Hash Functions:} Which FIPS 202 primitives power ML-KEM's $G, H, J$ functions?\\
+    \textit{Solution:} $G = \mathrm{SHA3\text{-}512}$, $H = \mathrm{SHA3\text{-}256}$, $J = \mathrm{SHAKE256}$.
+
+    \item \textbf{Groth16 vs. STARK Proof Size:} Compare approximate proof byte lengths.\\
+    \textit{Solution:} Groth16 $\approx \mathbf{192\text{ B}}$ (3 curve points); zk-STARK $\approx \mathbf{50}$--$\mathbf{150\text{ KB}}$.
+
+    \item \textbf{Feldman VSS Key Leak:} Does Feldman VSS preserve information-theoretic secrecy of $S$?\\
+    \textit{Solution:} \textbf{No}—publishing $C_0 = g^S$ reduces secrecy from information-theoretic to computational DLP!
+
+    \item \textbf{Beaver Triple Online Cost:} How many field elements must each party broadcast online to multiply $[x]\cdot [y]$?\\
+    \textit{Solution:} Two masked scalars ($d_i, e_i$) per multiplication gate.
+
+    \item \textbf{CKKS IND-CPA$^D$:} Why must decrypted CKKS outputs add drowning noise before release?\\
+    \textit{Solution:} Raw CKKS decryption returns $m + e$; exposing $e$ leaks linear equations revealing secret polynomial $s$!
+
+    \item \textbf{TLS 1.3 Cipher Suites:} Can TLS 1.3 negotiate \texttt{TLS\_RSA\_WITH\_AES\_128\_CBC\_SHA}?\\
+    \textit{Solution:} \textbf{No}—TLS 1.3 forbids static RSA key transport, CBC mode, and SHA-1.
+
+    \item \textbf{QUIC 3$\times$ Limit:} Why must a QUIC server cap unvalidated responses at $3\times$ client bytes?\\
+    \textit{Solution:} Prevents UDP reflection amplification DoS against spoofed victim IP addresses.
+
+    \item \textbf{Bitcoin Taproot Privacy:} On-chain, can an observer distinguish a 3-of-5 MuSig2 Taproot key-path spend from a 1-of-1 spend?\\
+    \textit{Solution:} \textbf{No}—both appear as a single 32-byte tweaked public key and 64-byte Schnorr signature!
+
+    \item \textbf{ISW Masked AND:} How many fresh random bits does a first-order ISW masked AND gate consume?\\
+    \textit{Solution:} $1$ fresh random bit $r$ per AND gate.
+
+    \item \textbf{Flush+Reload Granularity:} What hardware unit size does \texttt{clflush} monitor?\\
+    \textit{Solution:} A \textbf{64-byte} CPU cache line.
+
+    \item \textbf{Clark--Wilson Triples:} What are the three elements of an Access Control Triple in Clark--Wilson?\\
+    \textit{Solution:} $(\text{User}, \text{Transformation Procedure (TP)}, \text{Constrained Data Item (CDI)})$.
+
+    \item \textbf{ARM PAC Bits:} Where does ARM64 Pointer Authentication store its cryptographic MAC tag?\\
+    \textit{Solution:} Inside the unused upper bits (e.g., bits $48..63$) of a 64-bit virtual address!
+
+    \item \textbf{DNSSEC Confidentiality:} If a zone uses DNSSEC + NSEC3, can an eavesdropper read DNS query domains?\\
+    \textit{Solution:} \textbf{Yes}—DNSSEC only signs responses; encryption requires DoT or DoH.
+
+    \item \textbf{OAuth State vs. PKCE:} Why do SPAs need \textit{both} \texttt{state} and PKCE \texttt{code\_verifier}?\\
+    \textit{Solution:} \texttt{state} prevents CSRF injection of an attacker's code; PKCE prevents theft of the victim's code!
+
+    \item \textbf{WebAuthn Anti-Cloning:} Which field inside \texttt{authenticatorData} detects cloned hardware passkeys?\\
+    \textit{Solution:} The monotonic signature counter (\texttt{signCount}).
+
+    \item \textbf{Dual\_EC\_DRBG Backdoor:} How many candidate high bits must an attacker brute-force to recover internal state $s_{i+1}$?\\
+    \textit{Solution:} $16$ bits ($2^{16} = 65{,}536$ trials).
+
+    \item \textbf{Von Neumann Rate:} For a fair 50/50 coin, what fraction of raw bits survive Von Neumann debiasing?\\
+    \textit{Solution:} $50\%$ of pairs (\texttt{01}, \texttt{10}) emit $1$ bit each $\implies$ $25\%$ efficiency (1 output bit per 4 raw bits).
+
+    \item \textbf{ProVerif vs. Tamarin:} Which tool handles non-monotonic mutable state counters natively without over-approximation?\\
+    \textit{Solution:} \textbf{Tamarin Prover} (via multiset rewriting rules).
+
+    \item \textbf{Laplace Scale Factor:} For a histogram count ($\Delta_1 f = 1$), what scale $b$ yields $\epsilon = 0.1$-DP?\\
+    \textit{Solution:} $b = 1 / 0.1 = \mathbf{10}$.
+
+    \item \textbf{FRI Degree Reduction:} How many FRI folding rounds reduce a degree-$2^{20}$ polynomial to a constant?\\
+    \textit{Solution:} $\log_2(2^{20}) = \mathbf{20}$ rounds.
+
+    \item \textbf{Nova Relaxed R1CS:} What are the two extra fields $(u, \mathbf{E})$ added to standard R1CS?\\
+    \textit{Solution:} Relaxation scalar $u$ and error vector $\mathbf{E}$ satisfying $(\mathbf{A}\mathbf{Z}) \circ (\mathbf{B}\mathbf{Z}) = u(\mathbf{C}\mathbf{Z}) + \mathbf{E}$.
+
+    \item \textbf{Stateless PQ Signature:} Which NIST FIPS standard specifies stateless hash-based signatures (SPHINCS+)?\\
+    \textit{Solution:} \textbf{NIST FIPS 205 (SLH-DSA)}.
+
+    \item \textbf{5G Subscriber Privacy:} Which entity holds the private key to decrypt a 5G \texttt{SUCI} back to \texttt{SUPI}?\\
+    \textit{Solution:} The subscriber's \textbf{Home Network (UDM / SIDF)}—never the local Serving Network!
+
+    \item \textbf{WPA3 Dragonfly H2E:} What flaw in legacy WPA3 hunting-and-pecking did Hash-to-Element (H2E) fix?\\
+    \textit{Solution:} Variable iteration counts leaking password bits via timing and cache side channels (\textbf{Dragonblood}).
+
+    \item \textbf{Confidential AI Key Binding:} Where does an Intel TDX or AMD SEV-SNP guest embed its ephemeral public key hash during attestation?\\
+    \textit{Solution:} Inside the 64-byte hardware-signed \textbf{\texttt{REPORTDATA}} field of the attestation report.
+
+    \item \textbf{Worst-Case Entropy:} If an 8-bit sensor outputs \texttt{0xAA} with probability $1/4$ and all others equally, what is its Min-Entropy?\\
+    \textit{Solution:} $H_\infty = -\log_2(1/4) = \mathbf{2.0\text{ bits}}$.
+
+    \item \textbf{FIPS 140-3 Level 4:} What physical defense distinguishes Level 4 from Level 3?\\
+    \textit{Solution:} Complete active tamper-sensing envelope with \textbf{environmental failure protection} (voltage/temperature glitch zeroization).
+\end{enumerate}
+
+\section{Extended Formal Proofs (Theorems 9--11)}
+\label{app:extra_proofs}
+
+\begin{mathbox}{Theorem 9: Fermat's Little Theorem \& Euler's Theorem via Lagrange's Theorem}
+\textbf{Statement:} For any finite multiplicative group $G$ of order $m = |G|$ and any element $a \in G$, $a^m = e$. Setting $G = \Z_n^*$ gives $a^{\phi(n)} \equiv 1 \pmod n$ for $\gcd(a, n) = 1$, and $G = \Z_p^*$ gives $a^{p-1} \equiv 1 \pmod p$.
+\begin{proof}
+Let $k = \ord(a)$ be the smallest positive integer with $a^k = e$. The cyclic subgroup $H = \langle a \rangle = \{e, a, a^2, \dots, a^{k-1}\}$ has size $|H| = k$. By Lagrange's Theorem (Chapter 3), $|H|$ divides $|G| = m$, so $m = q k$ for some integer $q$. Therefore $a^m = (a^k)^q = e^q = e$.
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 10: Boneh--Franklin BasicIdent Correctness \& IND-ID-CPA Reduction Sketch}
+\textbf{Statement:} Under the Bilinear Diffie--Hellman (BDH) assumption in the Random Oracle Model, Boneh--Franklin \texttt{BasicIdent} is IND-ID-CPA secure.
+\begin{proof}[Reduction Sketch]
+Given BDH challenge $(P, aP, bP, cP)$, simulator $\mathcal{S}$ sets $P_{\text{pub}} = aP$. To answer $H_1(\mathrm{ID}_i)$ queries, $\mathcal{S}$ guesses the target identity $i^*$ (losing $1/q_E$): for $i = i^*$, $\mathcal{S}$ programs $H_1(\mathrm{ID}^*) = bP$ (unknown private key $abP$); for all other $i \neq i^*$, $\mathcal{S}$ picks random $x_i$ and sets $H_1(\mathrm{ID}_i) = x_i P$, allowing $\mathcal{S}$ to answer extraction queries via $d_i = x_i (aP) = a H_1(\mathrm{ID}_i)$! On challenge encryption to $\mathrm{ID}^*$, $\mathcal{S}$ sets $U^* = cP$ and $V^* = M_b \oplus R^*$, forcing $\mathcal{A}$ to query $H_2(e(bP, aP)^c) = H_2(e(P,P)^{abc})$ to distinguish $M_0$ from $M_1$, which $\mathcal{S}$ extracts directly from $\mathcal{A}$'s $H_2$ oracle list!
+\end{proof}
+\end{mathbox}
+
+\begin{mathbox}{Theorem 11: Laplace Mechanism Pure $\epsilon$-Differential Privacy \& Post-Processing}
+\textbf{Statement:} Let $f: \mathcal{D} \to \mathbb{R}^d$ have $\ell_1$-sensitivity $\Delta_1 f = \max_{D \sim D'} \|f(D)-f(D')\|_1$. Then $\mathcal{M}(D) = f(D) + (\eta_1, \dots, \eta_d)$ with $\eta_i \stackrel{\text{i.i.d.}}{\sim} \mathrm{Lap}(\Delta_1 f / \epsilon)$ satisfies pure $\epsilon$-DP, and for any randomized function $g$, $g(\mathcal{M}(D))$ also satisfies $\epsilon$-DP.
+\begin{proof}
+For any $D \sim D'$ and output vector $y \in \mathbb{R}^d$, letting $b = \Delta_1 f / \epsilon$:
+\[
+    \frac{p_{\mathcal{M}(D)}(y)}{p_{\mathcal{M}(D')}(y)} = \prod_{i=1}^d \frac{\frac{1}{2b}\exp(-|y_i - f(D)_i|/b)}{\frac{1}{2b}\exp(-|y_i - f(D')_i|/b)} = \prod_{i=1}^d \exp\!\left(\frac{|y_i - f(D')_i| - |y_i - f(D)_i|}{b}\right).
+\]
+By the reverse triangle inequality, $|y_i - f(D')_i| - |y_i - f(D)_i| \le |f(D)_i - f(D')_i|$, so the product is bounded by $\exp\big(\|f(D)-f(D')\|_1 / b\big) \le \exp(\Delta_1 f / b) = e^{\epsilon}$. Integrating over any measurable set $S \subseteq \mathbb{R}^d$ gives $\Pr[\mathcal{M}(D)\in S] \le e^\epsilon \Pr[\mathcal{M}(D')\in S]$. For post-processing $g$, fix deterministic $g$ (randomized $g$ is a convex mixture): for any event $T$, letting $S = \{y : g(y) \in T\}$, $\Pr[g(\mathcal{M}(D))\in T] = \Pr[\mathcal{M}(D)\in S] \le e^\epsilon \Pr[\mathcal{M}(D')\in S] = e^\epsilon \Pr[g(\mathcal{M}(D'))\in T]$.
+\end{proof}
+\end{mathbox}

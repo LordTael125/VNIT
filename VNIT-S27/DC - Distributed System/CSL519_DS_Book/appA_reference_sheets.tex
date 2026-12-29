@@ -113,3 +113,63 @@ fork() / pipe() & \texttt{<unistd.h>} & Clones child OS process returning \textt
 \end{itemize}
 \textbf{LSP $\text{OM}(m)$ Decision ($N \ge 3m+1$, $m+1$ rounds):} Each lieutenant invokes $\text{OM}(m-1)$ as sub-commander echoing Round-1 value, then outputs \texttt{majority(v\_1, ..., v\_\{N-1\})}.
 \end{algobox}
+
+% ==============================================================================
+\section{Extended Quantitative Formulas \& Complexity Matrix (Chapters 11--30)}
+\label{sec:appA_part2_formulas}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} p{3.8cm} X}
+\toprule
+System / Protocol & Exact Bound / Quorum Formula & Engineering Meaning \\
+\midrule
+Flexible Paxos & $|Q_1| + |Q_2| > N$ & Only Phase-1 and Phase-2 quorums must intersect! \\
+EPaxos Fast-Path Quorum & $F = f + \lfloor (f+1)/2 \rfloor$ & Minimum nodes for 1-RTT conflict-free fast commit ($N=2f+1$) \\
+PBFT / HotStuff Quorum & $N \ge 3f + 1,\; |Q| = 2f + 1$ & Intersection $\ge f+1$ contains $\ge 1$ honest replica \\
+Unsigned Masking BFT & $N \ge 4f + 1,\; |Q| = 3f + 1$ & Intersection $\ge 2f+1$ lets honest majority outvote $f$ traitors \\
+Consistent Hash Vnodes & $\sigma / \mu \approx O(1/\sqrt{V})$ & $V=256$ virtual nodes bounds skew within $\sim 6.25\%$ \\
+Chord Finger Table & $\texttt{finger}[k] = \text{succ}(n + 2^{k-1})$ & $O(\log N)$ lookup hops with $O(\log N)$ per-node pointers \\
+Push--Pull Epidemic & $T_{\text{conv}} = \log_2 N + O(\log\log N)$ & Rounds for full cluster infection at $O(1)$ msgs/node/round \\
+Dynamo / Cassandra Quorum & $R + W > N,\; W > N/2$ & Strict read--write overlap and write--write serialization \\
+Spanner Commit-Wait & $\Delta_{\text{wait}} = 2\epsilon = t_{\text{latest}} - t_{\text{earliest}}$ & Guarantees $s_1 < t_{\text{abs}}(\text{commit } T_1) < t_{\text{abs}}(\text{start } T_2) \le s_2$ \\
+Bloom Filter False Pos. & $p \approx \left(1 - e^{-kn/m}\right)^k$ & At $m/n=10$ bits/key, $k=7 \implies p \approx 0.8\%$ disk skips \\
+Ring-AllReduce Bandwidth & $\text{Bytes/GPU} = 2 \cdot \frac{N-1}{N} D$ & Bandwidth-optimal gradient sync independent of $N$ \\
+1F1B Pipeline Bubble & $\text{Bubble} = (p - 1)/(M + p - 1)$ & Micro-batch count $M \ge 4p$ keeps pipeline bubble $< 20\%$ \\
+\bottomrule
+\end{tabularx}
+\caption{Master Quantitative Formulas Across Modern Distributed Systems (Chapters 11--30).}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.5cm} p{2.6cm} X}
+\toprule
+Protocol / Engine & Normal Latency & Fault Model & Core Correctness Invariant \\
+\midrule
+Multi-Paxos & $1$ RTT (steady) & Crash-recovery ($f < N/2$) & Rule P2c: higher ballot adopts max-$n_a$ accepted value \\
+Raft & $1$ RTT (steady) & Crash-recovery ($f < N/2$) & Only current-term entries commit via majority count \\
+HotStuff (Chained) & $3$-chain pipelined & Byzantine ($f < N/3$) & 3 consecutive QCs lock + commit in $O(N)$ star msgs \\
+OR-Set CRDT & $0$ RTT (local) & AP Partition-tolerant & Unique per-add dot tags let add win over concurrent remove \\
+Apache Kafka (ISR) & $1$ RTT (\texttt{acks=all}) & Crash ($|\text{ISR}| \ge \text{min}$) & Leader Epochs prevent HW stale-fetch truncation \\
+Google Spanner & $1\text{ RTT} + 2\epsilon$ & Geo-Paxos + 2PC & TrueTime Commit-Wait enforces External Consistency \\
+DRF Scheduler & $O(N \log N)$ step & Multi-resource fair & Always schedules user with lowest dominant share $s_i$ \\
+\bottomrule
+\end{tabularx}
+\caption{Quick-Reference Consensus, Storage, Streaming, and Scheduling Comparison Matrix.}
+\end{table}
+
+\begin{algobox}{Card 3: Single-Decree Paxos, Raft Election \& Maglev Table Quick Cards}
+\textbf{Paxos Phase 1/2 Rules:}
+\begin{itemize}
+    \item \texttt{Prepare(n)}: Acceptor promises iff $n > n_p$, sets $n_p \leftarrow n$, returns $(n_a, v_a)$. Proposer collects majority $Q$, picks $v^*$ of max $n_a$ (or own $v$ if all $\bot$).
+    \item \texttt{Accept(n, v*)}: Acceptor accepts iff $n \ge n_p$, updates $n_p \leftarrow n, n_a \leftarrow n, v_a \leftarrow v^*$.
+\end{itemize}
+\textbf{Raft Vote Check:} Grant vote iff \texttt{term >= currentTerm}, not yet voted in term, and \texttt{(candLastTerm > myLastTerm) || (candLastTerm == myLastTerm \&\& candLastIdx >= myLastIdx)}.\\
+\textbf{Maglev Slot Assignment:} Round-robin backends $b_i$ fill first free slot along $(\text{offset}_i + j \cdot \text{skip}_i) \bmod M$ ($M$ prime).
+\end{algobox}

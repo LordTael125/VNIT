@@ -1,0 +1,235 @@
+% ==============================================================================
+% CHAPTER 13: STREAM CIPHERS, LFSRs, RC4 & CHACHA20
+% ==============================================================================
+\chapter{Stream Ciphers: LFSRs, Berlekamp--Massey, RC4 \& ChaCha20}
+\label{ch:stream_ciphers}
+
+\begin{corebox}{Synchronous Keystream Generation at Wire Speed}
+Unlike block ciphers that transform 64- or 128-bit chunks, \textbf{stream ciphers} expand a short secret key $(K, \mathrm{Nonce})$ into an arbitrarily long pseudorandom \textbf{keystream} $z_0, z_1, z_2, \dots$ and encrypt via bitwise XOR: $c_i = p_i \oplus z_i$. While hardware stream ciphers rely on feedback shift registers (LFSRs/NFSRs), modern software stream ciphers such as \textbf{ChaCha20} achieve constant-time security and blazing speed via 32-bit Addition--Rotation--XOR (ARX) operations.
+\end{corebox}
+
+% ==============================================================================
+\section{Synchronous vs. Self-Synchronizing Stream Ciphers \& LFSRs}
+\label{sec:lfsr}
+% ==============================================================================
+
+In a \textbf{synchronous stream cipher}, the keystream $z_i$ depends solely on $(K, \mathrm{Nonce})$ and internal state, never on plaintext or ciphertext: a 1-bit ciphertext flip corrupts only that single plaintext bit (zero error propagation), though lost/inserted bytes break synchronization. In a \textbf{self-synchronizing stream cipher} (like CFB mode), internal state depends on the last $m$ ciphertext bits, automatically recovering after $m$ bits.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.35cm and 0.45cm]
+    \node[blkblue, minimum width=1.1cm] (s3) {$s_{i+3}$};
+    \node[blkblue, right=0.35cm of s3, minimum width=1.1cm] (s2) {$s_{i+2}$};
+    \node[blkblue, right=0.35cm of s2, minimum width=1.1cm] (s1) {$s_{i+1}$};
+    \node[blkblue, right=0.35cm of s1, minimum width=1.1cm] (s0) {$s_{i}$};
+    \node[op, above=0.65cm of s2] (fb) {$\oplus$};
+    \node[blkgreen, right=0.8cm of s0, minimum width=1.5cm] (out) {Output $z_i$};
+
+    \draw[arr] (s3)--(s2); \draw[arr] (s2)--(s1); \draw[arr] (s1)--(s0); \draw[arr] (s0)--(out);
+    \draw[arr] (s0.north) |- (fb.east);
+    \draw[arr] (s3.north) |- (fb.west);
+    \draw[arr] (fb.south) -| ([xshift=-0.5cm]s3.west) -- (s3.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{4-Stage Linear Feedback Shift Register (LFSR) with Primitive Feedback Polynomial $P(x) = x^4 + x + 1$ (Maximal Period $2^4 - 1 = 15$).}
+\end{figure}
+
+An $L$-stage \textbf{Linear Feedback Shift Register (LFSR)} updates its state via:
+\[
+    s_{i+L} = \bigoplus_{j=1}^{L} c_j s_{i+L-j}, \qquad c_j \in \{0,1\},
+\]
+represented by feedback polynomial $C(x) = 1 + c_1 x + c_2 x^2 + \dots + c_L x^L \in \GF(2)[x]$. If $C(x)$ is a \textbf{primitive polynomial} of degree $L$, any non-zero seed traverses all $2^L - 1$ non-zero states before repeating.
+
+\begin{securitybox}{Why Raw LFSRs Are Cryptographically Broken: $2L$-Bit KPA \& Berlekamp--Massey}
+Because every output bit of an $L$-stage LFSR is a linear combination of the $L$ initial state bits, knowing just $2L$ consecutive keystream bits ($z_0, \dots, z_{2L-1} = p_i \oplus c_i$) yields a system of $L$ linear equations over $\GF(2)$ that recovers all feedback taps $(c_1, \dots, c_L)$ in $O(L^3)$ Gaussian elimination---or in $O(L^2)$ via the \textbf{Berlekamp--Massey Algorithm}!
+\end{securitybox}
+
+\begin{algobox}{Berlekamp--Massey Algorithm (Minimal LFSR Linear Complexity $L$)}
+Given binary keystream $s_0, s_1, \dots, s_{n-1}$, initialize $C(x) = 1$, $B(x) = 1$, $L = 0$, $m = 1$:
+\begin{algorithmic}[1]
+\For{$N = 0$ to $n - 1$}
+    \State Compute discrepancy $d \leftarrow s_N \oplus \bigoplus_{i=1}^{L} c_i s_{N-i}$
+    \If{$d = 1$}
+        \State $T(x) \leftarrow C(x)$; \quad $C(x) \leftarrow C(x) \oplus x^m B(x)$
+        \If{$2L \le N$}
+            \State $L \leftarrow N + 1 - L$; \quad $B(x) \leftarrow T(x)$; \quad $m \leftarrow 1$
+        \Else
+            \State $m \leftarrow m + 1$
+        \EndIf
+    \Else
+        \State $m \leftarrow m + 1$
+    \EndIf
+\EndFor
+\Return minimal connection polynomial $C(x)$ and linear complexity $L$.
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Berlekamp--Massey Trace on $s = (1, 0, 1, 1, 0, 1, 0)$}
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{cccccc}
+\toprule
+$N$ & $s_N$ & Discrepancy $d$ & Update $2L \le N$? & New $L$ & Connection Poly $C(x)$ \\
+\midrule
+0 & 1 & $1$ & Yes ($0 \le 0$) & $1$ & $1 + x$ \\
+1 & 0 & $0 \oplus 1 = 1$ & No ($2 > 1$) & $1$ & $1$ \\
+2 & 1 & $1$ & Yes ($2 \le 2$) & $2$ & $1 + x^2$ \\
+3 & 1 & $1 \oplus 0 = 1$ & No ($4 > 3$) & $2$ & $1 + x + x^2$ \\
+4 & 0 & $0 \oplus 1 \oplus 1 = 0$ & --- & $2$ & $1 + x + x^2$ \\
+5 & 1 & $1 \oplus 0 \oplus 1 = 0$ & --- & $2$ & $1 + x + x^2$ \\
+6 & 0 & $0 \oplus 1 \oplus 0 = 1$ & Yes ($4 \le 6$) & $\mathbf{5}$ & $1 + x + x^2 + x^4$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Observe how steps $N=0\dots 5$ immediately discover the degree-2 recurrence $1 + x + x^2$ (period 3), and the non-periodic bit $s_6 = 0$ instantly raises linear complexity to $L = 5$! Real LFSR-based designs (e.g., A5/1, Trivium) defeat linearity via irregular clocking or non-linear filter functions.
+\end{examplebox}
+
+% ==============================================================================
+\section{RC4 Architecture \& Why RC4 Was Retired}
+\label{sec:rc4}
+% ==============================================================================
+
+Designed by Ron Rivest in 1987, \textbf{RC4} maintains a 256-byte permutation array $S[0..255]$ initialized by the \textbf{Key Scheduling Algorithm (KSA)} and stepped by the \textbf{Pseudo-Random Generation Algorithm (PRGA)}:
+\begin{itemize}
+    \item \textbf{KSA:} Initialize $S[i] = i$; loop $i=0\dots 255$ with $j = (j + S[i] + K[i \bmod |K|]) \bmod 256$ and swap $S[i] \leftrightarrow S[j]$.
+    \item \textbf{PRGA:} Loop $i = (i + 1) \bmod 256$, $j = (j + S[i]) \bmod 256$, swap $S[i] \leftrightarrow S[j]$, output keystream byte $z = S[(S[i] + S[j]) \bmod 256]$.
+\end{itemize}
+
+\begin{securitybox}{Three Fatal RC4 Cryptanalytic Breaks (WEP \& TLS RC4-Nomore)}
+\begin{enumerate}
+    \item \textbf{FMS Key-Recovery Attack on WEP (2001):} WEP prepended a 24-bit IV to the long-term key ($K_{\text{session}} = \mathrm{IV} \parallel K$). Fluhrer, Mantin, and Shamir showed that specific ``weak IVs'' leak $K[0], K[1], \dots$ via the very first PRGA byte $z_0$, breaking 104-bit WEP in under 60 seconds!
+    \item \textbf{Second-Byte Bias ($z_1 = 0$):} Mantin and Shamir proved $\Pr[z_1 = 0] = 2/256$ (twice uniform $1/256$!), allowing recovery of repeated HTTPS cookies across TLS sessions (\textbf{AlFardan et al. 2013 / RC4-Nomore}).
+    \item \textbf{RFC 7465 Ban:} Due to structural biases, IETF prohibited RC4 across all TLS versions in 2015.
+\end{enumerate}
+\end{securitybox}
+
+% ==============================================================================
+\section{ChaCha20: Modern ARX Stream Cipher (RFC 8439)}
+\label{sec:chacha20}
+% ==============================================================================
+
+Designed by Daniel J. Bernstein (2008), \textbf{ChaCha20} avoids S-box lookup tables completely (preventing cache-timing attacks) and builds a 512-bit keystream block from a $4 \times 4$ matrix of 32-bit unsigned words:
+\[
+    \mathbf{X}^{(0)} = \begin{pmatrix}
+        \texttt{0x61707865} & \texttt{0x3320646e} & \texttt{0x79622d32} & \texttt{0x6b206574} \\
+        k_0 & k_1 & k_2 & k_3 \\
+        k_4 & k_5 & k_6 & k_7 \\
+        \text{counter} & n_0 & n_1 & n_2
+    \end{pmatrix}
+\]
+Row 0 encodes the ASCII constant \texttt{"expand 32-byte k"}, Rows 1--2 hold the 256-bit key ($k_0..k_7$), and Row 3 holds a 32-bit block counter plus a 96-bit nonce ($n_0, n_1, n_2$).
+
+\begin{algobox}{ChaCha20 Quarter-Round ($\mathrm{QR}(a,b,c,d)$) \& 20-Round Structure}
+Each Quarter-Round applies 4 ARX steps (addition $\bmod 2^{32}$, XOR, and left rotation $\lll$):
+\begin{align*}
+    a &\leftarrow a \boxplus b; \quad d \leftarrow (d \oplus a) \lll 16; \\
+    c &\leftarrow c \boxplus d; \quad b \leftarrow (b \oplus c) \lll 12; \\
+    a &\leftarrow a \boxplus b; \quad d \leftarrow (d \oplus a) \lll 8; \\
+    c &\leftarrow c \boxplus d; \quad b \leftarrow (b \oplus c) \lll 7.
+\end{align*}
+ChaCha20 executes 10 \textbf{double rounds} (20 rounds total): odd rounds apply $\mathrm{QR}$ to the 4 columns $(0,4,8,12)$, $(1,5,9,13)$, $(2,6,10,14)$, $(3,7,11,15)$; even rounds apply $\mathrm{QR}$ to the 4 diagonals $(0,5,10,15)$, $(1,6,11,12)$, $(2,7,8,13)$, $(3,4,9,14)$. Finally, $\mathbf{Z} = \mathbf{X}^{(20)} \boxplus \mathbf{X}^{(0)}$ (feed-forward addition prevents backward inversion!).
+\end{algobox}
+
+\begin{examplebox}{Exact RFC 8439 ChaCha20 Quarter-Round Numerical Trace}
+Evaluate $\mathrm{QR}(\texttt{0x11111111},\ \texttt{0x01020304},\ \texttt{0x9b8d6f43},\ \texttt{0x01234567})$:
+\begin{enumerate}
+    \item $a = \texttt{0x11111111} \boxplus \texttt{0x01020304} = \texttt{0x12131415}$;\\
+          $d = (\texttt{0x01234567} \oplus \texttt{0x12131415}) \lll 16 = \texttt{0x13305172} \lll 16 = \mathbf{\texttt{0x51721330}}$.
+    \item $c = \texttt{0x9b8d6f43} \boxplus \texttt{0x51721330} = \texttt{0xecff8273}$;\\
+          $b = (\texttt{0x01020304} \oplus \texttt{0xecff8273}) \lll 12 = \texttt{0xedfd8177} \lll 12 = \mathbf{\texttt{0xd8177edf}}$.
+    \item $a = \texttt{0x12131415} \boxplus \texttt{0xd8177edf} = \mathbf{\texttt{0xea2a92f4}}$;\\
+          $d = (\texttt{0x51721330} \oplus \texttt{0xea2a92f4}) \lll 8 = \texttt{0xbb5881c4} \lll 8 = \mathbf{\texttt{0x5881c4bb}}$.
+    \item $c = \texttt{0xecff8273} \boxplus \texttt{0x5881c4bb} \bmod 2^{32} = \mathbf{\texttt{0x4581472e}}$;\\
+          $b = (\texttt{0xd8177edf} \oplus \texttt{0x4581472e}) \lll 7 = \texttt{0x9d9639f1} \lll 7 = \mathbf{\texttt{0xcb1cf8ce}}$.
+\end{enumerate}
+Output tuple: $(\texttt{0xea2a92f4},\ \texttt{0xcb1cf8ce},\ \texttt{0x4581472e},\ \texttt{0x5881c4bb})$!
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.6cm} c c c X}
+\toprule
+Stream Cipher & Key / Nonce & State Ops & Constant-Time? & Deployment Status \\
+\midrule
+A5/1 (GSM) & 64b / 22b & 3 irregular LFSRs & Hardware & Broken (Rainbow table / KPA in seconds). \\
+RC4 & 40--2048b / None & Byte-array swaps & Software (biased) & Deprecated / Banned (FMS + keystream biases). \\
+ChaCha20 & 256b / 96b & 32-bit ARX ($\boxplus,\oplus,\lll$) & Yes (Zero LUTs) & Modern standard (TLS 1.3, WireGuard, SSH, Android). \\
+XChaCha20 & 256b / 192b & HChaCha20 + ChaCha20 & Yes & Safe random nonces ($2^{192}$ space eliminates collision risk). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Legacy and Modern Stream Ciphers.}
+\end{table}
+
+\section{Hardware Stream Ciphers: Trivium \& The Two-Time Pad Crib-Dragging Attack}
+\label{sec:trivium_crib}
+% ==============================================================================
+
+While ChaCha20 excels in software, hardware ASICs and RFID tags with tight gate budgets rely on non-linear feedback shift registers (NLFSRs). Selected in the \textbf{eSTREAM} portfolio, \textbf{Trivium} (De Cannière \& Preneel, 2006) packs 288 state bits into three coupled shift registers $(A_{93}, B_{84}, C_{111})$ using quadratic AND feedback gates ($\sim 2{,}500$ GE total!) after $4 \times 288 = 1152$ warm-up clock cycles.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.8cm]
+    \node[blkblue, minimum width=2.8cm] (regA) {\textbf{Register $A$ (93 bits)}\\AND tap: $a_{91}\cdot a_{92}$};
+    \node[blkamber, right=0.9cm of regA, minimum width=2.8cm] (regB) {\textbf{Register $B$ (84 bits)}\\AND tap: $b_{82}\cdot b_{83}$};
+    \node[blkpurple, right=0.9cm of regB, minimum width=2.9cm] (regC) {\textbf{Register $C$ (111 bits)}\\AND tap: $c_{109}\cdot c_{110}$};
+    \node[blkgreen, below=0.8cm of regB, minimum width=3.4cm] (out) {Output Keystream Bit $z_i = t_1 \oplus t_2 \oplus t_3$};
+
+    \draw[arr] (regA)--(regB); \draw[arr] (regB)--(regC);
+    \draw[arr] (regC.north) -- ++(0,0.45) -| (regA.north);
+    \draw[darr] (regA.south) |- (out.west);
+    \draw[darr] (regB.south) -- (out.north);
+    \draw[darr] (regC.south) |- (out.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Trivium 288-Bit Coupled NLFSR Hardware Stream Cipher Architecture (eSTREAM Portfolio).}
+\end{figure}
+
+\begin{examplebox}{Two-Time Pad Crib-Dragging Trace (Keystream Reuse Attack)}
+Suppose a careless developer encrypts two 7-byte ASCII messages $P_1, P_2$ under the \emph{same} ChaCha20 \texttt{(Key, Nonce)}:
+\begin{enumerate}
+    \item Eavesdropper intercepts $C_1, C_2$ and XORs them to cancel the keystream $Z$ completely:
+    \[
+        C_1 \oplus C_2 = (P_1 \oplus Z) \oplus (P_2 \oplus Z) = P_1 \oplus P_2 = \texttt{0x05 11 12 04 0D 0F 00}.
+    \]
+    \item Guessing a common English word (\emph{crib}) at position 0, say $P_1 \stackrel{?}{=} \texttt{"ATTACK"}$ (\texttt{0x41 54 54 41 43 4B}):
+    \[
+        (\texttt{05 11 12 04 0D 0F}) \oplus (\texttt{41 54 54 41 43 4B}) = \texttt{44 45 46 45 4E 44} = \mathbf{\texttt{"DEFEND"}}!
+    \]
+    \item Notice the trailing \texttt{\texttt{0x00}} in $C_1 \oplus C_2$ reveals $P_1[6] = P_2[6]$ (both space \texttt{\texttt{0x20}}), recovering both messages cleanly without ever attacking ChaCha20!
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{Toy RC4-8 KSA \& PRGA Trace Illustrating Initial State Bias}
+To see RC4's state shuffling mechanics concretely, scale $N = 256$ down to $N = 8$ ($\bmod\ 8$) with 3-byte key $K = [2, 5, 1]$:
+\begin{enumerate}
+    \item \textbf{KSA:} Initialize $S = [0, 1, 2, 3, 4, 5, 6, 7]$, $j = 0$:
+    \begin{itemize}
+        \item $i=0$: $j = (0 + 0 + 2) \bmod 8 = 2 \implies \text{swap}(S[0], S[2]) \implies [2, 1, 0, 3, 4, 5, 6, 7]$.
+        \item $i=1$: $j = (2 + 1 + 5) \bmod 8 = 0 \implies \text{swap}(S[1], S[0]) \implies [1, 2, 0, 3, 4, 5, 6, 7]$.
+        \item $i=2$: $j = (0 + 0 + 1) \bmod 8 = 1 \implies \text{swap}(S[2], S[1]) \implies [1, 0, 2, 3, 4, 5, 6, 7]$ (continuing through $i=7$).
+    \end{itemize}
+    \item \textbf{PRGA:} Starting from $i=0, j=0$, step $i = (i+1)\bmod 8$, $j = (j+S[i])\bmod 8$, swap $S[i]\leftrightarrow S[j]$, output $S[(S[i]+S[j])\bmod 8]$. Notice why dropping the first 256--1024 bytes (\texttt{RC4-drop1024}) was historically recommended before RFC 7465 banned RC4 outright!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 13 Practice Exercises}
+\begin{enumerate}
+    \item Write the sequence of states generated by a 4-bit LFSR with polynomial $x^4 + x + 1$ initialized to $(1,0,0,0)$ and verify its period is $15$.
+    \item Run the Berlekamp--Massey algorithm on $(1, 1, 0, 1, 0, 1, 1)$ to find its minimal LFSR connection polynomial $C(x)$.
+    \item Explain why RC4 in WEP failed even though 104-bit RC4 brute force is infeasible.
+    \item Why does ChaCha20 add the initial state $\mathbf{X}^{(0)}$ back to $\mathbf{X}^{(20)}$ at the end of 20 rounds? What attack would become trivial without this step?
+    \item Compare AES-CTR (with AES-NI) vs. ChaCha20 on mobile ARM processors lacking hardware AES instructions.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 13 Key Takeaways}
+\begin{itemize}
+    \item Pure LFSRs have linear complexity $L$ and fall to Berlekamp--Massey in $2L$ known keystream bits.
+    \item RC4 suffered fatal biases in initial keystream bytes (WEP FMS attack, TLS second-byte bias) and is retired.
+    \item ChaCha20 delivers 256-bit constant-time software encryption using 20 rounds of 32-bit ARX Quarter-Rounds.
+\end{itemize}
+\end{summarybox}

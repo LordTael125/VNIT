@@ -1,0 +1,155 @@
+% ==============================================================================
+% Chapter 30: Graph Machine Learning & Time-Series Forecasting
+% ==============================================================================
+\chapter{Graph Machine Learning and Time-Series Forecasting}
+\label{ch:graphs_timeseries}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modern ML Systems | CO1, CO3, CO5)}
+\textbf{Topics Covered:} Relational graph data and permutation equivariance; \textbf{Message-Passing Graph Neural Networks (\texttt{GCN / GAT / GraphSAGE})}; Over-smoothing \& expressive limits; Classical statistical forecasting (\textbf{\texttt{AR / MA / ARIMA}}, Stationarity, ACF/PACF); Deep temporal models (\texttt{TCN}, \texttt{LSTM}, Temporal Transformers); \textbf{Walk-Forward Validation} and horizon leakage.\\
+\textbf{Learning Outcomes:} Derive the Kipf--Welling GCN normalized propagation rule, compute graph attention coefficients, fit ARIMA$(p,d,q)$ models, and design leak-free walk-forward backtests.
+\end{notebox}
+
+\section{Graph Machine Learning and Message Passing}
+
+Social networks, molecular graphs, knowledge graphs, and citation networks do not live on regular grids. Given graph $\mathcal{G} = (\mathcal{V}, \mathcal{E})$ with adjacency matrix $\mathbf{A} \in \R^{N \times N}$ and node features $\mX \in \R^{N \times F}$, graph models must be \textbf{permutation equivariant} (node relabeling permutes outputs identically).
+
+\subsection{Graph Convolutional Networks (GCN)}
+Kipf and Welling (2017) derived a localized first-order spectral propagation rule adding self-loops $\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_N$ and symmetric degree normalization $\tilde{\mathbf{D}}_{ii} = \sum_j \tilde{A}_{ij}$:
+\[
+\mathbf{H}^{(l+1)} = \sigma\!\left(\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2} \mathbf{H}^{(l)} \mW^{(l)}\right), \qquad \mathbf{H}^{(0)} = \mX.
+\]
+Each node aggregates normalized feature vectors from its 1-hop neighborhood plus itself, followed by a shared linear transform $\mW^{(l)}$ and activation $\sigma$. Stacking $L$ layers aggregates $L$-hop neighborhoods.
+
+\subsection{GraphSAGE and Graph Attention Networks (GAT)}
+\begin{itemize}
+    \item \textbf{GraphSAGE (Inductive Sampling):} Samples fixed-size neighbor sets $\mathcal{N}_S(v)$ and applies permutation-invariant aggregators (\texttt{Mean}, \texttt{Pool}, or \texttt{LSTM}), generalizing inductively to unseen nodes/graphs.
+    \item \textbf{GAT (Veličković et al., 2018):} Learns anisotropic edge attention weights $\alpha_{ij}$ via self-attention over neighbors $j \in \mathcal{N}(i)$:
+    \[
+    e_{ij} = \mathrm{LeakyReLU}\bigl(\mathbf{a}^T [\mW\mathbf{h}_i \,\|\, \mW\mathbf{h}_j]\bigr), \qquad
+    \alpha_{ij} = \frac{\exp(e_{ij})}{\sum_{k \in \mathcal{N}(i)}\exp(e_{ik})}.
+    \]
+\end{itemize}
+\textbf{Over-Smoothing Pitfall:} Stacking too many GNN layers ($L \ge 6$) repeatedly averages neighbor states until all node embeddings converge to an indistinguishable stationary vector! Mitigated via residual skip connections, PairNorm, and Jumping Knowledge.
+
+\section{Classical vs.\ Deep Time-Series Forecasting}
+
+\begin{itemize}
+    \item \textbf{Stationarity \& Differencing:} Weak stationarity requires constant mean, variance, and lag-dependent autocovariance over time. Non-stationary trends are removed via $d$-order differencing $\Delta y_t = y_t - y_{t-1}$.
+    \item \textbf{ARIMA$(p, d, q)$:} Models differenced series $y'_t = \Delta^d y_t$ as an AutoRegressive ($p$ past lags) + Moving Average ($q$ past forecast errors) linear model:
+    \[
+    y'_t = c + \sum_{i=1}^p \phi_i y'_{t-i} + \sum_{j=1}^q \theta_j \epsilon_{t-j} + \epsilon_t.
+    \]
+    \item \textbf{Deep Temporal Forecasters:} \textbf{Temporal Convolutional Networks (TCNs)} use *causal dilated 1D convolutions* (exponentially expanding receptive field without leakage); \textbf{Informer / PatchTST} adapt Transformers to long-horizon multivariate series by patching sub-series tokens.
+\end{itemize}
+
+\begin{warnbox}{Time-Series Validation: Never Shuffle Randomly!}
+Standard random $k$-fold cross-validation leaks future targets into training folds (autocorrelation and lookahead bias). Always evaluate temporal models using \textbf{Walk-Forward (Expanding or Sliding Window) Validation}, strictly preserving chronological ordering $t_{\text{train}} < t_{\text{val}} < t_{\text{test}}$, and compute normalization scalers/lags strictly on past observations.
+\end{warnbox}
+
+\section{Worked Trace: GCN Message Passing \& ARIMA Differencing}
+
+\begin{exbox}{Hand Calculation: One Layer of GCN Propagation on a 3-Node Triangle/Path}
+Consider a 3-node path $1 - 2 - 3$ with $\tilde{\mathbf{A}} = \begin{bmatrix} 1\&1\&0\\1\&1\&1\\0\&1\&1 \end{bmatrix}$, $\tilde{\mathbf{D}} = \diag(2, 3, 2)$, and scalar node features $\mathbf{H}^{(0)} = [2.0, 0.0, 4.0]^T$.
+Normalized adjacency $\hat{\mathbf{A}} = \tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$:
+\[
+\hat{\mathbf{A}} = \begin{bmatrix}
+1/2 & 1/\sqrt{6} & 0 \\
+1/\sqrt{6} & 1/3 & 1/\sqrt{6} \\
+0 & 1/\sqrt{6} & 1/2
+\end{bmatrix} \approx \begin{bmatrix}
+0.500 & 0.408 & 0 \\
+0.408 & 0.333 & 0.408 \\
+0 & 0.408 & 0.500
+\end{bmatrix}.
+\]
+With weight $W = 1.0$ and ReLU, updated node embeddings $\mathbf{H}^{(1)} = \hat{\mathbf{A}}\mathbf{H}^{(0)}$ are:
+$h_1^{(1)} = 0.500(2) + 0 = \mathbf{1.000}$, $h_2^{(1)} = 0.408(2) + 0 + 0.408(4) = \mathbf{2.448}$, $h_3^{(1)} = 0 + 0.500(4) = \mathbf{2.000}$---Node 2 smoothly aggregates signals from both neighbors!
+\end{exbox}
+
+\section{Message-Passing Neighborhood \& Walk-Forward Validation Diagrams}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm]
+    % Walk-Forward splits
+    \node[font=\footnotesize\bfseries, mlPrimary] at (0, 2.2) {Split 1};
+    \fill[mlSecondary!70] (1.0, 2.0) rectangle (4.0, 2.4);
+    \fill[mlGreen!70] (4.0, 2.0) rectangle (5.2, 2.4);
+    \node[font=\footnotesize\bfseries, mlPrimary] at (0, 1.4) {Split 2};
+    \fill[mlSecondary!70] (1.0, 1.2) rectangle (5.2, 1.6);
+    \fill[mlGreen!70] (5.2, 1.2) rectangle (6.4, 1.6);
+    \node[font=\footnotesize\bfseries, mlPrimary] at (0, 0.6) {Split 3};
+    \fill[mlSecondary!70] (1.0, 0.4) rectangle (6.4, 0.8);
+    \fill[mlGreen!70] (6.4, 0.4) rectangle (7.6, 0.8);
+    \draw[->, thick] (1.0, 0.1) -- (8.8, 0.1) node[right, font=\scriptsize] {Chronological Time $t$};
+    \node[font=\scriptsize, white] at (2.5, 2.2) {Train};
+    \node[font=\scriptsize, white] at (4.6, 2.2) {Val};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Expanding-Window Walk-Forward Time-Series Validation Preventing Future Leakage.}
+\label{fig:walk_forward}
+\end{figure}
+
+\section{Python Implementation: GCN Layer \& Walk-Forward Validation}
+
+\begin{lstlisting}[caption={Chapter 30: Pure PyTorch GCN Propagation and Walk-Forward Splits}]
+import torch
+import numpy as np
+from sklearn.model_selection import TimeSeriesSplit
+
+# Verify Example 30.1 GCN Propagation on 3-node path 1 - 2 - 3
+A = torch.tensor([[0,1,0], [1,0,1], [0,1,0]], dtype=torch.float)
+A_tilde = A + torch.eye(3)
+D_inv_sqrt = torch.diag(A_tilde.sum(dim=1).pow(-0.5))
+A_hat = D_inv_sqrt @ A_tilde @ D_inv_sqrt
+H0 = torch.tensor([[2.0], [0.0], [4.0]])
+print("GCN H1:", torch.round(A_hat @ H0, decimals=3).ravel().tolist())
+
+# Leak-free Walk-Forward Splits
+tscv = TimeSeriesSplit(n_splits=3)
+for fold, (tr, te) in enumerate(tscv.split(np.arange(12)), 1):
+    print(f"Fold {fold}: Train={tr.tolist()} -> Test={te.tolist()}")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 30 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{GCN} propagates $\sigma(\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}\mathbf{H}\mW)$ uniformly across neighbors; \textbf{GAT} learns anisotropic neighbor attention $\alpha_{ij}$.
+    \item Deep GNNs suffer from \textbf{over-smoothing} (node embeddings collapse) and \textbf{over-squashing}; mitigate with residual/JK connections.
+    \item \textbf{ARIMA$(p,d,q)$} removes trends via $d$-order differencing before fitting AR($p$) and MA($q$) lags; \textbf{TCNs} use causal dilated convolutions.
+    \item Never shuffle time-series randomly; always evaluate via chronological \textbf{Walk-Forward Validation}.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Heterophily in Graphs \& Multi-Horizon Forecasting}
+
+\begin{enumerate}
+    \item \textbf{Homophily vs.\ Heterophily in GNNs:} GCNs implicitly assume \textbf{homophily} (connected nodes share similar labels, e.g., citation papers), effectively acting as low-pass graph filters. On \textbf{heterophilic graphs} (protein folds, fraud rings, dating networks where opposite classes connect), naive neighbor averaging degrades below a simple node-only MLP! Remedies: separate ego- vs.\ neighbor-embeddings ($\mW_1 \mathbf{h}_i + \mW_2 \sum_{j\in\mathcal{N}(i)} \mathbf{h}_j$) and signed/higher-order hops.
+    \item \textbf{Neighbor Explosion in Mini-Batch GNN Training:} Computing a $3$-layer GNN loss for 1,000 nodes on a graph of average degree $50$ pulls in $50^3 = 125{,}000$ neighbors per node! GraphSAGE uniform neighbor sampling (e.g., fan-outs $[15, 10, 5]$) bounds memory cleanly.
+    \item \textbf{Direct vs.\ Recursive Multi-Step Forecasting:} Recursive 1-step forecasting feeds $\hat{y}_{t+1}$ back to predict $y_{t+2}$, accumulating compounding drift; \textbf{Direct Multi-Horizon} models output $[\hat{y}_{t+1}, \dots, \hat{y}_{t+H}]$ jointly (or via quantile pinball loss for calibrated prediction intervals!).
+\end{enumerate}
+
+\begin{exbox}{Worked Numerical Trace: 3-Node GCN Propagation \& Walk-Forward Window}
+Consider the 3-node undirected path $1 - 2 - 3$ with scalar initial features $\mathbf{h}^{(0)} = [2, 0, 4]^T$ and identity weights $W=1$:
+\begin{enumerate}
+    \item \textbf{Self-Loop Degree Matrix:} $\tilde{\mathbf{A}} = \mathbf{A} + \mathbf{I}_3$ gives degrees $\tilde{d}_1 = 2$, $\tilde{d}_2 = 3$, $\tilde{d}_3 = 2$.
+    \item \textbf{Symmetric Normalized Aggregation $\hat{\mathbf{A}}\mathbf{h}^{(0)}$:}
+    \begin{itemize}
+        \item Node 1: $\frac{1}{\sqrt{2\cdot 2}}(2) + \frac{1}{\sqrt{2\cdot 3}}(0) = \mathbf{1.000}$.
+        \item Node 2: $\frac{1}{\sqrt{3\cdot 2}}(2) + \frac{1}{\sqrt{3\cdot 3}}(0) + \frac{1}{\sqrt{3\cdot 2}}(4) = \frac{6}{\sqrt{6}} = \sqrt{6} \approx \mathbf{2.449}$.
+        \item Node 3: $\frac{1}{\sqrt{2\cdot 3}}(0) + \frac{1}{\sqrt{2\cdot 2}}(4) = \mathbf{2.000}$.
+    \end{itemize}
+    Notice how hub Node 2 absorbs weighted features from both leaf endpoints in a single message-passing hop!
+\end{enumerate}
+\end{exbox}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{30.\arabic*}]
+    \item Compute $\tilde{\mathbf{D}}^{-1/2}\tilde{\mathbf{A}}\tilde{\mathbf{D}}^{-1/2}$ explicitly for a 3-node path graph $1 - 2 - 3$.
+    \item Explain why 1-WL (Weisfeiler--Lehman) graph isomorphism limits standard message-passing GNNs from distinguishing certain non-isomorphic graphs (e.g., two triangles vs.\ a 6-cycle).
+    \item Contrast GCN vs.\ GAT on parameter count and ability to down-weight noisy edges.
+    \item Identify the $(p, d, q)$ order of a model whose first difference has significant PACF spikes at lags 1 and 2 and decaying ACF.
+    \item Design a 4-split expanding-window walk-forward validation scheme for 60 months of monthly electricity demand.
+    \item Explain why dilated causal convolutions in TCNs achieve receptive field $O(2^L)$ with only $L$ layers without leaking future timestamps.
+    \item Explain how \textbf{Over-Squashing} in deep GNNs differs from \textbf{Over-Smoothing} when propagating messages across graph bottlenecks.
+\end{enumerate}

@@ -1,0 +1,161 @@
+% ==============================================================================
+% ch26_icn_ndn.tex
+% ==============================================================================
+\chapter[Information-Centric \& Named Data Networking]{Information-Centric Networking (ICN) \& Named Data Networking (NDN)}
+\label{ch:ch26}
+
+\begin{objbox}{CO3, CO4 --- Data-Centric Shift, CS/PIT/FIB Pipeline \& Native Security}
+\begin{itemize}
+    \item Contrast IP's host-centric \textit{where} paradigm against ICN's data-centric \textit{what} paradigm (VNIT 2023 Endsem Q6a--b).
+    \item Detail \textbf{Named Data Networking (NDN)} packet types (\textbf{Interest} and \textbf{Data}) and hierarchical human-readable naming.
+    \item Trace the complete NDN router forwarding pipeline: \textbf{Content Store (CS)}, \textbf{Pending Interest Table (PIT)}, and \textbf{FIB}.
+    \item Prove why NDN delivers native in-network caching, loop-free multicast, seamless producer/consumer mobility, and \textbf{per-packet cryptographic provenance}.
+\end{itemize}
+\end{objbox}
+
+\section{Host-Centric IP vs.\ Data-Centric ICN}
+\label{sec:ch26_shift}
+
+When IP was designed in the 1970s, applications connected a specific client host to a specific mainframe host (Telnet, FTP). Today's Internet overwhelmingly distributes \textit{named content} (videos, web objects, software updates, IoT sensor readings) regardless of which physical server hosts a copy! Forcing content distribution onto host-centric IP addresses creates artificial fragility: DNS indirection, broken TLS trust tied to server domains, CDN overlay hacks, and redundant unicast transfers of identical popular chunks.
+
+\textbf{Information-Centric Networking (ICN)}---exemplified by \textbf{Named Data Networking (NDN)} (Jacobson et al., CoNEXT 2009; Zhang et al., CCR 2014)---replaces IP addresses at the hourglass waist with \textbf{cryptographically signed, hierarchically named data chunks} (such as \texttt{/edu/\allowbreak vnit/\allowbreak cse/\allowbreak csl543/\allowbreak lecture1.pdf/\allowbreak v2/\allowbreak seg04}).
+
+\section{NDN Packet Types \& Router Pipeline (CS, PIT, FIB)}
+\label{sec:ch26_pipeline}
+
+NDN uses strictly two receiver-driven packet types with \textbf{flow-balance conservation} (at most one \texttt{Data} packet returns per \texttt{Interest} packet per link):
+\begin{enumerate}
+    \item \textbf{Interest Packet:} Sent by a consumer carrying the requested hierarchical \textbf{Content Name}, optional selectors, and a random \textbf{Nonce} (detecting looping Interests).
+    \item \textbf{Data Packet:} Returned by either the producer or \textit{any} intermediate caching router, binding \textbf{Content Name + Payload + Producer Digital Signature} (\texttt{KeyLocator} + signature).
+\end{enumerate}
+
+Every NDN router maintains three core data structures (Figure~\ref{fig:ch26_ndn}):
+\begin{itemize}
+    \item \textbf{Content Store (CS):} Opportunistic in-network LRU/LFU cache of recently forwarded \texttt{Data} packets.
+    \item \textbf{Pending Interest Table (PIT):} Records all unsatisfied \texttt{Interest} names along with the set of incoming interfaces (\textit{Faces}) awaiting them. Enables \textbf{Interest Aggregation} (native multicast!): if 100 downstream users ask for the same chunk simultaneously, the router forwards only \textbf{1 Interest} upstream and fans out the returning \texttt{Data} packet to all 100 PIT Faces!
+    \item \textbf{Forwarding Information Base (FIB):} Longest-Prefix-Match table mapping name prefixes (\texttt{/edu/vnit/...}) to ranked upstream outgoing Faces managed by a pluggable \textbf{Forwarding Strategy} (supporting multi-path probing without loops!).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    % Top: Interest Path
+    \node[blk, minimum width=2.0cm] (in1) {Incoming\\Interest\\(\texttt{/vnit/vid/s1})};
+    \node[blkgreen, right=0.8cm of in1, minimum width=2.5cm] (cs) {\textbf{1. Content Store}\\Cache Hit?};
+    \node[blkamber, right=0.9cm of cs, minimum width=2.7cm] (pit) {\textbf{2. PIT}\\Already Pending?\\Add Face \& Suppress};
+    \node[blkblue, right=0.9cm of pit, minimum width=2.8cm] (fib) {\textbf{3. FIB + Strategy}\\LPM on Name Prefix\\Forward Upstream};
+
+    \draw[arr] (in1) -- (cs);
+    \draw[arr] (cs) -- node[above, font=\tiny] {Miss} (pit);
+    \draw[arr] (pit) -- node[above, font=\tiny] {New Entry} (fib);
+    \draw[arr, color=netGreen] (cs.south) -- ++(0, -0.7) node[below, font=\scriptsize\sffamily] {\textbf{Hit $\Rightarrow$ Return Cached Data Directly!}};
+
+    % Bottom: Data Return Path
+    \node[blkpurple, below=1.5cm of fib, minimum width=2.8cm] (din) {Returning\\Data Packet};
+    \node[blkamber, left=0.9cm of din, minimum width=2.7cm] (dpit) {\textbf{Match PIT?}\\No $\Rightarrow$ Unsolicited Drop\\Yes $\Rightarrow$ Fanout Faces};
+    \node[blkgreen, left=0.9cm of dpit, minimum width=2.5cm] (dcs) {\textbf{Cache in CS}\\Store Signed Chunk\\Consume PIT Entry};
+
+    \draw[arr] (din) -- (dpit);
+    \draw[arr] (dpit) -- (dcs);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{NDN Stateful Forwarding Pipeline: Interest Processing (Top) and Breadcrumb Data Return (Bottom).}
+\label{fig:ch26_ndn}
+\end{figure}
+
+\section{Native Security, Mobility \& Multicast Advantages}
+\label{sec:ch26_benefits}
+
+\begin{exambox}{VNIT PYQ Focus: ICN \& NDN Architectural Advantages (2023 Endsem Q6a \& Q6b)}
+\begin{enumerate}
+    \item \textbf{Data-Centric Security (Zero Channel Dependency):} Because the producer signs every \texttt{Data} packet directly rather than securing a TCP pipe (TLS), any untrusted router or peer cache can safely serve cached \texttt{Data}---the consumer verifies authenticity directly via the signature!
+    \item \textbf{Native Consumer Mobility:} Since NDN packets carry no source IP address, a mobile consumer switching from Wi-Fi to 5G simply re-issues unsatisfied \texttt{Interest} packets on the new interface without Connection IDs or Mobile-IP tunnels!
+    \item \textbf{Loop-Free Multi-Path \& Built-in Multicast:} Nonces in PIT eliminate forwarding loops, allowing routers to safely probe multiple upstream FIB Faces simultaneously; PIT aggregation provides automatic multicast without IGMP/PIM.
+    \item \textbf{DDoS Resilience:} Unsolicited traffic lacking a matching PIT entry is immediately dropped at the edge; routers cannot be tricked into pushing unrequested floods to victims.
+\end{enumerate}
+\end{exambox}
+
+\begin{pitfallbox}{NDN Scaling Challenges: Name LPM \& PIT Line-Rate State}
+Deploying NDN at Internet core speeds ($100+\text{ Gbps}$) poses two hardware bottlenecks compared to IPv4/IPv6:
+\begin{enumerate}
+    \item \textbf{Variable-Length String FIB LPM:} Unlike fixed 32-bit/128-bit binary IP prefixes, NDN names have arbitrary component counts and lengths, complicating SRAM/TCAM lookup.
+    \item \textbf{Per-Packet Stateful PIT Writes:} Every Interest inserts and every Data deletes a PIT entry at line rate (unlike stateless IP routing), exposing routers to \textbf{Interest Flooding Attacks (IFA)} that exhaust PIT SRAM with fake unresolvable names.
+\end{enumerate}
+\end{pitfallbox}
+
+\section{NDN Trust Schemas, KeyLocator Chains \& Producer Mobility}
+\label{sec:ch26_trust_mobility}
+
+Signing every \texttt{Data} packet creates a new challenge: \textit{how does a consumer know which public key is authorized to sign \texttt{/edu/vnit/cse/grades.csv}?} NDN embeds a \texttt{KeyLocator} name inside every Data signature pointing to the signer's certificate (\texttt{/edu/vnit/cse/KEY/ksk-123}), which itself is an NDN Data packet signed by \texttt{/edu/vnit/KEY/ksk-01}, terminating at a pre-installed domain trust anchor! \textbf{Trust Schemas} (Yu et al., ICN 2015) specify regex name-relationship rules automatically enforcing hierarchical provenance without relying on global Web X.509 CAs.
+
+For \textbf{producer mobility} (when a sensor or mobile broadcaster moves to a new attachment router), \textbf{Kite / Map-Me} either sends lightweight FIB trace-updates along the reverse path toward an anchor or updates a distributed Mapping Resolution System so incoming Interests smoothly reach the relocated publisher.
+
+\section{NDN Forwarding Strategies, NACKs \& IP-vs-NDN Matrix}
+\label{sec:ch26_strategy_matrix}
+
+Unlike IP's blind single-next-hop FIB forwarding, an NDN router embeds a stateful \textbf{Forwarding Strategy} module controlling per-prefix Interest pacing, multi-path probing (Best-Route, NCC, Access), and loop-free \textbf{Network NACKs} (returning explicit \texttt{Duplicate}, \texttt{Congestion}, or \texttt{NoRoute} NACKs backward along PIT entries so downstream routers rapidly fail over to alternate Faces!).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{4.2cm} X}
+\toprule
+Architectural Dimension & Host-Centric IP (TCP/TLS) & Data-Centric NDN \\
+\midrule
+Packet Addressing & 32/128-bit Host Locator IPs & Hierarchical Variable-Length Content Names \\
+Security Model & Secures the \textit{Channel} (TLS session) & Secures the \textit{Data Chunk} (Per-packet signature) \\
+In-Network Caching & External CDN overlays (DNS/Anycast) & Built-in ubiquitous Content Store (CS) on routers \\
+Multicast & Separate IGMP/PIM control state & Native via PIT Interest aggregation \\
+Consumer Mobility & Requires QUIC CIDs or MIP tunnels & Seamless: re-express Interest on new interface \\
+\bottomrule
+\end{tabularx}
+\caption{Head-to-Head Architectural Comparison Between IP and Named Data Networking (NDN).}
+\label{tab:ch26_ip_vs_ndn}
+\end{table}
+
+\section{High-Speed NDN Name LPM: Bloom Filters \& Hash Tries}
+\label{sec:ch26_name_lpm}
+
+Matching hierarchical variable-length NDN names (\texttt{/org/ieee/infocom/2026/paper12.pdf/v1}) at $100\text{ Gbps}$ requires specialized FIB lookup algorithms because ternary TCAMs cannot match arbitrary multi-component strings cleanly:
+\begin{itemize}
+    \item \textbf{Component Hash Table + Binary Search on Length:} Hashes each prefix length $l \in \{1, 2, \dots, L\}$ into per-length hash tables; performing binary search over component counts finds the longest matching name prefix in $O(\log L)$ hash probes!
+    \item \textbf{NameTrie + Bloom Filter Pre-Check:} Places a compact on-chip SRAM Bloom Filter in front of off-chip hash tables to skip absent prefix lengths in 1 cycle!
+\end{itemize}
+
+\section{NDN Congestion Control: PCON \& Explicit Hop-by-Hop Shaping}
+\label{sec:ch26_pcon}
+
+Because an NDN consumer's \texttt{Interest} can hit a cache anywhere inside the network ($2\text{ ms}$ RTT) or travel all the way to the origin producer ($100\text{ ms}$ RTT), classical end-to-end TCP RTT estimation collapses! \textbf{PCON (Practical Congestion Control for NDN)} solves this by marking congestion signals (ECN / CoDel queue sojourn) on returning \texttt{Data} packets: intermediate routers shift traffic fractions proportionally onto uncongested FIB Faces immediately, while consumers pace \texttt{Interest} emission via AIMD/CUBIC windows per upstream path!
+
+\begin{tracebox}{Worked NDN Interest Aggregation \& PIT Timeout Trace}
+At $t=0$, Consumer $A$ sends Interest \texttt{/vnit/live/seg9} arriving on Face 1; Router $R$ misses CS and PIT, records \texttt{PIT[/vnit/live/seg9] = \{Face 1\}}, and forwards upstream out Face 3. At $t=10\text{ ms}$, Consumer $B$ requests the same name on Face 2; $R$ appends \texttt{Face 2} to PIT without forwarding a duplicate! At $t=40\text{ ms}$, signed Data returns on Face 3: $R$ validates optional signature, caches in CS, transmits copies out \textbf{both Face 1 and Face 2}, and deletes the PIT entry.
+\end{tracebox}
+
+\begin{netbox}{Seminal Paper Spotlight: Networking Named Content (Jacobson et al., CoNEXT 2009)}
+Jacobson et al.\ demonstrated that shifting packet headers from IP host endpoints to hierarchical signed data names preserves the Internet's hourglass waist while natively unifying routing, ubiquitous caching, multicast, mobility, and data-centric security---inspiring NSF's multi-university Named Data Networking (NDN) architecture.
+\end{netbox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch26_exercises}
+
+ICN/NDN shifts the Internet waist from host locations to signed named data chunks, delivering ubiquitous caching (CS), native multicast and loop-free multi-path (PIT), effortless consumer mobility, and built-in data provenance---at the cost of stateful PIT memory and variable-length name lookups.
+
+\begin{enumerate}
+    \item Trace the exact CS, PIT, and FIB actions at Router $R_2$ when Consumer $C_1$ (Face 1) and Consumer $C_2$ (Face 2) request \texttt{/news/headline/v1} $2\text{ ms}$ apart while the upstream RTT to the Producer (Face 3) is $40\text{ ms}$.
+    \item Explain why an NDN Data packet requires \textbf{no destination address} field to travel back to all requesting consumers.
+    \item Why does NDN sign \textit{every individual Data packet} rather than authenticating the TLS channel between consumer and cache?
+    \item Describe an \textbf{Interest Flooding Attack (IFA)} targeting an NDN router's PIT, and propose a mitigation at the Forwarding Strategy layer.
+    \item Contrast producer mobility in NDN (where a content publisher moves to a new network) with consumer mobility. Why is producer mobility harder?
+    \item Explain how \textbf{Binary Search on Prefix Component Length} resolves variable-length NDN name Longest Prefix Match in $O(\log L)$ hash lookups.
+    \item Contrast NDN \textbf{Trust Schemas} (\texttt{KeyLocator} chains) with WebPKI X.509 Certificate Authorities when verifying a campus IoT sensor's signed telemetry packet.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: ICN \& NDN Forwarding Pipeline (2023 Endsem Q6a--b)}
+Draw the 3-table NDN pipeline (CS $\to$ PIT $\to$ FIB) for Interest packets and reverse-path breadcrumb fanout for Data packets, highlighting per-packet producer signatures, Interest aggregation multicast, and seamless consumer mobility.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 26)}
+\textbf{Seminal Papers:} Jacobson et al.\ (CoNEXT 2009), \textit{Networking Named Content}; Zhang et al.\ (ACM SIGCOMM CCR 2014), \textit{Named Data Networking}; Yu et al.\ (ACM ICN 2015), \textit{Schematizing Trust in Named Data Networking}; Schneider et al.\ (ICN 2016), \textit{PCON}.
+\end{netbox}
+\clearpage

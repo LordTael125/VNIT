@@ -1,0 +1,195 @@
+% ==============================================================================
+% CHAPTER 12: FORMAL SECURITY PROOFS, GAMES & RANDOM ORACLE MODEL
+% ==============================================================================
+\chapter{Formal Security Proofs: IND-CPA, IND-CCA2 \& The Random Oracle Model}
+\label{ch:formal_proofs}
+
+\begin{corebox}{From Ad-Hoc Ciphers to Provable Reductions}
+Classical cryptosystems were broken because designers judged security by intuition rather than mathematical proof. Modern cryptography replaces guesswork with \textbf{game-based security definitions} (IND-CPA, IND-CCA2) and \textbf{polynomial-time reductions}: proving that if an adversary $\mathcal{A}$ breaks a scheme with non-negligible probability, we can wrap $\mathcal{A}$ as a subroutine to solve an assumed hard problem (such as Factoring, DDH, or breaking AES).
+\end{corebox}
+
+% ==============================================================================
+\section{Information-Theoretic vs. Computational Security}
+\label{sec:perfect_vs_comp}
+% ==============================================================================
+
+\begin{mathbox}{Shannon's Perfect Secrecy \& Negligible Functions}
+An encryption scheme $(\mathsf{Gen}, \mathsf{Enc}, \mathsf{Dec})$ over message space $\mathcal{M}$ and key space $\mathcal{K}$ achieves \textbf{Perfect Secrecy} if for every probability distribution over $\mathcal{M}$, every $m \in \mathcal{M}$, and every ciphertext $c \in \mathcal{C}$ with $\Pr[C = c] > 0$:
+\[
+    \Pr[M = m \mid C = c] = \Pr[M = m].
+\]
+Equivalently, $\Pr[\mathsf{Enc}_K(m_0) = c] = \Pr[\mathsf{Enc}_K(m_1) = c]$ for all $m_0, m_1 \in \mathcal{M}$. By Shannon's Theorem, Perfect Secrecy strictly requires $|\mathcal{K}| \ge |\mathcal{M}|$ (keys at least as long as the plaintext, as in the One-Time Pad).
+
+To use short 128-bit keys for gigabytes of data, modern cryptography relaxes Perfect Secrecy to \textbf{Computational Security} parameterized by security parameter $\lambda$ (e.g., $\lambda = 128$):
+\begin{itemize}
+    \item \textbf{Probabilistic Polynomial-Time (PPT) Adversary:} $\mathcal{A}$ runs in time $O(\mathrm{poly}(\lambda))$.
+    \item \textbf{Negligible Function $\mathsf{negl}(\lambda)$:} A function $\mu : \mathbb{N} \to \mathbb{R}_{\ge 0}$ is negligible if for every positive polynomial $p(\cdot)$, there exists $N$ such that $\mu(\lambda) < \frac{1}{p(\lambda)}$ for all $\lambda > N$ (e.g., $2^{-\lambda}$ is negligible; $\lambda^{-10}$ is non-negligible).
+\end{itemize}
+\end{mathbox}
+
+% ==============================================================================
+\section{Indistinguishability Games: IND-CPA and IND-CCA2}
+\label{sec:ind_games}
+% ==============================================================================
+
+Semantic security (Goldwasser--Micali, 1982) captures the requirement that ciphertext $c$ leaks \emph{zero partial information} about plaintext $m$ beyond its length $|m|$. Equivalently, we formalize security via an interactive game between a \textbf{Challenger} $\mathcal{C}$ and a PPT \textbf{Adversary} $\mathcal{A}$.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.4cm]
+    \node[blkblue, minimum width=3.2cm, minimum height=4.4cm] (chal) {\textbf{Challenger $\mathcal{C}$}\\[6pt]Samples $k \leftarrow \mathsf{Gen}(1^\lambda)$\\(or $(pk, sk)$)\\Picks secret bit $b \xleftarrow{\$} \{0,1\}$\\[6pt]Computes $c^* = \mathsf{Enc}(m_b)$};
+    \node[blkred, right=4.4cm of chal, minimum width=3.2cm, minimum height=4.4cm] (adv) {\textbf{PPT Adversary $\mathcal{A}$}\\[6pt]1. Learning queries\\2. Picks $m_0, m_1$\\($|m_0| = |m_1|$)\\3. Post-challenge queries\\(forbids $c^*$ in CCA2)\\4. Outputs guess $b'$};
+
+    \draw[arr] ([yshift=1.4cm]adv.west) -- node[above, font=\scriptsize\sffamily] {1. $\mathsf{Enc}(\cdot)$ queries (and $\mathsf{Dec}(\cdot)$ in CCA1)} ([yshift=1.4cm]chal.east);
+    \draw[arr] ([yshift=0.55cm]adv.west) -- node[above, font=\scriptsize\sffamily] {2. Challenge pair $(m_0, m_1)$} ([yshift=0.55cm]chal.east);
+    \draw[darr] ([yshift=-0.25cm]chal.east) -- node[above, font=\scriptsize\sffamily] {3. Challenge ciphertext $c^* = \mathsf{Enc}(m_b)$} ([yshift=-0.25cm]adv.west);
+    \draw[arr] ([yshift=-1.1cm]adv.west) -- node[above, font=\scriptsize\sffamily] {4. $\mathsf{Dec}(c \neq c^*)$ queries (IND-CCA2 only)} ([yshift=-1.1cm]chal.east);
+    \draw[arr] ([yshift=-1.85cm]adv.west) -- node[below, font=\scriptsize\sffamily] {5. Outputs $b' \in \{0,1\}$; wins if $b' = b$} ([yshift=-1.85cm]chal.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Interactive Challenger--Adversary Security Experiment for IND-CPA and IND-CCA2.}
+\end{figure}
+
+\begin{mathbox}{Formal Advantage Definitions: IND-CPA and IND-CCA2}
+Let $\mathsf{Adv}^{\mathrm{ind\text{-}cpa}}_{\Pi}(\mathcal{A}) = \left|\Pr[b' = b] - \frac{1}{2}\right|$ in the experiment where $\mathcal{A}$ has encryption oracle access (always implicit in public-key encryption) and outputs $b' \in \{0,1\}$:
+\begin{itemize}
+    \item \textbf{IND-CPA:} $\Pi$ is IND-CPA secure if $\mathsf{Adv}^{\mathrm{ind\text{-}cpa}}_{\Pi}(\mathcal{A}) \le \mathsf{negl}(\lambda)$ for all PPT $\mathcal{A}$. \emph{Immediate consequence:} Any deterministic cipher (ECB mode, textbook RSA) fails IND-CPA trivially because $\mathcal{A}$ can encrypt $m_0$ itself (or query $m_0$ twice) and compare against $c^*$!
+    \item \textbf{IND-CCA1 (Lunchtime Attack):} $\mathcal{A}$ gets a decryption oracle $\mathsf{Dec}_k(\cdot)$ \emph{only before} receiving $c^*$.
+    \item \textbf{IND-CCA2 (Adaptive Chosen-Ciphertext Attack):} $\mathcal{A}$ gets $\mathsf{Dec}_k(\cdot)$ both before and \emph{after} receiving $c^*$, subject only to the single restriction $c \neq c^*$. Textbook ElGamal is IND-CPA (under DDH) yet \textbf{fails IND-CCA2}: given $c^* = (C_1, C_2)$, $\mathcal{A}$ queries $\mathsf{Dec}(C_1, 2 C_2 \bmod p)$ (different from $c^*$), receives $2 m_b \bmod p$, and recovers $m_b$!
+\end{itemize}
+\end{mathbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+Scheme & IND-CPA? & IND-CCA2? & Technical Reason / Missing Defense \\
+\midrule
+AES-ECB & No & No & Deterministic: equal blocks yield equal ciphertexts. \\
+AES-CBC (Fixed IV) & No & No & Predictable IV lets $\mathcal{A}$ cancel IV via $m_0 \oplus \mathrm{IV}_1 \oplus \mathrm{IV}_2$. \\
+AES-CBC (Random IV) & Yes & No & Malleable + vulnerable to CBC padding oracle attacks. \\
+AES-GCM / EtM & Yes & Yes & Verifies MAC/GHASH before decrypting; invalid $c$ rejected. \\
+Textbook RSA & No & No & Deterministic and multiplicatively homomorphic ($c_1 c_2$). \\
+Textbook ElGamal & Yes (DDH) & No & Malleable: $(C_1, 2C_2)$ decrypts to $2m_b$. \\
+RSA-OAEP / KEM-DEM & Yes & Yes (ROM) & OAEP plaintext-awareness or AEAD DEM rejects malformed $c$. \\
+\bottomrule
+\end{tabularx}
+\caption{Security Level Classification of Symmetric and Asymmetric Constructions.}
+\end{table}
+
+% ==============================================================================
+\section{PRGs, PRFs, Security Reductions \& Hybrid Arguments}
+\label{sec:reductions_hybrids}
+% ==============================================================================
+
+A \textbf{Pseudorandom Generator (PRG)} $G : \{0,1\}^\lambda \to \{0,1\}^{\ell(\lambda)}$ ($\ell(\lambda) > \lambda$) is secure if no PPT distinguisher $\mathcal{D}$ separates $G(s)$ ($s \xleftarrow{\$} \{0,1\}^\lambda$) from a uniform string $r \xleftarrow{\$} \{0,1\}^{\ell(\lambda)}$. A \textbf{Pseudorandom Function (PRF)} $F_k : \{0,1\}^n \to \{0,1\}^n$ is indistinguishable from a truly random function $f : \{0,1\}^n \to \{0,1\}^n$ given black-box oracle queries.
+
+\begin{algobox}{Proof by Reduction Template (Contrapositive Argument)}
+Suppose we want to prove that scheme $\Pi$ (e.g., CTR-mode using PRF $F_k$) is IND-CPA secure assuming $F$ is a secure PRF:
+\begin{enumerate}
+    \item Assume for contradiction that a PPT adversary $\mathcal{A}$ breaks IND-CPA of $\Pi$ with non-negligible advantage $\epsilon(\lambda)$.
+    \item Construct a PPT reduction algorithm (distinguisher) $\mathcal{B}^{\mathcal{O}}$ that interacts with oracle $\mathcal{O}$ (either real $F_k$ or truly random $f$) and simulates the IND-CPA Challenger for $\mathcal{A}$: whenever $\mathcal{A}$ asks to encrypt $m$, $\mathcal{B}$ picks fresh random nonce $r$ and returns $(r,\ m \oplus \mathcal{O}(r))$.
+    \item When $\mathcal{A}$ outputs $b'$, $\mathcal{B}$ outputs $1$ if $b' = b$ and $0$ otherwise.
+    \item \textbf{Case 1 ($\mathcal{O} = F_k$):} Simulation is identical to real IND-CPA, so $\Pr[\mathcal{B}^{F_k} = 1] = \frac{1}{2} + \epsilon(\lambda)$.
+    \item \textbf{Case 2 ($\mathcal{O} = f$ random function):} Unless the challenge nonce $r^*$ collides with one of $\mathcal{A}$'s $q$ query nonces (probability $\le q / 2^n$), $f(r^*)$ is an independent uniform One-Time Pad! Hence $\Pr[\mathcal{B}^f = 1] \le \frac{1}{2} + \frac{q}{2^n}$.
+    \item Therefore $|\Pr[\mathcal{B}^{F_k}=1] - \Pr[\mathcal{B}^f=1]| \ge \epsilon(\lambda) - \frac{q}{2^n}$, contradicting PRF security of $F$!
+\end{enumerate}
+\end{algobox}
+
+\subsection{The Hybrid Argument (Multi-Message / Multi-Block Security)}
+When a scheme uses $t$ independent outputs of a PRG or PRF (for example, encrypting $t$ independent messages under a PRG-based stream or proving that multi-message IND-CPA follows from single-message IND-CPA), we cannot transform all $t$ items at once in a single reduction step. Instead, we define a chain of $t + 1$ \textbf{hybrid experiments} $H_0, H_1, \dots, H_t$:
+\[
+    H_i : \text{First } i \text{ ciphertexts encrypt } m^{(0)}_1, \dots, m^{(0)}_i,\quad \text{remaining } t - i \text{ encrypt } m^{(1)}_{i+1}, \dots, m^{(1)}_t.
+\]
+Here $H_0$ is the real world with $b = 1$, and $H_t$ is the real world with $b = 0$. By the triangle inequality:
+\[
+    \left|\Pr[H_0 = 1] - \Pr[H_t = 1]\right| \le \sum_{i=1}^{t} \left|\Pr[H_{i-1} = 1] - \Pr[H_i = 1]\right| \le t \cdot \mathsf{Adv}^{\text{1-msg}}(\mathcal{A}).
+\]
+Since $t = \mathrm{poly}(\lambda)$ and $\mathsf{Adv}^{\text{1-msg}}$ is negligible, $t \cdot \mathsf{negl}(\lambda)$ remains negligible!
+
+\begin{examplebox}{Concrete Reduction Bound: Why 64-Bit Block Ciphers Fail at $2^{32}$ Blocks}
+In the CTR reduction above, the additive error term is $\frac{q^2}{2^{n+1}}$ (or $\frac{q}{2^n}$ for random nonces, $\frac{q^2}{2^{n+1}}$ for random CBC IVs via the Birthday Paradox).
+\begin{itemize}
+    \item For \textbf{3DES} ($n = 64$ bits): after $q = 2^{32}$ blocks ($\approx 32\text{ GB}$), $\frac{q^2}{2^{65}} = \frac{2^{64}}{2^{65}} = 0.5$---the security proof collapses completely (observed practically in the Sweet32 attack)!
+    \item For \textbf{AES} ($n = 128$ bits): even after $q = 2^{48}$ blocks ($4\text{ exabytes}$), $\frac{2^{96}}{2^{129}} = 2^{-33}$, preserving full 128-bit security.
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{The Random Oracle Model (ROM) vs. Standard Model}
+\label{sec:rom}
+% ==============================================================================
+
+Proving IND-CCA2 security of practical constructions like RSA-OAEP, RSA-PSS, or Fujisaki--Okamoto KEMs in the \textbf{Standard Model} (using only concrete hash algorithms like SHA-256) is often impossible or leads to huge overheads. Bellare and Rogaway (1993) formalized the \textbf{Random Oracle Model (ROM)}:
+\begin{itemize}
+    \item Replace concrete hash $H(\cdot)$ in the proof by an idealized public oracle $\mathcal{H} : \{0,1\}^* \to \{0,1\}^\ell$ returning a fresh uniform random value for each new query (and consistent answers on repeated queries).
+    \item \textbf{Observability \& Programmability:} Inside a ROM reduction, simulator $\mathcal{S}$ runs $\mathcal{H}$ itself! Thus $\mathcal{S}$ can (a) \emph{observe} every preimage $x$ queried to $\mathcal{H}$ by $\mathcal{A}$ (enabling plaintext extraction in OAEP without knowing $sk$), and (b) \emph{program} $\mathcal{H}(x) \leftarrow y$ to embed an algebraic challenge (such as $y = g^a$ or a Schnorr challenge $e$).
+\end{itemize}
+
+\begin{securitybox}{Limitations of ROM: Canetti--Goldreich--Halevi (CGH) Counterexamples}
+A proof in the ROM provides strong heuristic confidence against generic attacks, \emph{not} an absolute mathematical guarantee in the Standard Model! Canetti, Goldreich, and Halevi (1998) constructed artificial schemes that are provably secure in the ROM yet trivially insecure whenever the random oracle is instantiated by \emph{any} concrete polynomial-time Turing machine $H$ (because the program can inspect $H$'s code). Furthermore, concrete hash pitfalls like SHA-256 length extension violate random-oracle behavior unless prevented via HMAC or SHA-3!
+\end{securitybox}
+
+\section{Luby--Rackoff Theorem: Constructing Strong PRPs From PRFs}
+\label{sec:luby_rackoff}
+% ==============================================================================
+
+How do we prove theoretically that a Feistel network (like DES) turns a pseudorandom function (PRF) into a secure block cipher (a \textbf{Pseudorandom Permutation, PRP} or \textbf{Strong PRP} under chosen-ciphertext queries)? Luby and Rackoff (1988) proved the exact minimum number of Feistel rounds required!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blk, minimum width=1.8cm] (in) {$(L_0, R_0)$};
+    \node[blkblue, right=0.55cm of in, minimum width=2.2cm] (r1) {Round 1 ($F_{k_1}$)\\$L_1=R_0,\ R_1=L_0\oplus F_{k_1}(R_0)$};
+    \node[blkamber, right=0.55cm of r1, minimum width=2.2cm] (r2) {Round 2 ($F_{k_2}$)\\Breaks CPA collisions!};
+    \node[blkpurple, right=0.55cm of r2, minimum width=2.2cm] (r3) {Round 3 ($F_{k_3}$)\\\textbf{CPA-Secure PRP!}};
+    \node[blkgreen, right=0.55cm of r3, minimum width=2.4cm] (r4) {Round 4 ($F_{k_4}$)\\\textbf{CCA2-Secure SPRP!}};
+
+    \draw[arr] (in)--(r1); \draw[arr] (r1)--(r2); \draw[arr] (r2)--(r3); \draw[arr] (r3)--(r4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Luby--Rackoff Feistel Construction: 3 Rounds Suffice for a PRP (IND-CPA), 4 Rounds Suffice for a Strong PRP (IND-CCA2).}
+\end{figure}
+
+\begin{mathbox}{Why 2 Rounds Fail and 3 Rounds Succeed (Luby--Rackoff)}
+\begin{itemize}
+    \item \textbf{1-Round Failure:} Left half $R_0$ passes unchanged ($L_1 = R_0$), trivially distinguishing from a random permutation.
+    \item \textbf{2-Round Failure:} Query two plaintexts $(L_0, R_0)$ and $(L'_0, R_0)$ sharing the same $R_0$. Because $R_1 = L_0 \oplus F_{k_1}(R_0)$ and $R'_1 = L'_0 \oplus F_{k_1}(R_0)$, their XOR satisfies $R_1 \oplus R'_1 = L_0 \oplus L'_0$! Since $L_2 = R_1$, an adversary observes $L_2 \oplus L'_2 = L_0 \oplus L'_0$ with probability $1$!
+    \item \textbf{3-Round PRP Theorem:} With 3 independent PRF keys $(k_1, k_2, k_3)$, every distinct input produces fresh random $R_1$ (whp) feeding $F_{k_2}$ and $F_{k_3}$, bounding any $q$-query CPA distinguisher by $\frac{q^2}{2^n} + 3 \cdot \mathsf{Adv}^{\mathrm{prf}}_F$.
+    \item \textbf{4-Round Strong PRP:} Adding $F_{k_4}$ defeats adaptive inverse queries $D_K(\cdot)$, achieving Strong PRP security!
+\end{itemize}
+\end{mathbox}
+
+\subsection{The Forking Lemma \& Tight vs. Loose ROM Reductions}
+When proving unforgeability of Fiat--Shamir signatures (like Schnorr) in the Random Oracle Model, a reduction cannot predict which of $\mathcal{A}$'s $q_H$ random-oracle queries will become the final forged signature challenge! Pointcheval and Stern's \textbf{General Forking Lemma} rewinds $\mathcal{A}$ from that critical query $j^* \in \{1, \dots, q_H\}$ with a fresh random hash output $c_2 \neq c_1$, extracting two valid transcripts $(t, c_1, s_1)$ and $(t, c_2, s_2)$ sharing commitment $t$—introducing a multiplicative $1/q_H$ (\emph{loose}) security loss unless tighter domain-separated constructions are used.
+
+\begin{examplebox}{Worked Hybrid Reduction Bound Calculation for Multi-Block CTR}
+Suppose AES-128 (block size $n = 128$, PRF advantage $\le 2^{-128}$ per $2^{64}$ queries) is deployed in randomized CTR mode to encrypt $t = 2^{20}$ messages, each $16{,}384$ blocks ($2^{14}$ blocks) long, using random 128-bit initial counters:
+\begin{enumerate}
+    \item Total PRF invocations across the system: $q = 2^{20} \times 2^{14} = 2^{34}$ counter blocks.
+    \item Probability that any two 128-bit random initial counters overlap within $2^{14}$ consecutive blocks: bounded by $\frac{q^2}{2^{129}} = \frac{2^{68}}{2^{129}} = 2^{-61}$ (negligible!).
+    \item Contrast this with 64-bit 3DES ($n = 64$): after just $t = 2^{18}$ messages of $2^{14}$ blocks ($q = 2^{32}$), $\frac{q^2}{2^{65}} = \frac{2^{64}}{2^{65}} = \mathbf{0.5}$, proving why block-cipher birthday bounds dictate key-rotation limits!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 12 Practice Exercises}
+\begin{enumerate}
+    \item Prove formally that if an encryption scheme satisfies Perfect Secrecy, then $|\mathcal{K}| \ge |\mathcal{M}|$ (Shannon's Bound).
+    \item Show how a PPT adversary wins the IND-CPA game with advantage $1/2$ against deterministic RSA encryption even when $e = 65537$.
+    \item Given a secure PRF $F_k : \{0,1\}^n \to \{0,1\}^n$, prove via a hybrid argument that $G(k) = F_k(0) \parallel F_k(1) \parallel F_k(2)$ is a secure PRG stretching $n$ bits to $3n$ bits.
+    \item Explain why an adversary against IND-CCA2 is forbidden from submitting $c^*$ to the decryption oracle, yet allowed to submit any $c' \neq c^*$.
+    \item Contrast \emph{observability} and \emph{programmability} of a Random Oracle in security reductions.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 12 Key Takeaways}
+\begin{itemize}
+    \item Modern security is defined via PPT challenger--adversary games (IND-CPA, IND-CCA2) with negligible advantage bounds.
+    \item Reduction proofs convert any scheme-breaking adversary into an algorithm solving a foundational hard problem (PRF, DDH, RSA).
+    \item Hybrid arguments bridge single-instance security to multi-block/multi-message bounds via triangle inequalities.
+    \item The Random Oracle Model empowers practical IND-CCA2 proofs (OAEP, PSS, FO-KEM) by letting reductions observe and program hash queries.
+\end{itemize}
+\end{summarybox}

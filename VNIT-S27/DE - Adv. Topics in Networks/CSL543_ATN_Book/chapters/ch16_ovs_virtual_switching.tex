@@ -1,0 +1,181 @@
+% ==============================================================================
+% ch16_ovs_virtual_switching.tex
+% ==============================================================================
+\chapter{Open vSwitch (OVS) Internals, Megaflows \& OVN Overlays}
+\label{ch:ch16}
+
+\begin{objbox}{CO2, CO3 --- Virtual Switch Datapaths, EMC, Tuple Space Search \& Overlays}
+\begin{itemize}
+    \item Architect Open vSwitch's split user-space (\texttt{ovs-vswitchd}) and Linux kernel datapath (\texttt{openvswitch.ko}).
+    \item Trace the three-tier packet classification pipeline: Exact-Match Cache (\textbf{EMC}), \textbf{Megaflows} with \textbf{Tuple Space Search (TSS)}, and user-space slow path.
+    \item Execute a step-by-step Megaflow wildcard mask construction and TSS lookup trace (Pfaff et al., NSDI 2015).
+    \item Compare OVS overlays (\textbf{VXLAN}, \textbf{Geneve}) and Open Virtual Network (\textbf{OVN}) logical pipelines.
+\end{itemize}
+\end{objbox}
+
+\section{OVS Split User/Kernel Architecture}
+\label{sec:ch16_arch}
+
+Unlike hardware ASIC switches with TCAMs, hypervisor virtual switches (such as \textbf{Open vSwitch} running on Linux KVM/Xen hosts in OpenStack, Kubernetes, and Mininet) must classify arbitrary OpenFlow 1.3 multi-table wildcard rules in general-purpose x86 CPU caches at tens of millions of packets per second.
+
+OVS separates stateful policy from fast packet forwarding across two processes/modules (Pfaff et al., NSDI 2015):
+\begin{enumerate}
+    \item \textbf{\texttt{ovs-vswitchd} (User Space):} Speaks OpenFlow to the SDN controller, stores full multi-table OpenFlow rules, runs STP/LACP/BFD, and dynamically compiles flattened single-stage wildcard rules (\textbf{Megaflows}) on cache misses.
+    \item \textbf{\texttt{openvswitch.ko} (Linux Kernel Datapath) or \texttt{ovs-dpdk} (User-Space PMD):} Dumb, super-fast forwarding cache containing zero OpenFlow awareness---only exact microflows (EMC) and wildcard Megaflows.
+    \item \textbf{\texttt{ovsdb-server}:} Persistent JSON-RPC configuration database storing bridges, ports, QoS, and tunnel endpoints.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blk, minimum width=2.0cm] (nic) {vNIC / NIC\\Packet In};
+    \node[blkgreen, right=0.9cm of nic, minimum width=2.8cm] (emc) {\textbf{Tier 1: EMC}\\Per-PMD Exact Hash\\$O(1)$ 5-tuple lookup};
+    \node[blkblue, right=0.9cm of emc, minimum width=3.1cm] (mega) {\textbf{Tier 2: Megaflows}\\Tuple Space Search (TSS)\\Wildcard masks in Kernel};
+    \node[blkamber, below=1.0cm of mega, minimum width=4.4cm] (usr) {\textbf{Tier 3: User-Space \texttt{ovs-vswitchd}}\\Multi-Table OpenFlow Pipeline Simulation\\Synthesizes Minimal Megaflow Upcall Mask};
+    \node[blkpurple, left=1.2cm of usr, minimum width=3.0cm] (ctrl) {\textbf{SDN Controller}\\(OpenFlow 1.3 / OVSDB)};
+
+    \draw[arr] (nic) -- (emc);
+    \draw[arr] (emc) -- node[above, font=\tiny] {Miss} (mega);
+    \draw[darr] (mega) -- node[right, font=\tiny] {Upcall (Netlink)} (usr);
+    \draw[arr, color=netGreen] (usr.north west) -- node[above, sloped, font=\tiny] {Install Megaflow} (mega.south west);
+    \draw[biarr] (usr) -- (ctrl);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Tier Packet Classification Pipeline in Open vSwitch (NSDI 2015).}
+\label{fig:ch16_ovs}
+\end{figure}
+
+\section{Microflows (EMC) vs.\ Megaflows \& Tuple Space Search}
+\label{sec:ch16_megaflows}
+
+Early OVS 1.x cached exact 5-tuple microflows in the kernel; however, port scans or short-lived flows generated a kernel upcall on every single SYN packet. OVS 2.x introduced \textbf{Megaflows}:
+\begin{itemize}
+    \item \textbf{Tier 1 --- Exact-Match Cache (EMC):} A small ($8{,}192$-slot) direct-mapped hash table keyed on the full 5-tuple hash. On a hit ($1$ memory read), forwarding skips all wildcard matching.
+    \item \textbf{Tier 2 --- Megaflow Cache via Tuple Space Search (TSS):} Stores disjoint \textit{wildcarded} rules (e.g., matching only \texttt{ipv4\_dst=10.2.0.0/16} and ignoring ephemeral \texttt{tcp\_src}!). All Megaflows sharing the same bitmask $M_i$ (tuple) live in a single hash table $H(M_i)$. To classify a packet $P$, TSS computes $(P \mathbin{\&} M_i)$ and probes hash table $H(M_i)$ for each active tuple mask $M_i$---converting $O(N)$ linear wildcard scanning into $O(T)$ hash lookups where $T$ is the number of distinct masks!
+    \item \textbf{Tier 3 --- Upcall \& Staged Mask Synthesis:} On a Megaflow miss, the kernel sends the packet via Netlink upcall to \texttt{ovs-vswitchd}, which walks all OpenFlow tables, records \textit{only} the header bits actually inspected along the decision path (plus any priority-intersecting higher rules), and installs a single broad Megaflow mask so all future packets of different ephemeral ports hit Tier 2 in the kernel!
+\end{itemize}
+
+\begin{tracebox}{Worked OVS Megaflow Mask \& Tuple Space Search Trace}
+Suppose \texttt{ovs-vswitchd} holds two OpenFlow tables:
+\begin{itemize}
+    \item \textbf{Table 0 (L2):} Rule $A$ (prio 100): \texttt{eth\_dst=00:11:22:33:44:55} $\to$ \texttt{Goto(1)}.
+    \item \textbf{Table 1 (L3/ACL):} Rule $B_1$ (prio 200): \texttt{ipv4\_dst=10.0.1.0/24, tcp\_dst=22} $\to$ \texttt{DROP}; Rule $B_2$ (prio 100): \texttt{ipv4\_dst=10.0.0.0/16} $\to$ \texttt{output:2}.
+\end{itemize}
+A TCP SYN arrives with \texttt{eth\_dst=00:11:22:33:44:55}, \texttt{ipv4\_src=192.168.1.9}, \texttt{ipv4\_dst=10.0.1.50}, \texttt{tcp\_src=54321}, \texttt{tcp\_dst=443}.
+\begin{enumerate}
+    \item EMC misses and Megaflow misses $\Rightarrow$ upcall to \texttt{ovs-vswitchd}.
+    \item Table 0 inspects \texttt{eth\_dst} (exact). Table 1 checks higher-priority Rule $B_1$ (\texttt{ipv4\_dst/24} matches, so it \textit{must} also unmask \texttt{proto=6} and \texttt{tcp\_dst} to prove $443 \neq 22$!) and matches Rule $B_2$.
+    \item \texttt{ovs-vswitchd} installs ONE Megaflow in kernel: \texttt{eth\_dst=00:11:22:33:44:55, proto=6, ipv4\_dst=10.0.1.0/24, tcp\_dst=443} $\to$ \texttt{output:2}. Notice \texttt{ipv4\_src} and \texttt{tcp\_src} are \textbf{completely wildcarded}! The next $10{,}000$ HTTPS clients hitting \texttt{10.0.1.0/24} never trigger an upcall!
+\end{enumerate}
+\end{tracebox}
+
+\section{Virtual Overlays: VXLAN, Geneve \& OVN}
+\label{sec:ch16_ovn}
+
+In multi-tenant clouds, tenants reuse overlapping RFC 1918 IP addresses (\texttt{10.0.0.0/16}) across physical racks. OVS builds virtual Layer-2/Layer-3 overlays over the physical IP underlay using UDP-based encapsulation:
+\begin{itemize}
+    \item \textbf{VXLAN (RFC 7348, UDP Port 4789):} Encapsulates an inner L2 Ethernet frame inside UDP/IP with a 24-bit Virtual Network Identifier (\textbf{VNI}, supporting $16\text{M}$ tenant networks vs.\ 4094 VLANs). Hashing the inner packet into the outer UDP \texttt{SrcPort} preserves physical ECMP load balancing!
+    \item \textbf{Geneve (RFC 8926, UDP Port 6081):} Extends VXLAN with variable-length Type-Length-Value (TLV) metadata options, enabling Open Virtual Network (\textbf{OVN}) to carry logical ingress/egress port IDs and service-chaining state natively across hypervisors.
+\end{itemize}
+
+\section{OVS-DPDK Acceleration \& Geneve Overlay Header Layout}
+\label{sec:ch16_dpdk_geneve}
+
+Standard kernel OVS hits a ceiling around $1\text{--}3\text{ Mpps}$ per core due to \texttt{sk\_buff} allocation and Netlink upcall context switches. Compiling OVS with \textbf{DPDK (\texttt{ovs-dpdk})} moves the entire EMC + Megaflow TSS datapath into pinned user-space PMD threads polling \texttt{vhost-user} shared-memory rings directly from KVM VMs---lifting virtual switch throughput past \textbf{$20\text{--}40\text{ Mpps}$ per core}!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (5.0, 2.0) {Geneve Extensible Overlay Header (RFC 8926, Over UDP/6081)};
+    \node[pkt, fill=netAmber!15, minimum width=2.2cm] (g1) at (1.1, 1.4) {Ver (2) + OptLen (6)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm, right=of g1] (g2) {O / C Flags + Rsvd};
+    \node[pkt, fill=netSecondary!15, minimum width=2.8cm, right=of g2] (g3) {Protocol Type (\texttt{0x6558} Eth)};
+    \node[pkt, fill=netGreen!15, minimum width=3.0cm, right=of g3] (g4) {\textbf{VNI} (24 bits) + Rsvd (8b)};
+    \node[pkt, fill=netPurple!12, minimum width=10.0cm, below=of g1.south west, anchor=north west] (g5) {Variable-Length Geneve Options TLVs (OptClass 16b | Type 8b | Flags+Len 8b | Data --- e.g., OVN Port Metadata)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Geneve Overlay Frame Format Supporting Extensible OVN Virtual Routing and SFC Metadata.}
+\label{fig:ch16_geneve}
+\end{figure}
+
+\begin{netbox}{Seminal Paper Spotlight: The Design and Implementation of Open vSwitch (Pfaff et al., NSDI 2015)}
+Pfaff et al.\ solved the fundamental conflict between OpenFlow's expressive multi-table wildcard model and x86 software forwarding speed. By introducing Megaflows---lazily synthesizing minimal single-stage wildcard masks via staged tuple-space classification---OVS achieved hardware-like caching efficiency for millions of short-lived web/cloud connections without sacrificing full OpenFlow semantics.
+\end{netbox}
+
+\section{OVS Conntrack Integration \& Staged Tuple Space Optimization}
+\label{sec:ch16_conntrack_tss}
+
+Stateful cloud security groups require tracking TCP/UDP connection states (\texttt{NEW}, \texttt{ESTABLISHED}, \texttt{RELATED}) rather than stateless 5-tuple ACLs. OVS integrates tightly with Linux \textbf{Netfilter Conntrack} via the OpenFlow \texttt{ct(table=N, zone=VRF)} action: packets jump out to kernel conntrack to lookup/update connection state (\texttt{ct\_state}, \texttt{ct\_mark}), then re-enter OVS Table $N$ carrying stateful flags inside Megaflow keys!
+
+To accelerate Tuple Space Search when $T$ tuple masks grow large, OVS uses \textbf{Staged Lookup} and \textbf{Priority Sorting}:
+\begin{enumerate}
+    \item \textbf{Priority-Ordered Tuple Probing:} Each tuple mask $M_i$ tracks the maximum priority $P_{\max}(M_i)$ of any Megaflow stored in its hash table. Searching tuples in descending order of $P_{\max}$ allows OVS to \textbf{terminate early} upon the first high-priority hit!
+    \item \textbf{Subtable Ranking:} Dynamically moves the tuple masks hit most frequently by current traffic to the front of the TSS probe list, cutting average hash probes per packet from $20+$ down to $1\text{--}2$!
+\end{enumerate}
+
+\section{OVN Distributed Logical Routers \& East--West Hypervisor Offload}
+\label{sec:ch16_ovn_dlr}
+
+In early OpenStack Neutron, inter-subnet routing between two VMs sitting on the same compute host bounced inefficiently out to a centralized physical network node (\textbf{hairpinning}). \textbf{OVN (Open Virtual Network)} eliminates routing hairpins via \textbf{Distributed Logical Routers (DLR)}:
+\begin{itemize}
+    \item Every hypervisor's local OVS receives compiled logical L2 switch and L3 router pipelines from \texttt{ovn-controller} via OpenFlow.
+    \item East--West VM-to-VM routing across subnets executes directly inside the source hypervisor's OVS kernel/DPDK datapath (rewriting src/dst MAC and decrementing TTL in Table 10--20) before encapsulating straight to the destination hypervisor via \textbf{Geneve}, leaving only North--South SNAT gateway traffic to edge chassis!
+\end{itemize}
+
+\begin{tracebox}{Worked OVS \texttt{ovs-appctl dpif/dump-flows} Megaflow Inspection}
+Inspecting live kernel Megaflows generated from a multi-table OpenFlow bridge:
+\begin{center}
+\small
+\texttt{recirc\_id(0),in\_port(2),eth(dst=00:11:22:33:44:55),eth\_type(0x0800),\\ipv4(dst=10.0.1.0/24,proto=6,frag=no),tcp(dst=443), packets:14200, bytes:1892000, actions:3}
+\end{center}
+Notice that \texttt{ipv4.src} and \texttt{tcp.src} are absent from the kernel Megaflow key---confirming one compiled rule serves thousands of distinct client sessions at line rate!
+\end{tracebox}
+
+\section{OVS-DPDK Poll-Mode Threading \& EMC Sizing Trade-Offs}
+\label{sec:ch16_emc_tradeoff}
+
+In \texttt{ovs-dpdk}, each Poll-Mode Driver (PMD) core maintains a private lockless $8{,}192$-entry Exact-Match Cache (EMC). When a server hosts $< 4{,}000$ active flows, EMC hit rates exceed $95\%$, sustaining $40\text{ Mpps}$ with zero Tuple Space Search probes! However, under $100{,}000+$ concurrent cloud connections, EMC hash collisions cause \textbf{EMC thrashing} (spending CPU cycles hashing into EMC only to miss $90\%$ of the time!). Modern OVS solves this via a \textbf{Dynamic EMC Insertion Probability} (\texttt{smc-enable} Signature Match Cache + \texttt{1/100} EMC insertion sampling), cutting per-packet CPU cycles by $25\%$ under high-cardinality cloud workloads!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.7cm} p{2.8cm} X}
+\toprule
+OVS Lookup Tier & Lookup Complexity & Typical Hit Rate & Primary Bottleneck \\
+\midrule
+Tier 1: EMC & $O(1)$ (1 hash) & $70\text{--}95\%$ (low flows) & Hash collisions / thrashing above $\sim 8\text{K}$ active flows. \\
+Tier 1.5: SMC & $O(1)$ (16-bit sig) & $85\text{--}95\%$ (medium) & Requires secondary Megaflow index verification. \\
+Tier 2: Megaflow (TSS) & $O(T)$ tuple hashes & $99\%+$ steady state & Tuple mask proliferation on mixed-CIDR ACLs. \\
+Tier 3: \texttt{ovs-vswitchd} & Full OF walk & $< 0.5\%$ (first pkt) & Netlink IPC + user-space CPU upcall spikes under floods. \\
+\bottomrule
+\end{tabularx}
+\caption{Latency and Scaling Characteristics Across Open vSwitch Datapath Tiers.}
+\label{tab:ch16_tiers}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch16_exercises}
+
+Open vSwitch achieves near-hardware virtual switching rates by pairing an $O(1)$ per-core Exact-Match Cache with a wildcard Megaflow Tuple Space Search cache synthesized lazily from multi-table OpenFlow rules, and scales multi-tenant clouds over VXLAN/Geneve overlays managed by OVN.
+
+\begin{enumerate}
+    \item Why did OVS 1.x microflow caching degrade severely under port-scanning or short-flow workloads, and how do Megaflows solve this?
+    \item Explain Tuple Space Search (TSS) complexity when $10{,}000$ OpenFlow rules share only $12$ distinct bitmasks versus $500$ distinct bitmasks. What causes ``tuple explosion''?
+    \item During Megaflow synthesis, why must \texttt{ovs-vswitchd} include bits from \textit{non-matching} higher-priority rules in the generated mask?
+    \item Calculate the total encapsulation overhead (bytes) and effective payload efficiency for a $1500\text{-byte}$ outer MTU carrying IPv4 + UDP + VXLAN + Inner Ethernet + Inner IPv4 + TCP.
+    \item Why does VXLAN randomize the outer UDP source port using a hash of the inner 5-tuple rather than using a fixed port 4789 for both source and destination?
+    \item How does OVN's Distributed Logical Router (DLR) eliminate East--West inter-subnet routing hairpins across OpenStack/Kubernetes hypervisors?
+    \item Explain how OVS \texttt{ct(table=N)} interacts with Linux kernel Netfilter Conntrack to enable stateful security groups inside Megaflow caches.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Packet Classification \& OVS Megaflows}
+In Mid-Sem 2024 S24 Q4, packet classification methods were tested in detail: explain Tuple Space Search (TSS) grouping rules by bitmask into $O(T)$ exact hashes, plus OVS's lazy Megaflow synthesis unmasking only inspected header bits and higher-priority overlapping ACLs.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 16)}
+\textbf{Core Reference Book:} Peterson et al.\ Ch.\ 6 (Virtual Switching \& Overlays).\\
+\textbf{Seminal Papers:} Pfaff et al.\ (NSDI 2015), \textit{The Design and Implementation of Open vSwitch}; Mahalingam et al.\ (RFC 7348, VXLAN); Gross et al.\ (RFC 8926, Geneve).
+\end{netbox}
+\clearpage

@@ -40,7 +40,7 @@ Key References & Ceri (\textit{Distributed DBs}), \"Ozsu \& Valduriez, Stonebrak
 
 \vspace{12pt}
 \centering
-{\small\sffamily\color{dbDarkText} Compiled for the S27 Academic Session --- Complete Coverage of Units 1--5 \& Lab Experiments 1--6.}
+{\small\sffamily\color{dbDarkText} Compiled for the S27 Academic Session --- Complete 35-Chapter Coverage of CSL520 Units 1--5, Labs 1--8 \& Modern Systems.}
 \end{titlepage}
 
 % ------------------------------------------------------------------------------
@@ -83,14 +83,15 @@ CO4 & Understand different techniques of performance optimization of various typ
 \end{tabularx}
 \caption{Course Outcomes and Departmental PO Mapping Matrix (3 = High, 2 = Medium, 1 = Low; note syllabus Section 3 also labels Unit 5 under CO5).}
 \end{table}
+\FloatBarrier
 
 \section*{Chapter-by-Chapter Syllabus Roadmap}
 
 \begin{table}[htbp]
 \centering
-\small
-\renewcommand{\arraystretch}{1.22}
-\begin{tabularx}{\textwidth}{c p{4.2cm} X c c}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{c p{3.8cm} X c c}
 \toprule
 \textbf{Ch.} & \textbf{Syllabus Topic} & \textbf{Book Coverage Highlights} & \textbf{Unit/CO} & \textbf{Wks} \\
 \midrule
@@ -109,12 +110,35 @@ CO4 & Understand different techniques of performance optimization of various typ
 10 & Document, Columnar \& IMDB & MongoDB BSON/sharding/aggregations (Lab 4), Columnar RLE/Dict compression \& Late Mat., Main-Memory T-Trees/ART & U4 / CO4 & \\
 \midrule
 11 & NoSQL Storage \& Tuning & CAP/PACELC, Consistent Hashing, Dynamo Quorums/Merkle Trees, LSM-Trees vs. B+ Trees, Cross-system tuning (Lab 6) & U5 / CO5 & 4 \\
-App. A--C & Reference, Labs \& Exams & Master formulas, complete Labs 1--6 scripts, 15+ solved problems, exercise key, 20-Q quiz \& Mock Mid/End-Sem papers & All & -- \\
-App. D & Case Studies \& Red Book & End-to-end Banking OLTP, Polyglot E-Commerce, 3-Site Distributed 2PC/Semijoin trace \& Oracle/PostgreSQL Tuning Playbook & All & -- \\
+App. A--C & Reference, Labs 1--8 \& Exams & Master formulas, complete Labs 1--8 scripts, 48 worked problems + exercises, quiz \& Mock Exam Sets A--D & All & -- \\
+App. D--F & Case Studies, Plans \& Proofs & 8 End-to-End Case Studies, \texttt{EXPLAIN (ANALYZE, BUFFERS)} lab traces, Formal DB Proofs Compendium \& Qualifying Bank & All & -- \\
 \bottomrule
 \end{tabularx}
-\caption{Complete Mapping Between Official CSL520 Syllabus Units, Lab Plan, and Textbook Chapters.}
+\caption{Mapping Between Official CSL520 Syllabus Units (Chapters 1--11), Lab Plan, and Appendices.}
 \end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c p{4.2cm} X c}
+\toprule
+\textbf{Ch.} & \textbf{Modern Systems Topic} & \textbf{Extended Coverage Highlights} & \textbf{Unit/CO} \\
+\midrule
+12--15 & Logic, SQL, Bw-Trees \& Filters & Stratified Datalog, \texttt{MATCH\_RECOGNIZE}, JSONB, Temporal SQL, Bw-Trees, LeanStore, Cuckoo/Ribbon Filters & U1--U2 / CO1--CO2 \\
+16--20 & Joins, Sketches, MVCC \& NewSQL & Replacement Selection, Hybrid Hash Join, Cascades, HLL, Postgres HOT/\texttt{VACUUM}, Paxos/Raft, Spanner, CockroachDB, Calvin, TiDB & U2--U4 / CO2--CO4 \\
+21--25 & DuckDB, Streaming, Graph, Vector \& Spatial & Vectorized Morsel OLAP, Flink Watermarks/ABS, Cypher/WCOJ/Pregel/CSR, HNSW/IVF-PQ/RAG, Gorilla, R*-Trees, Z-Order & U4--U5 / CO3--CO5 \\
+26--30 & JIT, Cloud, Enclaves, HTAP \& Benchmarks & LLVM Produce/Consume JIT, Aurora/Snowflake/Iceberg, Envelope TDE/CryptDB/SGX/DP, HTAP Raft Learners, TPC-C/H/DS, YCSB, RUM & U3--U5 / CO3--CO5 \\
+31 & FoundationDB \& Simulation & Unbundled GRV/Commit Proxies, RAM OCC Resolvers, TLogs, Flow Deterministic Simulation (\texttt{sim2}/\texttt{BUGGIFY}) \& Record Layer & U4--U5 / CO4--CO5 \\
+32 & Lakehouse Parquet \& Iceberg & PAX Row Groups, Dremel $(R,D)$ levels, Dict+RLE/Delta/ByteStreamSplit, Delta Log checkpoints, Iceberg Manifests \& Z-Ordering & U4--U5 / CO3--CO5 \\
+33 & Learned Indexes \& AQE & CDF Regression (RMI), ALEX Gapped Arrays \& Exponential Search, Spark/DuckDB Runtime AQE (Broadcast Switch \& Skew Split) & U2--U3 / CO1--CO4 \\
+34 & IVM, DBSP Circuits \& CDC & Counting/DRed recursive IVM, DBSP $\mathbb{Z}$-Sets ($Q^\Delta = D \circ Q \circ I$), Debezium WAL \texttt{pgoutput} decoding, DBLog \& Outbox & U3--U4 / CO2--CO4 \\
+35 & Neon Serverless, CXL \& GPU SQL & Neon Safekeepers/Pageservers \& CoW LSN Branching, CXL 3.0 Disaggregated Memory Pools, RAPIDS cuDF Radix Hash Joins & U4--U5 / CO3--CO5 \\
+\bottomrule
+\end{tabularx}
+\caption{Extended Modern Database Systems Coverage (Chapters 12--35).}
+\end{table}
+\FloatBarrier
 
 \section*{Standard Notation \& Cost-Model Parameters}
 

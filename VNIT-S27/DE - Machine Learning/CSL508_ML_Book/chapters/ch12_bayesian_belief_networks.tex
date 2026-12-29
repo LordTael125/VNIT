@@ -1,0 +1,178 @@
+% ==============================================================================
+% Chapter 12: Probabilistic Graphical Models - Bayesian Belief Networks
+% ==============================================================================
+\chapter{Probabilistic Graphical Models: Bayesian Belief Networks}
+\label{ch:bbn}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 4 | CO1, CO3, CO4)}
+\textbf{Topics Covered:} Limitations of full joint and Naive Bayes models; Directed Acyclic Graphs (\texttt{DAGs}) and Conditional Probability Tables (\texttt{CPTs}); Joint distribution factorization; Local Markov Assumption; \textbf{D-Separation Rules} (Chain, Fork, Collider / Explaining Away); Exact inference via Variable Elimination; Approximate inference (Gibbs Sampling); Learning CPTs and network structure.\\
+\textbf{Learning Outcomes:} Factorize any BBN joint probability, apply d-separation on arbitrary causal graphs (including VNIT 2018 Sess-II Q2b), perform variable elimination by hand, and compute CPT updates from data.
+\end{notebox}
+
+\section{From Joint Distributions to Bayesian Belief Networks}
+
+Modeling $n$ binary random variables via a full joint table requires $2^n - 1$ independent parameters---completely intractable for $n \ge 30$. Conversely, Naive Bayes assumes all features are conditionally independent given one root class, which is often overly restrictive.
+
+A \textbf{Bayesian Belief Network (BBN)} strikes an expressive middle ground by representing conditional independence assumptions as a \textbf{Directed Acyclic Graph (DAG)} $\mathcal{G} = (V, E)$ paired with local \textbf{Conditional Probability Tables (CPTs)}.
+
+\begin{defbox}{Bayesian Belief Network Factorization \& Local Markov Property}
+In a BBN with nodes $X_1, \dots, X_n$, each node $X_i$ is \textbf{conditionally independent of all its non-descendants given its immediate parents} $\mathrm{Pa}(X_i)$. Consequently, the full joint distribution factorizes compactly as:
+\[
+P(X_1, X_2, \dots, X_n) = \prod_{i=1}^{n} P\bigl(X_i \mid \mathrm{Pa}(X_i)\bigr).
+\]
+If each node has at most $k$ binary parents, the parameter count drops from $O(2^n)$ to $O(n \cdot 2^k)$.
+\end{defbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.5cm]
+    \node[blkamber, minimum width=2.4cm] (b) {\textbf{Burglary ($B$)}\\$P(B=T)=0.001$};
+    \node[blkamber, right=2.2cm of b, minimum width=2.4cm] (e) {\textbf{Earthquake ($E$)}\\$P(E=T)=0.002$};
+    \node[blkblue, below=1.1cm of $(b)!0.5!(e)$, minimum width=2.8cm] (a) {\textbf{Alarm ($A$)}\\$P(A \mid B, E)$};
+    \node[blkgreen, below left=1.1cm and 0.6cm of a, minimum width=2.4cm] (j) {\textbf{JohnCalls ($J$)}\\$P(J \mid A)$};
+    \node[blkgreen, below right=1.1cm and 0.6cm of a, minimum width=2.4cm] (m) {\textbf{MaryCalls ($M$)}\\$P(M \mid A)$};
+
+    \draw[arr] (b) -- (a);
+    \draw[arr] (e) -- (a);
+    \draw[arr] (a) -- (j);
+    \draw[arr] (a) -- (m);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Pearl's Classic Alarm Bayesian Network ($P(B,E,A,J,M) = P(B)P(E)P(A\mid B,E)P(J\mid A)P(M\mid A)$: 10 parameters instead of 31).}
+\label{fig:alarm_bbn}
+\end{figure}
+
+\section{D-Separation (Directed Separation) Rules}
+
+To determine whether two disjoint node sets $X$ and $Y$ are conditionally independent given observed evidence set $Z$ (written $X \perp Y \mid Z$) in any DAG, we examine every undirected path between $X$ and $Y$ through three canonical 3-node motifs:
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.7cm} p{3.2cm} p{3.6cm} X}
+\toprule
+Structure & Motif & Blocked When... & Independence Intuition \\
+\midrule
+Chain (Serial) & $A \to B \to C$ & $B \in Z$ (Observed) & Observing intermediate cause $B$ blocks information flow between $A$ and $C$. \\
+Fork (Common Cause) & $A \leftarrow B \to C$ & $B \in Z$ (Observed) & Observing common cause $B$ decouples effects $A$ and $C$ (e.g., Naive Bayes). \\
+Collider (V-Structure) & $A \to C \leftarrow B$ & $C \notin Z$ \textbf{AND} no descendant of $C$ is in $Z$ & Unobserved common effect keeps parents independent; \textbf{observing $C$ (or a descendant) opens the path!} (``Explaining Away''). \\
+\bottomrule
+\end{tabularx}
+\caption{The Three Fundamental D-Separation Triples.}
+\label{tab:dsep_rules}
+\end{table}
+
+\begin{defbox}{General D-Separation Criterion}
+Sets $X$ and $Y$ are \textbf{d-separated} by evidence $Z$ if and only if \textit{every} undirected path between any $x \in X$ and $y \in Y$ contains at least one blocked triple: either a chain/fork whose middle node is in $Z$, or a collider whose middle node and all its descendants are \textit{not} in $Z$. D-separation implies conditional independence $X \perp Y \mid Z$ in every distribution compatible with the DAG.
+\end{defbox}
+
+\textbf{Markov Blanket:} The minimal set of nodes rendering node $X$ conditionally independent of the rest of the graph is its \textbf{Markov Blanket} $\mathrm{MB}(X) = \mathrm{Pa}(X) \cup \mathrm{Ch}(X) \cup \mathrm{Pa}(\mathrm{Ch}(X))$ (its parents, children, and co-parents of its children).
+
+\section{Inference in Bayesian Networks}
+
+\subsection{Exact Inference via Variable Elimination}
+Suppose we want $P(Q \mid \mathbf{E}=\mathbf{e})$ where $\mathbf{H}$ are hidden (non-query, non-evidence) variables:
+\[
+P(Q \mid \mathbf{e}) = \alpha \sum_{\mathbf{h}} P(Q, \mathbf{e}, \mathbf{h}) = \alpha \sum_{h_1} \cdots \sum_{h_k} \prod_{i=1}^n P(X_i \mid \mathrm{Pa}(X_i)).
+\]
+\textbf{Variable Elimination (VE)} pushes sums inside products by summing out one hidden variable $h_j$ at a time across only the factors mentioning $h_j$, storing the intermediate factor table. While VE dramatically beats naive enumeration on sparse trees/polytrees, exact BBN inference on arbitrary loopy graphs is \textbf{\#P-complete}.
+
+\subsection{Approximate Inference: Gibbs Sampling (MCMC)}
+When exact inference is intractable, \textbf{Gibbs Sampling} fixes evidence $\mathbf{E} = \mathbf{e}$ and iteratively resamples each non-evidence variable $X_i$ conditioned on its current Markov Blanket:
+\[
+x_i^{(t+1)} \sim P\bigl(X_i \mid \mathrm{MB}(X_i)\bigr) \propto P\bigl(X_i \mid \mathrm{Pa}(X_i)\bigr) \prod_{Y \in \mathrm{Ch}(X_i)} P\bigl(Y \mid \mathrm{Pa}(Y)\bigr).
+\]
+After burn-in, empirical frequencies converge to the exact posterior $P(Q \mid \mathbf{e})$.
+
+\section{Learning Bayesian Networks}
+\begin{itemize}
+    \item \textbf{Known Structure, Fully Observed Data:} Each CPT entry $P(X_i = x \mid \mathrm{Pa}(X_i) = \mathbf{u})$ has a closed-form MLE given by empirical frequency $\frac{N(x, \mathbf{u})}{N(\mathbf{u})}$ (with Dirichlet/Laplace smoothing).
+    \item \textbf{Known Structure, Hidden Variables / Missing Data:} Solved iteratively via Gradient Ascent or the \textbf{EM Algorithm} (Chapter~\ref{ch:em_algorithm}).
+    \item \textbf{Unknown Structure:} Score-based search (maximizing BIC/MDL over DAG space using greedy hill-climbing) or constraint-based search (PC algorithm testing conditional independences).
+\end{itemize}
+
+\begin{pyqbox}{VNIT PYQ Corner (2018 Sess-II Q2b \& 2022 Endsem Q3c)}
+\textbf{PYQ (2018 Sess-II Q2b):} \textit{Consider the collider Bayesian network $A \to C \leftarrow B$ (Boolean variables).}\\
+\textit{Statement 1: The value of $C$ is given to be True. If the value of $B$ changes from True to False, does $P(A \mid B, C=T)$ change?}\\
+\textit{Statement 2: The value of $C$ is NOT given. If the value of $B$ changes from True to False, does $P(A \mid B)$ change?}\\
+\textit{Which statement(s) are True? Justify.}\\
+\textbf{Solution:} \textbf{Statement 1 is TRUE; Statement 2 is FALSE.}
+\begin{itemize}
+    \item The graph $A \to C \leftarrow B$ is a \textbf{V-structure (collider)} at $C$.
+    \item When $C$ is \textbf{unobserved} (Statement 2), the collider at $C$ \textbf{blocks} the path between $A$ and $B$. Thus $A \perp B$, so $P(A \mid B) = P(A)$ does \textit{not} change when $B$ changes.
+    \item When $C = \text{True}$ is \textbf{observed} (Statement 1), conditioning on the common effect opens the path (\textbf{Explaining Away}): knowing $C$ happened and $B$ became False forces $A$ to explain $C$, changing $P(A \mid B, C)$.
+\end{itemize}
+\end{pyqbox}
+
+\section{Worked Trace: Variable Elimination on a 3-Node Bayesian Network}
+
+\begin{exbox}{Hand Calculation: Exact Variable Elimination on $R \to S \to W$}
+Consider the 3-node chain $\text{Rain}(R) \to \text{Sprinkler}(S) \to \text{WetGrass}(W)$ with CPTs:
+$P(R=T) = 0.2$, $P(S=T \mid R=T) = 0.01$, $P(S=T \mid R=F) = 0.40$, $P(W=T \mid S=T) = 0.90$, $P(W=T \mid S=F) = 0.10$.
+Compute the posterior $P(R = T \mid W = T)$ via Variable Elimination (eliminating $S$):
+\begin{enumerate}
+    \item \textbf{Restrict evidence $W = T$:} Factor $f_3(S) = P(W=T \mid S)$ gives $f_3(T) = 0.90, f_3(F) = 0.10$.
+    \item \textbf{Eliminate $S$ by summing product $f_2(R, S) f_3(S)$:}
+    \begin{align*}
+    \tau(R=T) &= P(S=T\mid R=T)f_3(T) + P(S=F\mid R=T)f_3(F) = 0.01(0.90) + 0.99(0.10) = 0.108, \\
+    \tau(R=F) &= P(S=T\mid R=F)f_3(T) + P(S=F\mid R=F)f_3(F) = 0.40(0.90) + 0.60(0.10) = 0.420.
+    \end{align*}
+    \item \textbf{Multiply by prior $P(R)$ and normalize:}
+    \[
+    \tilde{P}(R=T, W=T) = 0.2 \times 0.108 = 0.0216, \qquad \tilde{P}(R=F, W=T) = 0.8 \times 0.420 = 0.3360.
+    \]
+    \[
+    P(R=T \mid W=T) = \frac{0.0216}{0.0216 + 0.3360} = \frac{0.0216}{0.3576} = \mathbf{6.04\%}.
+    \]
+\end{enumerate}
+Notice Variable Elimination computed $P(R \mid W=T)$ in $O(|S| + |R|)$ operations instead of building the full $2^3$ joint table!
+\end{exbox}
+
+\section{Python Implementation: Variable Elimination \& Gibbs Sampler}
+
+\begin{lstlisting}[caption={Chapter 12: Exact Variable Elimination and Gibbs Sampling on R->S->W}]
+import numpy as np
+
+# Network R -> S -> W from Example 12.1
+P_R = np.array([0.8, 0.2])                  # [F, T]
+P_S_given_R = np.array([[0.60, 0.40],       # R=F: [S=F, S=T]
+                        [0.99, 0.01]])      # R=T: [S=F, S=T]
+P_W_given_S = np.array([[0.90, 0.10],       # S=F: [W=F, W=T]
+                        [0.10, 0.90]])      # S=T: [W=F, W=T]
+
+# Variable Elimination for P(R=T | W=T)
+f3_S = P_W_given_S[:, 1]                    # Restrict W=T
+tau_R = P_S_given_R @ f3_S                  # Sum out S
+post_R = (P_R * tau_R)
+post_R /= post_R.sum()
+print("Exact P(R=T | W=T):", round(float(post_R[1]), 4))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 12 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item A BBN encodes joint probability $P(X_1,\dots,X_n) = \prod_i P(X_i \mid \mathrm{Pa}(X_i))$ using the Local Markov Property.
+    \item \textbf{D-Separation:} Chains ($A\to B\to C$) and Forks ($A\leftarrow B\to C$) are blocked when $B$ is observed; \textbf{Colliders} ($A\to C\leftarrow B$) are blocked when $C$ (and its descendants) are unobserved, and \textbf{opened} when $C$ is observed (\textit{Explaining Away}).
+    \item Variable Elimination computes exact posteriors by pushing sums inside products; Gibbs Sampling scales approximately by resampling each variable given its \textbf{Markov Blanket}.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Causality, Markov Equivalence, and Treewidth}
+
+\begin{enumerate}
+    \item \textbf{Markov Equivalence Classes:} Notice that a Chain $A \to B \to C$, reversed Chain $A \leftarrow B \leftarrow C$, and Fork $A \leftarrow B \to C$ all encode the \textit{exact same} single conditional independence $A \perp C \mid B$! Observational data alone can recover the skeleton and V-structures (colliders $A \to C \leftarrow B$), but distinguishing Markov-equivalent DAG orientations requires interventional experiments (\texttt{do(B=b)}).
+    \item \textbf{Induced Treewidth in Variable Elimination:} Exact inference complexity is $O(n \cdot k^{w+1})$ where $w$ is the \textbf{induced treewidth} (largest factor created during elimination). Singly connected \textbf{polytrees} have $w$ bounded by max parent count, permitting linear-time Belief Propagation; densely connected loopy grids can have $w = O(\sqrt{n})$.
+    \item \textbf{Deterministic vs.\ Ergodic Gibbs Sampling:} If CPTs contain hard zeros ($P = 0$), standard Gibbs sampling can get trapped in disconnected components (\textbf{non-ergodic} Markov chain), failing to visit the full posterior; adding tiny Dirichlet smoothing or using blocked Gibbs restores ergodicity.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{12.\arabic*}]
+    \item In Pearl's Alarm network (Figure~\ref{fig:alarm_bbn}), determine using d-separation whether: (a) $B \perp E$, (b) $B \perp E \mid A$, (c) $B \perp E \mid J$, and (d) $J \perp M \mid A$.
+    \item Construct a 4-node BBN for a medical diagnosis scenario (\texttt{Smoking}, \texttt{Pollution}, \texttt{LungCancer}, \texttt{XRay}) and write its exact joint probability factorization.
+    \item Using Variable Elimination on $A \to B \to C$ with $P(A), P(B\mid A), P(C\mid B)$, compute $P(C)$ explicitly.
+    \item Explain why the Markov Blanket of node $X$ includes the \textit{other parents of $X$'s children}, not just $X$'s parents and children.
+    \item Describe how Gibbs Sampling avoids normalizing over the entire state space at each step.
+    \item Explain why the \textit{elimination ordering} of hidden variables dramatically affects the intermediate factor treewidth in Variable Elimination.
+    \item Show that Naive Bayes is a special case of a Bayesian Belief Network (specifically a star-shaped Fork DAG).
+\end{enumerate}

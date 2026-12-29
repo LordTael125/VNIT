@@ -1,0 +1,155 @@
+% ==============================================================================
+% CHAPTER 21: HOMOMORPHIC ENCRYPTION (PAILLIER, BGV/BFV, CKKS, BOOTSTRAPPING)
+% ==============================================================================
+\chapter{Homomorphic Encryption: Paillier, BGV/BFV, CKKS \& Bootstrapping}
+\label{ch:homomorphic}
+
+\begin{corebox}{Computing Directly on Encrypted Data}
+Traditional encryption forces a cloud server to decrypt sensitive medical, financial, or machine-learning data before processing it—exposing raw plaintext in server RAM. \textbf{Homomorphic Encryption (HE)} enables an untrusted server to evaluate arithmetic or boolean circuits $f$ directly over ciphertexts such that $\mathsf{Dec}_{sk}(f_{\text{eval}}(c_1, \dots, c_k)) = f(m_1, \dots, m_k)$, returning an encrypted answer without ever seeing the inputs!
+\end{corebox}
+
+% ==============================================================================
+\section{Taxonomy: PHE, SHE, Leveled FHE \& Pure FHE}
+\label{sec:he_taxonomy}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c X X}
+\toprule
+HE Class & Supported Ops & Representative Schemes & Primary Limitations \& Use Cases \\
+\midrule
+Partially HE (PHE) & $+$ only OR $\times$ only & RSA ($\times$), ElGamal ($\times$), Paillier ($+$) & Cannot mix additions and multiplications; ideal for e-voting tallies and private billing. \\
+Somewhat / Leveled HE & Bounded $+$ and $\times$ & BGV, BFV, CKKS (without bootstrapping) & Ciphertext noise grows with multiplicative depth $L$; fast for fixed-depth ML inference. \\
+Fully HE (FHE) & Unlimited $+$ and $\times$ & Gentry, TFHE, Bootstrapped CKKS/BGV & Uses \textbf{Bootstrapping} to reset noise; arbitrary Turing-complete cloud compute. \\
+\bottomrule
+\end{tabularx}
+\caption{Hierarchy of Homomorphic Encryption Schemes by Supported Circuit Depth.}
+\end{table}
+
+% ==============================================================================
+\section{Paillier Additive Homomorphic Cryptosystem (1999)}
+\label{sec:paillier}
+% ==============================================================================
+
+Based on the \textbf{Decisional Composite Residuosity Assumption (DCRA)} modulo $n^2$ ($n = pq$), Paillier encryption supports unbounded homomorphic additions and scalar multiplications over $\Z_n$.
+
+\begin{algobox}{Paillier KeyGen, Encryption, Decryption \& Homomorphic Operations}
+Define $L(u) = \frac{u - 1}{n}$ for $u \equiv 1 \pmod n$:
+\begin{enumerate}
+    \item \textbf{KeyGen:} Pick large primes $p, q$ with $\gcd(pq, (p-1)(q-1)) = 1$, set $n = pq$, $\lambda = \lcm(p-1, q-1)$. Pick $g = n + 1$ (which simplifies $\mu = \big(L(g^\lambda \bmod n^2)\big)^{-1} \bmod n = \lambda^{-1} \bmod n$). \textbf{Public Key:} $(n, g)$; \textbf{Private Key:} $(\lambda, \mu)$.
+    \item \textbf{Encrypt ($m \in \Z_n$):} Choose random $r \xleftarrow{\$} \Z_n^*$ and compute:
+    \[
+        c = E(m, r) = g^m \cdot r^n \bmod n^2 = (1 + mn) \cdot r^n \bmod n^2.
+    \]
+    \item \textbf{Decrypt ($c \in \Z_{n^2}^*$):}
+    \[
+        m = L(c^\lambda \bmod n^2) \cdot \mu \bmod n.
+    \]
+    \item \textbf{Homomorphic Addition \& Scalar Multiplication:}
+    \[
+        E(m_1) \cdot E(m_2) \bmod n^2 = E(m_1 + m_2 \bmod n), \qquad E(m_1)^k \bmod n^2 = E(k \cdot m_1 \bmod n).
+    \]
+\end{enumerate}
+\end{algobox}
+
+\begin{mathbox}{Correctness of Paillier via Binomial Expansion Modulo $n^2$}
+Note that $(1 + n)^m = \sum_{j=0}^{m} \binom{m}{j} n^j \equiv 1 + mn \pmod{n^2}$ because every term with $j \ge 2$ contains $n^2 \equiv 0 \pmod{n^2}$! Moreover, by Carmichael's Theorem, $r^{\lambda n} \equiv 1 \pmod{n^2}$ since $|\Z_{n^2}^*| = n \cdot \phi(n)$ and $\lambda \mid \phi(n)$. Therefore:
+\[
+    c^\lambda \equiv (1 + mn)^\lambda \cdot r^{\lambda n} \equiv (1 + \lambda m n) \cdot 1 \pmod{n^2} \implies L(c^\lambda \bmod n^2) = \lambda m \bmod n.
+\]
+Multiplying by $\mu = \lambda^{-1} \bmod n$ cleanly recovers $m \bmod n$!
+\end{mathbox}
+
+\begin{examplebox}{Worked Paillier E-Voting Tally Trace ($n = 77,\ n^2 = 5929$)}
+Let $p = 7,\ q = 11$, so $n = 77$, $n^2 = 5929$, $\lambda = \lcm(6, 10) = 30$, $g = 78$, and $\mu = 30^{-1} \bmod 77 = \mathbf{18}$ ($30 \times 18 = 540 = 7\times 77 + 1$).
+\begin{itemize}
+    \item Voter 1 encrypts $m_1 = 15$ with $r_1 = 4$: $c_1 = (1 + 15\cdot 77)\cdot 4^{77} \bmod 5929 = 1156 \cdot 4^{77} \bmod 5929 = \mathbf{478}$.
+    \item Voter 2 encrypts $m_2 = 22$ with $r_2 = 9$: $c_2 = (1 + 22\cdot 77)\cdot 9^{77} \bmod 5929 = \mathbf{81}$.
+    \item \textbf{Untrusted Tally Server:} Multiplies ciphertexts without knowing $(\lambda, \mu)$:
+    \[
+        c_{\text{sum}} = (478 \times 81) \bmod 5929 = 38718 \bmod 5929 = \mathbf{3144}.
+    \]
+    And scales Voter 1's encrypted value by $k = 3$: $c_{\text{scaled}} = 478^3 \bmod 5929 = \mathbf{3172}$.
+    \item \textbf{Decryption Authority:} Checks $L(3144^{30} \bmod 5929) \cdot 18 \bmod 77 = \mathbf{37}$ ($= 15 + 22$!) and decrypts $3172$ to $\mathbf{45}$ ($= 3 \times 15$!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Lattice FHE: Noise Growth, BGV/BFV, CKKS \& Bootstrapping}
+\label{sec:fhe_bootstrapping}
+% ==============================================================================
+
+In LWE/RLWE-based Fully Homomorphic Encryption, every ciphertext hides plaintext $m$ behind a small random error polynomial $e$ (recall Chapter 18). Adding two ciphertexts adds their noise ($e_1 + e_2$), whereas \textbf{multiplying} two ciphertexts multiplies their noise ($\approx e_1 e_2 + \Delta e$), causing noise to grow exponentially with multiplicative circuit depth! Once $|e| \ge q/2$, decryption fails permanently.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.7cm]
+    \node[blkblue, minimum width=2.4cm] (fresh) {Fresh Ciphertext\\Small Noise $e_0$};
+    \node[blkamber, right=0.6cm of fresh, minimum width=2.8cm] (eval) {Homomorphic Ops\\($+, \times$) Noise Grows\\$e \to e_{\max} < q/2$};
+    \node[blkred, right=0.6cm of eval, minimum width=2.4cm] (danger) {Near Noise Budget\\Exhaustion!};
+    \node[blkgreen, right=0.6cm of danger, minimum width=3.4cm] (boot) {\textbf{Gentry Bootstrapping}\\Homomorphically run $\mathsf{Dec}$\\using $\mathsf{Enc}_{pk}(sk)$ $\to$ Reset $e$!};
+
+    \draw[arr] (fresh)--(eval); \draw[arr] (eval)--(danger); \draw[arr] (danger)--(boot);
+    \draw[darr] (boot.south) -- ++(0,-0.6) -| node[below, near start, font=\scriptsize\sffamily\color{cisGreen}] {Refreshed ciphertext ready for more $\times$ depth!} (eval.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{FHE Noise Budget Lifecycle and Gentry's Homomorphic Decryption (Bootstrapping) Refresh Loop.}
+\end{figure}
+
+\subsection{Modern FHE Schemes: BGV/BFV vs. CKKS vs. TFHE}
+\begin{itemize}
+    \item \textbf{BGV \& BFV:} Exact integer arithmetic modulo $t$ over RLWE rings $\Z_q[X]/(X^N + 1)$, using \textbf{Modulus Switching} / \textbf{Relinearization} to keep ciphertext dimension $2$ and control linear noise growth.
+    \item \textbf{CKKS (Cheon--Kim--Kim--Song, 2017):} Enables \textbf{approximate fixed-point / complex arithmetic} by treating LWE error $e$ as part of floating-point rounding precision! Dominant for privacy-preserving neural network inference and encrypted logistic regression.
+    \item \textbf{TFHE / FHEW:} Operates on individual bits/small integers with \textbf{Programmable Bootstrapping (PBS)} in $\sim 10\text{ ms}$ per gate, evaluating arbitrary lookup tables (activation functions like ReLU) during noise refresh.
+\end{itemize}
+
+\begin{securitybox}{IND-CPA$^{D}$ Pitfall in Approximate HE (CKKS Key Recovery)}
+In exact FHE (BFV), decrypting a valid ciphertext reveals only $m$, hiding noise $e$. In \textbf{CKKS}, however, the decryption output $m + e$ \textit{exposes the LWE error $e$} directly! Li and Micciancio (2021) proved that if an adversary sees decrypted CKKS outputs (even on honest ciphertexts!), they can solve linear equations for the secret key $sk$ unless decryption adds fresh drowning noise (\textbf{IND-CPA$^{D}$ security})!
+\end{securitybox}
+
+\subsection{CKKS Fixed-Point Scaling, Rescaling \& Private Information Retrieval}
+In \textbf{CKKS}, real numbers (e.g., neural weights $w = 1.5,\ x = 2.0$) are encoded into integer polynomials by multiplying by a large scale factor $\Delta = 2^{30}$ and rounding: $\hat{m} = \lfloor \Delta \cdot m \rceil$.
+\begin{itemize}
+    \item \textbf{Multiplication Scale Blow-up:} Multiplying two encrypted values gives $(\Delta m_1)(\Delta m_2) = \Delta^2 (m_1 m_2)$—doubling the scale to $\Delta^2$!
+    \item \textbf{Rescaling ($\mathrm{RS}$):} Dividing both ciphertext polynomials by a prime factor $p_\ell \approx \Delta$ drops the scale back to $\Delta$ (consuming one modulus level in the RNS chain $q_L \to q_{L-1}$) and reduces LWE noise simultaneously!
+    \item \textbf{BFV Relinearization:} Multiplying two 2-element ciphertexts $(c_0, c_1)$ and $(c'_0, c'_1)$ produces a 3-element degree-2 ciphertext $(d_0, d_1, d_2)$ decrypted by $(1, s, s^2)$. Applying a public \textbf{Relinearization Key} ($\mathsf{evk} \approx \mathsf{Enc}(s^2)$) collapses $d_2 s^2$ back down to a compact 2-element ciphertext!
+\end{itemize}
+
+\begin{examplebox}{Private Information Retrieval (PIR) via Homomorphic Inner Product}
+How can a user query row $k$ of a public $N$-row database $D[0..N-1]$ without revealing $k$ to the server?
+\begin{enumerate}
+    \item Client creates an encrypted one-hot selection vector $\mathbf{u} = \big(E(0), \dots, E(1) \text{ at index } k, \dots, E(0)\big)$.
+    \item Server computes the homomorphic dot product $C_{\text{ans}} = \prod_{i=0}^{N-1} \mathbf{u}[i]^{D[i]} \bmod n^2$ (using Paillier or BFV SIMD slots).
+    \item Because $0 \cdot D[i] = 0$ and $1 \cdot D[k] = D[k]$, $C_{\text{ans}}$ decrypts strictly to $D[k]$, hiding index $k$ under IND-CPA!
+\end{enumerate}
+\end{examplebox}
+
+\begin{examplebox}{CKKS Scale Factor Rescaling Numerical Intuition}
+Suppose Alice encrypts $m_1 = 3.14$ and $m_2 = 2.00$ in CKKS with scale $\Delta = 1000$:
+\begin{enumerate}
+    \item Encoded integers are $\hat{m}_1 = 3140$ and $\hat{m}_2 = 2000$.
+    \item Homomorphic multiplication yields $\hat{m}_{\text{prod}} = 3140 \times 2000 = 6{,}280{,}000$ (now at squared scale $\Delta^2 = 10^6$!).
+    \item Applying \textbf{Rescaling} divides ciphertext and modulus by $p_\ell \approx \Delta = 1000$, returning $\hat{m}_{\text{rescaled}} = \mathbf{6280}$ at scale $\Delta = 1000$—decoding back to $6280 / 1000 = \mathbf{6.280}$!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 21 Practice Exercises}
+\begin{enumerate}
+    \item Prove why textbook RSA encryption ($C = M^e \bmod n$) is multiplicatively homomorphic yet insecure for privacy-preserving computation.
+    \item Given Paillier public key $(n = 77, g = 78)$ and ciphertexts $c_1 = 478$ ($m_1 = 15$), $c_2 = 81$ ($m_2 = 22$), how can a server compute $E(15 - 22 \bmod 77)$ homomorphically?
+    \item Why does Paillier encryption guarantee IND-CPA security despite supporting public addition and scalar multiplication on ciphertexts?
+    \item Explain intuitively why Gentry's Bootstrapping requires publishing an encryption of the secret key $\mathsf{Enc}_{pk}(sk)$ (Circular Security).
+    \item Compare BFV and CKKS when evaluating a 5-layer convolutional neural network over encrypted medical MRI images.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 21 Key Takeaways}
+\begin{itemize}
+    \item Paillier provides fast additive homomorphic encryption ($E(m_1)\cdot E(m_2) = E(m_1+m_2)$) over $\Z_{n^2}^*$.
+    \item Leveled FHE (BGV/BFV for integers, CKKS for real numbers) supports bounded-depth additions and multiplications before noise overflows $q/2$.
+    \item Bootstrapping homomorphically evaluates $\mathsf{Dec}(\mathsf{Enc}(sk), c)$ to reset noise, enabling arbitrary-depth FHE.
+\end{itemize}
+\end{summarybox}

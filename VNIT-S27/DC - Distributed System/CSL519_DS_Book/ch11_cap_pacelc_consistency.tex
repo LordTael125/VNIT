@@ -1,0 +1,249 @@
+% ==============================================================================
+% CHAPTER 11: CAP THEOREM, PACELC & CONSISTENCY MODELS
+% ==============================================================================
+\chapter{CAP Theorem, PACELC \& Distributed Consistency Models}
+\label{ch:cap_consistency}
+
+Modern distributed storage systems cannot simultaneously provide instantaneous availability, strong single-copy consistency, and immunity to arbitrary network partitions. This chapter formalizes the \textbf{CAP Theorem} via the Gilbert--Lynch proof, generalizes it to normal-case latency trade-offs via \textbf{PACELC}, and establishes the exact hierarchy of \textbf{Consistency Models} from Linearizability down to Causal and Eventual Consistency.
+
+% ==============================================================================
+\section{The CAP Theorem \& Gilbert--Lynch Formal Proof}
+\label{sec:cap_gilbert_lynch}
+% ==============================================================================
+
+Conjectured by Eric Brewer (2000) and formally proved by Seth Gilbert and Nancy Lynch (2002), the CAP Theorem captures a fundamental impossibility in asynchronous distributed data stores:
+
+\begin{definition}[CAP Properties]
+Consider a distributed shared register replicated across nodes:
+\begin{itemize}
+    \item \textbf{Consistency (C --- Atomic / Linearizable):} Every read operation returns the value of the most recent completed write (or a concurrent write), appearing as if all operations execute atomically on a single shared copy at a point between invocation and response.
+    \item \textbf{Availability (A):} Every request received by a \textit{non-failing} node must eventually receive a non-error response (without waiting indefinitely for unreachable peers).
+    \item \textbf{Partition Tolerance (P):} The system continues to operate despite arbitrary message loss or delay splitting the network into disconnected sub-networks.
+\end{itemize}
+\end{definition}
+
+\begin{theorem}[Gilbert--Lynch Impossibility of CAP]
+In an asynchronous network model, it is impossible to implement a read/write data object that guarantees both \textbf{Atomic Consistency (Linearizability)} and \textbf{Availability} in all executions subject to \textbf{Network Partitions}.
+\end{theorem}
+
+\begin{proof}
+Partition the nodes into two non-empty disjoint subsets $G_1$ and $G_2$ such that every message sent between $G_1$ and $G_2$ is dropped by the network partition. Assume the register initially holds $v_0$:
+\begin{enumerate}
+    \item Client $c_1$ sends $\texttt{write}(v_1)$ to a node $n_1 \in G_1$. Because the system guarantees \textbf{Availability}, $n_1$ cannot block waiting for nodes in $G_2$; it must eventually return \texttt{OK} to $c_1$ at some wall-clock time $t_1$.
+    \item At time $t_2 > t_1$ (strictly after the write completed!), client $c_2$ sends $\texttt{read}()$ to a node $n_2 \in G_2$. Because $n_2 \in G_2$ is non-failing, \textbf{Availability} requires $n_2$ to return a response without waiting for the partition to heal.
+    \item Since no messages crossed between $G_1$ and $G_2$, $n_2$'s execution is completely indistinguishable from an execution in which $\texttt{write}(v_1)$ never happened! Hence $n_2$ must return the stale initial value $v_0$, violating \textbf{Linearizability} (since $\texttt{read}()$ began strictly after $\texttt{write}(v_1)$ finished).
+\end{enumerate}
+\end{proof}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \node[blkblue, text width=2.8cm] (g1) at (0, 1.5) {\textbf{Partition $G_1$}\\Node $n_1$: $x \leftarrow v_1$};
+    \node[blkred, text width=2.8cm] (g2) at (7.5, 1.5) {\textbf{Partition $G_2$}\\Node $n_2$: $x = v_0$ (stale)};
+    \draw[dashed, thick, dsAccent] (3.75, 2.7) -- (3.75, 0.2) node[below, font=\scriptsize\bfseries, dsAccent]{Network Partition (All msgs dropped)};
+
+    \node[blkgreen, text width=2.5cm] (c1) at (-3.5, 1.5) {\textbf{Client $c_1$}\\\texttt{write($v_1$)} $\to$ \texttt{OK}};
+    \node[blkamber, text width=2.5cm] (c2) at (11.0, 1.5) {\textbf{Client $c_2$}\\\texttt{read()} $\to v_0$!};
+
+    \draw[arr] (c1.east) -- (g1.west);
+    \draw[arr] (c2.west) -- (g2.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Gilbert--Lynch Partition Indistinguishability Argument: Returning $v_0$ Violates Linearizability; Blocking Violates Availability.}
+\end{figure}
+
+\begin{faultbox}{Why ``Pick 2 of 3'' Is a Misleading Simplification}
+Real WAN and datacenter links experience packet drops and switch failures; you \textit{cannot} choose ``CA'' and opt out of partitions. When a partition occurs, a system must choose between \textbf{CP} (reject or block requests on the minority side to preserve Linearizability, e.g.\ Raft, ZooKeeper, Spanner) and \textbf{AP} (serve potentially stale or conflicting reads/writes on both sides, e.g.\ Dynamo, Cassandra).
+\end{faultbox}
+
+% ==============================================================================
+\section{The PACELC Theorem: Latency vs.\ Consistency Without Partitions}
+\label{sec:pacelc}
+% ==============================================================================
+
+CAP only describes behavior \textit{during} a rare network partition ($P$). What happens during the $99.99\%$ of normal operation when no partition exists ($E$, ``Else'')? Daniel Abadi (2012) formulated \textbf{PACELC}:
+\begin{corebox}{PACELC Formulation}
+\textbf{If there is a Partition (P)}, how does the system trade off \textbf{Availability (A)} vs.\ \textbf{Consistency (C)}?\\
+\textbf{Else (E)} --- when the network is healthy --- how does the system trade off \textbf{Latency (L)} vs.\ \textbf{Consistency (C)}?
+\end{corebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+System & During Partition & Normal Operation & Architectural Explanation \\
+\midrule
+Dynamo / Cassandra & PA & EL & Sloppy quorums ($W+R \le N$) and async replication keep latency sub-ms \\
+PNUTS (Yahoo) & PC & EL & Mastered per record; updates serialize at record master, reads served locally \\
+Spanner / ZooKeeper & PC & EC & Quorum consensus on every write (and linearizable read check) trades WAN RTT \\
+MongoDB (default) & PC & EC / EL (tunable) & Majority write concern gives PC/EC; reading from secondaries gives EL \\
+\bottomrule
+\end{tabularx}
+\caption{PACELC Classification of Production Distributed Databases.}
+\end{table}
+
+% ==============================================================================
+\section{Hierarchy of Consistency Models: Formal Definitions \& Traces}
+\label{sec:consistency_hierarchy}
+% ==============================================================================
+
+Consistency models form a strict inclusion lattice defining the exact set of allowed return values for concurrent operations across processes:
+
+\begin{enumerate}
+    \item \textbf{Linearizability (External / Atomic Consistency):} Strongest single-object property. There exists a total order of all operations that respects \textbf{real-time precedence}: if $\text{op}_1$ completes in wall-clock time before $\text{op}_2$ begins ($\text{end}(\text{op}_1) < \text{start}(\text{op}_2)$), then $\text{op}_1$ must precede $\text{op}_2$ in the global linearization order. Linearizability is \textbf{composable (local)}: a composition of linearizable objects is globally linearizable.
+    \item \textbf{Sequential Consistency (Lamport, 1979):} Slightly weaker than Linearizability --- drops real-time wall-clock ordering across distinct clients! Requires only that \textbf{(a)} all processes observe the \textit{same} global total order of operations, and \textbf{(b)} operations by any single process remain in its own \textbf{program order}.
+    \item \textbf{Causal Consistency:} Weakens sequential consistency by requiring only \textbf{causally related} writes ($\text{op}_1 \to \text{op}_2$ via program order, read-from dependency, or transitivity) to appear in the same order to every node. \textbf{Concurrent writes} ($w_1 \parallel w_2$) may be seen in opposite orders by two different observers!
+    \item \textbf{PRAM / FIFO Consistency:} Only writes issued by the \textit{same} process must be seen in order by all readers; writes from different processes can be arbitrarily interleaved, even if causally linked.
+    \item \textbf{Eventual Consistency:} Guarantees only that if writes cease, all replicas eventually converge to the same state (often via LWW or CRDT merge).
+\end{enumerate}
+
+\begin{examplebox}{Timeline Trace Separating Linearizable, Sequential, and Causal Executions}
+Consider two registers $x$ (initially $0$) and three clients $P_1, P_2, P_3$ executing over wall-clock time $t$:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+Client Timeline & Operations (Invoke $\to$ Response) \\
+\midrule
+$P_1$ & $[t=1..2]\; W(x, 1)$ \\
+$P_2$ & $[t=3..4]\; R(x) \to \mathbf{0}$ \qquad $[t=5..6]\; R(x) \to \mathbf{1}$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Classification:}
+\begin{itemize}
+    \item \textbf{Is this Linearizable?} \textbf{NO!} $W(x,1)$ completed at $t=2$, strictly before $R(x)$ began at $t=3$, so Linearizability forbids $R(x) \to 0$.
+    \item \textbf{Is this Sequentially Consistent?} \textbf{YES!} Choose global total order $R_{P_2}(x)\to 0,\; W_{P_1}(x,1),\; R_{P_2}(x)\to 1$. Program order of $P_1$ and $P_2$ is preserved, and every node agrees on one total order!
+\end{itemize}
+Now add a third client $P_3$ concurrently writing $W(x, 2)$ while $P_1$ writes $W(x, 1)$: if $P_2$ observes $(x=1 \text{ then } x=2)$ while $P_3$ observes $(x=2 \text{ then } x=1)$, the execution is \textbf{Causally Consistent} (since $W(x,1) \parallel W(x,2)$) but \textbf{NOT Sequentially Consistent} (no single total order exists!).
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkpurple, text width=3.4cm] (lin) at (0, 3.0) {\textbf{Linearizability}\\Real-time + Single order};
+    \node[blkblue, text width=3.4cm] (seq) at (0, 1.8) {\textbf{Sequential Consistency}\\Program order + Single order};
+    \node[blkgreen, text width=3.4cm] (cau) at (0, 0.6) {\textbf{Causal Consistency}\\Causal order only};
+    \node[blkamber, text width=3.4cm] (pram) at (5.0, 0.6) {\textbf{PRAM / FIFO}\\Per-sender order};
+    \node[blkred, text width=3.4cm] (ev) at (2.5, -0.6) {\textbf{Eventual Consistency}\\Convergence if quiescent};
+
+    \draw[arr] (lin) -- node[right, font=\scriptsize]{Strictly stronger} (seq);
+    \draw[arr] (seq) -- (cau);
+    \draw[arr] (cau) -- (pram);
+    \draw[arr] (cau) -- (ev);
+    \draw[arr] (pram) -- (ev);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Inclusion Lattice of Non-Transactional Distributed Consistency Models (Top = Strongest, Bottom = Weakest).}
+\end{figure}
+
+% ==============================================================================
+\section{Client-Centric Session Guarantees}
+\label{sec:session_guarantees}
+% ==============================================================================
+
+When a mobile or web client reconnects across different eventually consistent replicas, even weak systems must avoid disorienting user anomalies using \textbf{Client-Centric Guarantees} (implemented via sticky sessions or client version-vector cookies):
+\begin{itemize}
+    \item \textbf{Read-Your-Writes:} A read issued by client $c$ always reflects any prior writes completed by $c$ itself (e.g.\ posting a comment and refreshing the page immediately).
+    \item \textbf{Monotonic Reads:} If client $c$ reads version $v_k$ of $x$, no subsequent read by $c$ ever returns an older version $v_j < v_k$ (prevents time-travel regressions when load-balanced to a lagging replica).
+    \item \textbf{Monotonic Writes:} Writes by client $c$ are serialized across all replicas in the order $c$ issued them.
+    \item \textbf{Writes-Follow-Reads:} Any write $w$ issued by $c$ after reading value $v$ is ordered causally after the write that produced $v$.
+\end{itemize}
+
+\begin{notebox}{Exam Check: Strict Serializability vs.\ Linearizability}
+\textbf{Linearizability} applies to single-object operations (read/write registers). \textbf{Serializability} applies to multi-object ACID transactions (equivalent to some serial execution, without real-time constraints). Combining both yields \textbf{Strict Serializability} (External Consistency, achieved by Google Spanner), which is the gold standard for distributed SQL databases!
+\end{notebox}
+
+% ==============================================================================
+\section{Formal Operational Specification \& Herlihy--Wing History Verification}
+\label{sec:herlihy_wing}
+% ==============================================================================
+
+To verify mathematically whether a complex concurrent trace satisfies Linearizability or only Sequential Consistency, Herlihy and Wing (1990) represent an execution as a finite sequence of \textbf{Invocation} events $\text{inv}(p, \text{op}, x, \text{arg})$ and \textbf{Response} events $\text{res}(p, \text{ret})$:
+\begin{itemize}
+    \item \textbf{Pending Operations:} An invocation with no matching response (e.g.\ client crashed mid-RPC) can either be dropped (assumed never to have taken effect) or completed with a synthetic response if its effect is observed by another process.
+    \item \textbf{Real-Time Precedence Order ($<_{H}$):} Operation $o_1 <_{H} o_2$ iff $\text{res}(o_1)$ appears before $\text{inv}(o_2)$ in history $H$.
+    \item \textbf{Linearization Point Construction:} A history $H$ is linearizable iff it can be extended to $H'$ (completing/dropping pending ops) and mapped to a legal sequential history $S$ such that $<_{H} \subseteq <_{S}$. Equivalently, every operation must shrink to an atomic instantaneous \textbf{Linearization Point} inside its $[\text{inv}, \text{res}]$ interval!
+\end{itemize}
+
+\begin{examplebox}{Multi-Object Register Trace: Linearizability vs.\ Sequential Consistency vs.\ Causal}
+Consider two registers $x = 0, y = 0$ and three clients $P_1, P_2, P_3$ over wall-clock intervals $[t_{\text{start}}, t_{\text{end}}]$:
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{l l l X}
+\toprule
+Client & Op 1 & Op 2 & Execution Interval Notes \\
+\midrule
+$P_1$ & $W(x, 1)_{[1, 3]}$ & $W(y, 1)_{[5, 7]}$ & Sequential program order: $W(x,1) \to W(y,1)$ \\
+$P_2$ & $R(y)\to 1_{[8, 9]}$ & $R(x)\to 0_{[10, 11]}$ & Starts after $P_1$ finishes both writes! \\
+$P_3$ & $R(x)\to 1_{[4, 6]}$ & $R(y)\to 0_{[7, 8]}$ & Reads $y$ while $P_1$ writes $y$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Diagnostic Verdict:}
+\begin{enumerate}
+    \item Is this \textbf{Linearizable}? \textbf{NO.} $P_2$ read $R(x)\to 0$ at $t=10$, long after $W(x,1)$ completed at $t=3$.
+    \item Is this \textbf{Sequentially Consistent}? \textbf{NO!} $P_2$ saw $y=1$ before $x=0$, which forces $W(y,1)$ before $W(x,1)$ --- violating $P_1$'s program order $W(x,1) <_{P_1} W(y,1)$!
+    \item Is this \textbf{Causally Consistent}? \textbf{NO!} Because $W(x,1) \to W(y,1)$ in $P_1$'s program order and $R(y)\to 1$ read-from $W(y,1)$, causality requires $W(x,1) \to R(y)\to 1 \to R(x)$, forbidding $P_2$ from reading $x=0$! It is only \textbf{PRAM/Eventual}-broken (actually violates PRAM too because $P_1$'s own writes were seen out of order by $P_2$!).
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Why Locality (Composability) Matters for Modular Sharding}
+A crucial theorem of Herlihy and Wing proves that \textbf{Linearizability is a Local Property}: if object $X$ is linearizable and object $Y$ is linearizable independently on different servers, their combined system $(X, Y)$ is automatically linearizable! Conversely, \textbf{Sequential Consistency is NOT Local}: two independently sequentially consistent registers $x$ and $y$ can compose into a system that violates global sequential consistency (because $P_1$ orders $x$ ops before $y$ ops while $P_2$ orders $y$ ops before $x$ ops with incompatible wall-clock interleavings). Therefore, systems using Sequential Consistency without global coordination cannot simply shard keys across independent consensus groups and expect global sequential order!
+
+\begin{faultbox}{Session Guarantee Subtlety: Sticky Sessions vs.\ Server Failover}
+Relying solely on sticky HTTP load-balancer cookies (\texttt{sticky\_node=R1}) for \textbf{Read-Your-Writes} fails silently whenever $R_1$ restarts or auto-scales down and the load balancer routes the next request to lagging replica $R_2$. Production AP stores attach a compact client-side \textbf{Causal Context Token} (version vector $V_c$) to every response; if $R_2$'s local state satisfies $V_{R_2} \not\ge V_c$, $R_2$ either stalls briefly until replication catches up or proxies the read to a fresher peer!
+\end{faultbox}
+
+% ==============================================================================
+\section{Transaction Isolation vs.\ Distributed Consistency (Adya Taxonomy)}
+\label{sec:adya_isolation}
+% ==============================================================================
+
+A common source of confusion in distributed databases is conflating single-object \textbf{consistency models} (Linearizability, Sequential, Causal) with multi-object \textbf{transactional isolation levels} (Read Committed, Snapshot Isolation, Serializability). Atul Adya (1999) unified isolation anomalies via directed dependency graphs over committed transactions:
+\begin{itemize}
+    \item \textbf{Read Committed (RC):} Prohibits \textit{Dirty Reads} (G1a/G1b) and \textit{Dirty Writes} (G0), yet permits \textit{Non-Repeatable Reads} and \textit{Read Skew}.
+    \item \textbf{Repeatable Read / Snapshot Isolation (SI):} Each transaction reads from a consistent MVCC snapshot at start timestamp $t_{\text{start}}$, preventing Read Skew, yet still permits \textbf{Write Skew} ($T_1$ reads $\{x, y\}$, writes $x$; concurrently $T_2$ reads $\{x, y\}$, writes $y$ --- disjoint write sets!).
+    \item \textbf{Serializability (SR) \& Strict Serializability (SS):} Eliminates all $ww, wr, rw$ dependency cycles; SS additionally respects real-time commit precedence.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.1cm} c c c c X}
+\toprule
+Isolation Level & Dirty Write & Read Skew & Lost Update & Write Skew & Representative Engine \\
+\midrule
+Read Committed & Prevented & Allowed & Allowed & Allowed & PostgreSQL default \\
+Snapshot Isolation (SI) & Prevented & Prevented & Prevented & \textbf{Allowed!} & Oracle, MySQL RR (partially) \\
+Serializable SI (SSI) & Prevented & Prevented & Prevented & Prevented & PostgreSQL \texttt{SERIALIZABLE} \\
+Strict Serializability & Prevented & Prevented & Prevented & Prevented & Google Spanner, CockroachDB \\
+\bottomrule
+\end{tabularx}
+\caption{Transactional Isolation Anomaly Matrix Bridging Single-Object Consistency and ACID Databases.}
+\end{table}
+
+\begin{examplebox}{Concrete Write-Skew Anomaly Under Snapshot Isolation}
+Suppose a hospital on-call table enforces the invariant ``at least 1 doctor must remain on call,'' and initially Alice (\texttt{on\_call=true}) and Bob (\texttt{on\_call=true}) are both on call:
+\begin{enumerate}
+    \item At $t=10$, Alice's transaction $T_1$ and Bob's transaction $T_2$ both open Snapshot Isolation snapshots seeing \texttt{COUNT(on\_call) = 2}.
+    \item $T_1$ checks $2 - 1 = 1 \ge 1$ and updates \texttt{Alice.on\_call = false}; simultaneously $T_2$ checks $2 - 1 = 1 \ge 1$ and updates \texttt{Bob.on\_call = false}.
+    \item Because their \textbf{write sets are disjoint} (\{Alice\} vs.\ \{Bob\}), SI's First-Committer-Wins check sees zero write--write conflict and commits \textit{both} --- leaving \textbf{0 doctors on call}! Only full \textbf{Serializability} (e.g.\ tracking \texttt{rw} anti-dependency predicates in SSI or Spanner 2PL) catches this cycle!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Reconstruct the Gilbert--Lynch proof assuming a 3-node cluster partitioned into $\{n_1\}$ and $\{n_2, n_3\}$. Why can even the majority side $\{n_2, n_3\}$ not break CAP if $\{n_1\}$ stays available?
+    \item Given client traces $P_1: W(x,1)_{[0,2]}$, $P_2: W(x,2)_{[1,3]}$, $P_3: R(x)\to 1_{[4,5]},\; R(x)\to 2_{[6,7]}$, $P_4: R(x)\to 2_{[4,5]},\; R(x)\to 1_{[6,7]}$: prove whether this history is Linearizable, Sequentially Consistent, or Causally Consistent.
+    \item Classify Apache Cassandra (with default \texttt{CL=ONE}), etcd, and CockroachDB under the PACELC framework and justify both the \texttt{P} and \texttt{E} branches.
+    \item Design a lightweight client-cookie protocol using vector timestamps that enforces \textbf{Monotonic Reads} and \textbf{Read-Your-Writes} on top of an asynchronously replicated AP key-value store.
+\end{enumerate}

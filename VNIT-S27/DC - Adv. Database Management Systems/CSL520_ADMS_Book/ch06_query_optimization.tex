@@ -255,6 +255,30 @@ Relation \texttt{Orders} has $n_r = 500{,}000$ tuples, $V(\text{status}, r) = 5$
 \end{itemize}
 \end{examplebox}
 
+\subsection{System R Dynamic Programming Join Enumeration: Worked 4-Relation Trace}
+For an $N$-way join $R_1 \njoin R_2 \njoin \dots \njoin R_N$, the number of unconstrained binary join trees grows super-exponentially as $\frac{(2N-2)!}{(N-1)!}$ (for $N=4$: $120$ trees; for $N=10$: $> 17.6\text{ billion}$!). System R restricts the search space to \textbf{Left-Deep Join Trees} (right child is always a base table, enabling pipelined execution without materializing right subtrees) and uses bottom-up Dynamic Programming over subsets $S \subseteq \{R_1, \dots, R_N\}$, pruning all plans for subset $S$ except the cheapest unordered plan and the cheapest plan per \textbf{Interesting Order}.
+
+\begin{examplebox}{Worked System R DP Table for $A \njoin B \njoin C \njoin D$}
+Suppose base sizes are $|A|=1000, |B|=200, |C|=5000, |D|=500$ rows with join graph $A - B - C - D$ (no Cartesian products allowed unless unavoidable):
+\begin{center}
+\footnotesize
+\begin{tabularx}{\linewidth}{c l X c l}
+\toprule
+\textbf{Pass} & \textbf{Subset $S$} & \textbf{Candidate Plans Evaluated} & \textbf{Est. Rows} & \textbf{Best Cost (I/O)} \\
+\midrule
+1 & $\{A\},\{B\},\{C\},\{D\}$ & SeqScan vs. IndexScan per base relation & $1000, 200, 5000, 500$ & $50, 10, 250, 25$ \\
+2 & $\{A,B\}$ & $(A \njoin B)$ vs. $(B \njoin A)$ (Hash / SMJ) & $400$ & \textbf{120} ($B$ outer) \\
+2 & $\{B,C\}$ & $(B \njoin C)$ vs. $(C \njoin B)$ & $1200$ & \textbf{560} ($B$ outer) \\
+2 & $\{C,D\}$ & $(C \njoin D)$ vs. $(D \njoin C)$ & $300$ & \textbf{590} ($D$ outer) \\
+3 & $\{A,B,C\}$ & Best($\{A,B\}$) $\njoin C$ vs. Best($\{B,C\}$) $\njoin A$ & $180$ & \textbf{680} via $((B \njoin A) \njoin C)$ \\
+3 & $\{B,C,D\}$ & Best($\{B,C\}$) $\njoin D$ vs. Best($\{C,D\}$) $\njoin B$ & $150$ & \textbf{740} via $((D \njoin C) \njoin B)$ \\
+4 & $\{A,B,C,D\}$ & Best($\{A,B,C\}$) $\njoin D$ vs. Best($\{B,C,D\}$) $\njoin A$ & $60$ & \textbf{810} via $(((B \njoin A) \njoin C) \njoin D)$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Notice that instead of exploring $4! = 24$ permutations (plus algorithm choices), DP evaluated only connected subsets of sizes $1 \to 2 \to 3 \to 4$, reducing join search complexity from $\bigO(N!)$ to $\bigO(N \cdot 2^N)$! When $N > 12$ tables are joined, PostgreSQL switches from exact DP to a \textbf{Genetic Query Optimizer (GEQO)}.
+\end{examplebox}
+
 \section*{Chapter 6 Practice Exercises}
 \begin{enumerate}
     \item Apply relational algebra equivalence rules to push selections and projections as far down as possible for \texttt{SELECT p.pname FROM Project p, Works w WHERE p.pid=w.pid AND w.hours > 20 AND p.city='Pune'}.

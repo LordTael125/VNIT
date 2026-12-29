@@ -1,0 +1,182 @@
+% ==============================================================================
+% CHAPTER 19: DISTRIBUTED CONSENSUS (PAXOS/RAFT) & GOOGLE SPANNER TRUETIME
+% ==============================================================================
+\chapter{Distributed Consensus (Paxos / Raft) \& Google Spanner TrueTime}
+\label{ch:paxos_raft_spanner}
+
+Classical Two-Phase Commit (Chapter~8) suffers a fatal operational flaw: if the Coordinator crashes after participants enter \texttt{READY}, the entire transaction blocks holding locks indefinitely. Modern distributed databases eliminate this single point of failure by replicating the transaction log and coordinator state using \textbf{Consensus Protocols (Multi-Paxos / Raft)}, culminating in \textbf{Google Spanner's} globally distributed External Consistency powered by \textbf{TrueTime} atomic/GPS clocks.
+
+\section{Fault-Tolerant State Machine Replication: Multi-Paxos \& Raft}
+
+Under \textbf{Replicated State Machine (RSM)} architecture, $2f + 1$ replicas (typically $3$ or $5$) stay identical despite up to $f$ crash failures by agreeing on an ordered append-only log of commands before applying them locally.
+
+\begin{corebox}{Safety Guarantees of Raft Consensus (Ongaro \& Ousterhout, 2014)}
+Raft decomposes consensus into three clean mechanisms operating over monotonically increasing \textbf{Term} numbers:
+\begin{enumerate}
+    \item \textbf{Leader Election:} Followers wait for heartbeats; on timeout, a candidate increments \texttt{currentTerm}, votes for itself, and requests votes from peers. A peer grants its vote only if the candidate's log is \textit{at least as up-to-date} as its own (guaranteeing any elected Leader already contains every committed entry!).
+    \item \textbf{Log Replication:} Clients send writes only to the Leader, which appends \texttt{(term, index, cmd)} locally and broadcasts \texttt{AppendEntries} RPCs. Once a majority ($f+1$ of $2f+1$ nodes) persist the entry, it becomes \textbf{Committed} and executes on the state machine.
+    \item \textbf{Split-Vote Resolution:} Randomized election timeouts ($150\text{--}300\text{ ms}$) ensure ties resolve swiftly without livelock.
+\end{enumerate}
+\end{corebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (coord) {\textbf{Txn Coordinator}\\(Backed by Raft Group $G_0$)\\No Single-Node Blocking!};
+    \node[blkgreen, right=1.2cm of coord, yshift=0.7cm, minimum width=3.4cm] (s1) {\textbf{Shard 1 Raft Group} ($N=3$)\\Leader $L_1$ + 2 Followers\\Logs \texttt{PREPARE} via Quorum!};
+    \node[blkamber, right=1.2cm of coord, yshift=-0.7cm, minimum width=3.4cm] (s2) {\textbf{Shard 2 Raft Group} ($N=3$)\\Leader $L_2$ + 2 Followers\\Logs \texttt{PREPARE} via Quorum!};
+    \draw[biarr] (coord.east) |- node[pos=0.72, above, font=\scriptsize] {2PC over Raft} (s1.west);
+    \draw[biarr] (coord.east) |- node[pos=0.72, below, font=\scriptsize] {2PC over Raft} (s2.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Consensus-Backed Two-Phase Commit: Running 2PC Across Highly Available Raft/Paxos Groups Eliminates Coordinator Blocking.}
+\label{fig:ch19_2pc_raft}
+\end{figure}
+
+\subsection{Why 2PC + Consensus Solves Both Atomicity and Availability}
+When Shard~1 and Shard~2 are each a 3-node Paxos/Raft group—and the 2PC Coordinator itself persists its decision inside a Paxos/Raft group—if any single Leader crashes mid-\texttt{PREPARE}, a Follower in that group wins election within milliseconds with all committed \texttt{PREPARE} records intact and completes Phase~2 without blocking!
+
+\section{Google Spanner: External Consistency \& TrueTime API}
+
+Providing globally distributed ACID transactions across continents requires \textbf{External Consistency (Linearizability + Serializability)}: if transaction $T_1$ commits in Tokyo \textit{before} transaction $T_2$ starts in New York in physical wall-clock time, then $T_2$ \textit{must} observe $T_1$'s effects and receive a strictly larger commit timestamp ($s_1 < s_2$).
+
+\begin{pitfallbox}{Why NTP Fails Global External Consistency}
+Standard Network Time Protocol (NTP) clocks drift by $50\text{--}250\text{ ms}$ across data centers and can even jump \textit{backward} on leap-second adjustments. If Tokyo's clock runs $100\text{ ms}$ ahead of New York's, New York could assign $T_2$ a smaller timestamp than already-committed $T_1$, breaking snapshot read monotonicity!
+\end{pitfallbox}
+
+\subsection{TrueTime Bounded Clock Uncertainty \& Commit Wait}
+Google equipped every Spanner datacenter with dual \textbf{GPS receivers and Rubidium atomic clocks} exposing the \textbf{TrueTime API}:
+\[
+    \texttt{TT.now()} \;\longrightarrow\; [t_{\text{earliest}},\, t_{\text{latest}}], \qquad \text{with half-width uncertainty } \varepsilon = \frac{t_{\text{latest}} - t_{\text{earliest}}}{2} \in [1\text{ ms},\, 7\text{ ms}].
+\]
+TrueTime guarantees that the true physical time $t_{\text{abs}}$ always lies inside $[t_{\text{earliest}}, t_{\text{latest}}]$.
+
+\begin{algobox}{Spanner Read-Write Transaction \& Commit Wait ($2\varepsilon$) Rule}
+\begin{enumerate}
+    \item \textbf{Pessimistic 2PL + Paxos:} Acquire Wound-Wait locks across shard Paxos Leaders; run 2PC across participating Paxos groups.
+    \item \textbf{Pick Commit Timestamp $s$:} The 2PC Coordinator Leader chooses commit timestamp $s \ge \texttt{TT.now().latest}$ (also $\ge$ all prepared timestamps and prior leader timestamps).
+    \item \textbf{Commit Wait (Wait Out Uncertainty):} Before releasing locks or acknowledging \texttt{COMMIT} to the client, the Coordinator \textbf{sleeps until $\texttt{TT.now().earliest} > s$}! (Since $s \ge t_{\text{latest}}^{\text{start}} = t_{\text{earliest}}^{\text{start}} + 2\varepsilon$, the sleep takes at most $2\varepsilon \approx 2\text{--}14\text{ ms}$).
+\end{enumerate}
+\end{algobox}
+
+\begin{theorybox}{Proof of Spanner External Consistency via Commit Wait}
+Suppose $T_1$ finishes committing before $T_2$ starts in real physical time ($t_{\text{abs}}^{\text{commit}}(T_1) < t_{\text{abs}}^{\text{start}}(T_2)$).
+\begin{itemize}
+    \item By the Commit Wait rule, $T_1$ released locks only after $\texttt{TT.now().earliest} > s_1$, implying $s_1 < t_{\text{abs}}^{\text{commit}}(T_1)$.
+    \item When $T_2$ starts later and picks $s_2 \ge \texttt{TT.now().latest}$ at $t_{\text{abs}}^{\text{start}}(T_2)$, TrueTime guarantees $t_{\text{abs}}^{\text{start}}(T_2) \le \texttt{TT.now().latest} \le s_2$.
+    \item Chaining inequalities: $s_1 < t_{\text{abs}}^{\text{commit}}(T_1) < t_{\text{abs}}^{\text{start}}(T_2) \le s_2 \implies \mathbf{s_1 < s_2}$ strictly in all datacenters globally!
+\end{itemize}
+Consequently, \textbf{Lock-Free Snapshot Reads} at timestamp $t_{\text{read}} = \texttt{TT.now().latest}$ simply query any local Paxos replica whose safe timestamp $\ge t_{\text{read}}$ with zero locks and zero cross-continent Paxos round trips!
+\end{theorybox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+System / Protocol & Failure Tolerance & Cross-Region Consistency \& Latency \\
+\midrule
+Classic 2PC (Single Coord) & Blocks if Coordinator crashes in \texttt{READY}. & Serializability within single DC; 2 RTTs. \\
+2PC over Paxos/Raft & Tolerates minority node/DC failures ($f < N/2$). & Serializability across replicated shards; no blocking. \\
+Google Spanner (TrueTime) & Multi-region Paxos groups + Wound-Wait 2PL. & \textbf{External Consistency} globally; lock-free local snapshot reads; $2\varepsilon$ commit wait. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Distributed Atomic Commit and Global Consensus Architectures.}
+\label{tab:ch19_spanner}
+\end{table}
+
+\begin{examplebox}{Calculating Spanner Commit Wait \& Read-Only Snapshot Latency}
+Suppose TrueTime uncertainty on a regional fiber link is $\varepsilon = 3.5\text{ ms}$, and cross-region Paxos quorum RTT is $12\text{ ms}$:
+\begin{itemize}
+    \item \textbf{Write Transaction:} Needs $1$ round of Paxos \texttt{PREPARE} ($12\text{ ms}$) + Coordinator Paxos \texttt{COMMIT} ($12\text{ ms}$ overlapped with $2\varepsilon = 7\text{ ms}$ Commit Wait!) $\approx \mathbf{24\text{ ms}}$ total commit latency (the Commit Wait overlaps directly with Paxos log replication!).
+    \item \textbf{Read-Only Snapshot Transaction:} Picks $t_{\text{read}} = \texttt{TT.now().latest}$ and reads directly from the nearest local replica ($0.5\text{ ms}$), completely lock-free!
+\end{itemize}
+\end{examplebox}
+
+\section{Raft Leader Leases, Pre-Vote \& ReadIndex Linearizable Reads}
+
+Sending every read query through a full Raft log append round-trip would halve read throughput. Modern Raft engines (etcd, TiKV, CockroachDB) serve \textbf{Linearizable Reads} directly from the Leader without disk writes via two mechanisms:
+\begin{enumerate}
+    \item \textbf{ReadIndex:} When a read arrives, the Leader records its current \texttt{commitIndex} as \texttt{readIndex}, sends lightweight zero-payload heartbeats to confirm it is still Leader with a quorum (preventing stale-leader reads after a network partition!), waits until local \texttt{appliedIndex >= readIndex}, and reads local state!
+    \item \textbf{Leader Lease (LeaseRead):} Using bounded clock drift $\delta_{\max}$, a Leader holding a quorum-renewed lease serves reads locally with \textbf{zero network RTTs}—paying network communication only on writes!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (t1) {\textbf{$T_1$ Commits ($s_1$)}\\TrueTime Sleep until\\$\texttt{TT.earliest} > s_1$};
+    \node[blkgreen, right=1.0cm of t1, minimum width=3.2cm] (gap) {\textbf{Real-Time Gap}\\$s_1 < t_{\text{abs}}^{\text{commit}}(T_1) < t_{\text{abs}}^{\text{start}}(T_2)$};
+    \node[blkamber, right=1.0cm of gap, minimum width=2.8cm] (t2) {\textbf{$T_2$ Starts ($s_2$)}\\Picks $s_2 \ge \texttt{TT.latest}$\\Guaranteed $s_1 < s_2$!};
+    \draw[arr] (t1)--(gap); \draw[arr] (gap)--(t2);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Spanner TrueTime Commit-Wait Inequality Enforcing Global External Consistency Across Continents.}
+\label{fig:ch19_truetime_timeline}
+\end{figure}
+
+\subsection{Pre-Vote Optimization Against Disruptive Partitioned Rejoins}
+In basic Raft, a follower isolated by a one-way network partition keeps timing out and incrementing its \texttt{term} ($10 \to 1000$). When the network heals, its high term forces the healthy cluster Leader to step down unnecessarily! The \textbf{Pre-Vote} extension requires an isolated node to confirm a quorum would grant a vote \textit{before} bumping its term.
+
+\section{Multi-Paxos Leadership, Log Compaction (Snapshotting) \& Spanner Schema}
+
+Without log truncation, a Raft or Multi-Paxos Write-Ahead Log would grow infinitely and take hours to replay when a new replica joins! Every production consensus engine periodically creates a \textbf{State Machine Snapshot}:
+\begin{itemize}
+    \item Each node independently snapshots its local KV/RocksDB state at \texttt{lastIncludedIndex} and \texttt{lastIncludedTerm}, discarding all prior Raft log entries.
+    \item If a lagging follower falls behind the Leader's truncated log tail, the Leader streams the compressed snapshot directly via \texttt{InstallSnapshot} RPC instead of individual \texttt{AppendEntries}.
+\end{itemize}
+
+\begin{examplebox}{Google Spanner Interleaved Tables \& Split Co-Location}
+To avoid cross-node distributed joins on parent-child OLTP hierarchies (\texttt{Customers} $\to$ \texttt{Orders}), Spanner allows physical \textbf{Interleaving}: storing each customer's \texttt{Orders} rows physically adjacent right beneath their parent \texttt{Customer} row inside the \textit{same} Paxos tablet split! A join between \texttt{Customers} and \texttt{Orders} for a single customer executes as a single local range scan with \textbf{zero 2PC and zero cross-shard RPCs}!
+\end{examplebox}
+
+\section{Spanner Safe Timestamp ($t_{\text{safe}}$) \& Multi-Region Read Latency}
+
+In Google Spanner, how does a local replica know it can serve a lock-free read-only snapshot at timestamp $t_{\text{read}}$ without missing an in-flight Paxos write? Every replica maintains a \textbf{Safe Timestamp} $t_{\text{safe}} = \min(t_{\text{Paxos}},\, t_{\text{TM}})$:
+\begin{itemize}
+    \item $t_{\text{Paxos}}$ is the highest timestamp of any already-committed Paxos write (meaning no future Paxos write can be assigned $\le t_{\text{Paxos}}$).
+    \item $t_{\text{TM}}$ is $\infty$ unless there are prepared (in-flight 2PC) transactions on that Paxos group, in which case $t_{\text{TM}} = \min_i (s_i^{\text{prepare}}) - 1$!
+\end{itemize}
+Whenever $t_{\text{read}} \le t_{\text{safe}}$, the local replica is mathematically guaranteed to hold \textit{all} committed writes up to $t_{\text{read}}$ and serves the snapshot instantaneously without contacting the Paxos Leader!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.4cm,
+    xlabel={TrueTime Clock Uncertainty $\varepsilon$ (ms)},
+    ylabel={Write Commit Latency Floor (ms)},
+    xmin=0.5, xmax=10, ymin=0, ymax=30,
+    grid=major,
+    legend pos=north west,
+    title={\sffamily\bfseries Spanner Write Latency vs. TrueTime Clock Uncertainty $\varepsilon$}
+]
+\addplot[ultra thick, color=dbAccent, domain=0.5:10] {2*x + 4};
+\addlegendentry{Local-Region Paxos ($4\text{ ms}$) + $2\varepsilon$ Commit Wait}
+\addplot[ultra thick, color=dbSecondary, domain=0.5:10] {max(2*x, 12)};
+\addlegendentry{Cross-Region Paxos ($12\text{ ms}$ overlapped with $2\varepsilon$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Why TrueTime Overlaps Commit Wait ($2\varepsilon$) with Multi-Region Paxos RTT—Until $\varepsilon$ Exceeds Network RTT/2.}
+\label{fig:ch19_eps_latency}
+\end{figure}
+
+\section*{Chapter 19 Practice Exercises}
+\begin{enumerate}
+    \item Why must a Raft Leader require a majority vote ($f+1$ of $2f+1$) AND check log recency before winning an election?
+    \item Explain how layering 2PC \textit{over} Raft groups prevents the classic 2PC Coordinator-crash blocking hazard.
+    \item Trace Spanner's Commit Wait proof step-by-step and explain why a higher TrueTime uncertainty $\varepsilon$ slows down write throughput without sacrificing correctness.
+    \item How do Spanner lock-free read-only transactions avoid blocking concurrent 2PL read-write transactions?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 19 Key Takeaways}
+\begin{itemize}
+    \item Multi-Paxos and Raft replicate logs across $2f+1$ nodes to survive $f$ crash faults; running 2PC across Raft groups eliminates coordinator blocking.
+    \item Google Spanner uses GPS/Atomic TrueTime intervals $[t_{\text{earliest}}, t_{\text{latest}}]$ and a $2\varepsilon$ Commit Wait to guarantee global External Consistency.
+    \item Lock-free MVCC snapshot reads at TrueTime timestamps execute locally at replicas without acquiring 2PL locks.
+\end{itemize}
+\end{summarybox}

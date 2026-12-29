@@ -1,0 +1,237 @@
+% ==============================================================================
+% CHAPTER 12: SINGLE-DECREE PAXOS, MULTI-PAXOS & EPAXOS
+% ==============================================================================
+\chapter{Consensus in Practice: Single-Decree Paxos, Multi-Paxos \& EPaxos}
+\label{ch:paxos}
+
+While Chapter~\ref{ch:cap_consistency} proved that asynchronous consensus cannot guarantee both safety and liveness under partitions, Leslie Lamport's \textbf{Paxos} (1998) guarantees \textbf{Safety unconditionally} under arbitrary delays, reorderings, and crash-recovery faults, while ensuring \textbf{Liveness} whenever a majority ($N \ge 2f + 1$) can communicate synchronously for a short interval.
+
+% ==============================================================================
+\section{Single-Decree Paxos (The Synod Algorithm)}
+\label{sec:synod_paxos}
+% ==============================================================================
+
+A consensus instance decides \textbf{at most one value} $v$ chosen from proposed client values across three logical roles (typically co-located on every server): \textbf{Proposers}, \textbf{Acceptors}, and \textbf{Learners}. Every proposal carries a globally unique, monotonically increasing \textbf{Proposal Number} $n = (\text{round}, \text{proposer\_id})$ so strict total order holds.
+
+\begin{corebox}{Acceptor Persistent State (Must Survive Crash-Recovery)}
+Each acceptor $a_i$ maintains three fields flushed to stable WAL before replying:
+\begin{itemize}
+    \item \texttt{minProposal} ($n_p$): Highest proposal number promised so far (initially $-\infty$).
+    \item \texttt{acceptedProposal} ($n_a$): Highest proposal number accepted so far (initially $\bot$).
+    \item \texttt{acceptedValue} ($v_a$): Value corresponding to $n_a$ (initially $\bot$).
+\end{itemize}
+\end{corebox}
+
+\begin{algobox}{Two-Phase Single-Decree Paxos (Synod) Protocol}
+Let $Q$ be any majority quorum ($|Q| \ge \lfloor N/2 \rfloor + 1$):
+\begin{enumerate}
+    \item \textbf{Phase 1a (\texttt{Prepare($n$)}):} Proposer chooses a fresh unique proposal number $n$ higher than any it has used, and sends \texttt{Prepare($n$)} to all acceptors.
+    \item \textbf{Phase 1b (\texttt{Promise($n, n_a, v_a$)}):} Upon receiving \texttt{Prepare($n$)}, acceptor $a_i$ checks if $n > n_p$:
+    \begin{itemize}
+        \item If YES: update $n_p \leftarrow n$ (promising \textit{never} to accept any future proposal $< n$) and reply \texttt{Promise($n, n_a, v_a$)} with its highest previously accepted pair.
+        \item If NO ($n \le n_p$): ignore or send \texttt{Nack($n_p$)} hint.
+    \end{itemize}
+    \item \textbf{Phase 2a (\texttt{Accept($n, v^*$)}):} Once the proposer collects \texttt{Promise} replies from a majority $Q$:
+    \begin{itemize}
+        \item \textbf{Crucial Safety Rule (P2c):} If any acceptor in $Q$ reported an already-accepted value ($n_a \neq \bot$), the proposer \textbf{MUST adopt $v^*$ equal to the $v_a$ having the highest $n_a$} among all replies in $Q$! Otherwise (all $n_a = \bot$), the proposer is free to propose its own client value $v^*$.
+        \item Broadcast \texttt{Accept($n, v^*$)} to all acceptors.
+    \end{itemize}
+    \item \textbf{Phase 2b (\texttt{Accepted($n$)}):} Upon receiving \texttt{Accept($n, v^*$)}, acceptor $a_i$ accepts iff $n \ge n_p$: set $n_p \leftarrow n$, $n_a \leftarrow n$, $v_a \leftarrow v^*$, and notify Proposer/Learners. A value $v^*$ is \textbf{Chosen} once a majority quorum accepts $(n, v^*)$.
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{Formal Safety Proof: Quorum Intersection \& Invariant P2c}
+\label{sec:paxos_safety_proof}
+% ==============================================================================
+
+Why can Paxos never choose two conflicting values $v_1 \neq v_2$ even if multiple proposers race concurrently?
+
+\begin{theorem}[Paxos Safety Theorem]
+If a value $v$ is chosen at proposal number $n$, then for every higher proposal $n' > n$ issued in Phase 2a with value $v'$, we must have $v' = v$.
+\end{theorem}
+
+\begin{proof}
+Proceed by strong induction on $n' > n$. Let $Q_1$ be the majority quorum of acceptors that accepted $(n, v)$, and let $Q_2$ be the majority quorum of acceptors that replied \texttt{Promise} to proposal $n'$. Because both $Q_1$ and $Q_2$ contain strictly more than $N/2$ nodes, by the Pigeonhole Principle their intersection is non-empty:
+\[
+    Q_1 \cap Q_2 \neq \emptyset \implies \exists a^* \in Q_1 \cap Q_2.
+\]
+Now compare the relative timing at common acceptor $a^*$:
+\begin{itemize}
+    \item Could $a^*$ have promised $n'$ \textit{before} accepting $n$? No! Once $a^*$ promises $n'$, $n_p \ge n' > n$, so Phase 2b forbids $a^*$ from ever accepting $n < n_p$.
+    \item Therefore $a^*$ accepted $(n, v)$ \textit{before} replying \texttt{Promise} to $n'$, meaning $a^*$'s reply to $n'$ reported some $(n_a, v_a)$ with $n_a \ge n$.
+    \item Let $n_{\max} \ge n$ be the highest $n_a$ returned across all replies in $Q_2$. If $n_{\max} = n$, then $v_a = v$ directly. If $n_{\max} > n$, then by the inductive hypothesis applied to $n_{\max} \in (n, n')$, the value proposed at $n_{\max}$ was already forced to equal $v$! By rule P2c, proposer $n'$ must adopt $v' = v_{\max} = v$.
+\end{itemize}
+\end{proof}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \foreach \y/\lbl in {3.0/$P_1$, 2.0/$A_1$, 1.0/$A_2$, 0.0/$A_3$} {
+        \draw[thick, dsPrimary!60] (0, \y) -- (11.2, \y);
+        \node[left, font=\small\bfseries] at (0, \y) {\lbl};
+    }
+    % P1 prepares n=(1,1)
+    \draw[arr, dsSecondary] (0.8, 3.0) -- (1.8, 2.0) node[midway, above right, font=\scriptsize]{\texttt{Prep(1.1)}};
+    \draw[arr, dsSecondary] (0.8, 3.0) -- (2.0, 1.0);
+    \draw[darr, dsGreen] (2.2, 2.0) -- (3.2, 3.0);
+    \draw[darr, dsGreen] (2.4, 1.0) -- (3.5, 3.0) node[above, font=\scriptsize]{\texttt{Prom(bot)}};
+
+    % P1 Accept(1.1, X)
+    \draw[arr, dsPrimary] (4.0, 3.0) -- (5.0, 2.0) node[above right, font=\scriptsize]{\texttt{Acc(1.1, X)}};
+    \draw[arr, dsPrimary] (4.0, 3.0) -- (5.3, 1.0);
+    \node[blkamber, font=\scriptsize] at (5.8, 1.0) {Chosen: $X$};
+
+    % P2 prepares (2.2) across A2, A3
+    \node[blkpurple, text width=2.1cm, font=\scriptsize] (p2) at (8.2, 3.0) {\textbf{$P_2$ Preps (2.2)}\\Reads $A_2 \to (1.1, X)$};
+    \draw[darr, dsAccent] (7.2, 1.0) -- (8.0, 2.5) node[midway, left, font=\scriptsize]{\texttt{Prom(1.1, X)}};
+    \draw[arr, dsAccent] (9.2, 2.5) -- (10.5, 1.0) node[midway, right, font=\scriptsize]{\texttt{Acc(2.2, X)}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Single-Decree Paxos Execution: $P_2$ Overlaps $P_1$'s Quorum at $A_2$, Forcing $P_2$ to Adopt Chosen Value $X$.}
+\end{figure}
+
+% ==============================================================================
+\section{Dueling Proposers Livelock \& Multi-Paxos Optimization}
+\label{sec:multipaxos}
+% ==============================================================================
+
+Single-decree Paxos suffers from two drawbacks: \textbf{(1) Dueling Proposers Livelock} (Proposer $P_1$ prepares $n=1$, $P_2$ prepares $n=2$ pre-empting $P_1$'s Accept, $P_1$ retries with $n=3$ pre-empting $P_2$'s Accept, ad infinitum), and \textbf{(2) 2 RTTs per value} (Phase 1 + Phase 2 for every single command).
+
+\begin{algobox}{Multi-Paxos: Replicated State Machine Optimization}
+To replicate an unbounded sequence of log slots $i = 1, 2, 3, \dots$ for a State Machine:
+\begin{enumerate}
+    \item \textbf{Amortized Phase 1 (Stable Leader):} A single elected Leader runs \textbf{one} \texttt{Prepare($n$)} across \textit{all} uncommitted slots $i \ge \text{commitIdx}$ simultaneously!
+    \item \textbf{Steady-State 1-RTT Writes:} Once Phase 1 completes, the Leader skips Phase 1 altogether for subsequent client commands and broadcasts \texttt{Accept($n, i, \text{cmd}_i$)} directly --- reducing consensus latency to \textbf{1 network RTT}!
+    \item \textbf{Log Holes \& No-Op Filling:} If a crashed previous leader left slot $k$ uncommitted while slot $k+1$ was committed, the new leader fills any gap in $[1..k]$ with explicit \texttt{no-op} entries (if Phase 1b returned $\bot$) before executing slot $k+1$ in deterministic order.
+    \item \textbf{Livelock Mitigation:} Randomized exponential backoff on \texttt{Nack} plus heartbeats/leader leases prevent dueling proposers from competing after GST.
+\end{enumerate}
+\end{algobox}
+
+% ==============================================================================
+\section{EPaxos: Leaderless Egalitarian Consensus \& Dependency Graphs}
+\label{sec:epaxos}
+% ==============================================================================
+
+Multi-Paxos bottlenecks all geo-distributed writes through a single leader replica, adding cross-continent RTTs for distant clients. \textbf{Egalitarian Paxos (EPaxos)} allows \textit{any} replica to act as Command Leader for local client writes without a central bottleneck:
+
+\begin{corebox}{EPaxos Fast Path vs.\ Slow Path}
+Command Leader $L$ proposes command $\gamma$ targeting key(s) $K(\gamma)$:
+\begin{itemize}
+    \item \textbf{Fast-Path Quorum $F = f + \lfloor (f+1)/2 \rfloor$ (e.g.\ $3$ of $5$ for $f=2$, $2$ of $3$ for $f=1$):} $L$ sends \texttt{PreAccept($\gamma, \text{deps}_\gamma$)}. Each replica adds any locally known interfering commands (touching $K(\gamma)$) to $\text{deps}$ and replies. If all $F$ replies agree on identical $\text{deps}$, $\gamma$ commits in \textbf{1 RTT} globally!
+    \item \textbf{Slow Path (Conflict Resolution):} If two leaders concurrently submit interfering commands (say both touch key $x$), replicas return differing $\text{deps}$ sets. Leader $L$ merges the union $\text{deps}^*$, runs a second Paxos \texttt{Accept($\gamma, \text{deps}^*$)} round to a standard majority $f+1$ (\textbf{2 RTTs}), and commits.
+    \item \textbf{Deterministic Execution:} Replicas build the Strongly Connected Components (SCCs) of the dependency graph and execute commands in topological Tarjan SCC order (tie-breaking cycles deterministically by instance ID).
+\end{itemize}
+\end{corebox}
+
+\begin{examplebox}{Worked Paxos Quorum \& EPaxos Fast-Path Numerical Calculation}
+Consider a $N = 5$ geo-replicated cluster ($f = 2$ crash tolerance):
+\begin{itemize}
+    \item \textbf{Classic Paxos Majority:} $\lfloor 5/2 \rfloor + 1 = \mathbf{3}$ nodes. Any two quorums of size $3$ intersect in at least $3 + 3 - 5 = 1$ node.
+    \item \textbf{Fast Paxos / EPaxos Fast-Path Size:} To avoid needing a slow round when a concurrent command interleaves, fast quorums must ensure $Q_{\text{fast}} \cap Q_{\text{fast}} \cap Q_{\text{classic}} \neq \emptyset$, requiring $F = f + \lfloor \frac{f+1}{2} \rfloor = 2 + 1 = \mathbf{3}$ for $N=5$ (or $N=7, f=3 \implies Q_{\text{classic}} = 4$, $Q_{\text{fast}} = 3 + 2 = \mathbf{5}$ nodes!). Notice for $N=5$, $Q_{\text{fast}} = Q_{\text{classic}} = 3$, making EPaxos exceptionally fast at 5-node deployments!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Multi-Paxos Log Replication, Snapshots \& Flexible Paxos Quorums}
+\label{sec:flexible_paxos}
+% ==============================================================================
+
+In classic Paxos, both Phase 1 (Leader election / Prepare) and Phase 2 (Replication / Accept) require identical majority quorums ($\lfloor N/2 \rfloor + 1$). Heidi Howard et al.\ (2016) proved in \textbf{Flexible Paxos} that this requirement is overly conservative!
+
+\begin{theorem}[Flexible Paxos Quorum Intersection Condition]
+Paxos Safety does \textbf{NOT} require Phase 2 quorums to intersect each other, nor Phase 1 quorums to intersect each other! It requires \textit{only} that every Phase 1 quorum $Q_1$ intersect every Phase 2 quorum $Q_2$:
+\[
+    |Q_1| + |Q_2| > N.
+\]
+\end{theorem}
+
+\begin{examplebox}{Applying Flexible Paxos in a 6-Node Cluster ($N = 6$)}
+Suppose a 6-node cluster deploys steady-state Multi-Paxos where Phase 2 (\texttt{Accept}) executes millions of times per minute while Phase 1 (\texttt{Prepare}) runs only during rare leader crashes:
+\begin{itemize}
+    \item Classic Paxos forces $|Q_1| = |Q_2| = 4$ (waiting for 4 of 6 nodes on every write!).
+    \item Under \textbf{Flexible Paxos}, choose $|Q_2| = \mathbf{2}$ (fast 2-node write quorum!) and $|Q_1| = \mathbf{5}$ ($2 + 5 = 7 > 6$). Steady-state writes commit after only \textbf{1 remote replica ACK} (surviving 4 slow replicas for write latency!), while leader failover simply queries 5 nodes! Even $|Q_2| = 3, |Q_1| = 4$ works cleanly in even-sized 6-node clusters!
+\end{itemize}
+\end{examplebox}
+
+\subsection{Log Compaction \& Pipelined Out-of-Order Commits}
+Unlike Raft (which enforces strictly sequential in-order log appending), Multi-Paxos permits \textbf{out-of-order slot commits}: slot $105$ can commit before slot $104$ if packet $104$ was dropped and retransmitted, dramatically improving throughput under packet loss! However, the state machine layer still buffers slot $105$ until slot $104$ arrives and commits (via either the value or a \texttt{no-op}) so deterministic application execution remains strictly ordered $101, 102, 103, 104, 105$. Once the applied prefix reaches slot $K$, nodes write a compressed \textbf{Snapshot} at slot $K$ and truncate WAL segments $< K$.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.45cm]
+    \node[font=\small\bfseries] at (-1.4, 1.4) {Leader Log:};
+    \node[blkgreen, minimum width=1.1cm] at (0.3, 1.4) {101\\Applied};
+    \node[blkgreen, minimum width=1.1cm] at (1.6, 1.4) {102\\Applied};
+    \node[blkamber, minimum width=1.1cm] at (2.9, 1.4) {103\\Chosen};
+    \node[blkred, minimum width=1.1cm] at (4.2, 1.4) {104\\In-Flight};
+    \node[blkamber, minimum width=1.1cm] at (5.5, 1.4) {105\\Chosen!};
+    \node[blkblue, minimum width=1.1cm] at (6.8, 1.4) {106\\Pending};
+
+    \node[blkpurple, text width=4.6cm, align=left] at (10.3, 1.4) {\textbf{Multi-Paxos Execution Rule:}\\Slot 105 is already durable on a majority, but state machine pauses at 103 until 104 commits (or failover writes \texttt{no-op} at 104)!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Multi-Paxos Pipelined Out-of-Order Slot Commits vs.\ Sequential Deterministic State-Machine Application.}
+\end{figure}
+
+\begin{faultbox}{Dueling Proposers Livelock \& Pre-Vote / Random Backoff}
+In raw Single-Decree Paxos, if $P_1$ and $P_2$ synchronize their retry timers, $P_1$ sends \texttt{Prepare(1)} $\to$ $P_2$ sends \texttt{Prepare(2)} (invalidating $P_1$'s Phase 2!) $\to$ $P_1$ sends \texttt{Prepare(3)} (invalidating $P_2$'s Phase 2!) forever. Production Paxos variants enforce randomized exponential backoff plus a sticky \textbf{Distinguished Leader Lease} where acceptors ignore \texttt{Prepare} from challengers while receiving healthy heartbeats from the current leader.
+\end{faultbox}
+
+% ==============================================================================
+\section{Worked Multi-Proposer Paxos Ballot Trace \& EPaxos Conflict Graph}
+\label{sec:paxos_epaxos_trace}
+% ==============================================================================
+
+To master Paxos invariants under overlapping ballots, trace a 5-acceptor execution $\{A_1 \dots A_5\}$ where two proposers $P_1$ (ballot $1.1$) and $P_2$ (ballot $2.2$) race concurrently:
+\begin{examplebox}{Step-by-Step 5-Acceptor Paxos Interleaving Trace}
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{c p{3.4cm} p{4.5cm} X}
+\toprule
+Step & Proposer Action & Acceptor State Changes & Safety Analysis \\
+\midrule
+1 & $P_1$ sends \texttt{Prepare(1.1)} $\to A_1, A_2, A_3$ & $n_p \leftarrow 1.1$ at $A_1..A_3$; all return $(n_a=\bot)$ & $P_1$ wins majority $Q_1 = \{A_1, A_2, A_3\}$, free to propose \texttt{"ALPHA"} \\
+2 & $P_1$ sends \texttt{Accept(1.1, "ALPHA")} & Reaches $A_1, A_2$ ONLY (packet to $A_3$ delayed!) & \texttt{"ALPHA"} NOT chosen ($2 < 3$), $n_a = 1.1$ at $A_1, A_2$ \\
+3 & $P_2$ sends \texttt{Prepare(2.2)} $\to A_3, A_4, A_5$ & $n_p \leftarrow 2.2$ at $A_3..A_5$; all return $(n_a=\bot)$! & $P_2$ sees NO accepted values, chooses \texttt{"BETA"} \\
+4 & $P_2$ sends \texttt{Accept(2.2, "BETA")} $\to A_3, A_4, A_5$ & $A_3..A_5$ accept $(2.2, \texttt{"BETA"})$ & \textbf{\texttt{"BETA"} CHOSEN!} (Late \texttt{Accept(1.1)} at $A_3$ rejected: $1.1 < 2.2$) \\
+5 & $P_3$ sends \texttt{Prepare(3.3)} $\to A_1, A_2, A_3$ & $A_1, A_2$ return $(1.1,\text{ALPHA})$; $A_3$ returns $(2.2,\text{BETA})$ & Highest $n_a = 2.2 > 1.1 \implies$ $P_3$ \textbf{forced to adopt \texttt{"BETA"}}! \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Notice that even though $P_1$ reached $A_1, A_2$ earlier, $A_3$ rejected $P_1$'s late \texttt{Accept(1.1)} because $A_3$ had already promised $2.2$! Quorum intersection at $A_3$ guaranteed $P_3$ discovered \texttt{"BETA"}!
+\end{examplebox}
+
+\subsection{EPaxos SCC Cycle Execution \& Dependency Pruning}
+In Egalitarian Paxos, suppose Replica $R_1$ submits $\gamma_1: \texttt{SET x=5}$ (fast-committed with $\text{deps}=\{\gamma_2\}$ because $R_1$ saw $\gamma_2$ concurrently), while Replica $R_2$ submits $\gamma_2: \texttt{SET x=9}$ (committed with $\text{deps}=\{\gamma_1\}$). Because $\gamma_1 \leftrightarrow \gamma_2$ forms a mutual dependency cycle (a 2-node Strongly Connected Component), every replica builds the exact same SCC $\{\gamma_1, \gamma_2\}$ and breaks the tie deterministically by instance ID (say $\gamma_1 < \gamma_2$), executing $\gamma_1$ then $\gamma_2$ identically at every site!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    \node[blkblue, text width=2.4cm] (g0) at (0, 1.3) {$\gamma_0$: \texttt{INIT x=0}};
+    \node[blkamber, text width=2.4cm] (g1) at (3.8, 2.1) {$\gamma_1$: \texttt{SET x=5}\\(ID = 101)};
+    \node[blkpurple, text width=2.4cm] (g2) at (3.8, 0.5) {$\gamma_2$: \texttt{SET x=9}\\(ID = 204)};
+    \node[blkgreen, text width=3.4cm] (exec) at (8.5, 1.3) {\textbf{Deterministic Order:}\\$\gamma_0 \to \gamma_1 \to \gamma_2$ (Final $x=9$)};
+    \draw[arr] (g1) -- (g0);
+    \draw[arr] (g2) -- (g0);
+    \draw[biarr, dsAccent] (g1) -- node[right, font=\scriptsize]{Cycle SCC} (g2);
+    \draw[arr, dsGreen] (3.8+1.3, 1.3) -- (exec.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{EPaxos Strongly Connected Component (SCC) Tie-Breaking Across Conflicting Concurrent Commands.}
+\end{figure}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item In Single-Decree Paxos ($N = 5$: $A_1..A_5$), $P_1$ executes \texttt{Prepare(1.1)} reaching $\{A_1, A_2, A_3\}$ and sends \texttt{Accept(1.1, "RED")} which succeeds only at $A_1, A_2$ before $P_1$ crashes. Now $P_2$ issues \texttt{Prepare(2.2)} reaching $\{A_3, A_4, A_5\}$, then proposes \texttt{"BLUE"}. Next $P_3$ issues \texttt{Prepare(3.3)} reaching $\{A_1, A_3, A_4\}$. Which value MUST $P_3$ propose, and why was Paxos safety never violated?
+    \item Why must acceptors persist \texttt{minProposal}, \texttt{acceptedProposal}, and \texttt{acceptedValue} to disk \textit{before} replying, rather than keeping them solely in RAM? Give a concrete crash scenario that breaks safety if kept only in RAM.
+    \item Compute the Classic Paxos majority quorum size and EPaxos Fast-Path quorum size for $N = 3, 5, 7, 9$. Why does $N=5$ have identical Classic and Fast-Path quorum sizes?
+    \item Explain how Multi-Paxos handles a log gap where slot 42 committed under Leader 1, but slot 41 never received a majority before Leader 1 crashed.
+\end{enumerate}

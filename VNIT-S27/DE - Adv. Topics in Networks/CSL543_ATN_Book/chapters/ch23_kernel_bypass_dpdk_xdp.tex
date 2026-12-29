@@ -1,0 +1,181 @@
+% ==============================================================================
+% ch23_kernel_bypass_dpdk_xdp.tex
+% ==============================================================================
+\chapter[Kernel Bypass: DPDK, eBPF \& XDP]{Kernel Bypass \& Programmable Linux Data Planes: DPDK, eBPF \& XDP}
+\label{ch:ch23}
+
+\begin{objbox}{CO2, CO4 --- High-Speed Host Packet Processing, DPDK PMDs \& eBPF/XDP}
+\begin{itemize}
+    \item Diagnose Linux kernel \texttt{sk\_buff} networking bottlenecks at $100\text{ Gbps}$ ($148.8\text{ Mpps}$).
+    \item Architect \textbf{DPDK (Data Plane Development Kit)}: Poll-Mode Drivers (PMDs), hugepages, zero-copy ring buffers, and core pinning.
+    \item Master \textbf{eBPF} safety guarantees (in-kernel Verifier + JIT) and \textbf{XDP} hooks (\texttt{XDP\_DROP}, \texttt{XDP\_TX}, \texttt{XDP\_REDIRECT}).
+    \item Compare DPDK vs.\ XDP vs.\ SmartNICs, and analyze \textbf{Cilium} eBPF Kubernetes service mesh acceleration.
+\end{itemize}
+\end{objbox}
+
+\section{Why the Standard Linux Kernel Stack Fails at 100 Gbps}
+\label{sec:ch23_kernel_bottleneck}
+
+At $100\text{ Gbps}$ with minimum 64-byte Ethernet frames (plus 20-byte preamble/IFG = 84 bytes on wire), a NIC receives \textbf{$148.8\text{ million packets per second}$}---meaning \textbf{one packet every $6.72\text{ nanoseconds}$}! Even a single DRAM miss ($\sim 60\text{ ns}$) exceeds the entire packet budget by nearly $9\times$.
+
+The traditional Linux kernel networking stack cannot sustain this rate due to:
+\begin{enumerate}
+    \item \textbf{Per-Packet Interrupt Overhead:} Hardware IRQs and softirq context switches burn hundreds of CPU cycles per burst (even with NAPI polling).
+    \item \textbf{Heavy \texttt{sk\_buff} Allocation:} Every incoming frame allocates and initializes a $\sim 256\text{-byte}$ \texttt{struct sk\_buff} metadata descriptor across kernel slabs.
+    \item \textbf{Kernel-to-User Memory Copies \& Syscalls:} Copying packets across the kernel/user boundary and acquiring socket locks triggers L1/L2 cache thrashing.
+\end{enumerate}
+
+\section{DPDK: Full User-Space Kernel Bypass}
+\label{sec:ch23_dpdk}
+
+The \textbf{Data Plane Development Kit (DPDK)} removes the OS kernel completely from the packet fast path:
+\begin{itemize}
+    \item \textbf{Poll-Mode Drivers (PMDs):} Dedicated pinned CPU cores run tight infinite loops polling NIC RX descriptor rings directly in user space via UIO/VFIO (\textbf{zero interrupts}).
+    \item \textbf{Hugepages ($2\text{ MB} / 1\text{ GB}$):} Eliminates TLB misses across multi-gigabyte packet pools (\texttt{rte\_mempool}).
+    \item \textbf{Zero-Copy \& Batching (\texttt{rte\_mbuf}):} NIC DMA writes directly into user-space memory; PMDs process bursts of 32 packets per loop iteration to amortize instructions and prefetch cache lines.
+    \item \textbf{NUMA-Aware Lockless Rings:} Single-producer/single-consumer ring buffers pass pointers between cores without mutex locks.
+\end{itemize}
+DPDK powers high-speed VNFs, OVS-DPDK, and software routers, at the cost of dedicating 100\%-busy CPU cores and bypassing standard Linux tools (\texttt{iptables}, \texttt{tcpdump}, \texttt{netstat}).
+
+\section{eBPF \& XDP: Safe In-Kernel Programmability}
+\label{sec:ch23_xdp}
+
+\textbf{eBPF (extended Berkeley Packet Filter)} allows user-space developers to load verified bytecode programs directly into the Linux kernel \textit{without} writing kernel modules or crashing the OS. Before execution, the \textbf{eBPF Verifier} statically proves: (1) DAG control flow (bounded loops only, guaranteeing termination), (2) all pointer accesses fall within packet bounds, and (3) no uninitialized register reads. A JIT compiler then translates eBPF to native x86\_64/ARM64 machine instructions.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.7cm and 1.0cm]
+    \node[blk, minimum width=2.2cm] (nic) {\textbf{NIC DMA Ring}\\Raw Frame};
+    \node[blkamber, right=0.8cm of nic, minimum width=2.8cm] (xdp) {\textbf{XDP Hook (Driver)}\\Runs BEFORE \texttt{sk\_buff}!};
+    \node[blkgreen, above right=0.5cm and 1.2cm of xdp, minimum width=3.1cm] (drop) {\texttt{XDP\_DROP} / \texttt{XDP\_TX}\\($24+\text{ Mpps/core}$ DDoS Drop)};
+    \node[blkpurple, right=1.2cm of xdp, minimum width=3.1cm] (red) {\texttt{XDP\_REDIRECT}\\(\texttt{AF\_XDP} Zero-Copy / veth)};
+    \node[blkblue, below right=0.5cm and 1.2cm of xdp, minimum width=3.1cm] (pass) {\texttt{XDP\_PASS}\\Alloc \texttt{sk\_buff} $\to$ Linux TCP/IP};
+
+    \draw[arr] (nic) -- (xdp);
+    \draw[arr, color=netAccent] (xdp.north east) -- (drop.west);
+    \draw[arr, color=netPurple] (xdp.east) -- (red.west);
+    \draw[arr, color=netPrimary] (xdp.south east) -- (pass.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{eBPF/XDP Hook Inside the NIC Driver Operating Ahead of Kernel \texttt{sk\_buff} Allocation.}
+\label{fig:ch23_xdp}
+\end{figure}
+
+\textbf{XDP (eXpress Data Path)} attaches an eBPF program to the \textit{earliest possible point} inside the NIC driver right after DMA, returning one of five verdicts:
+\begin{itemize}
+    \item \texttt{XDP\_DROP}: Discards DDoS packets immediately at \textbf{$24\text{--}40\text{ Mpps}$ per CPU core} (used by Cloudflare to drop multi-Tbps floods).
+    \item \texttt{XDP\_TX}: Bounces packet back out the same NIC (used for L4 DSR load balancers like Meta Katran).
+    \item \texttt{XDP\_REDIRECT}: Zero-copy forwards to another NIC, container veth, or user space via \texttt{AF\_XDP} sockets.
+    \item \texttt{XDP\_PASS}: Hands normal traffic up to the standard Linux TCP/IP stack (\texttt{sk\_buff}).
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} X X}
+\toprule
+Dimension & DPDK (User-Space Bypass) & eBPF / XDP (In-Kernel Hook) \\
+\midrule
+Peak Single-Core Rate & Highest ($\sim 40\text{--}80\text{ Mpps/core}$ via pure PMD polling). & Very High ($\sim 24\text{--}40\text{ Mpps/core}$ for drop/redirect). \\
+CPU Idle Power & 100\% CPU spin even at 0 traffic. & Interrupt/NAPI driven; 0\% CPU when idle. \\
+OS Stack Integration & Loses Linux TCP/IP stack and \texttt{ip}/\texttt{netstat} tools. & Seamless hybrid: fast-path XDP + full Linux stack via \texttt{XDP\_PASS}. \\
+Safety & User-space process crash isolates OS, requires manual drivers. & Kernel Verifier statically proves memory \& termination safety. \\
+\bottomrule
+\end{tabularx}
+\caption{DPDK vs.\ eBPF/XDP Comparison.}
+\label{tab:ch23_dpdk_xdp}
+\end{table}
+
+\section{Cilium eBPF Kubernetes Networking \& Service Mesh}
+\label{sec:ch23_cilium}
+
+In Kubernetes clusters with $10{,}000+$ Services, \texttt{kube-proxy} inserts $O(N)$ sequential \texttt{iptables} rules evaluated linearly per packet. \textbf{Cilium} replaces \texttt{iptables} with eBPF \texttt{sockmap} and XDP/TC hash maps (\texttt{O(1)} lookup), bypassing TCP/IP stack traversal completely for co-located pod-to-pod traffic and enforcing L3/L4/L7 identity-based security policies without per-pod sidecar proxies!
+
+\section{\texttt{AF\_XDP} Zero-Copy Architecture \& Throughput Scaling}
+\label{sec:ch23_afxdp_perf}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11.0cm, height=5.2cm,
+    ybar, bar width=18pt,
+    symbolic x coords={Linux sk\_buff, iptables (5K rules), eBPF TC, XDP\_DROP, DPDK PMD},
+    xtick=data,
+    ylabel={Single-Core Throughput (Mpps)},
+    ymin=0, ymax=55,
+    nodes near coords,
+    grid=major, grid style={gray!20},
+    title={\sffamily\bfseries Single-Core 64-Byte Packet Processing Rate Across Linux Data Planes}
+]
+\addplot[fill=netPrimary!75, draw=netPrimary] coordinates {
+    (Linux sk\_buff, 1.4)
+    (iptables (5K rules), 0.35)
+    (eBPF TC, 4.2)
+    (XDP\_DROP, 26.0)
+    (DPDK PMD, 45.0)
+};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Representative Single-Core Packet Processing Scaling (64B Frames, Intel Xeon + 100G NIC).}
+\label{fig:ch23_perf}
+\end{figure}
+
+For user-space applications that need DPDK-like zero-copy packet delivery \textit{without} forfeiting standard Linux NIC drivers, \textbf{\texttt{AF\_XDP}} (\texttt{XDP\_REDIRECT}) maps a shared memory region (\textbf{UMEM}) directly between NIC DMA rings and user-space Fill/Completion/RX/TX rings---achieving $20+\text{ Mpps/core}$ while keeping normal SSH/control sockets on the kernel TCP/IP stack.
+
+\section{SmartNIC / DPU Offloads \& Hardware-Software Co-Design}
+\label{sec:ch23_smartnic}
+
+Even with DPDK and XDP, burning 12--16 expensive x86 host CPU cores purely on VXLAN encapsulation, IPsec AES-GCM encryption, and OVS Megaflow switching eats up cloud compute revenue! Modern hyperscale servers offload infrastructure data planes onto programmable \textbf{SmartNICs / DPUs} (NVIDIA BlueField, AMD Pensando, Intel IPU) sitting on the PCIe bus:
+\begin{itemize}
+    \item \textbf{ASIC / eBPF Hardware Offload (\texttt{tc flower} / OVS-HWOL):} Pushes matched Megaflow rules down into embedded NIC switch ASICs (\textbf{SR-IOV eSwitch}), delivering hardware forwarding straight to VM virtual functions (\texttt{VF}) at \textbf{0\% host CPU overhead}!
+    \item \textbf{Inline Crypto \& VirtIO Emulation:} Dedicated ARM cores + crypto engines terminate IPsec/TLS and present standard VirtIO network/NVMe devices to unmodified guest VMs, isolating cloud provider control planes cleanly from tenant hypervisors.
+\end{itemize}
+
+\begin{netbox}{Seminal Paper Spotlight: The eXpress Data Path --- Fast Programmable Packet Processing in the Operating System Kernel (H{\o}iland-J{\o}rgensen et al., CoNEXT 2018)}
+XDP proved that high-speed packet processing does not require abandoning the OS kernel: by placing a statically verified eBPF hook directly inside the NIC driver ahead of \texttt{sk\_buff} allocation, XDP delivers $24+\text{ Mpps/core}$ drop/redirect rates while retaining full co-existence with standard Linux TCP/IP sockets and routing daemons.
+\end{netbox}
+
+\section{eBPF Map Types \& Cilium Sockmap Short-Circuiting}
+\label{sec:ch23_ebpf_maps}
+
+Stateless XDP filters are only half the story; real firewalls, load balancers, and Kubernetes meshes store millions of dynamic states shared asynchronously between user-space control agents and kernel eBPF hooks via \textbf{eBPF Maps} (\texttt{BPF\_MAP\_TYPE\_HASH}, \texttt{LPM\_TRIE}, \texttt{PERCPU\_ARRAY}, \texttt{RINGBUF}).
+
+In \textbf{Cilium}, when two pods on the same host communicate over TCP (\texttt{127.0.0.1} or pod-to-pod veth), \texttt{BPF\_MAP\_TYPE\_SOCKHASH} intercepts \texttt{sendmsg()} at the socket layer and copies payload bytes directly from Pod A's TX socket queue into Pod B's RX socket queue---\textbf{bypassing TCP segmentation, IP routing, iptables, and virtual Ethernet drivers completely} and cutting microservice tail latency by $> 50\%$!
+
+\section{XDP Modes: Native Driver vs.\ Offload SmartNIC vs.\ Generic SKB}
+\label{sec:ch23_xdp_modes}
+
+Linux exposes three XDP attachment modes trading raw speed for driver portability:
+\begin{enumerate}
+    \item \textbf{Native XDP (\texttt{xdpdrv}):} Runs directly inside the NIC's RX ring buffer handler before \texttt{sk\_buff} allocation ($24\text{--}40\text{ Mpps/core}$).
+    \item \textbf{Offloaded XDP (\texttt{xdpoffload}):} Compiles eBPF bytecode straight onto programmable SmartNIC/NFP hardware cores, dropping DDoS traffic before touching PCIe or host RAM ($100+\text{ Mpps}$)!
+    \item \textbf{Generic XDP (\texttt{xdpgeneric}):} Fallback hook executing \textit{after} \texttt{sk\_buff} allocation for testing inside virtual Mininet \texttt{veth} interfaces lacking native driver support ($\sim 2\text{--}4\text{ Mpps}$).
+\end{enumerate}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch23_exercises}
+
+Linux \texttt{sk\_buff} allocation and interrupts cap native kernel throughput well below $100\text{ Gbps}$ line rates. DPDK overcomes this via pinned user-space Poll-Mode Drivers and hugepages, while eBPF/XDP executes statically verified native programs inside the NIC driver ahead of \texttt{sk\_buff} allocation---powering Cloudflare DDoS scrubbing, Meta Katran, and Cilium Kubernetes fabrics.
+
+\begin{enumerate}
+    \item Calculate the per-packet processing time budget in nanoseconds for 128-byte Ethernet frames (including 20B preamble/IFG) on a $400\text{ Gbps}$ NIC.
+    \item Why does DPDK require hugepages ($2\text{ MB}$ or $1\text{ GB}$) instead of standard $4\text{ KB}$ OS virtual memory pages?
+    \item Explain two checks performed by the Linux \textbf{eBPF Verifier} and why an unbounded \texttt{while (offset < pkt\_len)} parser loop is rejected.
+    \item Compare \texttt{XDP\_TX} (used in Direct Server Return load balancers) vs.\ \texttt{AF\_XDP} (\texttt{XDP\_REDIRECT}) for building a user-space IDS like Suricata.
+    \item Why does Cilium's eBPF hash map outperform \texttt{iptables} as Kubernetes cluster service counts exceed $5{,}000$?
+    \item Explain how Cilium's \texttt{BPF\_MAP\_TYPE\_SOCKHASH} bypasses TCP/IP stack traversal completely for co-located Kubernetes pods on the same node.
+    \item Contrast \texttt{BPF\_MAP\_TYPE\_PERCPU\_HASH} against global \texttt{BPF\_MAP\_TYPE\_HASH} when counting per-IP packet rates across 32 CPU cores under XDP.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Linux \texttt{sk\_buff} vs.\ DPDK vs.\ eBPF/XDP}
+Compare the three fast paths concisely: kernel \texttt{sk\_buff} ($\sim 1.4\text{ Mpps/core}$), native \texttt{XDP\_DROP} ahead of \texttt{sk\_buff} ($24\text{--}40\text{ Mpps/core}$, 0\% idle CPU), and user-space DPDK PMDs ($45+\text{ Mpps/core}$, 100\% busy-poll).
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 23)}
+\textbf{Seminal Papers:} H{\o}iland-J{\o}rgensen et al.\ (CoNEXT 2018), \textit{The eXpress Data Path: Fast Programmable Packet Processing in the Operating System Kernel}; Rizzo (USENIX ATC 2012), \textit{netmap}; DPDK Programmer's Guide \& Cilium eBPF Architecture Docs.
+\end{netbox}
+\clearpage

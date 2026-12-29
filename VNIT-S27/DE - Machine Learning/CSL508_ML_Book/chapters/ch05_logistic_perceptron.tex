@@ -1,0 +1,261 @@
+% ==============================================================================
+% Chapter 5: Logistic Regression, Perceptrons, Delta Rule & GLMs
+% ==============================================================================
+\chapter{Logistic Regression, Perceptrons, Delta Rule, and GLMs}
+\label{ch:logistic_perceptron}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modules 3 \& 5 | CO1, CO3, CO4)}
+\textbf{Topics Covered:} Binary Logistic Regression (sigmoid, log-odds, cross-entropy loss, gradient, Newton--Raphson/IRLS); Multiclass Softmax Regression; Rosenblatt Perceptron learning rule and Convergence Theorem; \texttt{XOR} linear separability limit; Delta Rule (\texttt{LMS / Widrow--Hoff}); Generalized Linear Models (GLMs).\\
+\textbf{Learning Outcomes:} Derive the cross-entropy gradient and Hessian, hand-trace Perceptron and Delta updates, explain why \texttt{XOR} fails on a single-layer Perceptron, and connect linear/logistic regression via the exponential family.
+\end{notebox}
+
+\section{Binary Logistic Regression}
+
+Applying linear regression directly to binary classification $y \in \{0, 1\}$ suffers from unbounded predictions ($\hat{y} \notin [0, 1]$) and extreme sensitivity to outlier points far from the boundary. \textbf{Logistic Regression} models the posterior probability $P(y = 1 \mid \vx)$ using the \textbf{logistic sigmoid function} $\sigma(z)$:
+\[
+P(y = 1 \mid \vx; \vw) = \hat{p} = \sigma(\vw^T \tilde{\vx}) = \frac{1}{1 + e^{-\vw^T \tilde{\vx}}}, \qquad
+\sigma'(z) = \sigma(z)\bigl(1 - \sigma(z)\bigr).
+\]
+Rearranging yields the \textbf{log-odds (logit)} linear model:
+\[
+\ln \frac{P(y = 1 \mid \vx)}{P(y = 0 \mid \vx)} = \vw^T \tilde{\vx}.
+\]
+Hence, the decision boundary $P(y=1\mid\vx) = 0.5$ corresponds to the hyperplane $\vw^T \tilde{\vx} = 0$.
+
+\subsection{Maximum Likelihood and Binary Cross-Entropy Loss}
+Assuming $y_i \mid \vx_i \sim \text{Bernoulli}(\hat{p}_i)$, the conditional log-likelihood over $n$ i.i.d.\ samples is:
+\[
+\ell(\vw) = \sum_{i=1}^{n} \Bigl[ y_i \ln \hat{p}_i + (1 - y_i) \ln(1 - \hat{p}_i) \Bigr].
+\]
+Minimizing the negative log-likelihood gives the \textbf{Binary Cross-Entropy (BCE)} loss $J(\vw) = -\ell(\vw)$.
+
+\begin{thmbox}{Gradient and Hessian of Binary Cross-Entropy (IRLS / Newton--Raphson)}
+Differentiating $J(\vw)$ using $\frac{\partial \hat{p}_i}{\partial \vw} = \hat{p}_i(1-\hat{p}_i)\tilde{\vx}_i$:
+\begin{align*}
+\nabla_{\vw} J(\vw) &= -\sum_{i=1}^n \left(\frac{y_i}{\hat{p}_i} - \frac{1-y_i}{1-\hat{p}_i}\right)\hat{p}_i(1-\hat{p}_i)\tilde{\vx}_i
+= \sum_{i=1}^n (\hat{p}_i - y_i)\tilde{\vx}_i = \mX^T (\hat{\mathbf{p}} - \vy).
+\end{align*}
+Notice the remarkable form: identical in structure to linear regression, except $\hat{p}_i = \sigma(\vw^T\tilde{\vx}_i)$. Differentiating once more gives the Hessian:
+\[
+\mathbf{H}(\vw) = \nabla^2_{\vw} J(\vw) = \sum_{i=1}^n \hat{p}_i(1-\hat{p}_i)\tilde{\vx}_i \tilde{\vx}_i^T = \mX^T \mathbf{R} \mX, \qquad \mathbf{R} = \diag\bigl(\hat{p}_i(1-\hat{p}_i)\bigr) \succ \mathbf{0}.
+\]
+Because $\hat{p}_i(1-\hat{p}_i) > 0$, $\mathbf{H}$ is positive semi-definite everywhere, proving $J(\vw)$ is strictly convex (with $L_2$ regularization). Newton--Raphson updates $\vw^{(t+1)} = \vw^{(t)} - \mathbf{H}^{-1}\nabla J(\vw^{(t)})$ yield \textbf{Iteratively Reweighted Least Squares (IRLS)}:
+\[
+\vw^{(t+1)} = (\mX^T \mathbf{R} \mX)^{-1} \mX^T \mathbf{R} \vz, \qquad \vz = \mX\vw^{(t)} - \mathbf{R}^{-1}(\hat{\mathbf{p}} - \vy).
+\]
+\end{thmbox}
+
+\subsection{Multiclass Softmax Regression}
+For $K$ mutually exclusive classes $y \in \{1, \dots, K\}$, we assign parameter vector $\vw_k$ per class and compute normalized probabilities via \textbf{Softmax}:
+\[
+P(y = k \mid \vx) = \frac{\exp(\vw_k^T \tilde{\vx})}{\sum_{j=1}^K \exp(\vw_j^T \tilde{\vx})}, \qquad
+\calL_{\text{CE}} = -\sum_{i=1}^n \sum_{k=1}^K \mathbb{I}[y_i = k] \ln P(y_i = k \mid \vx_i).
+\]
+
+\section{The Perceptron and Linear Threshold Units}
+
+A \textbf{Perceptron} (Rosenblatt, 1958) computes a binary output $o(\vx) \in \{+1, -1\}$ using a sign threshold:
+\[
+o(\vx) = \sign(w_0 + w_1 x_1 + \dots + w_d x_d) = \begin{cases} +1 \& \text{if } \vw^T \tilde{\vx} > 0, \\ -1 \& \text{otherwise.} \end{cases}
+\]
+
+\begin{algobox}{Perceptron Training Rule}
+Initialize $\vw \leftarrow \mathbf{0}$. Repeat until convergence (no misclassifications):\\
+For each training sample $(\vx_i, t_i)$ with target $t_i \in \{+1, -1\}$:
+\[
+o_i = \sign(\vw^T \tilde{\vx}_i), \qquad \vw \leftarrow \vw + \eta (t_i - o_i) \tilde{\vx}_i.
+\]
+Note that when $t_i = o_i$, $\Delta \vw = \mathbf{0}$; when misclassified, $\vw$ shifts directly toward $t_i \tilde{\vx}_i$.
+\end{algobox}
+
+\begin{thmbox}{Perceptron Convergence Theorem (Novikoff, 1962)}
+If the training set $\{(\tilde{\vx}_i, t_i)\}_{i=1}^n$ is \textbf{linearly separable} with margin $\gamma > 0$ (i.e., there exists unit vector $\vw^*$ with $t_i (\vw^*)^T \tilde{\vx}_i \ge \gamma$) and bounded norms $\|\tilde{\vx}_i\|_2 \le R$, then the Perceptron rule makes at most
+\[
+k \le \left(\frac{R}{\gamma}\right)^2
+\]
+mistakes before finding a separating hyperplane.
+\end{thmbox}
+
+\subsection{Representational Power and the XOR Limitation}
+A single Perceptron represents a single linear hyperplane $\vw^T\tilde{\vx} = 0$. It can realize \texttt{AND}, \texttt{OR}, \texttt{NAND}, and \texttt{NOR}, as well as any linearly separable $m$-of-$n$ Boolean function. However, as Minsky and Papert (1969) proved, a single Perceptron \textbf{cannot represent \texttt{XOR}} ($x_1 \oplus x_2$): no straight line separates $(0,0), (1,1)$ (output $0$) from $(0,1), (1,0)$ (output $1$). Solving \texttt{XOR} requires at least one hidden layer (Chapter~\ref{ch:mlp_backprop}).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=1.1]
+    % AND linearly separable
+    \begin{scope}[shift={(0,0)}]
+        \draw[->, gray] (-0.3,0) -- (1.8,0) node[right, black, font=\scriptsize] {$x_1$};
+        \draw[->, gray] (0,-0.3) -- (0,1.8) node[above, black, font=\scriptsize] {$x_2$};
+        \fill[mlAccent] (0,0) circle (3pt) node[below left, font=\scriptsize] {$(0,0):-$};
+        \fill[mlAccent] (1,0) circle (3pt) node[below, font=\scriptsize] {$(1,0):-$};
+        \fill[mlAccent] (0,1) circle (3pt) node[left, font=\scriptsize] {$(0,1):-$};
+        \fill[mlGreen] (1,1) circle (3.5pt) node[above right, font=\scriptsize] {$(1,1):+$};
+        \draw[thick, mlPrimary] (0.3,1.6) -- (1.6,0.3);
+        \node[below, font=\footnotesize\bfseries] at (0.8,-0.55) {\texttt{AND}: Linearly Separable};
+    \end{scope}
+    % XOR non-separable
+    \begin{scope}[shift={(5.5,0)}]
+        \draw[->, gray] (-0.3,0) -- (1.8,0) node[right, black, font=\scriptsize] {$x_1$};
+        \draw[->, gray] (0,-0.3) -- (0,1.8) node[above, black, font=\scriptsize] {$x_2$};
+        \fill[mlAccent] (0,0) circle (3pt) node[below left, font=\scriptsize] {$(0,0):-$};
+        \fill[mlGreen] (1,0) circle (3.5pt) node[below, font=\scriptsize] {$(1,0):+$};
+        \fill[mlGreen] (0,1) circle (3.5pt) node[left, font=\scriptsize] {$(0,1):+$};
+        \fill[mlAccent] (1,1) circle (3pt) node[above right, font=\scriptsize] {$(1,1):-$};
+        \draw[dashed, thick, mlAccent] (-0.1,0.5) -- (1.5,0.5);
+        \node[below, font=\footnotesize\bfseries] at (0.8,-0.55) {\texttt{XOR}: Not Linearly Separable};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Linear Separability of \texttt{AND} vs.\ Non-Separability of \texttt{XOR} in 2D Input Space.}
+\label{fig:and_vs_xor}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.4cm, height=4.8cm,
+    xlabel={Linear Logit $z = \vw^T\tilde{\vx}$},
+    ylabel={Value},
+    xmin=-6, xmax=6, ymin=0, ymax=1.08,
+    legend pos=north west,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlPrimary, ultra thick, smooth, domain=-6:6, samples=60] {1/(1+exp(-x))};
+    \addlegendentry{Sigmoid $\sigma(z) = \frac{1}{1+e^{-z}}$}
+    \addplot[color=mlAccent, ultra thick, dashed, smooth, domain=-6:6, samples=60] {exp(-x)/((1+exp(-x))^2)};
+    \addlegendentry{Derivative $\sigma'(z) = \sigma(z)(1-\sigma(z))$}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Logistic Sigmoid Function and Its Bell-Shaped Derivative (Peaking at $\sigma'(0) = 0.25$).}
+\label{fig:sigmoid_deriv}
+\end{figure}
+
+\section{The Delta Rule (LMS / Widrow--Hoff / ADALINE)}
+
+When data is \textit{not} linearly separable, the Perceptron rule oscillates indefinitely without converging. The \textbf{Delta Rule} replaces the discontinuous step output with an unthresholded linear unit $o(\vx) = \vw^T \tilde{\vx}$ and performs gradient descent on the squared error $E(\vw) = \frac{1}{2}\sum_{i=1}^n (t_i - o_i)^2$:
+\[
+\vw \leftarrow \vw + \eta \sum_{i=1}^{n} (t_i - \vw^T \tilde{\vx}_i) \tilde{\vx}_i \qquad \text{(Batch Delta Rule)},
+\]
+or per sample in stochastic \textbf{LMS (Least Mean Squares)}: $\vw \leftarrow \vw + \eta (t_i - \vw^T \tilde{\vx}_i)\tilde{\vx}_i$. Because $E(\vw)$ is a convex quadratic bowl, the Delta Rule always converges asymptotically to the minimum squared-error hypothesis (for sufficiently small $\eta$) even on non-separable data.
+
+\section{Generalized Linear Models (GLMs)}
+
+Both Linear Regression and Logistic Regression are special cases of \textbf{Generalized Linear Models (GLMs)}, which assume the conditional target distribution $y \mid \vx$ belongs to the \textbf{exponential family}:
+\[
+p(y; \theta) = b(y) \exp\bigl(\theta T(y) - A(\theta)\bigr),
+\]
+where $\theta = \vw^T \tilde{\vx}$ is the natural parameter, $T(y)=y$ is the sufficient statistic, and $A(\theta)$ is the log-partition function satisfying $\E[y] = A'(\theta)$ and $\Var(y) = A''(\theta)$.
+\begin{itemize}
+    \item \textbf{Gaussian ($\sigma^2=1$):} $A(\theta) = \frac{1}{2}\theta^2 \implies \E[y\mid\vx] = \theta = \vw^T \tilde{\vx}$ (Linear Regression).
+    \item \textbf{Bernoulli:} $A(\theta) = \ln(1 + e^\theta) \implies \E[y\mid\vx] = \frac{1}{1 + e^{-\theta}} = \sigma(\vw^T\tilde{\vx})$ (Logistic Regression).
+    \item \textbf{Poisson (Count Data):} $A(\theta) = e^\theta \implies \E[y\mid\vx] = \exp(\vw^T\tilde{\vx})$ (Poisson Regression).
+\end{itemize}
+
+\begin{pyqbox}{VNIT PYQ Corner (2024 Midsem Q3c, 2023 Midsem Q3, 2018 Endsem Q2c)}
+\textbf{PYQ 1 (2024 Midsem Q3c / 2023 Midsem Q3):} \textit{State the key differences between Linear Regression and Logistic Regression.}\\
+\textbf{Solution:} (1) \textbf{Target Type:} Linear predicts continuous $y \in \R$; Logistic predicts discrete probability $P(y=1\mid\vx) \in (0,1)$. (2) \textbf{Activation/Link:} Identity $\vw^T\tilde{\vx}$ vs.\ Sigmoid $\sigma(\vw^T\tilde{\vx})$. (3) \textbf{Loss Function:} Sum of Squared Errors (Gaussian MLE) vs.\ Binary Cross-Entropy (Bernoulli MLE). (4) \textbf{Solution Method:} Closed-form normal equations vs.\ iterative GD / IRLS.\\
+\textbf{PYQ 2 (2018 Endsem Q2c):} \textit{Perceptron A has weights $w_0=1, w_1=2, w_2=1$; Perceptron B has $w_0=0, w_1=2, w_2=1$. Is Perceptron A ``more general than'' Perceptron B? Justify.}\\
+\textbf{Solution:} \textbf{True.} Both share identical slope weights $(w_1, w_2) = (2, 1)$, so $A$ fires whenever $2x_1 + x_2 + 1 > 0$, whereas $B$ fires whenever $2x_1 + x_2 > 0$. Clearly $2x_1 + x_2 > 0 \implies 2x_1 + x_2 + 1 > 0$, so every positive instance of $B$ is also positive for $A$, plus the strip $-1 < 2x_1 + x_2 \le 0$. Thus $A >_g B$.
+\end{pyqbox}
+
+\section{Worked Trace: Logistic Regression Gradient \& Newton--Raphson IRLS}
+
+\begin{exbox}{Hand Calculation: One Newton--Raphson (IRLS) Step for Logistic Regression}
+Fit $P(y=1\mid x) = \sigma(w_0 + w_1 x)$ to three 1D samples: $(x_1=-1, y_1=0)$, $(x_2=0, y_2=0)$, $(x_3=1, y_3=1)$, starting from $\vw^{(0)} = [0, 0]^T$.
+Design matrix $\mX = \begin{bmatrix} 1 \& -1 \\ 1 \& 0 \\ 1 \& 1 \end{bmatrix}$.
+\begin{enumerate}
+    \item \textbf{Initial Probabilities:} Since $\vw^{(0)} = \mathbf{0}$, $\hat{p}_i = \sigma(0) = 0.5$ for all $i=1,2,3$.
+    \item \textbf{Gradient:} $\mathbf{g} = \mX^T(\hat{\mathbf{p}} - \vy) = \begin{bmatrix} 1 \& 1 \& 1 \\ -1 \& 0 \& 1 \end{bmatrix} \begin{bmatrix} 0.5 \\ 0.5 \\ -0.5 \end{bmatrix} = \begin{bmatrix} 0.5 \\ -1.0 \end{bmatrix}$.
+    \item \textbf{Hessian:} $r_i = \hat{p}_i(1-\hat{p}_i) = 0.25$ for all $i$, so $\mathbf{R} = 0.25 \mathbf{I}_3$:
+    \[
+    \mathbf{H} = \mX^T \mathbf{R} \mX = 0.25 \begin{bmatrix} 3 \& 0 \\ 0 \& 2 \end{bmatrix} = \begin{bmatrix} 0.75 \& 0 \\ 0 \& 0.50 \end{bmatrix} \implies \mathbf{H}^{-1} = \begin{bmatrix} 4/3 \& 0 \\ 0 \& 2 \end{bmatrix}.
+    \]
+    \item \textbf{Newton Update:}
+    \[
+    \vw^{(1)} = \vw^{(0)} - \mathbf{H}^{-1}\mathbf{g} = \begin{bmatrix} 0 \\ 0 \end{bmatrix} - \begin{bmatrix} 4/3 \& 0 \\ 0 \& 2 \end{bmatrix}\begin{bmatrix} 0.5 \\ -1.0 \end{bmatrix} = \begin{bmatrix} \mathbf{-0.667} \\ \mathbf{+2.000} \end{bmatrix}.
+    \]
+\end{enumerate}
+In just one step, predicted probabilities jump from $0.50$ to $\hat{p}_1 = \sigma(-2.667) = 0.065$, $\hat{p}_2 = \sigma(-0.667) = 0.339$, and $\hat{p}_3 = \sigma(+1.333) = 0.791$, slashing BCE loss from $2.079$ to $0.715$!
+\end{exbox}
+
+\subsection{Perceptron vs.\ Delta Rule vs.\ Logistic Regression}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} p{2.8cm} p{3.2cm} X}
+\toprule
+Model & Output Function & Loss Minimized & Behavior on Non-Separable Data \\
+\midrule
+Perceptron & $\sign(\vw^T\tilde{\vx})$ & Mistake-driven (0--1 proxy) & Oscillates indefinitely; never converges unless data is separable. \\
+Delta Rule (LMS) & $\vw^T\tilde{\vx}$ & $\frac{1}{2}\sum (t_i - \vw^T\tilde{\vx}_i)^2$ & Converges smoothly to unique least-squares minimum. \\
+Logistic Regression & $\sigma(\vw^T\tilde{\vx})$ & Binary Cross-Entropy & Converges (with $L_2$) to calibrated maximum-likelihood probabilities. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Single-Layer Linear Threshold and Probabilistic Units.}
+\label{tab:perc_delta_lr}
+\end{table}
+
+\section{Python Implementation: Perceptron \& Logistic IRLS}
+
+\begin{lstlisting}[caption={Chapter 5: Perceptron Rule and Newton-Raphson Logistic Regression}]
+import numpy as np
+
+# 1. Perceptron on Logical OR
+X_or = np.array([[1,0,0], [1,0,1], [1,1,0], [1,1,1]], dtype=float)
+y_or = np.array([-1, 1, 1, 1])
+w_p = np.zeros(3)
+for _ in range(10):
+    for xi, ti in zip(X_or, y_or):
+        oi = 1 if (w_p @ xi) > 0 else -1
+        w_p += 0.5 * (ti - oi) * xi
+
+# 2. Logistic Regression via IRLS (Newton-Raphson)
+X_lr = np.array([[1,-1], [1,0], [1,1]], dtype=float)
+y_lr = np.array([0.0, 0.0, 1.0])
+w_lr = np.zeros(2)
+for _ in range(5):
+    p = 1 / (1 + np.exp(-X_lr @ w_lr))
+    R = np.diag(p * (1 - p) + 1e-8)
+    H = X_lr.T @ R @ X_lr
+    g = X_lr.T @ (p - y_lr)
+    w_lr -= np.linalg.solve(H, g)
+print("Perceptron OR:", w_p, "Logistic IRLS:", np.round(w_lr, 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 5 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Logistic Regression minimizes Binary Cross-Entropy (strictly convex, gradient $\mX^T(\hat{\mathbf{p}}-\vy)$), NOT squared error on $\sigma(z)$ (non-convex).
+    \item \textbf{Perceptron Convergence Theorem:} Guaranteed finite convergence $\le (R/\gamma)^2$ mistakes on linearly separable data; diverges/oscillates on non-separable tasks like \texttt{XOR}.
+    \item \textbf{Delta Rule (LMS)} replaces step thresholding with linear output $\vw^T\tilde{\vx}$, converging asymptotically even on non-separable datasets.
+    \item Both Linear and Logistic Regression are canonical Generalized Linear Models derived from Gaussian and Bernoulli exponential families.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Separability, Calibration, and Numerical Stability}
+
+\begin{enumerate}
+    \item \textbf{Log-Sum-Exp Trick in Softmax:} Evaluating $\frac{e^{z_k}}{\sum_j e^{z_j}}$ naively overflows IEEE float64 whenever $z_k > 709$. Subtracting $M = \max_j z_j$ from every logit leaves Softmax mathematically invariant while guaranteeing every exponent $\le 1$:
+    \[
+    \softmax(\vz)_k = \frac{e^{z_k - M}}{\sum_{j=1}^K e^{z_j - M}}.
+    \]
+    \item \textbf{Decision Threshold Tuning Beyond $0.5$:} Logistic Regression outputs calibrated probabilities $\hat{p} = P(y=1\mid\vx)$, separating modeling from decision theory! Under asymmetric misclassification costs (e.g., missing cancer costs $10\times$ a false alarm), predict $1$ whenever $\hat{p} \ge \frac{C_{FP}}{C_{FP} + C_{FN}}$ rather than blindly using $0.5$.
+    \item \textbf{Voted / Averaged Perceptron:} On noisy near-separable data, standard Perceptron weights fluctuate wildly on the last few samples. Freund \& Schapire's \textbf{Averaged Perceptron} returns $\bar{\vw} = \frac{1}{T}\sum_{t=1}^T \vw^{(t)}$, stabilizing generalization dramatically to match linear SVM performance.
+    \item \textbf{Why Logistic Regression Fails on Separable Outliers Less Than OLS:} In OLS classification, a confident positive point at $x = +100$ incurs huge squared error if $w x > 1$, pulling the boundary away from the margin! In Logistic Regression, $\sigma(100) \approx 1 \implies (\hat{p}_i - y_i) \approx 0$, so far correctly classified points exert near-zero gradient pull.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{5.\arabic*}]
+    \item Starting from $\vw = [0, 0, 0]^T$ and $\eta = 0.5$, hand-trace two epochs of the Perceptron rule on logical \texttt{OR} with inputs $(x_1, x_2) \in \{0,1\}^2$ and labels $t \in \{-1, +1\}$.
+    \item Prove that $\sigma(-z) = 1 - \sigma(z)$ and $\frac{d}{dz}\sigma(z) = \sigma(z)(1-\sigma(z))$.
+    \item Explain why minimizing squared error $(y_i - \sigma(\vw^T\tilde{\vx}_i))^2$ in logistic regression produces a \textit{non-convex} objective, whereas Binary Cross-Entropy is convex.
+    \item Derive the gradient of Multiclass Softmax Cross-Entropy with respect to class logit vector $\vw_k$.
+    \item Verify that the Exponential distribution $p(y; \lambda) = \lambda e^{-\lambda y}$ ($y \ge 0$) belongs to the exponential family and find its canonical link function.
+    \item Explain why unregularized Logistic Regression diverges ($\|\vw\| \to \infty$) on linearly separable data and how $L_2$ regularization prevents weight blow-up.
+    \item Perform one batch Delta Rule update ($\eta = 0.1$) from $\vw = [0, 0]^T$ for points $(x=1, t=1)$ and $(x=2, t=3)$ using $o = w_0 + w_1 x$.
+\end{enumerate}

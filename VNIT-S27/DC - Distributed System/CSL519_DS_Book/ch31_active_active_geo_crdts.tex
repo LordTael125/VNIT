@@ -1,0 +1,196 @@
+% ==============================================================================
+% CHAPTER 31: MULTI-REGION ACTIVE-ACTIVE GEO-REPLICATION & LOCAL-FIRST CRDTs
+% ==============================================================================
+\chapter{Active-Active Geo-Replication, Causal+ Consistency \& Local-First CRDTs}
+\label{ch:geo_crdts}
+
+Global applications serving users across Mumbai, Frankfurt, Virginia, and Tokyo cannot afford $150\text{--}250\text{ ms}$ cross-ocean consensus round-trips on every user click. \textbf{Active-Active Geo-Replication} lets every regional datacenter accept local reads and writes at sub-$5\text{ ms}$ datacenter latency, trading strict cross-region linearizability for \textbf{Causal+ Consistency} and deterministic conflict resolution --- principles that also power \textbf{Local-First} collaborative software such as \texttt{Automerge} and \texttt{Yjs}.
+
+% ==============================================================================
+\section{Geo-Replication Physics, PACELC \& Causal+ Consistency (ALPS)}
+\label{sec:geo_alps_causalplus}
+% ==============================================================================
+
+By the \textbf{PACELC} theorem (Chapter~\ref{ch:cap_consistency}), a geo-replicated store must choose between strong cross-region latency ($L$) and local availability ($A$) even when no partition exists. Speed-of-light propagation in optical fiber ($c_{\text{fiber}} \approx 200\text{ km/ms}$) imposes hard lower bounds: a New York--London--Tokyo Paxos quorum requires $>120\text{ ms}$ per write.
+
+Lloyd et al.\ (SOSP 2011) proved that \textbf{Causal+ Consistency} is the \textit{strongest} consistency model achievable while simultaneously satisfying all four \textbf{ALPS} properties:
+\begin{definition}[ALPS Properties \& Causal+ Consistency]
+An \textbf{ALPS} geo-replicated store simultaneously guarantees:
+\begin{enumerate}
+    \item \textbf{Availability (A):} Every local datacenter responds to reads and writes without blocking on remote datacenters.
+    \item \textbf{Low Latency (L):} Local operations complete within local datacenter RTT ($<2\text{ ms}$).
+    \item \textbf{Partition Tolerance (P):} Regions continue operating even when WAN submarine cables sever.
+    \item \textbf{High Scalability (S):} Throughput scales linearly by adding shards inside each region.
+\end{enumerate}
+\textbf{Causal+ Consistency} combines \textbf{Causal Consistency} (if $a \to b$, every replica observes $a$ before $b$) with \textbf{Convergent Conflict Handling} (concurrent conflicting writes $a \parallel b$ are merged identically by an associative, commutative, idempotent function at every datacenter so replicas never diverge forever!).
+\end{definition}
+
+\begin{corebox}{Why Eventual Consistency Breaks User Semantics Without Causality}
+Suppose Alice uploads a photo $P$ in US-East (\texttt{Put(photo, bytes)}), then updates her album index (\texttt{Put(album, [photo\_id])}), and Bob in EU-West reads the album and fetches \texttt{photo\_id}. Under plain Eventual Consistency (e.g.\ uncoordinated async replication), \texttt{album} can replicate faster than \texttt{photo}, causing Bob to see a broken 404 image! Similarly, if Alice posts ``Lost my keys'' ($m_1$) and later ``Found them!'' ($m_2$), an observer seeing $m_2$ before $m_1$ misreads reality. \textbf{Causal+ Consistency forbids all such causal inversions} across shards and regions!
+\end{corebox}
+
+% ==============================================================================
+\section{COPS \& Eiger: Cross-Shard Causal Dependency Tracking}
+\label{sec:cops_eiger}
+% ==============================================================================
+
+Tracking a global $N$-node vector clock for billions of keys across thousands of shard servers explodes metadata overhead. \textbf{COPS (Clusters of Order-Preserving Servers)} and its successor \textbf{Eiger} (NSDI 2013) enforce Causal+ Consistency across arbitrary keys partitioned across $M$ shards inside each datacenter using explicit \textbf{nearest-dependency metadata}:
+
+\begin{algobox}{COPS Nearest-Dependency Check Protocol (\texttt{COPS-GT})}
+Every client library maintains a compact local causal context $\mathcal{C}_{\text{ctx}}$ of recent \texttt{(key, version)} pairs touched in the session:
+\begin{enumerate}
+    \item \textbf{Local Read / Write:} Client reads $(k_1, v_1)$ in DC-1 $\implies$ appends $(k_1, v_1)$ to $\mathcal{C}_{\text{ctx}}$. When writing $(k_2, v_2)$ to shard $S_2$, client sends \texttt{put\_after($k_2, v_2, \text{deps}=\mathcal{C}_{\text{ctx}}$)}.
+    \item \textbf{Minimum Nearest Dependencies:} To prevent $\mathcal{C}_{\text{ctx}}$ from growing infinitely, COPS exploits transitivity ($a \to b \land b \to c \implies a \to c$): once $k_2$ depends on $k_1$, future writes replace $k_1$ with $k_2$ as the minimal frontier!
+    \item \textbf{Asynchronous WAN Replication + \texttt{dep\_check}:} DC-1 streams $(k_2, v_2, \text{deps})$ asynchronously to DC-2's shard $S_2$. Crucially, DC-2 \textbf{buffers} $(k_2, v_2)$ in a holdback queue and sends lightweight \texttt{dep\_check(k\_1, v\_1)} RPCs to DC-2's local shard $S_1$. Only after every dependency $(k_i, v_i) \in \text{deps}$ is locally committed in DC-2 does $S_2$ expose $(k_2, v_2)$ to DC-2 readers!
+\end{enumerate}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=3.1cm] (dc1s1) at (0, 2.2) {\textbf{DC-1 Shard $S_1$}\\Commits $(k_1=\text{Photo}, v_1)$};
+    \node[blkblue, text width=3.1cm] (dc1s2) at (0, 0.3) {\textbf{DC-1 Shard $S_2$}\\Commits $(k_2=\text{Album}, v_2)$\\$\text{deps}=\{(k_1,v_1)\}$};
+
+    \node[blkamber, text width=3.3cm] (dc2s2) at (6.0, 0.3) {\textbf{DC-2 Shard $S_2$}\\Receives $(k_2, v_2)$ early!\\\textbf{Buffers} pending \texttt{dep\_check}};
+    \node[blkgreen, text width=3.3cm] (dc2s1) at (6.0, 2.2) {\textbf{DC-2 Shard $S_1$}\\Receives $(k_1, v_1)$ late;\\ACKs \texttt{dep\_check} to $S_2$};
+
+    \node[blkpurple, text width=2.8cm] (bob) at (10.5, 1.25) {\textbf{Client in DC-2}\\Reads $k_2$ ONLY after $k_1$ is visible!};
+
+    \draw[arr, dsSecondary] (dc1s1.south) -- node[left, font=\scriptsize]{Client ctx} (dc1s2.north);
+    \draw[darr, dsAmber] (dc1s2.east) -- node[below, font=\scriptsize]{Fast WAN link} (dc2s2.west);
+    \draw[darr, dsPrimary] (dc1s1.east) -- node[above, font=\scriptsize]{Slow WAN link} (dc2s1.west);
+    \draw[arr, dsGreen, thick] (dc2s1.south) -- node[right, font=\scriptsize]{\texttt{dep\_check} OK} (dc2s2.north);
+    \draw[arr, dsPurple] (dc2s2.east) -- (bob.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{COPS Asynchronous WAN Replication with Local \texttt{dep\_check} Barrier Preventing Cross-Shard Causal Inversions.}
+\end{figure}
+
+\subsection{COPS-GT Read-Only Transactions vs.\ Eiger Write-Only Transactions}
+If Bob reads \texttt{album} ($v_2$) and then reads \texttt{photo} ($v_3$ overwritten concurrently), Bob observes a non-atomic slice across keys! \textbf{COPS-GT} adds a lock-free two-round \textbf{Get-Transaction}: Round 1 reads all keys in the snapshot along with their dependency sets; Round 2 fetches any missed earlier dependency versions bounded by Lamport time so the entire multi-key read reflects a consistent causal cut!
+\textbf{Eiger} extends COPS to column-family data models and adds \textbf{Lock-Free Write-Only Transactions (\texttt{WOTX})}: every write in a multi-key batch carries the coordinator's logical timestamp and links all sibling writes via a shared transaction ID so remote datacenters atomically expose all or none of the batch once every write and its causal dependencies arrive!
+
+\begin{examplebox}{Trace: COPS \texttt{dep\_check} Stall vs.\ Read-Only Snapshot Consistency}
+Suppose Alice in Mumbai (DC-1) performs:
+\begin{enumerate}
+    \item $W(\texttt{ACL}, \text{"Alice-Only"}) \to v=(10, \text{DC1})$ on Shard 1, then $W(\texttt{Secret}, \text{"Salary=\$90k"}) \to v=(11, \text{DC1})$ on Shard 2 with $\text{deps}=\{(\texttt{ACL}, (10,\text{DC1}))\}$.
+    \item Suppose WAN packet for \texttt{Secret} arrives at Frankfurt (DC-2) at $t=80\text{ ms}$, while \texttt{ACL} is delayed on another TCP flow until $t=140\text{ ms}$.
+    \item At $t=90\text{ ms}$, Mallory in Frankfurt queries \texttt{Secret}. Because Shard 2 in DC-2 has NOT received \texttt{dep\_check OK} for $(\texttt{ACL}, (10, \text{DC1}))$ from Shard 1, Shard 2 \textbf{withholds $(11, \text{DC1})$} and returns the previous safe version! Without COPS, Mallory could read Alice's secret under an old public ACL!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Hybrid Conflict Resolution, HLC-LWW \& Causal Stability GC}
+\label{sec:hybrid_conflict_gc}
+% ==============================================================================
+
+When two regions modify the exact same key concurrently ($w_1 \parallel w_2$), Causal+ consistency requires deterministic convergence across all replicas:
+\begin{itemize}
+    \item \textbf{HLC-LWW (Last-Writer-Wins via Hybrid Logical Clocks):} Resolves concurrent scalar writes deterministically using total order $(l_i, c_i, \text{dc\_id})$. Crucially, unlike raw NTP wall-clock LWW (which suffers lost updates from lagging clocks), HLC preserves causal ordering ($a \to b \implies \text{HLC}(a) < \text{HLC}(b)$), guaranteeing a newer causal overwrite \textit{always} beats its ancestor!
+    \item \textbf{Semantic CRDT Registers \& Multi-Value Maps (Riak / Dynamo):} Rather than dropping one concurrent edit via LWW, active-active systems embed \textbf{Observed-Remove Maps (OR-Map)} and \textbf{LWW-Element-Sets} per JSON path, or return sibling values tagged with Dotted Version Vectors (DVV) for domain-specific reconciliation (e.g.\ merging shopping carts or flight seat reservations).
+    \item \textbf{Causal Stability \& Tombstone Garbage Collection:} Deleted keys in active-active CRDTs leave behind \textbf{Tombstones} so delayed replication packets from partitioned datacenters do not resurrect deleted records. A tombstone created at vector/HLC timestamp $t$ becomes \textbf{Causally Stable} --- safe to purge permanently --- once every datacenter $j$ acknowledges via periodic heartbeats that its minimum applied watermark exceeds $t$ ($\min_j \text{Watermark}_j > t$).
+\end{itemize}
+
+\begin{faultbox}{Silent Data Loss Under Naive LWW vs.\ Concurrent Deletes}
+In multi-region \texttt{LWW-Element-Set} deployments without Causal Stability tracking, if Region A adds item $x$ at $t = 100$ and Region B concurrently removes $x$ at $t = 101$ while partitioned, \texttt{remove-wins} or \texttt{LWW} discards $x$ silently when the partition heals. If applications require \textbf{Add-Wins} intent (e.g.\ collaborative tags or shopping carts), engineers must use an \textbf{OR-Set} with unique causal dots rather than scalar LWW timestamps!
+\end{faultbox}
+
+% ==============================================================================
+\section{Local-First Software: Automerge \& Yjs CRDT Internals}
+\label{sec:automerge_yjs}
+% ==============================================================================
+
+Modern collaborative editors (Figma, Linear, Notion-style offline apps) extend active-active geo-replication directly onto user devices (\textbf{Local-First Architecture}): every client holds a complete replica in browser IndexedDB/SQLite, edits at $0\text{ ms}$ local latency offline, and merges via peer-to-peer WebSockets or sync servers.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} p{2.8cm} p{3.1cm} X}
+\toprule
+System / Protocol & Core Algorithm & Conflict Interleaving Fix & Memory \& Sync Optimization \\
+\midrule
+COPS / Eiger & Causal+ Key-Shard & LWW / App Convergent Merge & Transitive nearest-dep pruning; lock-free ROTX/WOTX \\
+\textbf{Yjs (YATA)} & Linked-list Block CRDT & \texttt{originLeft} + \texttt{originRight} bounding rules & \textbf{Run-Length Block Coalescing}: contiguous typed chars share 1 struct! \\
+\textbf{Automerge 2.0} & Columnar OpSet (RGA + Map) & Lamport $(t, \text{actorID})$ RGA ordering & \textbf{Columnar RLE + Bloom Sync}: compresses 1M edits from 100\,MB to $\sim 1\text{ MB}$! \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Geo-Replicated Causal+ Stores (COPS/Eiger) and Local-First CRDT Engines (Yjs, Automerge).}
+\end{table}
+
+\subsection{Why Naive RGA Suffers Character Interleaving \& How Yjs YATA Fixes It}
+Suppose two users concurrently type multi-character words at the same cursor position after \texttt{"Hello "}: User 1 types \texttt{"CAT"} and User 2 types \texttt{"DOG"}.
+\begin{itemize}
+    \item If each character only tracks its immediate left predecessor and ties break randomly per keystroke or by clock drift, characters can interleave into unreadable garbage like \texttt{"CDATG O"}!
+    \item \textbf{Yjs (YATA --- Yet Another Transformation Approach):} Each inserted item records \textbf{both} \texttt{originLeft} (the element immediately left at insertion time) and \texttt{originRight} (the element immediately right at insertion time). When two concurrent inserts $a$ and $b$ conflict in the same gap, YATA enforces a strict non-crossing invariant: items inserted with the same \texttt{originLeft} are ordered deterministically by \texttt{clientID} (while grouping contiguous runs from the same user cleanly), guaranteeing \texttt{"CATDOG"} or \texttt{"DOGCAT"} --- \textbf{zero character interleaving}!
+    \item \textbf{Item Coalescing:} To prevent storing $100{,}000$ JSON objects for a $100\text{ KB}$ essay, Yjs merges sequential characters typed by the same client into a single \texttt{Item(id=(client, clock), len=42, content="...")}, splitting the block lazily only if another peer inserts into the middle!
+\end{itemize}
+
+\subsection{Automerge Columnar OpSet \& Logarithmic Sync Protocol}
+\textbf{Automerge} models the entire document as a sequence of granular CRDT operations (\texttt{OpSet}) indexed by Lamport pairs \texttt{(counter, actorId)}. Storing raw JSON metadata per character originally caused $100\times$ RAM bloat; Automerge 2.0 eliminates this by encoding the \texttt{OpSet} as a \textbf{columnar binary format} (separate Run-Length Encoded arrays for actors, counters, parent IDs, and UTF-8 text payloads) plus a \textbf{Sync Protocol} exchanging compact Bloom filters / Merkle hashes of change-DAG heads so two clients reconnecting after days offline reconcile $10{,}000$ edits in $1\text{--}2$ RTTs!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.9cm]
+    \node[blkblue, text width=2.8cm] (base) at (0, 1.3) {\textbf{Anchor \texttt{Hello\_}}};
+    \node[blkgreen, text width=3.1cm] (u1) at (4.2, 2.2) {\textbf{User 1 ($C_1$)} inserts \texttt{"CAT"}\\$\text{origL}=\text{`\_'},\;\text{origR}=\text{END}$};
+    \node[blkamber, text width=3.1cm] (u2) at (4.2, 0.4) {\textbf{User 2 ($C_2$)} inserts \texttt{"DOG"}\\$\text{origL}=\text{`\_'},\;\text{origR}=\text{END}$};
+    \node[blkpurple, text width=3.6cm] (res) at (9.1, 1.3) {\textbf{YATA Deterministic Merge:}\\\texttt{"Hello\_CATDOG"}\\(Grouped by block, zero interleaving!)};
+    \draw[arr, dsGreen] (base.north east) -- (u1.west);
+    \draw[arr, dsAmber] (base.south east) -- (u2.west);
+    \draw[arr, dsPurple] (u1.east) -- (res.north west);
+    \draw[arr, dsPurple] (u2.east) -- (res.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Yjs YATA Conflict Resolution Using \texttt{(originLeft, originRight)} Non-Crossing Bounds and Block Coalescing.}
+\end{figure}
+
+% ==============================================================================
+\section{Session Guarantees, Sticky Routing \& Automerge Sync Trace}
+\label{sec:session_guarantees_automerge}
+% ==============================================================================
+
+Even under Causal+ Consistency, a mobile client switching cell towers between Mumbai and Singapore can hit a slightly stale regional replica unless the client preserves \textbf{Session Guarantees} (Terry et al., PDIS 1994):
+\begin{itemize}
+    \item \textbf{Read-Your-Writes (RYW):} Any read following a client's own write returns a state at least as recent as that write.
+    \item \textbf{Monotonic Reads (MR):} Once a client observes version $v_k$, subsequent reads never regress to $v_{j < k}$ (preventing ``time-travel'' UI glitches!).
+    \item \textbf{Monotonic Writes \& Writes-Follow-Reads:} Writes by the same session apply in order globally, and writes triggered after reading $v_k$ causally follow $v_k$ everywhere.
+\end{itemize}
+Active-active routers enforce all four guarantees in $O(1)$ without global locks by embedding a compact \textbf{Session Version Vector} inside an HTTP cookie or JWT: if the target datacenter's local watermark lags behind the cookie, the proxy either waits $\sim 20\text{ ms}$ for replication catch-up or routes to the home region!
+
+\begin{examplebox}{Automerge Binary Columnar Compression vs.\ Naive JSON OpLog}
+Consider a collaborative engineering spec receiving $50{,}000$ character edits across $8$ engineers:
+\begin{itemize}
+    \item \textbf{Naive JSON Per-Op Array:} Each character stores \texttt{\{"actor":"...", "ctr":142, "op":"ins", "val":"a", "pred":"..."\}} $\approx 160\text{ B/op} \implies \mathbf{8.0\text{ MB}}$ uncompressed on wire!
+    \item \textbf{Automerge Columnar RLE:} Groups actor UUIDs into a dictionary table, encodes sequential counters via delta-RLE ($+1$ runs compress to $2$ bytes for $1{,}000$ chars!), packs UTF-8 bytes contiguously, and exchanges Bloom/Merkle head diffs --- shrinking the full $50{,}000$-edit history to \textbf{$\sim 95\text{ KB}$} ($84\times$ smaller)!
+\end{itemize}
+\end{examplebox}
+
+\begin{algobox}{COPS-GT Two-Round Lock-Free Read-Only Transaction (\texttt{ROTX})}
+Suppose a client reads keys $\{k_A, k_B\}$ spanning two shards inside DC-2 while concurrent writes stream from DC-1:
+\begin{enumerate}
+    \item \textbf{Round 1 (Read Latest + Dependencies):} Client queries $k_A$ and $k_B$ in parallel, receiving $(v_A, \text{deps}_A, t_A)$ and $(v_B, \text{deps}_B, t_B)$.
+    \item \textbf{Round 2 (Consistent Cut Adjustment):} Suppose $v_B$'s dependency list requires $(k_A, v_A^{\text{newer}})$ where $t_A^{\text{newer}} > t_A$ (meaning Round 1 observed $k_A$ before $k_B$'s causal ancestor!). The client issues a bounded second read for $k_A$ at timestamp $\ge t_A^{\text{newer}}$ (or reads the earlier snapshot version $\le t_{\text{cut}}$), guaranteeing every returned key belongs to a single consistent causal snapshot with \textbf{zero distributed locks}!
+\end{enumerate}
+\end{algobox}
+
+\begin{theorem}[Yjs YATA Strong Eventual Consistency \& Non-Interleaving]
+Under arbitrary concurrent insertions, two peers executing Yjs YATA with identical sets of operations converge to the exact same character sequence without interleaving contiguous same-user runs, because ordering depends solely on immutable \texttt{(originLeft, originRight, clientID, clock)} invariants forming a strict total order.
+\end{theorem}
+\begin{proof}
+Suppose concurrent items $o_1, o_2$ fall inside the same interval $(L, R)$ between already-present endpoints. Either their bounding intervals are nested/disjoint (preserving each block's internal contiguous sequence), or they share identical $L$: YATA deterministic tie-breaking by \texttt{clientID} places all contiguous characters from the winning block strictly before the losing block, preventing character-by-character interleaving while guaranteeing commutativity across arbitrary delivery orders.
+\end{proof}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Prove why no geo-replicated system can satisfy \textbf{ALPS} (Availability, Low Latency, Partition Tolerance, Scalability) while guaranteeing Linearizability or Sequential Consistency across regions.
+    \item In COPS, suppose Client $A$ writes $k_1 \to v_1$, reads $k_2 \to v_2$, and then writes $k_3 \to v_3$. Using transitive dependency pruning, which dependency pair(s) MUST be attached to $k_3$ if $k_2$ already depended on $k_1$? What if $k_2$ was independent of $k_1$?
+    \item Why can an Active-Active store using raw NTP Last-Writer-Wins silently drop an update even when $w_1 \to w_2$ causally, and how does \textbf{HLC-LWW} prevent causal inversions while still needing \textbf{OR-Sets} for concurrent \texttt{add/remove} intent?
+    \item Explain how Yjs avoids storing $50{,}000$ separate CRDT metadata structs for a $50{,}000$-character document and how it splits a coalesced block when a remote user inserts into offset $17$.
+\end{enumerate}

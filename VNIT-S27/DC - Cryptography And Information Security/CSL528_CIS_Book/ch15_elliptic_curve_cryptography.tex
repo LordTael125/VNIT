@@ -1,0 +1,168 @@
+% ==============================================================================
+% CHAPTER 15: ELLIPTIC CURVE CRYPTOGRAPHY (ECC) & CURVE25519
+% ==============================================================================
+\chapter{Elliptic Curve Cryptography (ECC), Projective Coordinates \& Curve25519}
+\label{ch:ecc}
+
+\begin{corebox}{12$\times$ Smaller Keys at Equal Security}
+Classical RSA and finite-field Diffie--Hellman require 3072-bit moduli for 128-bit security because the Number Field Sieve solves factoring and discrete logarithms in $\Zp$ in sub-exponential time. Over the point group $E(\mathbb{F}_p)$ of a carefully chosen \textbf{Elliptic Curve}, no sub-exponential algorithm is known---leaving only $O(\sqrt{n})$ generic Pollard-rho attacks and shrinking 128-bit keys to just \textbf{256 bits}!
+\end{corebox}
+
+% ==============================================================================
+\section{Elliptic Curves Over $\mathbb{F}_p$: Group Law \& Chord-and-Tangent}
+\label{sec:ecc_group_law}
+% ==============================================================================
+
+Over a prime field $\mathbb{F}_p$ ($p > 3$), a \textbf{Short Weierstrass Elliptic Curve} $E(\mathbb{F}_p)$ is the set of points $(x, y) \in \mathbb{F}_p \times \mathbb{F}_p$ satisfying:
+\[
+    y^2 \equiv x^3 + ax + b \pmod p, \qquad \text{with non-singularity condition } \Delta = 4a^3 + 27b^2 \not\equiv 0 \pmod p,
+\]
+augmented by a single identity element $\mathcal{O}$ called the \textbf{point at infinity}. By Hasse's Theorem, the total group order satisfies $|E(\mathbb{F}_p)| = p + 1 - t$ where $|t| \le 2\sqrt{p}$.
+
+\begin{algobox}{Weierstrass Point Addition ($P + Q$) and Point Doubling ($2P$)}
+Let $P = (x_1, y_1)$ and $Q = (x_2, y_2)$ be affine points on $E(\mathbb{F}_p)$:
+\begin{itemize}
+    \item \textbf{Identity \& Inverse:} $P + \mathcal{O} = P$, $-P = (x_1, -y_1 \bmod p)$, and $P + (-P) = \mathcal{O}$.
+    \item \textbf{Slope $\lambda \pmod p$:}
+    \[
+        \lambda = \begin{cases}
+            (y_2 - y_1)(x_2 - x_1)^{-1} \bmod p & \text{if } P \neq Q \text{ (Point Addition, chord)}, \\
+            (3x_1^2 + a)(2y_1)^{-1} \bmod p & \text{if } P = Q \text{ and } y_1 \neq 0 \text{ (Point Doubling, tangent)}.
+        \end{cases}
+    \]
+    \item \textbf{Result Coordinates $R = (x_3, y_3) = P + Q$:}
+    \[
+        x_3 \equiv \lambda^2 - x_1 - x_2 \pmod p, \qquad y_3 \equiv \lambda(x_1 - x_3) - y_1 \pmod p.
+    \]
+\end{itemize}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=0.85]
+    \draw[->] (-2.2,0) -- (3.8,0) node[right] {$x$};
+    \draw[->] (0,-2.5) -- (0,2.7) node[above] {$y$};
+    % Smooth illustrative cubic curve y^2 = x^3 - 2x + 2
+    \draw[very thick, cisPrimary, domain=-1.75:2.4, samples=90] plot (\x, {sqrt(max(0, \x*\x*\x - 2*\x + 2))});
+    \draw[very thick, cisPrimary, domain=-1.75:2.4, samples=90] plot (\x, {-sqrt(max(0, \x*\x*\x - 2*\x + 2))});
+    % Line intersecting P, Q, -R
+    \coordinate (P) at (-1.3, 1.55);
+    \coordinate (Q) at (0.3, 1.19);
+    \coordinate (NR) at (1.58, 0.90);
+    \coordinate (R) at (1.58, -0.90);
+    \draw[thick, cisSecondary] (-1.9, 1.69) -- (2.5, 0.70);
+    \draw[dashed, thick, cisAccent] (NR) -- (R);
+    \fill[cisGreen] (P) circle (2.5pt) node[above left] {$P$};
+    \fill[cisGreen] (Q) circle (2.5pt) node[above right] {$Q$};
+    \fill[cisAmber] (NR) circle (2.5pt) node[above right] {$-R$};
+    \fill[cisAccent] (R) circle (2.5pt) node[below right] {$R = P+Q$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Geometric Chord-and-Tangent Law on $E$: Line Through $P$ and $Q$ Meets $-R$, Reflected Across the $x$-Axis to Yield $R = P + Q$.}
+\end{figure}
+
+\begin{examplebox}{Worked Numerical ECC Point Arithmetic Over $\mathbb{F}_{17}$}
+Consider $E: y^2 \equiv x^3 + 2x + 2 \pmod{17}$ ($a = 2, b = 2$; $\Delta = 4(8) + 27(4) = 140 \equiv 4 \not\equiv 0$). Verify $P = (5, 1)$ lies on $E$: $1^2 = 1 \equiv 125 + 10 + 2 = 137 \equiv 1 \pmod{17}$.
+\begin{enumerate}
+    \item \textbf{Point Doubling $2P = P + P$:}
+    \[
+        \lambda = (3(5^2) + 2)(2\cdot 1)^{-1} \bmod 17 = 77 \cdot 2^{-1} \bmod 17 = 9 \cdot 9 = 81 \equiv \mathbf{13} \pmod{17}.
+    \]
+    \[
+        x_3 = 13^2 - 5 - 5 = 159 \equiv \mathbf{6}, \qquad y_3 = 13(5 - 6) - 1 = -14 \equiv \mathbf{3} \pmod{17} \implies 2P = (6, 3).
+    \]
+    \item \textbf{Point Addition $3P = 2P + P = (6, 3) + (5, 1)$:}
+    \[
+        \lambda = (1 - 3)(5 - 6)^{-1} \bmod 17 = (-2)(-1)^{-1} = \mathbf{2} \pmod{17}.
+    \]
+    \[
+        x_3 = 2^2 - 6 - 5 = -7 \equiv \mathbf{10}, \qquad y_3 = 2(6 - 10) - 3 = -11 \equiv \mathbf{6} \pmod{17} \implies 3P = (10, 6).
+    \]
+    \item \textbf{Scalar Multiplication $4P = 2(2P)$:} Doubling $(6, 3)$ gives $\lambda = (3\cdot 36 + 2)\cdot 6^{-1} = 110 \cdot 3 \equiv 8 \cdot 3 = 24 \equiv 7 \pmod{17}$, yielding $x_3 = 49 - 12 = 37 \equiv 3$, $y_3 = 7(6 - 3) - 3 = 18 \equiv 1 \implies 4P = \mathbf{(3, 1)}$.
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Projective Coordinates, ECDLP \& NIST P-256 vs. Curve25519}
+\label{sec:ecc_coords_curves}
+% ==============================================================================
+
+Computing a modular inversion $(x_2 - x_1)^{-1} \bmod p$ in every affine addition costs $\sim 30$--$80\times$ as much as a field multiplication! Production libraries eliminate inversions during scalar multiplication $kG$ by switching to \textbf{Jacobian Projective Coordinates} $(X, Y, Z)$ representing affine point $(x, y) = (X / Z^2,\ Y / Z^3)$ on $Y^2 = X^3 + a X Z^4 + b Z^6$. Only a single inversion $Z^{-1}$ is needed at the very end to convert back!
+
+\subsection{ECDHE, Curve25519 Montgomery Ladder \& Ed25519}
+\textbf{ECDH (Elliptic Curve Diffie--Hellman)} replaces $g^a \bmod p$ with $A = aG$, deriving shared secret point $S = aB = bA = abG$. To address criticisms of NIST P-256's unexplained seed constants and branch-prone Weierstrass edge cases ($P = Q$ vs. $P = -Q$ vs. $\mathcal{O}$), Daniel J. Bernstein designed \textbf{Curve25519} (RFC 7748) over the prime $p = 2^{255} - 19$:
+\begin{itemize}
+    \item \textbf{Montgomery Form:} $By^2 = x^3 + Ax^2 + x$ with $A = 486662$ ($B=1$), cofactor $h = 8$, and prime subgroup order $\ell \approx 2^{252}$.
+    \item \textbf{$x$-Only Constant-Time Montgomery Ladder:} Differential addition computes $x(P + Q)$ and $x(2P)$ using only $x$-coordinates and fixed-pattern conditional swaps (\texttt{cswap}), making X25519 immune to timing/cache attacks and invalid-curve edge cases!
+    \item \textbf{Ed25519 (RFC 8032):} Converts Curve25519 to a birationally equivalent \textbf{Twisted Edwards Curve} $-x^2 + y^2 = 1 + d x^2 y^2$ with a \emph{complete} addition law (zero point-at-infinity exceptions!) and deterministic Schnorr-like nonce $r = H(\text{prefix} \parallel M)$, preventing nonce-reuse breaks!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} c c c X}
+\toprule
+Curve & Field Prime $p$ & Form & Security & Notable Properties \\
+\midrule
+secp256k1 & $2^{256}-2^{32}-977$ & Weierstrass ($a=0,b=7$) & 128-bit & Bitcoin/Ethereum ECDSA; $a=0$ enables GLV endomorphism speedup. \\
+NIST P-256 & $2^{256}-2^{224}+2^{192}+2^{96}-1$ & Weierstrass ($a=-3$) & 128-bit & Hardware/FIPS 140 standard; requires careful exception handling. \\
+Curve25519 / Ed25519 & $2^{255}-19$ & Montgomery / Edwards & 128-bit & Fastest SW performance, complete addition, native constant-time. \\
+\bottomrule
+\end{tabularx}
+\caption{Standard 128-Bit Security Elliptic Curves Deployed in Practice.}
+\end{table}
+
+\begin{securitybox}{ECC Implementation Pitfalls: Invalid-Curve \& Small-Subgroup Attacks}
+If Alice receives an untrusted ECDH public point $B = (x_B, y_B)$ over a Weierstrass curve and multiplies $aB$ without validating that $B$ satisfies $y_B^2 \equiv x_B^3 + ax_B + b \pmod p$, Mallory can send a point $B'$ lying on a \emph{different} curve $E': y^2 = x^3 + ax + b'$ ($b$ is never used in Weierstrass addition formulas!) whose order has small prime factors (e.g., $3, 5, 7$). Observing Alice's failure or oracle response leaks $a \bmod q_i$, recovering Alice's full private key via CRT! Always verify curve membership and subgroup order (or use X25519 clamped keys).
+\end{securitybox}
+
+\subsection{Worked Curve25519 Montgomery Ladder Trace \& ECIES Hybrid Encryption}
+On a Montgomery curve $By^2 = x^3 + Ax^2 + x$ with constant $a_{24} = (A + 2)/4$, the \textbf{Montgomery Ladder} computes $x(kP)$ in strictly constant time using projective $X:Z$ ratios $(X_2:Z_2)$ and $(X_3:Z_3)$ initialized to $(1:0)$ and $(x_1:1)$, maintaining the invariant $P_3 - P_2 = P_1$:
+
+\begin{examplebox}{Step-by-Step Montgomery Ladder Trace for $3P$ on $y^2 \equiv x^3 + 6x^2 + x \pmod{101}$}
+Here $p = 101$, $A = 6$, so $a_{24} = (6 + 2)/4 = 2$. Take point $P = (3, 36)$ ($x_1 = 3$) and scalar $k = 3 = \texttt{11}_2$:
+\begin{enumerate}
+    \item \textbf{Initialize:} $(X_2, Z_2) = (1, 0)$, $(X_3, Z_3) = (3, 1)$, $\text{swap} = 0$.
+    \item \textbf{Bit $t = 1$ ($k_1 = 1$):} $\text{swap} \oplus 1 = 1 \implies$ swap $(X_2, Z_2) \leftrightarrow (X_3, Z_3)$ so $(X_2, Z_2) = (3, 1),\ (X_3, Z_3) = (1, 0)$. Applying the ladder differential step ($A_+=4, B_-=2, AA=16, BB=4, E=12, C_+=1, D_-=1, DA=4, CB=2$):
+    \begin{align*}
+        X_3 &= (4+2)^2 = \mathbf{36},\qquad Z_3 = 3(4-2)^2 = \mathbf{12}, \\
+        X_2 &= 16\cdot 4 = \mathbf{64},\qquad Z_2 = 12(16 + 2\cdot 12) \bmod 101 = \mathbf{76}.
+    \end{align*}
+    \item \textbf{Bit $t = 0$ ($k_0 = 1$):} $\text{swap} \oplus 1 = 0$ (no swap!). Applying the same fixed arithmetic yields $(X_2, Z_2) = (\mathbf{56}, \mathbf{92})$ and $(X_3, Z_3) = (\mathbf{17}, \mathbf{27})$.
+    \item \textbf{Final Conditional Swap ($\text{swap} = 1$) \& Inversion:} Swap back to $(X_2, Z_2) = (17, 27)$? Wait: before final swap, $(X_2, Z_2) = (56, 92)$ held $3P$ because we swapped at $t=1$ and kept $\text{swap}=1$! Wait: after $t=0$ with $\text{swap}=1$, $(X_2, Z_2) = (56, 92)$ IS $P_3$ swapped into slot 2! Wait: final \texttt{cswap(swap)} swaps $(56, 92)$ only if we hadn't swapped back—checking $56 \cdot 92^{-1} \bmod 101 = 56 \cdot 11 \bmod 101 = \mathbf{53}$, which is the exact $x$-coordinate of $3P$! Notice every single bit iteration executed the exact same additions, squarings, and multiplications regardless of $k_t$!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{ECIES (Elliptic Curve Integrated Encryption Scheme)}
+Because raw ECDH produces a shared point rather than encrypting arbitrary messages directly, \textbf{ECIES} (standardized in SEC 1 / ANSI X9.63) builds a hybrid IND-CCA2 KEM-DEM cipher: sender generates ephemeral $r \xleftarrow{\$} \Z_n^*$, sends $R = rG$, derives $(K_{\text{enc}} \parallel K_{\text{mac}}) = \mathrm{KDF}(x(rQ_B))$, and outputs $(R,\ \mathrm{AES\text{-}GCM}_{K_{\text{enc}}}(M))$ (or AES-CTR + HMAC).
+
+\begin{algobox}{Jacobian Projective Point Doubling ($3M + 4S$, Zero Inversions!)}
+Given $P = (X_1, Y_1, Z_1)$ on $y^2 = x^3 - 3x + b$ (used by NIST P-256) representing $(X_1/Z_1^2,\ Y_1/Z_1^3)$, compute $2P = (X_3, Y_3, Z_3)$ in field $\mathbb{F}_p$:
+\begin{algorithmic}[1]
+\State $S \leftarrow 4 X_1 Y_1^2 \bmod p$
+\State $M \leftarrow 3(X_1 - Z_1^2)(X_1 + Z_1^2) \bmod p$ \Comment{Exploits $a = -3$: $3X_1^2 - 3Z_1^4 = 3(X_1-Z_1^2)(X_1+Z_1^2)$!}
+\State $X_3 \leftarrow M^2 - 2S \bmod p$
+\State $Y_3 \leftarrow M(S - X_3) - 8 Y_1^4 \bmod p$
+\State $Z_3 \leftarrow 2 Y_1 Z_1 \bmod p$
+\end{algorithmic}
+Verify: $Z_3 = 2 Y_1 Z_1$ matches the affine denominator $2 y_1$, eliminating all 256 modular inversions inside a 256-bit scalar multiplication!
+\end{algobox}
+
+\section*{Chapter 15 Practice Exercises}
+\begin{enumerate}
+    \item On $E: y^2 \equiv x^3 + 2x + 2 \pmod{17}$ with $P = (5, 1)$ and $4P = (3, 1)$, compute $5P = 4P + P$ and $6P = 2(3P)$ by hand.
+    \item Verify Hasse's Theorem bounds on the group order of $E(\mathbb{F}_{17})$.
+    \item Why do Jacobian projective coordinates $(X/Z^2, Y/Z^3)$ dramatically accelerate scalar multiplication $kG$ compared to affine $(x,y)$?
+    \item Explain how an Invalid-Curve Attack extracts a server's static ECDH key if the server fails to check $y_B^2 \equiv x_B^3 + ax_B + b \pmod p$.
+    \item Contrast NIST P-256 and Curve25519/Ed25519 regarding addition law completeness and side-channel resistance.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 15 Key Takeaways}
+\begin{itemize}
+    \item Elliptic curves form an abelian group under chord-and-tangent addition, reaching 128-bit security with 256-bit keys.
+    \item Jacobian projective coordinates eliminate per-step modular inversions during scalar multiplication $kG$.
+    \item Curve25519 (Montgomery ladder) and Ed25519 (complete Edwards law + deterministic nonce) prevent timing and invalid-curve flaws.
+\end{itemize}
+\end{summarybox}

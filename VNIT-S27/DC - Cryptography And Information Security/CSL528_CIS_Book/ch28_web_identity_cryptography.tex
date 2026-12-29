@@ -1,0 +1,141 @@
+% ==============================================================================
+% CHAPTER 28: WEB, API & IDENTITY CRYPTOGRAPHY (OAUTH2 PKCE, JWT, WEBAUTHN)
+% ==============================================================================
+\chapter{Web, API \& Identity Cryptography: OAuth 2.0 PKCE, JWT \& WebAuthn}
+\label{ch:web_identity}
+
+\begin{corebox}{Modern Authentication Beyond Passwords and Static Cookies}
+Passwords fail at scale due to reuse and phishing, while distributed microservices need stateless authorization tokens. This chapter examines browser isolation (\textbf{SOP/CORS}), delegated authorization via \textbf{OAuth 2.0 + PKCE} and \textbf{OpenID Connect (OIDC)}, cryptographic pitfalls in \textbf{JSON Web Tokens (JWT)}, and phishing-resistant hardware passkeys via \textbf{FIDO2 / WebAuthn}.
+\end{corebox}
+
+% ==============================================================================
+\section{Browser Origin Isolation, OAuth 2.0 PKCE \& OpenID Connect}
+\label{sec:oauth_pkce}
+% ==============================================================================
+
+The browser's \textbf{Same-Origin Policy (SOP)} isolates scripts and DOM data by exact origin tuple $(\text{scheme},\allowbreak \text{host},\allowbreak \text{port})$. Controlled cross-domain API access uses \textbf{CORS} headers (\texttt{Access-Control-\allowbreak Allow-Origin}), while \textbf{CSRF} attacks (forged cross-site state-changing requests riding ambient cookies) are stopped via \texttt{SameSite=Lax/Strict} cookies and unpredictable CSRF tokens.
+
+\subsection{OAuth 2.0 Authorization Code Flow with PKCE (RFC 7636)}
+On mobile and single-page web apps (public clients without a confidential \texttt{client\_secret}), a malicious app on the same OS can intercept the OAuth redirect \texttt{code}! \textbf{PKCE} (Proof Key for Code Exchange) binds the token request cryptographically using a one-way SHA-256 commitment:
+\begin{enumerate}
+    \item Client generates random high-entropy \texttt{code\_verifier} $v$ and computes \texttt{code\_challenge} $c = \mathrm{Base64URL}(\mathrm{SHA256}(v))$.
+    \item Client redirects user to Authorization Server with \texttt{code\_challenge=c} and \texttt{code\_challenge\_\allowbreak method=S256}.
+    \item After login, Authorization Server returns short-lived \texttt{code}.
+    \item Client exchanges \texttt{(code, code\_\allowbreak verifier=v)} at the token endpoint; Server verifies $\mathrm{Base64URL}(\allowbreak\mathrm{SHA256}(v)) \stackrel{?}{=} c$ before issuing tokens! An attacker who stole \texttt{code} lacks $v$ and is rejected!
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 1.1cm]
+    \node[blkblue, minimum width=2.9cm, minimum height=3.8cm] (app) {\textbf{Mobile / SPA Client}\\1. Picks random $v$\\Computes $c = \mathrm{SHA256}(v)$\\[14pt]4. Sends $(code, v)$\\Receives Access Token};
+    \node[blkgreen, right=4.4cm of app, minimum width=3.3cm, minimum height=3.8cm] (as) {\textbf{Authorization Server}\\2. User authenticates\\Stores $c$ bound to $code$\\[14pt]5. Checks $\mathrm{SHA256}(v) \stackrel{?}{=} c$\\Issues JWT Access + ID Token};
+
+    \draw[arr] ([yshift=1.15cm]app.east) -- node[above, font=\scriptsize\sffamily] {Auth Request + $c = \mathrm{SHA256}(v)$} ([yshift=1.15cm]as.west);
+    \draw[arr] ([yshift=0.2cm]as.west) -- node[above, font=\scriptsize\sffamily] {Redirect with Authorization $code$} ([yshift=0.2cm]app.east);
+    \draw[arr] ([yshift=-0.75cm]app.east) -- node[above, font=\scriptsize\sffamily] {Token Exchange: $code$ + raw $v$} ([yshift=-0.75cm]as.west);
+    \draw[darr] ([yshift=-1.55cm]as.west) -- node[below, font=\scriptsize\sffamily] {Signed JWT (\texttt{RS256}/\texttt{ES256})} ([yshift=-1.55cm]app.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{OAuth 2.0 Authorization Code + PKCE (\texttt{S256}) Flow Preventing Redirect Interception.}
+\end{figure}
+
+\textbf{OpenID Connect (OIDC)} layers user identity on top of OAuth 2.0 by returning an authenticated \textbf{ID Token} (a signed JWT containing \texttt{sub}, \texttt{iss}, \texttt{aud}, \texttt{exp}, and \texttt{nonce}).
+
+% ==============================================================================
+\section{JSON Web Tokens (JWT) \& Classic Cryptographic Flaws}
+\label{sec:jwt}
+% ==============================================================================
+
+A signed \textbf{JWS / JWT} consists of three Base64URL-encoded segments separated by dots: \texttt{header.\allowbreak payload.\allowbreak signature}, e.g., \texttt{eyJhbGci\allowbreak OiJFUzI1NiJ9.\allowbreak eyJzdWIi\allowbreak OiJhbGljZSJ9.\allowbreak <sig>}.
+
+\begin{securitybox}{Four Infamous JWT Implementation Vulnerabilities}
+\begin{enumerate}
+    \item \textbf{\texttt{"alg": "none"} Bypass:} Older JWT libraries honored \texttt{\{"alg":"none"\}} in the untrusted header, accepting forged tokens with an empty signature!
+    \item \textbf{RSA-to-HMAC Key Confusion (\texttt{RS256} $\to$ \texttt{HS256}):} If a server holds an RSA public key \texttt{pub.pem} and passes it unconditionally to a generic \texttt{verify(token, key)} routine, an attacker changes \texttt{"alg": "HS256"} and signs the forged payload with HMAC-SHA256 using the \textit{public} \texttt{pub.pem} bytes as the symmetric secret! \textbf{Fix:} Always pin allowed algorithms server-side rather than trusting the token's \texttt{alg} header.
+    \item \textbf{Header Injection (\texttt{jku} / \texttt{kid} Traversal):} Attacker points \texttt{"jku"} to an attacker-controlled JWKS URL or \texttt{"kid": "../../dev/null"} to verify HMAC against an empty file!
+    \item \textbf{Revocation Gap:} Purely stateless JWTs cannot be revoked before \texttt{exp} unless kept short-lived ($\sim 5$ min) alongside revocable refresh tokens or a Redis denylist.
+\end{enumerate}
+\end{securitybox}
+
+% ==============================================================================
+\section{FIDO2 / WebAuthn Passkeys: Phishing-Resistant Authentication}
+\label{sec:webauthn}
+% ==============================================================================
+
+Even 6-digit SMS or TOTP (RFC 6238) second factors fall to real-time Adversary-in-the-Middle (AiTM) phishing proxies (\texttt{evil-login.com} forwarding codes to \texttt{bank.com}). \textbf{FIDO2 / WebAuthn} eliminates shared secrets and stops AiTM phishing structurally via origin-bound asymmetric cryptography:
+\begin{enumerate}
+    \item \textbf{Registration:} Hardware authenticator (YubiKey / Secure Enclave) generates a fresh unique ECDSA (P-256) or Ed25519 key pair \texttt{(pk, sk)} scoped strictly to the Relying Party ID (\texttt{rpId = "bank.com"}), sending \texttt{pk} to the server.
+    \item \textbf{Authentication:} Browser constructs \texttt{clientDataJSON} containing a server \texttt{challenge} AND the true browser URL \textbf{origin} (\texttt{https://evil-login.com} vs. \texttt{https://bank.com}).
+    \item The authenticator signs $\mathrm{SHA256}(\text{authenticatorData} \parallel \allowbreak \mathrm{SHA256}(\text{clientDataJSON}))$ ONLY if \texttt{rpIdHash} matches \texttt{bank.com}! If the user visits \texttt{evil-login.com}, the browser refuses to assert \texttt{bank.com}'s key—making AiTM phishing mathematically impossible!
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+Auth Mechanism & Shared Secret? & AiTM Phish-Proof? & Cryptographic Mechanism \\
+\midrule
+Password + Argon2id & Yes & No & Salted memory-hard KDF; still phishable. \\
+TOTP (RFC 6238) & Yes (HMAC seed) & No & $\mathrm{HMAC\text{-}SHA1}(K, \lfloor t/30 \rfloor) \bmod 10^6$; phishable by proxy. \\
+FIDO2 / WebAuthn & \textbf{No (Asymmetric)} & \textbf{Yes} & Origin-bound ECDSA/Ed25519 signature over TLS-verified origin + challenge. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of User Authentication Mechanisms Against Phishing and Credential Stuffing.}
+\end{table}
+
+\subsection{WebAuthn Verification Protocol \& JWT Key-Confusion Trace}
+\begin{algobox}{Server-Side FIDO2 / WebAuthn Authentication Verification}
+When a user signs in with a Passkey, the Relying Party server verifies five invariants before issuing a session:
+\begin{algorithmic}[1]
+\State Parse \texttt{clientDataJSON}; verify \texttt{type == "webauthn.get"}, \texttt{challenge == expected\_challenge}, and \texttt{origin == "https://bank.com"}.
+\State Verify \texttt{authenticatorData[0..32] == SHA256("bank.com")} (\texttt{rpIdHash} match).
+\State Check User Presence (\texttt{UP}) bit (and User Verification \texttt{UV} PIN/biometric bit if required).
+\State Verify ECDSA/Ed25519 signature over $\text{authenticatorData} \parallel \mathrm{SHA256}(\text{clientDataJSON})$ using stored public key $pk$.
+\State Check \texttt{signCount > stored\_signCount} (detects cloned authenticators!).
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Concrete JWT \texttt{RS256} $\to$ \texttt{HS256} Key-Confusion Exploit Trace}
+Suppose an API verifies tokens using \texttt{jwt.verify(token, server\_rsa\_pubkey\_pem)} without specifying \texttt{algorithms: ["RS256"]}:
+\begin{enumerate}
+    \item Attacker downloads the server's public X.509/JWKS key and formats its exact PEM string \texttt{pub\_pem}.
+    \item Attacker crafts header \texttt{\{"alg": "HS256", "typ": "JWT"\}} and payload \texttt{\{"sub": "admin", "role": "superuser"\}}, Base64URL-encodes both, and computes \texttt{sig = HMAC\_SHA256(key=pub\_pem, data=header + "." + payload)}.
+    \item Server reads \texttt{"alg": "HS256"} from the untrusted header and calls \texttt{HMAC\_SHA256(pub\_pem, ...)}—accepting the forged admin token with 100\% validity!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} X X}
+\toprule
+OAuth / OIDC Threat & Attack Vector & Mandatory Cryptographic / Protocol Control \\
+\midrule
+CSRF on Redirect URI & Attacker forces victim to accept attacker's \texttt{code} & High-entropy unguessable \texttt{state} parameter bound to browser session cookie. \\
+Code Interception & Rogue mobile app sniffs custom-scheme redirect & PKCE (\texttt{code\_challenge\_method=S256}) verifying raw \texttt{code\_verifier}. \\
+ID Token Replay & Stolen OIDC ID token replayed at relying party & Bind unpredictable \texttt{nonce} inside ID Token; check \texttt{iss}, \texttt{aud}, \texttt{exp}. \\
+\bottomrule
+\end{tabularx}
+\caption{OAuth 2.0 and OpenID Connect Security Threat-to-Control Matrix.}
+\end{table}
+
+\section*{Chapter 28 Practice Exercises}
+\begin{enumerate}
+    \item Trace how an attacker on a shared mobile OS hijacks a non-PKCE OAuth 2.0 redirect code, and show why PKCE \texttt{S256} blocks the attack.
+    \item Explain the \texttt{RS256} $\to$ \texttt{HS256} JWT Key Confusion attack step-by-step and state the exact validation rule that prevents it.
+    \item Why can an Adversary-in-the-Middle (AiTM) phishing proxy steal a user's TOTP 6-digit code, yet fail completely against a FIDO2 Passkey?
+    \item Distinguish OAuth 2.0 (Authorization) from OpenID Connect (Authentication) in terms of token types and audience validation.
+    \item Why does FIDO2 generate a distinct key pair per Relying Party (\texttt{rpId}) instead of reusing one global user public key across all websites?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 28 Key Takeaways}
+\begin{itemize}
+    \item OAuth 2.0 + PKCE (\texttt{S256}) secures authorization code exchanges for public clients without client secrets.
+    \item JWT verification must enforce an explicit server-side algorithm allowlist, rejecting \texttt{alg:none} and public-key HMAC confusion.
+    \item FIDO2/WebAuthn Passkeys bind asymmetric ECDSA/Ed25519 signatures directly to the browser-verified domain origin.
+\end{itemize}
+\end{summarybox}

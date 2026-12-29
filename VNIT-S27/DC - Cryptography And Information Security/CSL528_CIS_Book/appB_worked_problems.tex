@@ -161,7 +161,7 @@ An attacker prepares a fair contract $M_1$ and a fraudulent contract $M_2$ and w
 \end{examplebox}
 
 \begin{examplebox}{Problem 17: SHA-512 Padding for a 2000-Bit File}
-How many padding bits (`1` + zeros + 128-bit length) and total 1024-bit blocks does SHA-512 produce for $|M| = 2000$ bits?\\
+How many padding bits (\texttt{1} + zeros + 128-bit length) and total 1024-bit blocks does SHA-512 produce for $|M| = 2000$ bits?\\
 \textbf{Solution:} We need $2000 + 1 + k \equiv 896 \pmod{1024}$. Since $2001 = 1(1024) + 977$, and $977 > 896$, we must wrap to the next block: $k = (1024 - 977) + 896 = 47 + 896 = \mathbf{943}$ zero bits. Total bits $= 2000 + 1 + 943 + 128 = 3072 = \mathbf{3}$ blocks!
 \end{examplebox}
 
@@ -288,4 +288,384 @@ Explain why recovering a single victim's AES file key $K_{\text{file}}$ does not
     \item Virus (needs host file, spreads via user execution), Worm (standalone, network exploits), Trojan (benign facade, social engineering), Kernel Rootkit (hooks OS/kernel tables for stealth persistence).
     \item (a) Rule 1 (\texttt{ALLOW}); (b) Rule 3 / Rule 5 (\texttt{DENY}); (c) Rule 4 (\texttt{ALLOW}).
     \item Even if an attacker compromises a public-facing web/SMTP bastion inside the DMZ, the interior firewall blocks direct DMZ $\to$ LAN connections to internal databases.
+\end{enumerate}
+
+% ==============================================================================
+\section{Advanced Cryptography Worked Problems (Chapters 12--30)}
+\label{app:adv_worked}
+% ==============================================================================
+
+\begin{examplebox}{Problem 21 (Ch. 15 ECC): Scalar Multiplication \& Subgroup Verification}
+Verify $2P + 3P = 5P$ on $E: y^2 \equiv x^3 + 2x + 2 \pmod{17}$ where $2P = (6, 3)$ and $3P = (10, 6)$.\\
+\textbf{Solution:} Slope $\lambda = (6 - 3)(10 - 6)^{-1} \bmod 17 = 3 \cdot 4^{-1} \bmod 17 = 3 \cdot 13 = 39 \equiv \mathbf{5} \pmod{17}$.
+Then $x_5 = 5^2 - 6 - 10 = 9 \pmod{17}$ and $y_5 = 5(6 - 9) - 3 = -18 \equiv \mathbf{16} \pmod{17}$, giving $5P = \mathbf{(9, 16)}$ (matching $4P + P$!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 22 (Ch. 17 DLP): Pohlig--Hellman in $\Z_{19}^*$}
+Solve $3^x \equiv 12 \pmod{19}$ where $N = 18 = 2 \cdot 3^2$.\\
+\textbf{Solution:}
+\begin{itemize}
+    \item \textbf{Mod 2:} $3^{18/2} \equiv -1 \pmod{19}$, $12^9 \equiv -1 \pmod{19} \implies x \equiv \mathbf{1} \pmod 2$.
+    \item \textbf{Mod 9:} Generator $\gamma = 3^{18/3} = 3^6 \equiv 7 \pmod{19}$. Digit $d_0$: $12^6 \equiv 1 \pmod{19} \implies d_0 = 0$. Digit $d_1$: $12^2 = 144 \equiv 11 \pmod{19}$; checking $7^2 = 49 \equiv \mathbf{11} \implies d_1 = 2$, so $x \equiv 0 + 2\cdot 3 = \mathbf{6} \pmod 9$.
+    \item \textbf{CRT:} $x \equiv 1 \pmod 2$ and $x \equiv 6 \pmod 9 \implies x = \mathbf{15} \pmod{18}$.
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{Problem 23 (Ch. 21 Paillier): Homomorphic Salary Average}
+Three employees encrypt salaries $m_1 = 10,\ m_2 = 14,\ m_3 = 18$ under Paillier public key $(n = 77, g = 78)$ with $r_1 = 2, r_2 = 3, r_3 = 5$. Explain how the server computes $E(42)$ without decrypting.\\
+\textbf{Solution:} Because $E(m_1)\cdot E(m_2)\cdot E(m_3) \equiv g^{m_1+m_2+m_3} (r_1 r_2 r_3)^n \pmod{n^2}$, multiplying all three ciphertexts modulo $5929$ produces a valid encryption of $10 + 14 + 18 = \mathbf{42}$, which the payroll authority decrypts once to divide by $3$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 24 (Ch. 12 Provable Security): Breaking Deterministic Encryption}
+An engineer encrypts 1-byte boolean votes (\texttt{"YES"} or \texttt{"NO"}) with textbook RSA ($n, e = 65537$). Construct an explicit PPT IND-CPA adversary $\mathcal{A}$ with advantage $1/2$.\\
+\textbf{Solution:} $\mathcal{A}$ submits $m_0 = \texttt{0x594553}$ (\texttt{"YES"}) and $m_1 = \texttt{0x4E4F}$ (\texttt{"NO"}) to the Challenger, receives $c^* = m_b^e \bmod n$, computes $c_0 = m_0^e \bmod n$ locally using public $(n, e)$, and outputs $b' = 0$ if $c^* = c_0$ else $1$. Probability of winning $= 1 \implies \mathsf{Adv}^{\mathrm{ind\text{-}cpa}} = |1 - 1/2| = \mathbf{1/2}$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 25 (Ch. 13 Stream Ciphers): Two-Time Pad XOR Cancellation}
+Given two hex ciphertexts $C_1 = \texttt{0x3A1F04}$ and $C_2 = \texttt{0x281B09}$ encrypted under the same ChaCha20 key and nonce, and knowing $P_1 = \texttt{"CAT"}$ (\texttt{0x43 41 54}), recover $P_2$.\\
+\textbf{Solution:} $P_1 \oplus P_2 = C_1 \oplus C_2 = \texttt{0x12 04 0D}$. Thus $P_2 = \texttt{0x43 41 54} \oplus \texttt{0x12 04 0D} = \texttt{0x51 45 59} = \mathbf{\texttt{"QEY"}}$ (verified: $P_1 \oplus P_2 = C_1 \oplus C_2$).
+\end{examplebox}
+
+\begin{examplebox}{Problem 26 (Ch. 14 AEAD): GCM GHASH Nonce-Reuse Forgery}
+Two 1-block AES-GCM messages $(A = \emptyset, C_1)$ and $(A = \emptyset, C_2)$ reuse nonce $N$, producing tags $T_1, T_2$. Show the exact $\GF(2^{128})$ polynomial equation satisfied by authentication key $H$.\\
+\textbf{Solution:} With single ciphertext blocks and identical length block $L = 0^{64} \parallel 128_{64}$, $T_1 = C_1 H^2 \oplus L H \oplus E_K(J_0)$ and $T_2 = C_2 H^2 \oplus L H \oplus E_K(J_0)$. XORing cancels both $L H$ and $E_K(J_0)$:
+\[
+    (C_1 \oplus C_2) H^2 = T_1 \oplus T_2 \implies H = \sqrt{(T_1 \oplus T_2)(C_1 \oplus C_2)^{-1}} \text{ in } \GF(2^{128})!
+\]
+Since squaring in $\GF(2^{128})$ is a linear Frobenius automorphism, $H$ is recovered directly by taking a single square root!
+\end{examplebox}
+
+\begin{examplebox}{Problem 27 (Ch. 16 Pairings): BLS Rogue-Key Forgery Construction}
+Alice registers $pk_1 = sk_1 g_2$. Mallory wants to forge a 2-party aggregate signature on $M$ under $(pk_1, pk_2)$ without Alice's cooperation. What $pk_2$ does Mallory register?\\
+\textbf{Solution:} Mallory picks scalar $\alpha \xleftarrow{\$} \Z_q^*$ and submits $pk_2 = \alpha g_2 - pk_1$. The combined public key is $pk_{\text{agg}} = pk_1 + pk_2 = \alpha g_2$, so Mallory emits $\sigma^* = \alpha H(M)$, passing $e(\sigma^*, g_2) = e(H(M), \alpha g_2) = e(H(M), pk_1 + pk_2)$! (Defeated by requiring Proof-of-Possession on $pk_2$.)
+\end{examplebox}
+
+\begin{examplebox}{Problem 28 (Ch. 18 Post-Quantum): LWE Noise Budget Failure}
+In the $\Z_{17}$ LWE example ($\lfloor 17/2 \rceil = 9$), suppose $\mathbf{s} = (2, 1)^\top$, ciphertext is $(\mathbf{u}, v)$, and accumulated error $\mathbf{e}^\top \mathbf{r} = 5$. What happens when Bob decrypts $m = 0$?\\
+\textbf{Solution:} Bob computes $d = \mathbf{e}^\top \mathbf{r} + 9(0) = 5 \pmod{17}$. Distance to $0$ is $5$, whereas distance to $9$ is $|5 - 9| = 4 < 5$! Because noise exceeded $q/4 = 4.25$, Bob erroneously decodes $m = 1$ (decryption failure!).
+\end{examplebox}
+
+\begin{examplebox}{Problem 29 (Ch. 19 ZKP): Schnorr Zero-Knowledge Simulation}
+Without knowing secret $x$ for public key $y = 2 \pmod{23}$ ($q=11, g=4$), construct a valid-looking Schnorr transcript $(t, c, s)$ passing $g^s \equiv t y^c \pmod{23}$.\\
+\textbf{Solution:} Simulator picks $c = 2$ and $s = 3$ randomly, then sets $t = g^s y^{-c} \bmod 23 = 4^3 \cdot 2^{-2} \bmod 23 = 64 \cdot 4^{-1} \bmod 23 = 18 \cdot 6 = 108 \equiv \mathbf{16} \pmod{23}$. Verify: $4^3 = 64 \equiv 18$, and $16 \cdot 2^2 = 64 \equiv \mathbf{18} \pmod{23}$!
+\end{examplebox}
+
+\begin{examplebox}{Problem 30 (Ch. 20 Threshold): Feldman VSS Share Verification}
+In $\Zp$ ($p = 23, q = 11, g = 4$), dealer commits to $f(x) = 6 + 3x \bmod 11$ via $C_0 = 4^6 \bmod 23 = 2$ and $C_1 = 4^3 \bmod 23 = 18$. Participant $P_2$ receives share $y_2 = (6 + 6) \bmod 11 = 1$. Verify $P_2$'s share.\\
+\textbf{Solution:} Check $g^{y_2} \bmod 23 = 4^1 = \mathbf{4}$ against $C_0 \cdot C_1^2 \bmod 23 = 2 \cdot 18^2 \bmod 23 = 2 \cdot 324 \bmod 23 = 2 \cdot 2 = \mathbf{4}$! Valid share confirmed without exposing $a_0 = 6$ or $a_1 = 3$.
+\end{examplebox}
+
+\begin{examplebox}{Problem 31 (Ch. 25--30 Systems): Bell--LaPadula, SYN Cookie \& BAN Logic}
+(a) A user cleared at $(\text{Secret}, \{\text{AI}\})$ tries to read $(\text{Confidential}, \{\text{AI, Crypto}\})$. Allowed?\\
+(b) A server receives an \texttt{ACK} with \texttt{ack\_num = 0x8A3B1201}. What value does it feed into its 24-bit SipHash check?\\
+\textbf{Solution:} (a) \textbf{No}—even though Secret $>$ Confidential, $\{\text{AI, Crypto}\} \not\subseteq \{\text{AI}\}$, violating $L(O) \preceq L(S)$. (b) Subtracts 1 to recover $\mathrm{ISN} = \texttt{0x8A3B1200}$, extracts the 5-bit time slot $t$ and 3-bit MSS index from the top byte, and compares the lower 24 bits against $\mathrm{SipHash}_K(\text{4-tuple}, t)$.
+\end{examplebox}
+
+% ==============================================================================
+\section{Answer Key to Chapters 12--30 Practice Exercises}
+\label{app:adv_answer_key}
+% ==============================================================================
+
+\subsection*{Chapter 12 Exercises (Formal Proofs)}
+\begin{enumerate}
+    \item Fix $c$ with $\Pr[C=c] > 0$. The set $\mathcal{M}(c) = \{\mathsf{Dec}_k(c) : k \in \mathcal{K}\}$ satisfies $|\mathcal{M}(c)| \le |\mathcal{K}|$. If $|\mathcal{K}| < |\mathcal{M}|$, some $m^* \notin \mathcal{M}(c)$ has $\Pr[M=m^* \mid C=c] = 0 \neq \Pr[M=m^*]$.
+    \item Query challenge $(m_0, m_1)$. Compute $c_0 = m_0^e \bmod n$ locally and output $b'=0$ iff $c^* = c_0$ (advantage $= 1/2$).
+    \item Hybrid $H_0$ uses random $(u_0, u_1, u_2)$; $H_1$ replaces $u_0$ by $F_k(0)$, $H_2$ replaces $u_1$ by $F_k(1)$, $H_3$ replaces $u_2$ by $F_k(2)$; each step is bounded by $\mathsf{Adv}^{\mathrm{prf}}_F$.
+    \item Submitting $c^*$ would trivially return $m_b$ and break any scheme; allowing $c' \neq c^*$ models active tampering/malleability resistance.
+    \item Observability lets the reduction inspect queries made by $\mathcal{A}$ to $\mathcal{H}$; programmability lets it plant challenge values as $\mathcal{H}$ outputs.
+\end{enumerate}
+
+\subsection*{Chapter 13 Exercises (Stream Ciphers)}
+\begin{enumerate}
+    \item Non-zero states cycle through all $15$ values of $\{1,\dots,15\}$ before returning to $(1,0,0,0)$.
+    \item Berlekamp--Massey outputs $L = \mathbf{4}$ and $C(x) = \mathbf{1 + x^3 + x^4}$.
+    \item WEP prepended a 24-bit public IV directly to $K$; FMS weak IVs leaked key bytes one-by-one from the first PRGA output byte $z_0$.
+    \item Without $\mathbf{X}^{(20)} \boxplus \mathbf{X}^{(0)}$, all 20 ChaCha rounds are invertible permutations—knowing a 512-bit keystream block would let an attacker run rounds backwards to read the 256-bit key!
+    \item Without AES-NI hardware, AES relies on slow/vulnerable T-tables, whereas ChaCha20 runs in constant time at $> 3\times$ speed on standard ARM ALUs.
+\end{enumerate}
+
+\subsection*{Chapter 14 Exercises (AEAD \& Padding Oracles)}
+\begin{enumerate}
+    \item EaM computes $T = \mathrm{MAC}(P)$ deterministically over plaintext $P$; encrypting $m_0$ twice yields identical tags $T$, violating IND-CPA!
+    \item Set $C'_{2}[15] = I_3[15] \oplus \texttt{0x02}$ and loop $C'_2[14] \in \{0..255\}$ until oracle accepts \texttt{\texttt{0x02 0x02}}; then $P_3[14] = (g \oplus \texttt{0x02}) \oplus C_2[14]$.
+    \item Valid padding left fewer bytes for HMAC, skipping one SHA-256 compression block and creating a measurable $\sim 13\ \mu\text{s}$ timing side channel.
+    \item Reusing $(r, s)$ lets an attacker subtract two tags $(T_1 - T_2)$ to eliminate $s$ and solve for secret polynomial key $r \bmod (2^{130}-5)$.
+    \item AES-GCM streams in a single pass with minimal RAM; AES-GCM-SIV requires buffering or reading plaintext twice (Pass 1 computes POLYVAL SIV, Pass 2 encrypts CTR).
+\end{enumerate}
+
+\subsection*{Chapter 15 Exercises (ECC)}
+\begin{enumerate}
+    \item $5P = \mathbf{(9, 16)}$, $6P = 2(3P) = \mathbf{(16, 13)}$.
+    \item $18 - 2\sqrt{17} \le |E(\mathbb{F}_{17})| \le 18 + 2\sqrt{17} \implies [10, 26]$ (actual order $= 19$).
+    \item Jacobian coordinates defer all field divisions until a single final $Z^{-1}$ conversion, trading expensive inversions for cheap field multiplications.
+    \item Because Weierstrass formulas omit $b$, points on weak curves $E': y^2 = x^3 + ax + b'$ with small subgroup order $r$ reveal $a \bmod r$ via oracle responses.
+    \item Curve25519/Ed25519 offer constant-time $x$-only Montgomery ladders and complete Edwards addition laws without point-at-infinity branches.
+\end{enumerate}
+
+\subsection*{Chapters 16--20 Quick Keys}
+\begin{itemize}
+    \item \textbf{Ch. 16:} Symmetric $e(g^a, g^b) \stackrel{?}{=} e(g, g^c)$ solves DDH in $G_1$ directly! Type-3 asymmetric pairings prevent homomorphisms between $G_1$ and $G_2$ while maximizing BLS12-381 efficiency.
+    \item \textbf{Ch. 17:} $4^{-40} = 2^{-80}$; Pohlig--Hellman yields $x = \mathbf{15}$ for $3^x \equiv 12 \pmod{19}$; Index Calculus fails on ECC because curve points lack prime factorization!
+    \item \textbf{Ch. 18:} $v - \mathbf{s}^\top \mathbf{u} = 16 - 13 = 3$ (closer to $0$ than $9$), so $\mathbf{m = 0}$; ML-DSA aborts prevent $\mathbf{z}$'s distribution from leaking $\mathbf{s}_1$.
+    \item \textbf{Ch. 19:} $t = 4^5 \bmod 23 = \mathbf{12}$, $s = (5 + 3\cdot 6) \bmod 11 = \mathbf{1}$, verify $4^1 \equiv 12 \cdot 2^3 \equiv 4 \pmod{23}$; Ex. 3 extracts $x = (9-5)(2-5)^{-1} \bmod 11 = \mathbf{6}$.
+    \item \textbf{Ch. 20:} $\{P_2, P_3, P_5\}$ gives $\ell_2=5,\ \ell_3=12,\ \ell_5=1 \implies S = (15\cdot 5 + 4\cdot 12 + 7\cdot 1) \bmod 17 = 130 \bmod 17 = \mathbf{11}$.
+\end{itemize}
+
+\subsection*{Chapters 21--30 Quick Keys}
+\begin{itemize}
+    \item \textbf{Ch. 21:} $E(m_1)\cdot E(m_2)^{-1} \bmod n^2$; Circular security assumes $\mathsf{Enc}_{pk}(sk)$ remains IND-CPA.
+    \item \textbf{Ch. 22:} Encrypting \texttt{Certificate} hides server identity from passive eavesdroppers; 0-RTT is replayable and lacks fresh DH entropy unless PSK rotates.
+    \item \textbf{Ch. 23:} Without \texttt{0x00}/\texttt{0x01} tags, an internal node hash can be reinterpreted as a leaf preimage; $2^{20}$ leaves require $20 \times 32 = \mathbf{640\text{ B}}$ proof.
+    \item \textbf{Ch. 24:} \texttt{mask = -(uint32\_t)k; res = (a \& mask) | (b \& ~mask);}; Second-order DPA correlates joint leakage of masked shares $(x_0, x_1)$.
+    \item \textbf{Ch. 25:} Under Bell--LaPadula, Alice can read $F_1$ ($L(F_1) \preceq L(S)$), cannot read/write $F_2$ (incomparable compartment), and can write $F_3$ ($L(S) \preceq L(F_3)$).
+    \item \textbf{Ch. 26:} Null byte stops \texttt{strcpy} from overwriting/reading past the canary; PAC binds pointer signatures to context modifiers like \texttt{SP}.
+    \item \textbf{Ch. 27:} Separating \texttt{ZSK}/\texttt{KSK} lets domains rotate \texttt{ZSK} frequently without updating the parent's \texttt{DS} record; DoT/DoH encrypt DNS queries.
+    \item \textbf{Ch. 28:} Pinning allowed JWT algorithm (\texttt{["ES256"]}) stops \texttt{RS256}$\to$\texttt{HS256}; per-origin FIDO2 keys prevent cross-site correlation and AiTM phishing.
+    \item \textbf{Ch. 29:} Hash conditioning removes physical bias; PCR extend ensures measurement history is append-only and tamper-evident.
+    \item \textbf{Ch. 30:} Explicit $B$ in $\{N_A, N_B, B\}_{K_A}$ reveals Mallory's relay immediately; tagged encryption prevents type confusion between nonces and keys.
+    \item \textbf{Ch. 31:} Laplace noise with $b = \Delta_1 f / \epsilon$ hides any single record's inclusion; ECDH-OPRF PSI blinds both sets with $(a, b)$ so only matching tags collide.
+    \item \textbf{Ch. 32:} AIR encodes transitions over subgroup $H$ so valid traces yield low-degree quotient $Q(X)$; FRI folds degree in half over $O(\log N)$ hash commitments without trusted setup.
+    \item \textbf{Ch. 33:} WOTS+ checksum stops advancing chains to larger digits; stateful XMSS/LMS fails catastrophically on VM snapshot rollback whereas stateless SLH-DSA uses FORS + hypertrees.
+    \item \textbf{Ch. 34:} 5G SUCI encrypts SUPI via ECIES; WPA3-SAE Dragonfly runs balanced PAKE over group elements so offline dictionary attacks fail and sessions gain forward secrecy.
+    \item \textbf{Ch. 35:} Cloud KMS Envelope Encryption binds \texttt{EncryptionContext} AAD inside EDEK; SEV-SNP RMP + TDX attestation quotes bind ephemeral keys inside \texttt{REPORTDATA}.
+    \item \textbf{Ch. 36:} NIST SP 800-90B uses worst-case Min-Entropy $H_\infty(X) = -\log_2(\max p_i)$; FIPS 140-3 Level 3/4 actively zeroizes plaintext keys upon physical tamper or fault glitches.
+\end{itemize}
+
+% ==============================================================================
+\section{Extended Comprehensive Cryptanalysis Problem Set (Problems 32--105)}
+\label{app:extended_bank}
+% ==============================================================================
+
+\subsection*{Unit I: Classical, DES, Algebra, AES \& Modes (Problems 32--52)}
+\begin{enumerate}[start=32]
+    \item \textbf{Affine Encryption \& Inverse:} Encrypt \texttt{CIS} ($2, 8, 18$) with $(a=7, b=3)$ mod $26$ and give the decryption key.\\
+    \textit{Solution:} $C = (7\cdot 2+3,\ 7\cdot 8+3,\ 7\cdot 18+3) \bmod 26 = (17, 7, 25) \equiv \textbf{\texttt{RHZ}}$. Inverse $a^{-1} = 7^{-1} \bmod 26 = \mathbf{15}$; $P = 15(C - 3) \bmod 26$.
+
+    \item \textbf{Playfair Rule Check:} Encrypt digram \texttt{HI} using the standard $5\times 5$ matrix from keyword \texttt{MONARCHY}.\\
+    \textit{Solution:} Row 1: \texttt{M O N A R}, Row 2: \texttt{C H Y B D}, Row 3: \texttt{E F G I K}. \texttt{H}(2,2) and \texttt{I}(3,4) form a rectangle $\to$ swap columns to \texttt{B}(2,4)\texttt{F}(3,2) = \textbf{\texttt{BF}}.
+
+    \item \textbf{Hill $2\times 2$ Determinant \& Trace:} Encrypt \texttt{HELP} using $\mathbf{K} = \begin{pmatrix} 3 & 3 \\ 2 & 5 \end{pmatrix} \bmod 26$.\\
+    \textit{Solution:} $\det \mathbf{K} = 15 - 6 = 9$ ($\gcd(9,26)=1$, $9^{-1}=3$). \texttt{HE}=$(7,4) \to (33, 34) \bmod 26 = (7, 8) = \texttt{HI}$; \texttt{LP}=$(11,15) \to (78, 97) \bmod 26 = (0, 19) = \texttt{AT}$, giving \textbf{\texttt{HIAT}}.
+
+    \item \textbf{Vigen\`ere Key Recovery:} Plaintext \texttt{VNIT} ($21,13,8,19$) encrypts to \texttt{ZRSX} ($25,17,18,23$). Find the 4-letter key.\\
+    \textit{Solution:} $K = C - P \bmod 26 = (4, 4, 10, 4) \equiv \mathbf{\texttt{EEKE}}$.
+
+    \item \textbf{Rail Fence Decryption:} Decrypt 3-rail ciphertext \texttt{CTIORYP} (7 chars).\\
+    \textit{Solution:} Cycle $4$: Rail 0 has 2 chars (\texttt{C, T}), Rail 1 has 3 chars (\texttt{I, O, R}), Rail 2 has 2 chars (\texttt{Y, P}). Reading zigzag down-up yields \textbf{\texttt{CIYOTRP}}.
+
+    \item \textbf{DES Initial Permutation:} Where do input bits $58$ and $50$ map under DES $IP$?\\
+    \textit{Solution:} By Table 2.1, $IP[1] = \mathbf{58}$ and $IP[2] = \mathbf{50}$ (even bits descend by 8 into left half $L_0$, odd bits into $R_0$).
+
+    \item \textbf{DES Expansion $E$:} Expand the 4-bit nibble $R_0[0..3] = \texttt{1011}$ using DES $E$-box boundary neighbors $(r_{31}=0,\ r_4=1)$.\\
+    \textit{Solution:} Prepend $r_{31}=0$ and append $r_4=1$ to get 6-bit input \textbf{\texttt{010111}}.
+
+    \item \textbf{DES S-Box Lookup:} Compute $S_1(\texttt{110110}_2)$ using Appendix A Table A.1.\\
+    \textit{Solution:} Outer bits $= \texttt{10}_2 = \text{row } 2$; inner 4 bits $= \texttt{1011}_2 = \text{col } 11$; $S_1[2][11] = \mathbf{15}$ (\texttt{1111}).
+
+    \item \textbf{Extended Euclidean Algorithm:} Compute $37^{-1} \bmod 100$ and $41^{-1} \bmod 120$.\\
+    \textit{Solution:} $100 = 2(37)+26,\ 37=1(26)+11,\ 26=2(11)+4,\ 11=2(4)+3,\ 4=1(3)+1 \implies 37^{-1} \equiv \mathbf{73} \pmod{100}$. Notice $41\cdot 41 = 1681 = 14\cdot 120 + 1 \implies 41^{-1} \equiv \mathbf{41} \pmod{120}$.
+
+    \item \textbf{Extended Euclid RSA Key:} Given $e = 17$ and $\phi(n) = 3120$, compute $d = 17^{-1} \bmod 3120$.\\
+    \textit{Solution:} $3120 = 183(17) + 9,\ 17 = 1(9) + 8,\ 9 = 1(8) + 1 \implies d = \mathbf{2753}$ ($17\cdot 2753 = 46801 = 15\cdot 3120 + 1$).
+
+    \item \textbf{Ring Units \& Zero Divisors:} Count units and zero divisors in $\Z_{15}$.\\
+    \textit{Solution:} Units: $\phi(15) = 2\cdot 4 = \mathbf{8}$ ($\{1,2,4,7,8,11,13,14\}$). Zero divisors: $15 - 1 - 8 = \mathbf{6}$ ($\{3,5,6,9,10,12\}$).
+
+    \item \textbf{$\GF(2^8)$ Multiplication:} Evaluate $\texttt{0x57} \otimes \texttt{0x83}$ modulo \texttt{0x11B}.\\
+    \textit{Solution:} $\mathrm{xtime}^0(\texttt{57}) = \texttt{57}$, $\mathrm{xtime}^1(\texttt{57}) = \texttt{AE}$, $\mathrm{xtime}^7(\texttt{57}) = \texttt{4E}$; XORing terms for $\texttt{0x83} = x^7 + x + 1$ gives $\texttt{57} \oplus \texttt{AE} \oplus \texttt{4E} = \mathbf{\texttt{B7}}$ (and similarly $\texttt{0x57} \otimes \texttt{0x83}$ full check: $\texttt{B7}$).
+
+    \item \textbf{$\GF(2^8)$ MixColumns Term:} Compute $\texttt{0xBF} \otimes \texttt{0x03}$ modulo \texttt{0x11B}.\\
+    \textit{Solution:} $\mathrm{xtime}(\texttt{BF}) = (\texttt{7E}) \oplus \texttt{1B} = \texttt{65}$; $\texttt{65} \oplus \texttt{BF} = \mathbf{\texttt{DA}}$.
+
+    \item \textbf{AES \texttt{SubBytes} Verification:} Why is $\texttt{SubBytes}(\texttt{0x00}) = \texttt{0x63}$ even though $0$ has no multiplicative inverse?\\
+    \textit{Solution:} FIPS 197 defines $0^{-1} \mapsto 0$, and applying the affine constant $\oplus \texttt{0x63}$ outputs $\mathbf{\texttt{0x63}}$!
+
+    \item \textbf{AES Key Expansion:} Given $w[3] = \texttt{0x2B7E1516}$, compute $\mathrm{RotWord}(w[3])$ and explain why $\mathrm{Rcon}[1] = \texttt{0x01000000}$ is XORed only onto $i \bmod 4 = 0$.\\
+    \textit{Solution:} $\mathrm{RotWord}(w[3]) = \texttt{0x7E15162B}$; XORing $\mathrm{Rcon}$ once per 4-word block breaks structural symmetry across rounds (defeating slide attacks).
+
+    \item \textbf{2DES vs. 3DES Work Factor:} Compare brute-force vs. MITM cost for 2DES ($2\times 56$b) vs. 3-Key 3DES ($3\times 56$b).\\
+    \textit{Solution:} 2DES MITM $= 2^{57}$ ops / $2^{56}$ blocks RAM; 3-Key 3DES MITM $= 2^{112}$ ops / $2^{56}$ blocks RAM.
+
+    \item \textbf{PKCS\#7 Padding Edge Case:} Pad a 16-byte message under 16-byte AES-CBC.\\
+    \textit{Solution:} Append an entire 16-byte block of \texttt{\texttt{0x10}} so unpadding can never confuse real trailing data bytes with padding!
+
+    \item \textbf{CBC Error Propagation:} If bit 5 of $C_2$ flips in transit, describe exact corruption in $P_2$ and $P_3$.\\
+    \textit{Solution:} $P_2 = D_K(C_2) \oplus C_1$ suffers $\approx 50\%$ random bit flips (full 16-byte garble), while $P_3 = D_K(C_3) \oplus C_2$ suffers ONLY a single flip at bit 5!
+
+    \item \textbf{OFB vs. CTR Random Access:} Why can CTR decrypt block $P_{1000}$ immediately in $O(1)$, whereas OFB must iterate 1000 serial AES calls?\\
+    \textit{Solution:} CTR feeds predictable counter $\mathrm{Nonce} \parallel 1000$ directly into $E_K$, whereas OFB chains $O_i = E_K(O_{i-1})$ sequentially.
+
+    \item \textbf{CTR Keystream Reuse:} If $C_1 = P_1 \oplus Z$ and $C_2 = P_2 \oplus Z$ reuse $(K, \mathrm{Nonce})$, how many bytes of $P_1 \oplus P_2$ leak?\\
+    \textit{Solution:} All $\min(|C_1|, |C_2|)$ bytes leak immediately via $C_1 \oplus C_2 = P_1 \oplus P_2$.
+
+    \item \textbf{Sweet32 Volume Limit:} Calculate how many gigabytes correspond to $2^{32}$ 64-bit DES/3DES blocks.\\
+    \textit{Solution:} $2^{32} \times 8\text{ bytes} = 2^{35}\text{ bytes} = \mathbf{32\text{ GiB}}$.
+\end{enumerate}
+
+\subsection*{Unit II: Number Theory, RSA, ElGamal \& ECC (Problems 53--75)}
+\begin{enumerate}[start=53]
+    \item \textbf{CRT System 1:} Solve $x \equiv 2 \pmod 3$, $x \equiv 3 \pmod 5$, $x \equiv 2 \pmod 7$.\\
+    \textit{Solution:} $M = 105$; $M_1=35, y_1=2$; $M_2=21, y_2=1$; $M_3=15, y_3=1$. $x = (2\cdot 70 + 3\cdot 21 + 2\cdot 15) \bmod 105 = 233 \bmod 105 = \mathbf{23}$.
+
+    \item \textbf{CRT System 2:} Solve $x \equiv 1 \pmod 4$, $x \equiv 3 \pmod 5$, $x \equiv 5 \pmod 7$.\\
+    \textit{Solution:} $M = 140$; checking $5 + 7k \equiv 3 \pmod 5 \implies k \equiv 4 \pmod 5 \implies 33 \pmod{35}$; check $33 \equiv 1 \pmod 4$! Thus $x = \mathbf{33}$.
+
+    \item \textbf{Square-and-Multiply 1:} Compute $5^{117} \bmod 19$ using Fermat reduction first.\\
+    \textit{Solution:} By FLT, $5^{18} \equiv 1 \pmod{19}$. Since $117 = 6(18) + 9$, $5^{117} \equiv 5^9 \pmod{19}$; note $5^9 \equiv (5^2)^4 \cdot 5 \equiv 6^4 \cdot 5 \equiv 17^2 \cdot 5 \equiv 4 \cdot 5 = 20 \equiv \mathbf{1} \pmod{19}$!
+
+    \item \textbf{Square-and-Multiply 2:} Compute $3^{45} \bmod 17$ and $2^{100} \bmod 13$.\\
+    \textit{Solution:} $3^{45} \equiv 3^{45 \bmod 16} = 3^{13} \bmod 17 = \mathbf{12}$; $2^{100} \equiv 2^{100 \bmod 12} = 2^4 \bmod 13 = 16 \bmod 13 = \mathbf{3}$.
+
+    \item \textbf{Totient \& Generator Count:} Compute $\phi(720)$ and the number of primitive roots modulo $p = 31$.\\
+    \textit{Solution:} $720 = 2^4 \cdot 3^2 \cdot 5 \implies \phi(720) = 8 \cdot 6 \cdot 4 = \mathbf{192}$. Mod $31$: $\phi(30) = \phi(2\cdot 3\cdot 5) = 1\cdot 2\cdot 4 = \mathbf{8}$ generators.
+
+    \item \textbf{RSA Encryption \& Decryption:} For $p=17, q=11, e=7$, find $d$ and encrypt $M = 88$.\\
+    \textit{Solution:} $n = 187$, $\phi(n) = 160$, $d = 7^{-1} \bmod 160 = \mathbf{23}$. $C = 88^7 \bmod 187 = \mathbf{11}$.
+
+    \item \textbf{RSA KeyGen \& CRT Speedup:} For $p=13, q=19, e=5$, find $d, d_p, d_q, q_{\text{inv}}$ and encrypt $M = 10$.\\
+    \textit{Solution:} $n = 247,\ \phi = 216,\ d = 5^{-1} \bmod 216 = \mathbf{173}$; $d_p = 173 \bmod 12 = 5,\ d_q = 173 \bmod 18 = 11,\ q_{\text{inv}} = 19^{-1} \bmod 13 = 6^{-1} = 11$; $C = 10^5 \bmod 247 = \mathbf{212}$.
+
+    \item \textbf{Fermat Factoring:} Factor $n = 5959$ starting from $\lceil \sqrt{5959} \rceil = 78$.\\
+    \textit{Solution:} $78^2 - 5959 = 125$; $79^2 - 5959 = 282$; $80^2 - 5959 = 441 = 21^2 \implies n = (80 - 21)(80 + 21) = \mathbf{59 \times 101}$.
+
+    \item \textbf{Pollard's $\rho$ Trace:} Factor $n = 2279$ with $f(x) = x^2 + 1 \bmod 2279$, $x_0 = y_0 = 2$.\\
+    \textit{Solution:} Step 1: $(5, 26), d=1$; Step 2: $(26, 251), d=1$; Step 3: $(677, 2028), d=1$; Step 4: $(251, 2028), d=1$; Step 5: $(1469, 2028), \gcd(559, 2279) = \mathbf{43}$ ($2279 = 43 \times 53$)!
+
+    \item \textbf{ElGamal Encryption:} Given $p = 29, g = 2, x = 11$, encrypt $M = 19$ with $k = 5$.\\
+    \textit{Solution:} $y = 2^{11} \bmod 29 = 18$; $C_1 = 2^5 \bmod 29 = \mathbf{3}$; $K = 18^5 \bmod 29 = 15$; $C_2 = (19 \cdot 15) \bmod 29 = \mathbf{24}$.
+
+    \item \textbf{ECC Addition Check:} On $E: y^2 \equiv x^3 + 2x + 2 \pmod{17}$, compute $P + (-P)$ where $P = (5, 1)$.\\
+    \textit{Solution:} $-P = (5, 16)$; vertical chord through $x = 5$ meets only the point at infinity $\mathcal{O}$, so $P + (-P) = \mathbf{\mathcal{O}}$.
+
+    \item \textbf{DSA Verification Trace:} Parameters $p = 47, q = 23, g = 4$, $x = 5$ ($y = 4^5 \bmod 47 = 37$). Sign $z = 14$ with $k = 9$ and verify.\\
+    \textit{Solution:} $r = 4^9 \bmod 47 \bmod 23 = 25 \bmod 23 = \mathbf{2}$; $9^{-1} \bmod 23 = 18$; $s = 18(14 + 10) \bmod 23 = \mathbf{18}$. Verify: $s^{-1}=9$, $u_1 = 14\cdot 9 \bmod 23 = 11$, $u_2 = 2\cdot 9 = 18$, $v = (4^{11} \cdot 37^{18} \bmod 47) \bmod 23 = \mathbf{2} = r$!
+\end{enumerate}
+
+\subsection*{Unit III: Hashes, MACs, PQC, ZKP, MPC, Systems \& Protocols (Problems 76--105)}
+\begin{enumerate}[start=76]
+    \item \textbf{SHA-512 Padding Size:} How many total 1024-bit blocks are needed for a 1920-bit file?\\
+    \textit{Solution:} $1920 + 1 + 128 = 2049 > 2048$! Cannot fit in 2 blocks, so SHA-512 pads to \textbf{3 blocks} ($3072$ bits).
+
+    \item \textbf{HMAC Inner/Outer Key:} If $K = \texttt{0xAA}^{64}$ (64 bytes), how is $K^+$ formed for HMAC-SHA512?\\
+    \textit{Solution:} Block size $b = 128$ bytes $> 64$, so pad $K$ on the right with sixty-four \texttt{0x00} bytes to form 128-byte $K^+$.
+
+    \item \textbf{Schnorr Signature vs. Verification:} Given $p=23, q=11, g=4, x=6, y=2$, verify $(r=3, s=5)$ for $e = 9$.\\
+    \textit{Solution:} $g^s y^e \bmod 23 = 4^5 \cdot 2^9 \bmod 23 = 12 \cdot 6 \bmod 23 = 72 \bmod 23 = \mathbf{3} = r$.
+
+    \item \textbf{Diffie--Hellman MitM:} Alice ($a=3$) sends $A = 5^3 \bmod 23 = 10$ to Bob ($b=4, B=4$); Mallory intercepts both using $m = 2$. Compute both shared keys Mallory holds.\\
+    \textit{Solution:} With Alice: $K_{AM} = 10^2 \bmod 23 = \mathbf{8}$. With Bob: $K_{BM} = 4^2 \bmod 23 = \mathbf{16}$.
+
+    \item \textbf{PGP Compression Order:} Explain why PGP applies ZIP compression before AES-CFB encryption.\\
+    \textit{Solution:} Encrypted ciphertext looks uniformly random (incompressible); compressing first reduces payload size AND strips plaintext redundancy against cryptanalysis.
+
+    \item \textbf{Radix-64 Encoding:} Encode 3 bytes \texttt{0x41 0x42 0x43} (\texttt{"ABC"}) into Base64.\\
+    \textit{Solution:} Bits \texttt{010000 010100 001001 000011} $= (16, 20, 9, 3) \implies \mathbf{\texttt{"QUJD"}}$.
+
+    \item \textbf{Baby-Step Giant-Step Space:} How many group elements must be stored in a BSGS table to break a 64-bit subgroup ($q \approx 2^{64}$)?\\
+    \textit{Solution:} $m = \lceil \sqrt{2^{64}} \rceil = \mathbf{2^{32}}$ entries ($\approx 32$--$64\text{ GB}$ RAM).
+
+    \item \textbf{Pohlig--Hellman Subgroup Size:} If $p = 2q + 1$ with 2048-bit $p$, what is $q$'s bit length?\\
+    \textit{Solution:} $2047$ bits—large enough to block Pohlig--Hellman completely.
+
+    \item \textbf{LWE Public Key Compression:} Why does ML-KEM transmit a 32-byte seed $\rho$ instead of sending matrix $\hat{\mathbf{A}} \in R_q^{3\times 3}$?\\
+    \textit{Solution:} Sending $9 \times 256$ coefficients would add $\sim 3.5\text{ KB}$; regenerating $\hat{\mathbf{A}} = \mathrm{SHAKE128}(\rho)$ saves bandwidth at negligible CPU cost.
+
+    \item \textbf{Schnorr $\Sigma$-Protocol Soundness:} Given $(t, c_1=4, s_1=7)$ and $(t, c_2=9, s_2=1)$ mod $q = 11$, extract $x$.\\
+    \textit{Solution:} $x = (7 - 1)(4 - 9)^{-1} \bmod 11 = 6 \cdot (-5)^{-1} \bmod 11 = 6 \cdot 6^{-1}$? Wait: $(-5) \equiv 6 \pmod{11}$, so $6 \cdot 6^{-1} \equiv \mathbf{1} \pmod{11}$!
+
+    \item \textbf{Shamir $(2, 4)$ Threshold:} Over $\mathbb{F}_{11}$, secret $S = 9$ and $f(x) = 9 + 4x \bmod 11$. Reconstruct $S$ from $P_1=(1, 2)$ and $P_3=(3, 10)$.\\
+    \textit{Solution:} $\ell_1(0) = \frac{-3}{1-3} = \frac{3}{2} \equiv 7$, $\ell_3(0) = \frac{-1}{3-1} = -\frac{1}{2} \equiv 5$; $S = (2\cdot 7 + 10\cdot 5) \bmod 11 = 64 \bmod 11 = \mathbf{9}$!
+
+    \item \textbf{Paillier Scalar Multiplication:} Given $c = E(12)$ mod $n^2$ ($n = 77$), how does the server compute $E(60 \bmod 77)$ without private key $(\lambda, \mu)$?\\
+    \textit{Solution:} Compute $c^5 \bmod 5929$!
+
+    \item \textbf{Merkle Tree Tamper Check:} In a 1024-leaf SHA-256 Merkle tree, how many hashes does a light client compute to verify leaf 500?\\
+    \textit{Solution:} $1$ leaf hash $+$ $\log_2(1024) = 10$ internal node hashes $= \mathbf{11}$ SHA-256 evaluations.
+
+    \item \textbf{TLS 1.3 Early Data Safety:} Why is HTTP \texttt{POST /transfer} forbidden in TLS 1.3 0-RTT early data?\\
+    \textit{Solution:} An active MitM can replay the 0-RTT packet multiple times before the server's random enters the handshake, executing duplicate transfers!
+
+    \item \textbf{Constant-Time Selection:} Verify \texttt{mask = -(uint32\_t)b; out = (x \& mask) | (y \& ~mask);} when $b = 1$ vs. $b = 0$.\\
+    \textit{Solution:} When $b = 1$, \texttt{mask = 0xFFFFFFFF}, returning \texttt{x}; when $b = 0$, \texttt{mask = 0x00000000}, returning \texttt{y} with zero branches.
+
+    \item \textbf{Biba Integrity Check:} Can a Low-Integrity user process read a High-Integrity kernel config file under Biba?\\
+    \textit{Solution:} \textbf{Yes} ($I(\text{user}) \preceq I(\text{kernel})$ satisfies ``No Read Down''); Biba blocks the \textit{kernel} from reading user files, not vice versa!
+
+    \item \textbf{Stack Canary Entropy:} Why is a 64-bit canary containing one fixed \texttt{\texttt{0x00}} byte still strong against remote guessing?\\
+    \textit{Solution:} The remaining 56 bits have $2^{56}$ possibilities, and each failed guess crashes the server process (unless a pre-forked worker reuses the same canary!).
+
+    \item \textbf{RPKI Invalid Route:} AS 9999 announces \texttt{198.51.100.0/24} while RPKI ROA says \texttt{maxLength=24, AS=1111}. What does ROV do?\\
+    \textit{Solution:} Marks route \textbf{Invalid} and drops it from BGP RIB.
+
+    \item \textbf{PKCE Verifier Length:} Why must \texttt{code\_verifier} in OAuth 2.0 PKCE have at least 43 characters (256 bits entropy)?\\
+    \textit{Solution:} Because \texttt{code\_challenge = SHA256(code\_verifier)} is public in the browser URL; low-entropy verifiers could be brute-forced offline!
+
+    \item \textbf{TPM PCR Extend Order:} Does extending measurement $A$ then $B$ produce the same PCR as $B$ then $A$?\\
+    \textit{Solution:} \textbf{No}—because SHA-256 chaining $H(H(0 \parallel A) \parallel B) \neq H(H(0 \parallel B) \parallel A)$ preserves exact boot execution order!
+
+    \item \textbf{Lowe's Fix Check:} In $\{N_A, N_B, B\}_{K_A}$, how does Alice detect Mallory relaying Bob's reply?\\
+    \textit{Solution:} Alice initiated a session with $M$, yet decrypts explicit responder $B \neq M$, immediately aborting the protocol!
+\end{enumerate}
+
+\subsection*{Unit IV: Privacy, Transparent ZKP, PQC Sigs, Wireless, Cloud TEE \& Standards (Problems 106--125)}
+\begin{enumerate}[start=106]
+    \item \textbf{2-Anonymity vs. 2-Diversity:} Why does a table with two records $([20,29], \texttt{44001*}, \text{Flu})$ and $([20,29], \texttt{44001*}, \text{Flu})$ satisfy 2-anonymity yet violate 2-diversity?\\
+    \textit{Solution:} Both records share identical QIs (size $2$), yet only $1$ distinct sensitive diagnosis exists—an attacker knowing Bob is in this equivalence class learns \texttt{Flu} with 100\% certainty (homogeneity attack).
+
+    \item \textbf{Laplace Calibration:} A clinic counts patients with diabetes across $n$ records ($\Delta_1 f = 1$). What Laplace scale $b$ achieves $\epsilon = 0.25$-DP?\\
+    \textit{Solution:} $b = \Delta_1 f / \epsilon = 1 / 0.25 = \mathbf{4.0}$.
+
+    \item \textbf{Exponential Mechanism Ratio:} For utility scores $u(D, A) = 10$, $u(D, B) = 6$ with $\Delta u = 1$ and $\epsilon = 1$, find the sampling probability ratio $\Pr[A] / \Pr[B]$.\\
+    \textit{Solution:} $\exp\!\big(\frac{1(10-6)}{2\cdot 1}\big) = \mathbf{e^2 \approx 7.39}$.
+
+    \item \textbf{2-Server PIR Query:} Server 1 gets $\mathbf{q}_1 = [0, 1, 1, 0]$ and Server 2 gets $\mathbf{q}_2 = [0, 1, 0, 0]$. Which index is queried?\\
+    \textit{Solution:} $\mathbf{q}_1 \oplus \mathbf{q}_2 = [0, 0, 1, 0] = \mathbf{e}_3$, hiding index \textbf{3} unless both servers collude.
+
+    \item \textbf{FRI Folding Step:} Fold $f(X) = 2 + 6X + 5X^2 + 3X^3 \in \mathbb{F}_{17}[X]$ with challenge $\beta = 2$.\\
+    \textit{Solution:} $f_{\text{even}}(Y) = 2 + 5Y$, $f_{\text{odd}}(Y) = 6 + 3Y$, so $f^{(1)}(Y) = (2 + 5Y) + 2(6 + 3Y) = \mathbf{14 + 11Y}$.
+
+    \item \textbf{FRI Query Soundness:} If Reed--Solomon rate $\rho = 1/4$, how many queries give soundness error $\le 2^{-100}$?\\
+    \textit{Solution:} $(1/4)^q = 2^{-2q} \le 2^{-100} \implies q = \mathbf{50}$ queries.
+
+    \item \textbf{Nova Cross-Term Check:} Why does Nova only need 1 cross-term $\mathbf{T}$ instead of verifying an entire SNARK inside each IVC step?\\
+    \textit{Solution:} Because Relaxed R1CS is linear in $(u, \mathbf{E})$ except for the quadratic cross-products in $(\mathbf{A}(\mathbf{Z}_1+r\mathbf{Z}_2)) \circ (\mathbf{B}(\mathbf{Z}_1+r\mathbf{Z}_2))$, absorbed linearly via $r\mathbf{T}$!
+
+    \item \textbf{WOTS+ Chain Count:} Compute $(\ell_1, \ell_2, \ell)$ for $n = 256$ bits and $w = 16$ ($\log_2 w = 4$).\\
+    \textit{Solution:} $\ell_1 = 256 / 4 = \mathbf{64}$ chains; max checksum $64 \times 15 = 960 < 16^3 = 4096 \implies \ell_2 = \mathbf{3}$, total $\ell = \mathbf{67}$ chains.
+
+    \item \textbf{Classic McEliece Syndrome:} In a binary $[7, 4]$ code, if $\mathbf{s}$ equals column 6 of $\mathbf{H}_{\text{pub}}$ (for $t=1$), which bit errored?\\
+    \textit{Solution:} Bit \textbf{6} ($\mathbf{e} = (0,0,0,0,0,1,0)^\top$).
+
+    \item \textbf{SIDH/SIKE Break Lesson:} Why did publishing $\phi_A(P_B), \phi_A(Q_B)$ break SIDH while CSIDH remained unaffected?\\
+    \textit{Solution:} Castryck--Decru used Kani's genus-2 theorem on auxiliary torsion-point images; CSIDH does not publish torsion images.
+
+    \item \textbf{5G SUCI Security:} What cryptographic scheme conceals the subscriber's MSIN inside SUCI over radio?\\
+    \textit{Solution:} \textbf{ECIES} (Curve25519 or P-256 + AES-CTR + HMAC-SHA256) under the Home Network's public key!
+
+    \item \textbf{WPA3-SAE Shared Secret:} In Dragonfly, verify $(s_B \cdot PE + E_B) \cdot r_A$ equals $r_A r_B \cdot PE$.\\
+    \textit{Solution:} $s_B = r_B + m_B$ and $E_B = -m_B PE$, so $(r_B+m_B)PE - m_B PE = r_B PE$; multiplying by $r_A$ gives $\mathbf{r_A r_B \cdot PE}$.
+
+    \item \textbf{BLE LESC Numeric Code:} Why does BLE LESC commit via $C_b = f_4(PK_b, PK_a, N_b, 0)$ \textit{before} revealing $N_b$?\\
+    \textit{Solution:} Prevents a MitM from searching for a chosen nonce $N_b'$ after seeing $N_a$ that forces a matching 6-digit display code!
+
+    \item \textbf{Envelope Encryption Rotation:} How many KMS calls rotate a KEK protecting $50{,}000$ 10\,GB S3 files?\\
+    \textit{Solution:} $50{,}000$ lightweight \texttt{ReEncrypt} calls on tiny 64-byte EDEKs—zero 10\,GB file re-uploads!
+
+    \item \textbf{SPIFFE Identity:} What replaces static API keys inside a SPIRE-managed microservice?\\
+    \textit{Solution:} Kernel-attested short-lived X.509 \textbf{SVID} certificates encoding the workload's \texttt{spiffe://} SAN URI.
+
+    \item \textbf{Confidential Computing RMP:} What attack does AMD SEV-SNP's Reverse Map Table stop?\\
+    \textit{Solution:} Hypervisor memory remapping, aliasing, and ciphertext page replay across guest physical addresses.
+
+    \item \textbf{Min-Entropy vs. Shannon:} Source emits \texttt{0xFF} with prob $3/4$ and \texttt{0x00} with prob $1/4$. Compute $H_\infty(X)$.\\
+    \textit{Solution:} $H_\infty(X) = -\log_2(3/4) = \mathbf{0.415\text{ bits}}$ (far below $H_1(X) \approx 0.811$ bits).
+
+    \item \textbf{NIST SP 800-22 Monobit:} For 100 bits with 60 ones and 40 zeros, compute $s_{\text{obs}}$.\\
+    \textit{Solution:} $s_{\text{obs}} = |60 - 40| / \sqrt{100} = 20 / 10 = \mathbf{2.0}$.
+
+    \item \textbf{Attack Tree Evaluation:} An OR-root has child A (cost \$40k) and child B = AND(B1=\$8k, B2=\$12k). What is the minimum attack cost?\\
+    \textit{Solution:} $\min(\$40\text{k},\ \$8\text{k} + \$12\text{k}) = \mathbf{\$20\text{k}}$.
+
+    \item \textbf{FIPS 140-3 Level 3 vs. 2:} What major requirement upgrades a Level 2 device to Level 3?\\
+    \textit{Solution:} Active \textbf{tamper-detection and zeroization} of plaintext CSPs (plus identity-based rather than role-based auth).
 \end{enumerate}

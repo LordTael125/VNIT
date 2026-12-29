@@ -1,0 +1,303 @@
+% ==============================================================================
+% ch01_ip_architecture_lpm.tex
+% ==============================================================================
+\chapter{Modern IP Architecture, CIDR \& Longest Prefix Match}
+\label{ch:ch01}
+
+\begin{objbox}{CO1 --- IP Architecture, Addressing Hierarchy \& Forwarding Data Structures}
+\begin{itemize}
+    \item Analyze the End-to-End Principle, the hourglass waist of TCP/IP, and middlebox-driven protocol ossification.
+    \item Compare IPv4 and IPv6 header designs, extension headers, and MTU/fragmentation semantics.
+    \item Derive IANA--RIR--LIR--AS address delegation hierarchies and CIDR supernetting/subnetting invariants.
+    \item Design high-speed Longest Prefix Match (LPM) lookup structures: Unibit Tries, Multi-Bit Stride Tries, Tree Bitmap, and DIR-24-8, plus NAT64/DNS64 transition mechanisms.
+\end{itemize}
+\end{objbox}
+
+\section{The Internet Hourglass, End-to-End Principle \& Ossification}
+\label{sec:ch01_hourglass}
+
+The architectural longevity of the Internet rests upon the \textbf{hourglass model}, in which a single, thin, stateless network-layer protocol (IPv4 or IPv6) serves as the universal waist connecting diverse physical media below (Ethernet, Wi-Fi, optical DWDM, LTE/5G, LEO satellite links) to rich transport and application protocols above (TCP, UDP, QUIC, HTTP/3, BGP). Saltzer, Reed, and Clark (1984) formalized the \textbf{End-to-End Principle}: intelligence, state maintenance, reliability, and semantic verification belong at the communicating endpoints rather than inside intermediate network switches, because the network core cannot guarantee application-level correctness without duplicating endpoint checks.
+
+However, three decades of commercial deployment have produced \textbf{protocol ossification}. Stateful middleboxes---carrier-grade NATs (CGNATs), deep-packet-inspection (DPI) firewalls, WAN optimizers, and transparent proxies---routinely inspect and mutate transport-layer fields (TCP options, sequence numbers, port numbers) and drop packets carrying unfamiliar IP options or new transport protocol numbers. Consequently:
+\begin{itemize}
+    \item Deploying a new transport protocol directly atop IP (such as SCTP or DCCP) fails across large fractions of the public Internet because middleboxes only permit TCP (protocol 6), UDP (protocol 17), and ICMP (protocol 1/58).
+    \item IPv4 options and IPv6 extension headers frequently suffer elevated drop rates in transit networks, motivating UDP encapsulation (e.g., QUIC over UDP/443, VXLAN over UDP/4789, Geneve over UDP/6081) and programmable data planes (P4) to restore extensibility inside controlled administrative domains.
+\end{itemize}
+
+\begin{netbox}{Control Plane vs.\ Forwarding (Data) Plane Separation}
+A router performs two logically distinct functions:
+\begin{enumerate}
+    \item \textbf{Forwarding (Data Plane):} Per-packet local action---parse L2/L3 headers, perform Longest Prefix Match (LPM) in the Forwarding Information Base (FIB), decrement TTL/Hop Limit, recompute IPv4 header checksum, rewrite L2 MAC addresses, and enqueue on the egress port---operating at nanosecond timescales ($> 100\text{ Mpps}$ per ASIC pipeline).
+    \item \textbf{Routing (Control Plane):} Distributed or centralized state computation (OSPF, IS-IS, BGP, or SDN controllers) that builds the Routing Information Base (RIB) and compiles the active best routes into the hardware FIB at millisecond-to-second timescales.
+\end{enumerate}
+\end{netbox}
+
+\section{IPv4 vs.\ IPv6 Packet Formats and Design Trade-Offs}
+\label{sec:ch01_headers}
+
+IPv6 (RFC 8200) streamlines fixed-header parsing compared to IPv4 (RFC 791) to support wire-speed hardware forwarding:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    % IPv4 Header (top)
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (4.0, 3.35) {IPv4 Header (20 Bytes Fixed + Options)};
+    \node[pkt, minimum width=1.0cm] (v4_ver) at (0.5, 2.8) {Ver (4)};
+    \node[pkt, minimum width=1.0cm, right=of v4_ver] (v4_ihl) {IHL (4)};
+    \node[pkt, minimum width=2.0cm, right=of v4_ihl] (v4_tos) {DSCP/ECN (8)};
+    \node[pkt, minimum width=4.0cm, right=of v4_tos] (v4_len) {Total Length (16)};
+
+    \node[pkt, minimum width=4.0cm, below=of v4_ver.south west, anchor=north west] (v4_id) {Identification (16)};
+    \node[pkt, minimum width=1.4cm, right=of v4_id] (v4_flg) {Flags (3)};
+    \node[pkt, minimum width=2.6cm, right=of v4_flg] (v4_foff) {Fragment Offset (13)};
+
+    \node[pkt, minimum width=2.0cm, below=of v4_id.south west, anchor=north west] (v4_ttl) {TTL (8)};
+    \node[pkt, minimum width=2.0cm, right=of v4_ttl] (v4_pro) {Protocol (8)};
+    \node[pkt, minimum width=4.0cm, right=of v4_pro] (v4_chk) {Header Checksum (16)};
+
+    \node[pkt, fill=netSecondary!12, minimum width=8.0cm, below=of v4_ttl.south west, anchor=north west] (v4_src) {Source IPv4 Address (32 bits)};
+    \node[pkt, fill=netSecondary!12, minimum width=8.0cm, below=of v4_src.south west, anchor=north west] (v4_dst) {Destination IPv4 Address (32 bits)};
+
+    % IPv6 Header (right)
+    \node[font=\small\sffamily\bfseries\color{netGreen}] at (13.2, 3.35) {IPv6 Header (40 Bytes Fixed, No Options)};
+    \node[pkt, minimum width=1.0cm] (v6_ver) at (9.7, 2.8) {Ver (4)};
+    \node[pkt, minimum width=2.0cm, right=of v6_ver] (v6_tc) {Traffic Class (8)};
+    \node[pkt, minimum width=5.0cm, right=of v6_tc] (v6_fl) {Flow Label (20)};
+
+    \node[pkt, minimum width=4.0cm, below=of v6_ver.south west, anchor=north west] (v6_plen) {Payload Length (16)};
+    \node[pkt, minimum width=2.0cm, right=of v6_plen] (v6_nh) {Next Hdr (8)};
+    \node[pkt, minimum width=2.0cm, right=of v6_nh] (v6_hl) {Hop Limit (8)};
+
+    \node[pkt, fill=netGreen!12, minimum width=8.0cm, minimum height=1.0cm, below=of v6_plen.south west, anchor=north west] (v6_src) {Source IPv6 Address (128 bits)};
+    \node[pkt, fill=netGreen!12, minimum width=8.0cm, minimum height=1.0cm, below=of v6_src.south west, anchor=north west] (v6_dst) {Destination IPv6 Address (128 bits)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Side-by-Side Comparison of IPv4 (20-Byte Base) and IPv6 (40-Byte Fixed) Packet Headers.}
+\label{fig:ch01_headers}
+\end{figure}
+
+Key structural improvements in IPv6 include:
+\begin{enumerate}
+    \item \textbf{Elimination of Header Checksum:} IPv4 routers had to incrementally recompute the 16-bit one's-complement checksum at every hop because TTL changes. IPv6 delegates integrity checking to L2 CRC and L4 (TCP/UDP) pseudo-header checksums.
+    \item \textbf{Fixed 40-Byte Base Header \& Extension Header Chain:} Variable-length IPv4 options forced slow-path CPU processing. IPv6 chains optional metadata (Hop-by-Hop, Routing, Fragment, ESP/AH) via the \texttt{Next Header} field.
+    \item \textbf{No In-Network Fragmentation:} Routers never fragment IPv6 packets; sources run Path MTU Discovery (PMTUD) using ICMPv6 \textit{Packet Too Big} (Type 2) messages, with a minimum link MTU of $1280\text{ bytes}$.
+    \item \textbf{20-bit Flow Label:} Enables stateless ECMP/load-balancing across flows without parsing encrypted L4 headers (e.g., IPsec ESP or QUIC).
+\end{enumerate}
+
+\section{IP Address Delegation Hierarchy \& CIDR}
+\label{sec:ch01_delegation}
+
+Global IP address space and Autonomous System Numbers (ASNs) are allocated through a strict five-tier delegation tree:
+\[
+\text{IANA} \longrightarrow \text{RIRs (5)} \longrightarrow \text{NIRs / LIRs (ISPs)} \longrightarrow \text{Enterprise / Stub ASes} \longrightarrow \text{End Hosts}
+\]
+The five Regional Internet Registries (RIRs) are \textbf{ARIN} (North America), \textbf{RIPE NCC} (Europe/Middle East/Central Asia), \textbf{APNIC} (Asia-Pacific, including India via IRINN/NIXI), \textbf{LACNIC} (Latin America/Caribbean), and \textbf{AFRINIC} (Africa). Classless Inter-Domain Routing (\textbf{CIDR}, RFC 4632) replaced rigid Class A/B/C boundaries with arbitrary prefix lengths $P/m$, enabling:
+\begin{itemize}
+    \item \textbf{Route Aggregation (Supernetting):} Two contiguous $/m$ blocks differing only in their $m$-th bit merge into a single $/(m-1)$ prefix, curbing global BGP table growth (currently $> 950{,}000$ IPv4 prefixes and $> 200{,}000$ IPv6 prefixes).
+    \item \textbf{VLSM (Variable-Length Subnet Masking):} Efficient internal subnet allocation matched to host counts.
+\end{itemize}
+
+\begin{exambox}{VNIT PYQ Link: Address Delegation Security Gap (2023 Endsem Q1)}
+While IANA--RIR--LIR delegation records ownership in WHOIS/RDAP databases, the legacy BGP-4 control plane performs \textbf{no cryptographic check} verifying that an origin AS actually holds a valid RIR delegation for an announced prefix. This delegation-to-routing gap is the root cause of \textbf{IP prefix hijacking} and sub-prefix deaggregation attacks, motivating RPKI ROAs (Chapter~\ref{ch:ch06}).
+\end{exambox}
+
+\section{Longest Prefix Match (LPM) Lookup Algorithms}
+\label{sec:ch01_lpm}
+
+When a packet with 32-bit destination address $D$ arrives at a router, multiple FIB prefixes may match $D$. By CIDR semantics, the router must forward along the next hop associated with the \textbf{most specific (longest)} matching prefix:
+\[
+p^* = \arg\max_{p \in \mathcal{F} :\, p \preceq D} \mathrm{len}(p).
+\]
+Unlike exact-match Ethernet MAC tables (which use hash tables in $O(1)$), LPM requires searching across prefix lengths $\{0, 1, \dots, 32\}$.
+
+\subsection{Algorithm 1: Unibit (Binary) Trie and Path Compression}
+A \textbf{binary trie} inserts each prefix $p$ along the path determined by its bits ($0 = \text{left}$, $1 = \text{right}$), tagging terminal prefix nodes with their next-hop pointer. Lookup walks bits from MSB to LSB, remembering the most recent next-hop encountered (\textit{leaf pushing} or marker tracking).
+\begin{itemize}
+    \item \textbf{Time Complexity:} $O(W)$ memory accesses per packet ($W=32$ for IPv4, $W=128$ for IPv6). At $100\text{ Gbps}$ with 64-byte packets ($\approx 148.8\text{ Mpps}$), the packet budget is $6.72\text{ ns}$---making 32 sequential DRAM accesses ($32 \times 50\text{ ns} = 1.6\,\mu\text{s}$) utterly infeasible.
+    \item \textbf{Patricia / Radix Trie (Path Compression):} Collapses one-way degree-1 chains by storing a \texttt{skip} bit-count, reducing node count to at most $2N-1$ for $N$ prefixes, though worst-case depth remains $O(W)$.
+\end{itemize}
+
+\subsection{Algorithm 2: Multi-Bit Stride Tries, LC-Trie \& DIR-24-8}
+To reduce memory accesses per lookup from $32$ to $2$--$4$, \textbf{multi-bit tries} inspect $k$ bits (a \textit{stride}) per step using a $2^k$-entry array at each node. A prefix whose length is not a multiple of $k$ undergoes \textbf{prefix expansion} to all matching children at the next stride boundary.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[
+    tnode/.style={circle, draw=netPrimary, fill=netLightGray, thick, minimum size=0.65cm, font=\scriptsize\sffamily},
+    pnode/.style={circle, draw=netGreen, fill=netGreen!20, thick, minimum size=0.65cm, font=\scriptsize\sffamily\bfseries},
+    tarr/.style={-{Stealth[length=1.8mm]}, thick, color=netPrimary}
+]
+    % Left: Unibit Trie
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (1.5, 4.2) {Unibit Binary Trie};
+    \node[tnode] (r) at (1.5, 3.4) {root};
+    \node[pnode] (n0) at (0.2, 2.2) {$P_1$};
+    \node[tnode] (n1) at (2.8, 2.2) {};
+    \node[pnode] (n00) at (-0.6, 1.0) {$P_2$};
+    \node[tnode] (n10) at (2.1, 1.0) {};
+    \node[pnode] (n11) at (3.5, 1.0) {$P_3$};
+    \node[pnode] (n101) at (2.5, -0.2) {$P_4$};
+
+    \draw[tarr] (r) -- node[left, font=\tiny] {0} (n0);
+    \draw[tarr] (r) -- node[right, font=\tiny] {1} (n1);
+    \draw[tarr] (n0) -- node[left, font=\tiny] {0} (n00);
+    \draw[tarr] (n1) -- node[left, font=\tiny] {0} (n10);
+    \draw[tarr] (n1) -- node[right, font=\tiny] {1} (n11);
+    \draw[tarr] (n10) -- node[right, font=\tiny] {1} (n101);
+
+    \node[font=\scriptsize\sffamily, align=left] at (1.5, -1.0) {$P_1: 0*\;(\text{NH } A),\quad P_2: 00*\;(\text{NH } B)$\\$P_3: 11*\;(\text{NH } C),\quad P_4: 101*\;(\text{NH } D)$};
+
+    % Right: DIR-24-8 Hardware Lookup
+    \node[font=\small\sffamily\bfseries\color{netSecondary}] at (9.8, 4.2) {DIR-24-8 Fixed-Stride Architecture (2 Memory Reads Max)};
+    \node[blkblue, minimum width=2.8cm] (ip) at (6.6, 2.8) {32-bit Dest IP\\$[31:8]\;|\;[7:0]$};
+    \node[blkgreen, minimum width=3.4cm, right=1.1cm of ip] (tbl24) {\textbf{TBL24} ($2^{24} = 16\text{M}$ entries)\\Bit 15 = 0 $\Rightarrow$ Direct NH\\Bit 15 = 1 $\Rightarrow$ Index into TBLlong};
+    \node[blkamber, minimum width=3.4cm, below=0.9cm of tbl24] (tbllong) {\textbf{TBLlong} ($/25\text{--}/32$ banks)\\$256$ entries per $/24$ block};
+
+    \draw[arr] (ip) -- node[above, font=\tiny] {Bits $[31:8]$} (tbl24);
+    \draw[arr] (tbl24) -- node[right, font=\tiny] {Pointer + Bits $[7:0]$} (tbllong);
+    \draw[arr] (ip.south) |- node[near end, below, font=\tiny] {Bits $[7:0]$ offset} (tbllong.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Unibit Binary Trie (Left) vs.\ Gupta--Lin--McKeown DIR-24-8 Constant-Time LPM Architecture (Right).}
+\label{fig:ch01_lpm}
+\end{figure}
+
+In the \textbf{DIR-24-8} scheme (Gupta et al., SIGCOMM 1998):
+\begin{itemize}
+    \item \texttt{TBL24} contains $2^{24} = 16{,}777{,}216$ entries (2 bytes each $\Rightarrow 32\text{ MiB}$ SRAM/DRAM), indexed by the top 24 bits of the IPv4 address.
+    \item Any prefix of length $m \le 24$ is expanded directly into $2^{24-m}$ entries in \texttt{TBL24} with flag bit $0$ and the 15-bit next-hop ID---completing lookup in \textbf{1 memory access}.
+    \item If any prefix longer than $/24$ exists inside a $/24$ block, its \texttt{TBL24} entry sets flag bit $1$ and stores a base pointer into a 256-entry chunk of \texttt{TBLlong}, indexed by the bottom 8 bits $[7:0]$---completing lookup in \textbf{2 memory accesses}.
+\end{itemize}
+
+Alternatively, \textbf{TCAM (Ternary Content-Addressable Memory)} compares the destination IP against all prefix patterns in \textbf{1 clock cycle} using don't-care bits (\texttt{*}), provided entries are sorted in descending order of prefix length. TCAM incurs high power and silicon cost ($\approx 10\times$ SRAM), motivating hybrid SRAM-trie + small-TCAM designs.
+
+\begin{tracebox}{Worked LPM Trace: Prefix Expansion with Stride $k=2$}
+Given prefixes $P_1 = 0*$ (NH $A$), $P_2 = 00*$ (NH $B$), $P_3 = 11*$ (NH $C$), and $P_4 = 101*$ (NH $D$), build a stride-$2$ root table ($00, 01, 10, 11$):
+\begin{enumerate}
+    \item Prefix $P_1 = 0*$ has length 1 (not a multiple of 2), so it expands to $00$ and $01$ with NH $A$.
+    \item Prefix $P_2 = 00*$ overwrites slot $00$ because length $2 > 1$: slot $00 \to B$, slot $01 \to A$.
+    \item Prefix $P_3 = 11*$ fills slot $11 \to C$.
+    \item Prefix $P_4 = 101*$ (length 3) points slot $10$ to a secondary stride-$2$ child node covering bits $[2:3]$: children $10\underline{10}$ and $10\underline{11}$ get NH $D$, while $10\underline{00}$ and $10\underline{01}$ remain null ($\varnothing$).
+\end{enumerate}
+For destination \texttt{10110010}, stride 1 (\texttt{10}) jumps to the child node, and stride 2 (\texttt{11}) returns NH $D$ in just \textbf{2 reads}.
+\end{tracebox}
+
+\section{IPv4-to-IPv6 Transition: Dual-Stack, Tunneling \& NAT64/DNS64}
+\label{sec:ch01_transition}
+
+Because IPv4 and IPv6 headers are wire-incompatible, three transition mechanisms coexist:
+\begin{enumerate}
+    \item \textbf{Dual-Stack (RFC 4213):} Hosts and routers run both IPv4 and IPv6 stacks concurrently; Happy Eyeballs (RFC 8305) races IPv6 and IPv4 TCP/QUIC connections with a $250\text{ ms}$ IPv6 head start.
+    \item \textbf{Tunneling (6in4, Teredo, DS-Lite, 464XLAT):} Encapsulates IPv6 inside IPv4 (or vice versa) across single-protocol cores.
+    \item \textbf{NAT64 + DNS64 (RFC 6146 / 6147):} Enables IPv6-only clients to reach IPv4-only servers. DNS64 synthesizes an \texttt{AAAA} record using the well-known prefix \texttt{64:ff9b::/96} concatenated with the server's 32-bit IPv4 address (e.g., \texttt{192.0.2.33} becomes \texttt{64:ff9b::c000:0221}); the stateful NAT64 gateway translates the IPv6 packet into an IPv4 packet with a pooled public IPv4 source address.
+\end{enumerate}
+
+\section{IPv6 Neighbor Discovery, SLAAC \& Extension Header Ordering}
+\label{sec:ch01_ndp_slaac}
+
+Because IPv6 eliminates broadcast ARP frames, link-layer address resolution and router discovery rely on five ICMPv6 \textbf{Neighbor Discovery Protocol (NDP, RFC 4861)} messages carried over link-local multicast:
+\begin{enumerate}
+    \item \textbf{Router Solicitation (RS, Type 133) \& Router Advertisement (RA, Type 134):} Hosts boot up, send RS to \texttt{ff02::2} (All-Routers), and receive RA carrying the $/64$ network prefix, default gateway link-local address, and MTU.
+    \item \textbf{Neighbor Solicitation (NS, Type 135) \& Neighbor Advertisement (NA, Type 136):} Replaces IPv4 ARP using the \textbf{Solicited-Node Multicast} address \texttt{ff02::1:ffXX:XXXX} (matching only the bottom 24 bits of the target IPv6 address), sparing unrelated LAN hosts from waking up on broadcast ARP floods.
+    \item \textbf{Stateless Address Autoconfiguration (SLAAC, RFC 4862):} A host combines the RA $/64$ prefix with an EUI-64 or privacy-randomized (RFC 8981) 64-bit interface identifier and runs Duplicate Address Detection (DAD) via NS before assigning the IP---eliminating mandatory DHCPv6 state.
+\end{enumerate}
+
+When optional IPv6 extension headers appear, RFC 8200 mandates a strict processing sequence so transit hardware need not scan randomly: \textit{Hop-by-Hop Options} (0) $\to$ \textit{Destination Options} (60) $\to$ \textit{Routing} (43, e.g., SRv6 SRH) $\to$ \textit{Fragment} (44) $\to$ \textit{Authentication/ESP} (51/50) $\to$ \textit{Upper-Layer TCP/UDP} (6/17).
+
+\section{Hardware LPM Scaling: Memory vs.\ Access Latency Analysis}
+\label{sec:ch01_lpm_scaling}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11.0cm, height=5.4cm,
+    ybar, bar width=16pt,
+    symbolic x coords={Unibit Trie, Stride-4 Trie, Tree Bitmap, DIR-24-8, TCAM},
+    xtick=data,
+    ylabel={Worst-Case Memory Reads (IPv4)},
+    ymin=0, ymax=36,
+    nodes near coords,
+    grid=major, grid style={gray!20},
+    title={\sffamily\bfseries Worst-Case Memory Accesses per IPv4 LPM Lookup}
+]
+\addplot[fill=netSecondary!75, draw=netPrimary] coordinates {
+    (Unibit Trie, 32)
+    (Stride-4 Trie, 8)
+    (Tree Bitmap, 8)
+    (DIR-24-8, 2)
+    (TCAM, 1)
+};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Lookup Latency Comparison Across Five Production IPv4 LPM Data Structures.}
+\label{fig:ch01_lpm_bar}
+\end{figure}
+
+In software routers (DPDK / Linux FIB), the \textbf{LC-Trie} (Level- and Path-Compressed Trie) and \textbf{DXR} (Direct Lookup Table + Range Encoding) squeeze $1{,}000{,}000$ BGP DFZ prefixes into $< 10\text{ MiB}$ of CPU L3 cache while completing lookups in $1$--$2$ cache-line hits ($> 100\text{ Mpps/core}$). Meanwhile, \textbf{Tree Bitmap} (Eatherton et al., SIGCOMM 2004) packs all internal prefix bitmaps and child pointers of a stride-$4$ node into two compact 16-bit masks, cutting SRAM consumption by $5\times$ over naive prefix expansion.
+
+\begin{netbox}{Seminal Paper Spotlight: Routing Lookups in Hardware at Memory Access Speeds (Gupta et al., INFOCOM 1998)}
+Before DIR-24-8, core routers struggled past $10\text{ Gbps}$ because variable-length prefix matching forced multi-cycle tree walks in off-chip DRAM. Gupta, Lin, and McKeown observed that $> 99\%$ of Internet BGP prefixes had length $\le 24$. By dedicating $32\text{ MiB}$ of flat DRAM/SRAM to \texttt{TBL24} and relegating rare $/25\text{--}/32$ entries to \texttt{TBLlong}, they decoupled forwarding throughput from routing table size---achieving $20\text{ Mpps}$ with pipelined DRAM bursts in 1998 silicon.
+\end{netbox}
+
+\section{Tree Bitmap Compression \& Software LPM Pseudocode}
+\label{sec:ch01_treebitmap}
+
+While DIR-24-8 requires $32\text{ MiB}$ for \texttt{TBL24}, \textbf{Tree Bitmap} (Eatherton et al., SIGCOMM 2004) compresses a stride-$k$ trie node into just two bitmaps: an \textit{Internal Prefix Bitmap} (marking prefixes terminating inside the node) and an \textit{Extending Path Bitmap} (marking which of the $2^k$ children exist), storing all valid child nodes contiguously in a single compact array to eliminate null pointers!
+
+\begin{lstlisting}[language=Python, caption={Software Longest Prefix Match (LPM) Binary Trie Lookup in Python}, label={lst:ch01_lpm_py}]
+class TrieNode:
+    def __init__(self):
+        self.children = [None, None]
+        self.nexthop = None
+
+def insert_prefix(root, ip_int, prefix_len, nh):
+    node = root
+    for bit_idx in range(31, 31 - prefix_len, -1):
+        bit = (ip_int >> bit_idx) & 1
+        if node.children[bit] is None:
+            node.children[bit] = TrieNode()
+        node = node.children[bit]
+    node.nexthop = nh
+
+def lpm_lookup(root, dst_ip_int):
+    node = root
+    best_nh = root.nexthop
+    for bit_idx in range(31, -1, -1):
+        bit = (dst_ip_int >> bit_idx) & 1
+        node = node.children[bit]
+        if node is None:
+            break
+        if node.nexthop is not None:
+            best_nh = node.nexthop  # Remember longest matching prefix seen
+    return best_nh
+\end{lstlisting}
+
+\begin{pitfallbox}{Path MTU Discovery (PMTUD) Blackholes on the Public Internet}
+Because IPv6 bans in-network router fragmentation, senders depend on ICMPv6 \textit{Packet Too Big} (Type 2) messages to shrink segment sizes when crossing PPPoE ($1492\text{ B}$) or VXLAN ($1450\text{ B}$) tunnels. Overzealous firewalls blocking \textit{all} ICMPv6 break PMTUD silently, stalling large TLS handshakes while small \texttt{ping} packets succeed! Modern stacks pair PMTUD with \textbf{PLPMTUD (RFC 8899)} probing packet sizes at TCP/QUIC layers without trusting intermediate ICMP replies.
+\end{pitfallbox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch01_exercises}
+
+IP's hourglass waist enabled global interoperability, yet middlebox ossification, IPv4 exhaustion, and wire-speed $100+\text{ Gbps}$ forwarding constraints shaped modern CIDR aggregation, IPv6 fixed-header design, DIR-24-8/TCAM lookup engines, and NAT64 translation.
+
+\begin{enumerate}
+    \item Explain why middlebox ossification pushes new transport protocols such as QUIC onto UDP port 443 rather than a dedicated IP protocol number.
+    \item Aggregate the following four contiguous $/24$ prefixes into a single CIDR summary route and verify that no out-of-range addresses are included: \texttt{198.51.100.0/24}, \texttt{198.51.101.0/24}, \texttt{198.51.102.0/24}, \texttt{198.51.103.0/24}.
+    \item Construct the unibit trie and the DIR-24-8 \texttt{TBL24}/\texttt{TBLlong} entries for the prefixes \texttt{10.0.0.0/8} ($\text{NH } 1$), \texttt{10.20.0.0/16} ($\text{NH } 2$), \texttt{10.20.30.0/24} ($\text{NH } 3$), and \texttt{10.20.30.128/25} ($\text{NH } 4$). Trace the lookup for \texttt{10.20.30.200}.
+    \item Compare TCAM, Binary Trie, and DIR-24-8 across lookup latency, memory footprint for $10^6$ IPv4 routes, and incremental route update cost.
+    \item An IPv6-only client queries \texttt{legacy.example.org} which holds only an IPv4 \texttt{A} record \texttt{203.0.113.45}. Show the synthesized DNS64 \texttt{AAAA} address and trace header translation at the NAT64 gateway.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: IP Lookup \& Packet Latency Questions}
+In Mid-Sem 2024 S24, Q2 \& Q3 tested (1) decomposing $(T_B - T_A) = d_{\mathrm{queue}} + S/R + d_{\mathrm{prop}}$ using minimum-RTT samples across two packet sizes to isolate queuing delay, and (2) comparing Unibit Trie vs.\ Multi-Bit / DIR-24-8 lookup algorithms with explicit bit-trie diagrams.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 1)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 4 (Network Layer: IPv4, CIDR, IPv6, NAT); Tanenbaum Ch.\ 5.6.\\
+\textbf{Seminal Papers:} Saltzer, Reed, \& Clark (1984), \textit{End-to-End Arguments in System Design}; Gupta, Lin, \& McKeown (INFOCOM 1998), \textit{Routing Lookups in Hardware at Memory Access Speeds} (DIR-24-8); Eatherton et al.\ (SIGCOMM 2004), \textit{Tree Bitmap}.
+\end{netbox}
+\clearpage

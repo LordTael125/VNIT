@@ -1,0 +1,296 @@
+% ==============================================================================
+% ch20_p4_language_deep_dive.tex
+% ==============================================================================
+\chapter{The P4\textsubscript{16} Programming Language Deep Dive}
+\label{ch:ch20}
+
+\begin{objbox}{CO4 --- P4\textsubscript{16} Syntax, Architecture Model, P4Runtime \& Production Code}
+\begin{itemize}
+    \item Master the P4\textsubscript{16} language specification: \texttt{header}, \texttt{struct}, \texttt{parser}, \texttt{control}, \texttt{table}, \texttt{action}, and \texttt{extern}.
+    \item Distinguish the P4 language from vendor target \textbf{Architectures} (\texttt{v1model} for BMv2 vs.\ \texttt{TNA} for Tofino vs.\ \texttt{PSA}).
+    \item Integrate P4 data planes with Python/Go SDN controllers via \textbf{P4Runtime (gRPC)} and \texttt{p4info}.
+    \item Implement and trace a \textbf{complete annotated P4\textsubscript{16} program} combining L2/L3 Routing, In-Band Network Telemetry (INT), and a Heavy-Hitter Filter.
+\end{itemize}
+\end{objbox}
+
+\section{P4\textsubscript{16} Architecture Model (\texttt{v1model} \& \texttt{PSA})}
+\label{sec:ch20_arch_model}
+
+P4 (Programming Protocol-Independent Packet Processors) evolved from P4\textsubscript{14} to \textbf{P4\textsubscript{16}}, separating the core language (type-safe packet parsing, tables, expressions) from target-specific hardware blocks called \textbf{Architectures} (e.g., \texttt{v1model.p4} for the Behavioral Model \texttt{BMv2} software switch used in Mininet labs, and \texttt{PSA} / \texttt{TNA} for hardware ASICs).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.6cm]
+    \node[blkamber, minimum width=1.9cm, minimum height=1.2cm] (p) {\textbf{Parser}\\(\texttt{MyParser})};
+    \node[blk, right=0.5cm of p, minimum width=1.9cm, minimum height=1.2cm] (vc) {\textbf{Verify}\\\textbf{Checksum}};
+    \node[blkblue, right=0.5cm of vc, minimum width=2.2cm, minimum height=1.2cm] (ig) {\textbf{Ingress}\\\texttt{MyIngress}};
+    \node[blkpurple, right=0.5cm of ig, minimum width=1.9cm, minimum height=1.2cm] (tm) {\textbf{Traffic Mgr}\\(Fixed)};
+    \node[blkblue, right=0.5cm of tm, minimum width=2.2cm, minimum height=1.2cm] (eg) {\textbf{Egress}\\\texttt{MyEgress}};
+    \node[blk, right=0.5cm of eg, minimum width=1.9cm, minimum height=1.2cm] (cc) {\textbf{Compute}\\\textbf{Checksum}};
+    \node[blkgreen, right=0.5cm of cc, minimum width=1.9cm, minimum height=1.2cm] (dp) {\textbf{Deparser}\\\texttt{MyDeparser}};
+
+    \draw[arr] (p) -- (vc);
+    \draw[arr] (vc) -- (ig);
+    \draw[arr] (ig) -- (tm);
+    \draw[arr] (tm) -- (eg);
+    \draw[arr] (eg) -- (cc);
+    \draw[arr] (cc) -- (dp);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The Six Programmable Control/Parser Blocks of the Standard P4\textsubscript{16} \texttt{v1model} Switch Architecture.}
+\label{fig:ch20_v1model}
+\end{figure}
+
+\section{Complete Annotated P4\textsubscript{16} Program: L3 Router + INT + Heavy-Hitter Filter}
+\label{sec:ch20_code}
+
+Listing~\ref{lst:ch20_p4_full} presents a complete, compilable P4\textsubscript{16} program (\texttt{p4c --target bmv2 --arch v1model}) unifying three core CO4 features: (1) Ethernet + IPv4 LPM forwarding, (2) a stateful register-based Heavy-Hitter packet counter flagging flows exceeding a threshold, and (3) dynamic In-Band Network Telemetry (INT) header insertion carrying switch ID and egress queueing depth!
+
+\begin{lstlisting}[language=P4, caption={Complete P4\textsubscript{16} Pipeline: L3 Routing, Heavy-Hitter Counter \& In-Band Network Telemetry (INT)}, label={lst:ch20_p4_full}]
+#include <core.p4>
+#include <v1model.p4>
+
+const bit<16> TYPE_IPV4 = 0x0800;
+const bit<8>  PROTO_INT = 253;      // Experimental IP protocol for INT shim
+const bit<32> HH_THRESHOLD = 1000;  // Heavy-hitter packet threshold
+
+header ethernet_t {
+    bit<48> dstAddr;
+    bit<48> srcAddr;
+    bit<16> etherType;
+}
+
+header ipv4_t {
+    bit<4>  version;   bit<4>  ihl;
+    bit<8>  diffserv;  bit<16> totalLen;
+    bit<16> identification;
+    bit<3>  flags;     bit<13> fragOffset;
+    bit<8>  ttl;       bit<8>  protocol;
+    bit<16> hdrChecksum;
+    bit<32> srcAddr;   bit<32> dstAddr;
+}
+
+header int_shim_t {
+    bit<8> nextProto;
+    bit<8> hopCount;
+}
+
+header int_hop_t {
+    bit<32> switchId;
+    bit<32> qdepth;
+    bit<48> igTimestamp;
+}
+
+struct metadata {
+    bit<32> flow_pkt_count;
+    bit<1>  is_heavy_hitter;
+    bit<32> swid;
+}
+
+struct headers {
+    ethernet_t ethernet;
+    ipv4_t     ipv4;
+    int_shim_t int_shim;
+    int_hop_t  int_hop;
+}
+
+parser MyParser(packet_in pkt, out headers hdr,
+                inout metadata meta, inout standard_metadata_t std) {
+    state start {
+        pkt.extract(hdr.ethernet);
+        transition select(hdr.ethernet.etherType) {
+            TYPE_IPV4: parse_ipv4;
+            default: accept;
+        }
+    }
+    state parse_ipv4 {
+        pkt.extract(hdr.ipv4);
+        transition select(hdr.ipv4.protocol) {
+            PROTO_INT: parse_int_shim;
+            default: accept;
+        }
+    }
+    state parse_int_shim {
+        pkt.extract(hdr.int_shim);
+        transition accept;
+    }
+}
+
+control MyVerifyChecksum(inout headers hdr, inout metadata meta) { apply { } }
+
+control MyIngress(inout headers hdr, inout metadata meta,
+                  inout standard_metadata_t std) {
+    register<bit<32>>(1024) hh_counters; // Stateful SRAM array
+
+    action drop() { mark_to_drop(std); }
+
+    action ipv4_forward(bit<48> dstMac, bit<9> port, bit<32> switch_id) {
+        std.egress_spec = port;
+        hdr.ethernet.srcAddr = hdr.ethernet.dstAddr;
+        hdr.ethernet.dstAddr = dstMac;
+        hdr.ipv4.ttl = hdr.ipv4.ttl - 1;
+        meta.swid = switch_id;
+    }
+
+    table ipv4_lpm {
+        key = { hdr.ipv4.dstAddr: lpm; }
+        actions = { ipv4_forward; drop; NoAction; }
+        size = 1024;
+        default_action = drop();
+    }
+
+    apply {
+        if (hdr.ipv4.isValid()) {
+            // 1. Stateful Heavy-Hitter Tracking via Hash Index
+            bit<32> idx;
+            hash(idx, HashAlgorithm.crc32, (bit<32>)0,
+                 { hdr.ipv4.srcAddr, hdr.ipv4.dstAddr, hdr.ipv4.protocol },
+                 (bit<32>)1024);
+            hh_counters.read(meta.flow_pkt_count, idx);
+            meta.flow_pkt_count = meta.flow_pkt_count + 1;
+            hh_counters.write(idx, meta.flow_pkt_count);
+
+            if (meta.flow_pkt_count > HH_THRESHOLD) {
+                meta.is_heavy_hitter = 1;
+                hdr.ipv4.diffserv = 0x28; // Mark DSCP AF11 / heavy-hitter tag
+            }
+            // 2. Execute L3 Routing Table
+            ipv4_lpm.apply();
+        }
+    }
+}
+
+control MyEgress(inout headers hdr, inout metadata meta,
+                 inout standard_metadata_t std) {
+    apply {
+        // Push INT hop telemetry record on INT-enabled packets
+        if (hdr.int_shim.isValid()) {
+            hdr.int_hop.setValid();
+            hdr.int_hop.switchId    = meta.swid;
+            hdr.int_hop.qdepth      = (bit<32>)std.enq_qdepth;
+            hdr.int_hop.igTimestamp = std.ingress_global_timestamp;
+            hdr.int_shim.hopCount   = hdr.int_shim.hopCount + 1;
+            hdr.ipv4.totalLen       = hdr.ipv4.totalLen + 16; // 16B INT hop
+        }
+    }
+}
+
+control MyComputeChecksum(inout headers hdr, inout metadata meta) {
+    apply {
+        update_checksum(hdr.ipv4.isValid(),
+            { hdr.ipv4.version, hdr.ipv4.ihl, hdr.ipv4.diffserv,
+              hdr.ipv4.totalLen, hdr.ipv4.identification, hdr.ipv4.flags,
+              hdr.ipv4.fragOffset, hdr.ipv4.ttl, hdr.ipv4.protocol,
+              hdr.ipv4.srcAddr, hdr.ipv4.dstAddr },
+            hdr.ipv4.hdrChecksum, HashAlgorithm.csum16);
+    }
+}
+
+control MyDeparser(packet_out pkt, in headers hdr) {
+    apply {
+        pkt.emit(hdr.ethernet);
+        pkt.emit(hdr.ipv4);
+        pkt.emit(hdr.int_shim);
+        pkt.emit(hdr.int_hop); // Emitted only if setValid() was called
+    }
+}
+
+V1Switch(MyParser(), MyVerifyChecksum(), MyIngress(),
+         MyEgress(), MyComputeChecksum(), MyDeparser()) main;
+\end{lstlisting}
+
+\section{Control-Plane Integration via P4Runtime}
+\label{sec:ch20_p4runtime}
+
+Because a P4 program defines custom tables and actions unknown in advance, OpenFlow cannot program arbitrary P4 switches! Instead, compiling with \texttt{p4c --p4runtime-files} generates two artifacts:
+\begin{enumerate}
+    \item \textbf{Target Binary} (e.g., \texttt{bmv2.json} or Tofino binary) loaded onto the switch pipeline.
+    \item \textbf{\texttt{p4info.txt}} (Protobuf metadata schema describing every table ID, match key type \texttt{LPM/EXACT/TERNARY}, and action parameter ID).
+\end{enumerate}
+A Python/Go controller connects over \textbf{gRPC (P4Runtime)}, pushes the pipeline dynamically via \texttt{SetForwardingPipelineConfig}, and populates \texttt{ipv4\_lpm} table entries using strongly typed \texttt{TableEntry} protobuf RPCs---supporting in-service pipeline upgrades without rebooting the switch OS!
+
+\section{P4Runtime Control-Plane Architecture \& Architecture Comparison}
+\label{sec:ch20_p4runtime_seq}
+
+Figure~\ref{fig:ch20_p4rt} illustrates the runtime gRPC workflow between a Python/ONOS controller and a \texttt{BMv2} or \texttt{Tofino} switch agent (\texttt{Stratum}):
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.5cm]
+    \node[blkpurple, minimum width=2.8cm] (c) {\textbf{P4Runtime Client}\\(Python / ONOS)};
+    \node[blkblue, right=2.6cm of c, minimum width=3.0cm] (s) {\textbf{Switch gRPC Server}\\(Stratum / BMv2)};
+    \node[blkgreen, right=2.4cm of s, minimum width=2.6cm] (dp) {\textbf{P4 Pipeline}\\(MAUs + Parser)};
+
+    \draw[arr] (c.north east) -- node[above, font=\tiny] {1. \texttt{MasterArbitrationUpdate}} (s.north west);
+    \draw[arr] (c.east) -- node[above, font=\tiny] {2. \texttt{SetForwardingPipelineConfig}} (s.west);
+    \draw[arr] (s.east) -- node[above, font=\tiny] {Load Binary} (dp.west);
+    \draw[arr] (c.south east) -- node[below, font=\tiny] {3. \texttt{Write(TableEntry)} / \texttt{PacketOut}} (s.south west);
+    \draw[arr, dashed, color=netAccent] (s.south) -- ++(0,-0.6) -| node[near end, below, font=\tiny] {4. \texttt{StreamChannel PacketIn} / Counter Read} (c.south);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{P4Runtime gRPC Lifecycle: Mastership Election, Hitless Pipeline Load, and Table Programming.}
+\label{fig:ch20_p4rt}
+\end{figure}
+
+While \texttt{v1model} targets educational BMv2 labs, the industry-standard \textbf{PSA (Portable Switch Architecture)} adds explicit parser/deparser separation on both Ingress and Egress plus rich \texttt{Clone}, \texttt{Recirculate}, \texttt{Resubmit}, and \texttt{Digest} externs, whereas Intel's \textbf{TNA (Tofino Native Architecture)} exposes hardware-specific register-action lambdas, packet-generator engines, and dual-pipe mirroring.
+
+\section{P4 Externs, Action Profiles \& Table Dependency Graphs}
+\label{sec:ch20_externs}
+
+Beyond standard tables, P4\textsubscript{16} relies on target-provided hardware \textbf{Externs} to execute specialized non-table primitives at wire speed:
+\begin{itemize}
+    \item \textbf{\texttt{counter} / \texttt{direct\_counter}:} Byte/packet statistics attached either globally or 1-to-1 with every table entry.
+    \item \textbf{\texttt{meter} / \texttt{direct\_meter}:} Two-rate three-color RFC 2698 markers returning \texttt{GREEN}, \texttt{YELLOW}, or \texttt{RED} into metadata for policing/AQM drops.
+    \item \textbf{\texttt{register<T>(N)}:} Arbitrary stateful SRAM arrays supporting atomic read-modify-write inside an action.
+    \item \textbf{\texttt{action\_selector} (ECMP):} Implements OpenFlow-style \texttt{SELECT} groups via an \texttt{ActionProfile} + CRC hash, ensuring \texttt{ipv4\_lpm} table updates never duplicate ECMP bucket arrays across thousands of prefixes!
+\end{itemize}
+
+\begin{tracebox}{Worked P4\textsubscript{16} \texttt{action\_selector} ECMP Configuration}
+\begin{lstlisting}[language=P4, caption={P4\textsubscript{16} ECMP Group Selection via \texttt{action\_selector}}, label={lst:ch20_ecmp}]
+action_selector(HashAlgorithm.crc32, 32w1024, 32w16) ecmp_sel;
+table ipv4_ecmp_lpm {
+    key = { hdr.ipv4.dstAddr: lpm;
+            hdr.ipv4.srcAddr: selector;
+            hdr.ipv4.protocol: selector; }
+    actions = { set_nhop; drop; }
+    implementation = ecmp_sel;
+    size = 4096;
+}
+\end{lstlisting}
+Notice how \texttt{selector} keys feed the hash function without consuming scarce TCAM match bits!
+\end{tracebox}
+
+\section{Debugging P4 Pipelines: BMv2 Logs, PSA Externs \& Unit Tests}
+\label{sec:ch20_debug}
+
+Developing P4\textsubscript{16} programs safely relies on two verification layers before hardware deployment:
+\begin{enumerate}
+    \item \textbf{BMv2 Nanolog / Behavioral Debug Trace:} Running \texttt{simple\_switch\_grpc --log-console} prints every parser state transition, extracted PHV field, table hit/miss, and chosen action parameter for each packet in real time.
+    \item \textbf{Packet Test Framework (PTF) \& Formal P4 Verification (\texttt{p4v}):} PTF injects crafted Scapy frames into virtual \texttt{veth} ports and asserts exact egress byte matches (including recomputed IPv4 checksums and INT hop stacks), while symbolic tools (\texttt{p4v}) prove statically that no uninitialized header field is ever read (\texttt{isValid()} check) or emitted!
+\end{enumerate}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch20_exercises}
+
+P4\textsubscript{16} gives programmers full protocol-independent control over parsing, stateful MAU tables, checksum computation, and deparser serialization across software (\texttt{BMv2}), eBPF, and hardware (\texttt{Tofino}) architectures, controlled cleanly via P4Runtime gRPC schemas.
+
+\begin{enumerate}
+    \item In Listing~\ref{lst:ch20_p4_full}, why must \texttt{MyComputeChecksum} execute \textit{after} \texttt{MyEgress} updates \texttt{hdr.ipv4.totalLen}, and why does \texttt{MyDeparser} emit \texttt{hdr.int\_hop} safely even on non-INT packets?
+    \item Modify \texttt{MyIngress} in Listing~\ref{lst:ch20_p4_full} to drop any packet whose IPv4 \texttt{ttl == 1} before decrementing, sending a clone to the CPU port for ICMP Time Exceeded generation.
+    \item Contrast \texttt{exact}, \texttt{lpm}, \texttt{ternary}, and \texttt{range} match kinds in P4\textsubscript{16} tables with respect to SRAM vs.\ TCAM hardware resource mapping.
+    \item Explain how \texttt{p4info.txt} enables a single P4Runtime controller binary to manipulate custom user-defined packet headers without recompiling the gRPC protocol specification.
+    \item Write a P4\textsubscript{16} \texttt{parser} state that extracts an arbitrary stack of up to 4 MPLS labels (\texttt{header mpls\_t[4]}) stopping when \texttt{bos == 1} (Bottom of Stack).
+    \item Why does P4\textsubscript{16} require explicit \texttt{hdr.ipv4.\allowbreak isValid()} checks in \texttt{MyIngress} before reading \texttt{hdr.ipv4.\allowbreak dstAddr}, and what hardware hazards occur on PISA ASICs if omitted?
+    \item Write a P4\textsubscript{16} \texttt{direct\_meter} table declaration attaching a color marker to \texttt{ipv4\_lpm} and dropping \texttt{RED} packets in \texttt{MyIngress}.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: SDN vs.\ SDN + P4 Architecture (2023 Endsem Q5)}
+Contrast fixed-parser OpenFlow pipelines against P4's programmable Parser FSM, PHV, stateful MAU registers, and Deparser, noting how P4Runtime uses \texttt{p4info.txt} to control arbitrary user-defined protocols without updating controller binaries.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 20)}
+\textbf{Core Reference Book:} Peterson et al.\ Ch.\ 7--8; Official P4\textsubscript{16} Language Specification (P4.org).\\
+\textbf{Seminal Papers:} Bosshart et al.\ (CCR 2014), \textit{P4: Programming Protocol-Independent Packet Processors}; Kim et al.\ (SOSR 2015), \textit{In-Band Network Telemetry (INT)}; P4Runtime API Specification v1.3.
+\end{netbox}
+\clearpage

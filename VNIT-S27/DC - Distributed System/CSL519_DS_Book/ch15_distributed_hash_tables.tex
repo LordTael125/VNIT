@@ -1,0 +1,171 @@
+% ==============================================================================
+% CHAPTER 15: DISTRIBUTED HASH TABLES (CONSISTENT HASHING, CHORD, KADEMLIA)
+% ==============================================================================
+\chapter{Distributed Hash Tables: Consistent Hashing, Chord \& Kademlia}
+\label{ch:dht}
+
+A \textbf{Distributed Hash Table (DHT)} provides a decentralized key-value lookup service across $N$ dynamic peers with $O(\log N)$ routing hops and minimal key movement upon node joins or departures. DHTs underpin Amazon Dynamo, Apache Cassandra, IPFS, BitTorrent, and Ethereum node discovery.
+
+% ==============================================================================
+\section{Consistent Hashing \& Virtual Nodes (Vnodes)}
+\label{sec:consistent_hashing}
+% ==============================================================================
+
+Naive modular hashing ($\text{node} = \text{hash}(k) \bmod N$) causes catastrophic $O(1)$ key reshuffling ($\approx (N-1)/N$ of all keys move!) whenever a single server joins or fails. \textbf{Consistent Hashing} (Karger et al., 1997) maps both keys and nodes onto a circular identifier ring $[0, 2^m - 1]$:
+\begin{itemize}
+    \item Each key $k$ is stored at the first active node whose identifier satisfies $\text{id}(n) \ge \text{hash}(k)$ clockwise (\textbf{successor} $\text{succ}(k)$).
+    \item When node $n_{\text{new}}$ joins between $p$ and $s$, it takes over \textbf{only} keys in $(p, n_{\text{new}}]$ from $s$ --- an expected $O(K/N)$ fraction of keys!
+    \item \textbf{Virtual Nodes (Vnodes):} Placing only $1$ point per physical machine on the ring causes $O(\log N)$ max-to-min load skew and uneven hot-spots. Assigning $V$ virtual tokens per server ($V \approx 100\text{--}256$) reduces load standard deviation to $O(1/\sqrt{V})$, spreads rebuild traffic across all peers on node crash, and lets heterogeneous servers hold proportional vnode counts.
+\end{itemize}
+
+% ==============================================================================
+\section{Chord DHT: Finger Tables \& $O(\log N)$ Routing Proof}
+\label{sec:chord}
+% ==============================================================================
+
+Consistent hashing alone needs $O(N)$ ring state (every node knowing every peer) or $O(N)$ linear successor hops. \textbf{Chord} (Stoica et al., 2001) achieves \textbf{$O(\log N)$ routing hops} using only \textbf{$O(\log N)$ routing state} per node over an $m$-bit ring ($2^m$ space):
+
+\begin{algobox}{Chord Finger Table \& Closest-Preceding-Node Routing}
+Node $n$ maintains an $m$-entry \textbf{Finger Table}, where entry $i \in [1..m]$ points to:
+\[
+    \texttt{finger}[i] = \text{successor}\big((n + 2^{i-1}) \bmod 2^m\big).
+\]
+To execute $\texttt{find\_successor}(id)$ at node $n$:
+\begin{enumerate}
+    \item If $id \in (n,\; \texttt{successor}]$ clockwise, return \texttt{successor} directly (1 hop!).
+    \item Otherwise scan \texttt{finger}[m] down to \texttt{finger}[1] to find the \textbf{closest preceding node} $n' = \texttt{finger}[i] \in (n, id)$ clockwise, and forward the query to $n'$.
+\end{enumerate}
+\textbf{Stabilization (Churn Handling):} Periodically, $n$ queries its successor's \texttt{predecessor} pointer $x$; if $x \in (n, \texttt{successor})$, $n$ updates $\texttt{successor} \leftarrow x$ and sends \texttt{notify($n$)} to $x$, while \texttt{fix\_fingers()} refreshes one random finger entry per tick.
+\end{algobox}
+
+\begin{theorem}[Chord $O(\log N)$ Lookup Hop Bound]
+In a stable $N$-node Chord ring, every lookup reaches $\text{succ}(id)$ in $O(\log N)$ hops with high probability.
+\end{theorem}
+\begin{proof}
+Suppose node $n$ seeks $id$ at clockwise distance $d = (id - n) \bmod 2^m$. Let $2^{i-1} \le d < 2^i$. Then finger $f = \text{succ}(n + 2^{i-1})$ lies at least $2^{i-1} > d/2$ ahead of $n$ (unless $f$ itself overshoots $id$, in which case $f$ IS $\text{succ}(id)$ and terminates!). Therefore, every forwarding step halves the remaining clockwise identifier distance to $id$! After at most $m$ halvings the distance drops to $2^m / 2^{\log_2 N}$ expected inter-node gap $\implies O(\log N)$ active node hops w.h.p.
+\end{proof}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary!40] (0,0) circle (2.2cm);
+    \foreach \ang in {45, 135, 225, 315} {
+        \filldraw[dsSecondary!40] (\ang:2.2cm) circle (2.5pt);
+    }
+    \foreach \ang in {90, 0, 270, 180} {
+        \filldraw[dsPrimary] (\ang:2.2cm) circle (3.5pt);
+    }
+    \node[above, font=\scriptsize\bfseries] at (90:2.35cm) {$N_1$};
+    \node[right, font=\scriptsize\bfseries] at (0:2.35cm) {$N_8$};
+    \node[below, font=\scriptsize\bfseries] at (270:2.35cm) {$N_{16}$};
+    \node[left, font=\scriptsize\bfseries] at (180:2.35cm) {$N_{24}$};
+    \node[below right, font=\scriptsize\bfseries, dsAccent] at (315:2.35cm) {Key $k=14$};
+
+    \draw[arr, dsSecondary] (90:2.2cm) to[bend left=18] node[above right, font=\scriptsize]{$N_1+2^2 \to N_8$} (0:2.2cm);
+    \draw[arr, dsAccent] (0:2.2cm) to[bend left=18] node[below right, font=\scriptsize]{$N_8 \to \text{succ}(14)=N_{16}$} (270:2.2cm);
+
+    \node[blkblue, text width=5.6cm, align=left] at (6.6, 0.2) {\textbf{5-bit Chord ($m=5$, Ring $0..31$)}\\Active nodes: $\{1, 8, 16, 24\}$\\$N_1$ Fingers:\\
+    \texttt{f[1]=succ(2)=8}, \texttt{f[2]=succ(3)=8},\\
+    \texttt{f[3]=succ(5)=8}, \texttt{f[4]=succ(9)=16},\\
+    \texttt{f[5]=succ(17)=24}.\\
+    Lookup $k=14$ from $N_1$: jumps $N_1 \to N_8 \to N_{16}$!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{5-Bit Chord Ring Finger Table Jump: Halving Clockwise Distance in $O(\log N)$ Hops.}
+\end{figure}
+
+% ==============================================================================
+\section{Kademlia DHT: XOR Distance Metric \& $k$-Buckets}
+\label{sec:kademlia}
+% ==============================================================================
+
+Chord's clockwise ring distance is asymmetric ($d(x, y) \neq d(y, x)$), complicating bidirectional caching. \textbf{Kademlia} (Maymounkov \& Mazi\`eres, 2002) replaces ring distance with the bitwise \textbf{XOR Metric}:
+\[
+    d(x, y) = x \oplus y \quad (\text{interpreted as an unsigned } m\text{-bit integer}).
+\]
+XOR forms a true mathematical metric ($d(x,x)=0$, $d(x,y) > 0$ for $x \neq y$, symmetry $d(x,y) = d(y,x)$, triangle inequality $d(x,z) \le d(x,y) \oplus d(y,z)$) and guarantees \textbf{uniqueness}: for any $x$ and distance $\Delta$, there exists a \textit{single} node $y = x \oplus \Delta$ at distance $\Delta$!
+
+\begin{algobox}{Kademlia $k$-Buckets \& Iterative $\alpha$-Parallel Lookups}
+\begin{enumerate}
+    \item \textbf{Routing Table ($k$-Buckets):} Node $u$ partitions the $160$-bit ID space into $160$ subtrees at bit-prefix distances $[2^i, 2^{i+1})$ ($0 \le i < 160$). Each bucket stores up to $k$ (typically $k=20$) live contacts ordered \textbf{LRU-like (least-recently-seen at head, most-recently-seen at tail)}. Because empirical uptime follows a heavy-tailed Pareto distribution, Kademlia \textbf{prefers old long-lived nodes} over evicting them for newcomers!
+    \item \textbf{Iterative \texttt{FIND\_NODE($t$)}:} Initiator picks $\alpha = 3$ closest known nodes to target $t$ and queries them in parallel. Each peer returns its $k$ closest nodes to $t$. The initiator keeps tightening its shortlist until all $k$ closest known nodes have been queried and stop yielding closer IDs ($O(\log N)$ steps).
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked Kademlia 4-Bit XOR Distance \& Bucket Placement}
+Let local node ID be $u = \texttt{1010}_2$ ($10$). Classify peers $A=\texttt{1011}_2$ ($11$), $B=\texttt{1100}_2$ ($12$), and $C=\texttt{0011}_2$ ($3$):
+\begin{itemize}
+    \item $d(u, A) = \texttt{1010} \oplus \texttt{1011} = \texttt{0001}_2 = 1 \in [2^0, 2^1) \implies$ Bucket $i = 0$ (matches $3$ leading bits!).
+    \item $d(u, B) = \texttt{1010} \oplus \texttt{1100} = \texttt{0110}_2 = 6 \in [2^2, 2^3) \implies$ Bucket $i = 2$.
+    \item $d(u, C) = \texttt{1010} \oplus \texttt{0011} = \texttt{1001}_2 = 9 \in [2^3, 2^4) \implies$ Bucket $i = 3$ (MSB differs!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{Chord Stabilization Under Churn \& DHT Taxonomy Comparison}
+\label{sec:chord_churn}
+% ==============================================================================
+
+In real P2P networks (BitTorrent Mainline DHT with $10\text{M}+$ nodes), peers join and crash continuously. If a node's immediate \texttt{successor} crashes abruptly, Chord's lookup breaks unless every node maintains a \textbf{Successor List} of length $r = O(\log N)$ (pointing to the next $r$ clockwise peers).
+\begin{algobox}{Chord Join, Stabilization \& Successor-List Failover}
+\begin{enumerate}
+    \item \textbf{Join via Bootstrap $n'$:} New node $n$ calls $n'.\texttt{find\_successor}(n)$ to initialize $\texttt{successor} \leftarrow s$, leaving $\texttt{predecessor} \leftarrow \texttt{nil}$ temporarily.
+    \item \textbf{Periodic \texttt{stabilize()}:} $n$ asks $s$ for $x = s.\texttt{predecessor}$. If $x \in (n, s)$, $n$ adopts $\texttt{successor} \leftarrow x$ and reconciles its successor list $[s_1, \dots, s_r]$ by copying $x$'s first $r-1$ successors. Then $n$ calls $s.\texttt{notify}(n)$ so $s$ sets $\texttt{predecessor} \leftarrow n$ if $n \in (s.\texttt{predecessor}, s)$.
+    \item \textbf{Failover:} If $s_1$ fails ping, $n$ promotes $s_2$ immediately without losing ring connectivity!
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+DHT System & Distance Metric & Routing State & Lookup Hops & Key Advantage / Trade-Off \\
+\midrule
+Consistent Hash + Vnodes & Clockwise ring & $O(N \cdot V)$ full ring & $\mathbf{O(1)}$ & Optimal for static/semi-static datacenter clusters ($N \le 10^4$) \\
+Chord & Clockwise $(y - x) \bmod 2^m$ & $O(\log N)$ fingers & $O(\log N)$ & Simple proofs; asymmetric metric hinders caching \\
+Kademlia & Symmetric XOR ($x \oplus y$) & $k$-buckets ($O(k \log N)$) & $O(\log N)$ & Parallel $\alpha$-queries; churn-resilient LRU buckets \\
+CAN (Content Addressable Net) & $d$-dim Torus Euclidean & $O(d)$ neighbors & $O(d \cdot N^{1/d})$ & Constant degree $2d$, higher hop count unless $d = \log N$ \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Consistent Hashing Rings, Chord, Kademlia, and CAN Distributed Hash Tables.}
+\end{table}
+
+\begin{examplebox}{Virtual Node Variance Reduction ($N = 10$ Physical Servers, $1{,}000{,}000$ Keys)}
+With $V = 1$ token per server, random uniform token placement on $[0, 2^{32})$ often gives the luckiest server a $3\times$ larger arc than the unluckiest server (skew $\sigma / \mu \approx 100\%$). Increasing to $V = 256$ vnodes per server ($2{,}560$ total tokens) yields $\sigma / \mu \approx 1/\sqrt{256} = \mathbf{6.25\%}$ --- balancing storage and query QPS within $\pm 10\%$ while spreading rebuild streaming across all $9$ peers when a disk fails!
+\end{examplebox}
+
+% ==============================================================================
+\section{Worked Kademlia Iterative Lookup \& Sybil / Eclipse Mitigation}
+\label{sec:kademlia_sybil}
+% ==============================================================================
+
+Unlike Chord's strict single-finger forwarding, Kademlia sends $\alpha = 3$ parallel RPCs per round and populates routing tables opportunistically from incoming queries:
+\begin{examplebox}{Step-by-Step 4-Bit Kademlia Iterative \texttt{FIND\_NODE($t = 1101_2$)} Trace}
+Suppose Initiator $S = 0010_2$ seeks target $t = 1101_2$ ($k = 2, \alpha = 2$):
+\begin{enumerate}
+    \item $S$ checks its own buckets: closest known peers to $t$ are $A = 1001_2$ ($d = 0100_2 = 4$) and $B = 1011_2$ ($d = 0110_2 = 6$).
+    \item \textbf{Round 1 (Parallel $\alpha=2$):} $S$ sends \texttt{FIND\_NODE(1101)} to $A$ and $B$ simultaneously. $A$ replies with $\{C = 1100_2\;(d=1), D = 1111_2\;(d=2)\}$; $B$ replies with $\{C = 1100_2, E = 1110_2\;(d=3)\}$.
+    \item \textbf{Round 2:} Shortlist sorted by distance to $t$ becomes $[C(d=1), D(d=2), E(d=3), A(d=4)]$. $S$ queries unqueried top-2 $\{C, D\}$. Both return no nodes closer than $C(d=1)$ and $D(d=2)$. Lookup terminates cleanly in \textbf{2 RTTs} with exact $k$-closest set $\{C, D\}$!
+\end{enumerate}
+\end{examplebox}
+
+\begin{faultbox}{Sybil \& Eclipse Attacks on Open P2P DHTs (S/Kademlia Fix)}
+Because anyone can generate arbitrary Node IDs in an open DHT, an attacker can spin up $1{,}000$ fake identities clustering within small XOR distance of target key $t$ (\textbf{Eclipse Attack}), intercepting and censoring all lookups for $t$! \textbf{S/Kademlia} prevents this using \textbf{Crypto-Puzzles (Proof-of-Work ID generation)}: a node's ID must equal $\text{SHA-256}(pk)$ with $c_1$ leading zero bits in $\text{SHA-256}(\text{SHA-256}(pk) \oplus X)$, making targeted ID placement computationally prohibitive, paired with disjoint multi-path lookups!
+\end{faultbox}
+
+\subsection{Proximity Routing \& Server Selection Optimization}
+In wide-area DHTs, minimizing hop count alone is insufficient if each logical ring jump bounces from Tokyo to Frankfurt and back! Both Chord and Kademlia support \textbf{Proximity Neighbor Selection (PNS)}: whenever a $k$-bucket or finger interval $[n + 2^{i-1}, n + 2^i)$ contains multiple live candidates, the node benchmarks RTT and prefers the \textit{lowest-latency} physical peer, slashing end-to-end WAN lookup latency by $3\text{--}5\times$ without sacrificing $O(\log N)$ hop bounds!
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item On a 6-bit Chord ring ($0..63$) with nodes $\{4, 12, 19, 31, 45, 58\}$, build Node $12$'s complete 6-entry finger table and trace the lookup for key $k = 50$.
+    \item Prove why adding $V = 200$ virtual nodes per physical server in Consistent Hashing cuts storage variance and reduces single-node crash recovery time by nearly $N\times$.
+    \item Compute Kademlia XOR distances from node $01101_2$ to $\{01110_2, 00101_2, 11101_2\}$ and identify the exact $k$-bucket index for each peer.
+    \item Why does Kademlia's $k$-bucket eviction policy ping the \textit{least-recently-seen} contact before inserting a newly discovered peer instead of immediately evicting the oldest entry?
+\end{enumerate}

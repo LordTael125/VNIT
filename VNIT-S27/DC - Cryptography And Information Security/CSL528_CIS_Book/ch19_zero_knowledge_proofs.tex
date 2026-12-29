@@ -1,0 +1,153 @@
+% ==============================================================================
+% CHAPTER 19: ZERO-KNOWLEDGE PROOFS, SIGMA PROTOCOLS, SNARKs & STARKs
+% ==============================================================================
+\chapter{Zero-Knowledge Proofs: $\Sigma$-Protocols, Fiat--Shamir, SNARKs \& STARKs}
+\label{ch:zkp}
+
+\begin{corebox}{Proving Knowledge Without Revealing the Secret}
+How do you convince a verifier that you know a secret key $x$, a valid credential, or the correct execution of a million-step computation—without revealing a single bit of the secret witness? Introduced by Goldwasser, Micali, and Rackoff (1985), \textbf{Zero-Knowledge Proofs (ZKPs)} satisfy Completeness, Soundness, and Zero-Knowledge, powering modern authentication, privacy coins, and verifiable Layer-2 rollups.
+\end{corebox}
+
+% ==============================================================================
+\section{Three Axioms of Zero-Knowledge \& Graph Isomorphism}
+\label{sec:zkp_axioms}
+% ==============================================================================
+
+Let $(P, V)$ be an interactive proof system for language $L$ (or relation $R(x, w)$ where $x$ is public statement and $w$ is secret witness):
+\begin{enumerate}
+    \item \textbf{Completeness:} If $(x, w) \in R$, an honest Prover $P(x, w)$ always convinces an honest Verifier $V(x)$ ($\Pr = 1$).
+    \item \textbf{Soundness:} If $x \notin L$, no cheating Prover $P^*$ can convince $V$ except with negligible probability $\epsilon$ (in \textbf{Knowledge Soundness}, an \emph{Extractor} $\mathcal{E}$ can extract $w$ from any convincing $P^*$).
+    \item \textbf{Zero-Knowledge:} There exists a PPT \textbf{Simulator} $\mathcal{S}(x)$ (with \emph{no access} to witness $w$) whose output transcript distribution is indistinguishable from a real $(P(x,w), V^*(x))$ interaction!
+\end{enumerate}
+
+\begin{examplebox}{Classic Interactive ZKP: Graph Isomorphism}
+Peggy knows a secret permutation $\pi$ mapping graph $G_0$ to $G_1 = \pi(G_0)$ and wants to prove $G_0 \cong G_1$ to Victor without leaking $\pi$:
+\begin{enumerate}
+    \item \textbf{Commit:} Peggy picks a random permutation $\sigma$, computes $H = \sigma(G_0)$, and sends $H$ to Victor.
+    \item \textbf{Challenge:} Victor flips a random bit $b \xleftarrow{\$} \{0, 1\}$ and asks Peggy for an isomorphism from $G_b$ to $H$.
+    \item \textbf{Response:} If $b = 0$, Peggy sends $\tau = \sigma$; if $b = 1$, Peggy sends $\tau = \sigma \circ \pi^{-1}$ (note $\tau(G_1) = \sigma(\pi^{-1}(\pi(G_0))) = H$).
+\end{enumerate}
+A cheating prover who does not know $\pi$ can prepare $H$ for only \emph{one} of $b \in \{0,1\}$, getting caught with probability $1/2$ per round ($2^{-80}$ after 80 rounds). Why Zero-Knowledge? Simulator $\mathcal{S}$ guesses $b' \in \{0,1\}$ first, creates $H = \tau(G_{b'})$, and if Victor picks $b = b'$ outputs $(H, b, \tau)$ (rewinding otherwise)!
+\end{examplebox}
+
+% ==============================================================================
+\section{Schnorr $\Sigma$-Protocol \& Fiat--Shamir Non-Interactive Transform}
+\label{sec:schnorr_zkp}
+% ==============================================================================
+
+In group $G = \langle g \rangle$ of prime order $q$, Peggy wants to prove knowledge of secret $x = \log_g(y)$ for public key $y = g^x$. The \textbf{Schnorr Identification Protocol} is the canonical 3-move \textbf{$\Sigma$-Protocol} (\textit{Commit -- Challenge -- Response}):
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.2cm]
+    \node[blkblue, minimum width=3.2cm, minimum height=3.6cm] (prover) {\textbf{Prover $P(g, y; x)$}\\Picks $r \xleftarrow{\$} \Z_q$\\Computes $t = g^r$\\[14pt]Computes $s = r + c x \bmod q$};
+    \node[blkgreen, right=4.3cm of prover, minimum width=3.4cm, minimum height=3.6cm] (ver) {\textbf{Verifier $V(g, y)$}\\[10pt]Samples $c \xleftarrow{\$} \Z_q$\\[16pt]Checks $g^s \stackrel{?}{=} t \cdot y^c$};
+
+    \draw[arr] ([yshift=0.95cm]prover.east) -- node[above, font=\scriptsize\sffamily] {1. Commitment $t = g^r$} ([yshift=0.95cm]ver.west);
+    \draw[arr] ([yshift=0.05cm]ver.west) -- node[above, font=\scriptsize\sffamily] {2. Random Challenge $c \xleftarrow{\$} \Z_q$} ([yshift=0.05cm]prover.east);
+    \draw[arr] ([yshift=-0.95cm]prover.east) -- node[above, font=\scriptsize\sffamily] {3. Response $s = r + cx \bmod q$} ([yshift=-0.95cm]ver.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Schnorr 3-Move $\Sigma$-Protocol Proving Knowledge of Discrete Logarithm $x = \log_g(y)$.}
+\end{figure}
+
+\begin{mathbox}{Proof of Special Soundness \& Honest-Verifier Zero-Knowledge (HVZK)}
+\begin{itemize}
+    \item \textbf{Special Soundness (Extractor $\mathcal{E}$):} Rewind a convincing Prover from the same commitment $t$ with two distinct challenges $c_1 \neq c_2$, obtaining responses $s_1, s_2$ satisfying $g^{s_1} = t y^{c_1}$ and $g^{s_2} = t y^{c_2}$. Dividing gives $g^{s_1 - s_2} = y^{c_1 - c_2} = g^{x(c_1 - c_2)}$, so $\mathcal{E}$ extracts exact witness:
+    \[
+        x \equiv (s_1 - s_2)(c_1 - c_2)^{-1} \pmod q.
+    \]
+    \item \textbf{Honest-Verifier Zero-Knowledge (Simulator $\mathcal{S}$):} Without knowing $x$, $\mathcal{S}$ picks random $c \xleftarrow{\$} \Z_q$ and $s \xleftarrow{\$} \Z_q$ \textit{first}, then sets $t = g^s y^{-c}$! Then $(t, c, s)$ passes $g^s = t \cdot y^c$ and has the exact uniform distribution of a real transcript!
+\end{itemize}
+\end{mathbox}
+
+\subsection{Fiat--Shamir Heuristic (NIZK \& Schnorr Signatures)}
+To eliminate interactivity, Fiat and Shamir (1986) replace the Verifier's random challenge $c$ with a cryptographic hash over the transcript:
+\[
+    c = H(g \parallel y \parallel t \parallel M) \pmod q.
+\]
+Notice this immediately yields the \textbf{Schnorr Digital Signature} $(t, s)$ (or $(c, s)$)! In the Random Oracle Model, binding $M$ inside $c$ transforms the interactive $\Sigma$-protocol into a Non-Interactive Zero-Knowledge Proof of Knowledge (NIZK) and an EUF-CMA signature.
+
+% ==============================================================================
+\section{zk-SNARKs (R1CS, QAP, Groth16) vs. zk-STARKs (FRI)}
+\label{sec:snarks_starks}
+% ==============================================================================
+
+How do we prove in zero knowledge that we know a witness $w$ satisfying an arbitrary program or SHA-256 preimage $H(w) = y$ in \textit{milliseconds} with a 200-byte proof?
+\begin{enumerate}
+    \item \textbf{Arithmetization (R1CS / AIR):} Any bounded computation is compiled into a polynomial circuit—e.g., \textbf{Rank-1 Constraint System (R1CS)} equations $(\mathbf{a}_i \cdot \mathbf{z})(\mathbf{b}_i \cdot \mathbf{z}) = (\mathbf{c}_i \cdot \mathbf{z}) \pmod p$ for witness vector $\mathbf{z}$, interpolated into a \textbf{Quadratic Arithmetic Program (QAP)} polynomial divisibility check $A(X)B(X) - C(X) = H(X)Z(X)$.
+    \item \textbf{zk-SNARK (Groth16 / PLONK):} Evaluates polynomials at a secret toxic-waste point $\tau$ hidden inside bilinear pairing elements $(g^{\tau^i})$ generated during a \textbf{Trusted Setup} (or Universal Ceremony). Verification checks just 3 pairings in $\sim 2\text{ ms}$ on a $\sim 192$-byte proof!
+    \item \textbf{zk-STARK (Ben-Sasson et al., 2018):} Replaces pairings and trusted setup with pure collision-resistant hashes and \textbf{FRI} (Fast Reed--Solomon Interactive Oracle Proofs of Proximity), achieving \textbf{transparency} (no toxic waste) and \textbf{post-quantum security} at the cost of larger proofs ($\sim 50$--$150\text{ KB}$).
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} c c c c X}
+\toprule
+Proof System & Proof Size & Verify Time & Trusted Setup? & Post-Quantum? & Primary Cryptographic Engine \\
+\midrule
+Schnorr NIZK & $\sim 64$ B & $< 1$ ms & No & No (DLP) & $\Sigma$-protocol + Fiat--Shamir hash \\
+Groth16 SNARK & $\sim 192$ B & $\sim 2$ ms & Per-circuit & No (Pairings) & QAP + Bilinear Pairings (BN254/BLS12-381) \\
+PLONK SNARK & $\sim 400$ B & $\sim 4$ ms & Universal & No (Pairings) & KZG Polynomial Commitments + Custom Gates \\
+zk-STARK & $50$--$150$ KB & $\sim 10$ ms & \textbf{None} & \textbf{Yes} & AIR + Merkle Trees + FRI Low-Degree Test \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Modern Zero-Knowledge Proof Architectures.}
+\end{table}
+
+\begin{securitybox}{Trusted Setup Toxic Waste \& Underconstrained Circuit Bugs}
+In Groth16 zk-SNARKs, if the secret setup randomness $\tau$ (``toxic waste'') is not destroyed via a Multi-Party Computation (MPC) ceremony, anyone holding $\tau$ can forge valid proofs for \textit{false} statements! Even with a safe setup, the \#1 real-world ZK vulnerability is an \textbf{underconstrained R1CS circuit}—forgetting a range check (e.g., $b(b-1)=0$), allowing a malicious prover to supply out-of-range witnesses that pass verification.
+\end{securitybox}
+
+\subsection{KZG Polynomial Commitments \& Arithmetizing a Cubic Equation}
+Modern universal zk-SNARKs (PLONK, Marlin) decouple circuit constraints from Trusted Setups using \textbf{Kate--Zaverucha--Goldberg (KZG) Polynomial Commitments} over a pairing group $(G_1, G_2, G_T)$ with setup powers $(g_1, g_1^\tau, \dots, g_1^{\tau^d})$ and $(g_2, g_2^\tau)$:
+\begin{itemize}
+    \item \textbf{Commit:} To commit to polynomial $f(X) = \sum_{i=0}^d c_i X^i$, output single group element $C = g_1^{f(\tau)} = \prod (g_1^{\tau^i})^{c_i} \in G_1$ (48 bytes!).
+    \item \textbf{Open at $z$:} Prover claims $f(z) = y$. Because $f(z) = y \iff (X - z) \mid (f(X) - y)$, Prover computes quotient $q(X) = \frac{f(X) - y}{X - z}$ and sends single witness $\pi = g_1^{q(\tau)} \in G_1$.
+    \item \textbf{Verify (2 Pairings):} Verifier checks $e\!\big(C / g_1^y,\ g_2\big) \stackrel{?}{=} e\!\big(\pi,\ g_2^\tau / g_2^z\big)$, verifying $f(\tau) - y = q(\tau)(\tau - z)$ in the exponent!
+\end{itemize}
+
+\begin{examplebox}{R1CS Flattening Trace for $x^3 + x + 5 = 35$ (Proving $x = 3$)}
+Before generating a SNARK proof, a compiler flattens $f(x) = x^3 + x + 5$ into quadratic Rank-1 Constraints ($A \cdot B = C$):
+\begin{enumerate}
+    \item \textbf{Gate 1:} $v_1 = x \cdot x$ \quad (with $x = 3 \implies v_1 = 9$).
+    \item \textbf{Gate 2:} $v_2 = v_1 \cdot x$ \quad ($v_2 = 27 = x^3$).
+    \item \textbf{Gate 3 (Linear folding):} $(v_2 + x + 5) \cdot 1 = \mathrm{out}$ \quad ($27 + 3 + 5 = \mathbf{35}$).
+\end{enumerate}
+Witness vector $\mathbf{z} = (1, \mathrm{out}=35, x=3, v_1=9, v_2=27)^\top$ satisfies all three matrix equations $(\mathbf{a}_i \cdot \mathbf{z})(\mathbf{b}_i \cdot \mathbf{z}) = (\mathbf{c}_i \cdot \mathbf{z})$ simultaneously, and Lagrange interpolation folds all gates into one polynomial identity checked at a random challenge point!
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, minimum width=2.5cm] (trace) {\textbf{Execution Trace}\\AIR Matrix ($2^k$ rows)};
+    \node[blkamber, right=0.6cm of trace, minimum width=2.7cm] (rs) {\textbf{Reed--Solomon Encode}\\Low-degree poly $f_0(X)$\\Evaluated on domain $D$};
+    \node[blkpurple, right=0.6cm of rs, minimum width=2.8cm] (fri) {\textbf{FRI Folding Rounds}\\Split $f_i \to f_{\text{even}} + \alpha f_{\text{odd}}$\\Halve degree each step!};
+    \node[blkgreen, right=0.6cm of fri, minimum width=2.5cm] (merkle) {\textbf{Merkle Spot-Checks}\\Open random queries\\Transparent + PQ-safe!};
+
+    \draw[arr] (trace)--(rs); \draw[arr] (rs)--(fri); \draw[arr] (fri)--(merkle);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{zk-STARK Execution Pipeline: Algebraic Intermediate Representation (AIR), Reed--Solomon Encoding, and FRI Folding.}
+\end{figure}
+
+\section*{Chapter 19 Practice Exercises}
+\begin{enumerate}
+    \item Prove that a cheating Prover who knows only one of $(G_0, G_1)$ isomorphic to $H$ succeeds in 10 rounds of Graph Isomorphism with probability $2^{-10}$.
+    \item Trace the Schnorr $\Sigma$-protocol numerically over $\Zp$ ($p = 23, q = 11, g = 4, x = 6, y = 2$) with $r = 5$ and challenge $c = 3$.
+    \item Using Special Soundness, recover $x$ given two Schnorr transcripts $(t, c_1=2, s_1=9)$ and $(t, c_2=5, s_2=5)$ modulo $q = 11$.
+    \item Why does Fiat--Shamir require hashing the commitment $t$ AND the public key $y$ (and message $M$) together? What happens if $t$ is omitted?
+    \item Compare zk-SNARKs (Groth16) and zk-STARKs with respect to proof size, setup trust assumptions, and quantum resistance.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 19 Key Takeaways}
+\begin{itemize}
+    \item Zero-Knowledge Proofs guarantee Completeness, Soundness (knowledge extraction), and Zero-Knowledge (simulation without $w$).
+    \item Schnorr's 3-move $\Sigma$-protocol proves discrete-log knowledge and turns non-interactive via the Fiat--Shamir hash transform.
+    \item zk-SNARKs deliver tiny $\sim 200$-byte pairing proofs (requiring setup), whereas zk-STARKs offer transparent, post-quantum hash-based proofs.
+\end{itemize}
+\end{summarybox}

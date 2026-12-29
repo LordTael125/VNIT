@@ -1,0 +1,165 @@
+% ==============================================================================
+% CHAPTER 18: POST-QUANTUM CRYPTOGRAPHY (LATTICES, ML-KEM, ML-DSA, SPHINCS+)
+% ==============================================================================
+\chapter{Post-Quantum Cryptography: Lattices, ML-KEM, ML-DSA \& SPHINCS+}
+\label{ch:post_quantum}
+
+\begin{corebox}{Preparing for Shor's Algorithm \& Harvest-Now, Decrypt-Later}
+In 1994, Peter Shor discovered a polynomial-time quantum algorithm that solves both Integer Factorization and Discrete Logarithms (including ECC!), rendering RSA, Diffie--Hellman, ECDSA, and Ed25519 completely obsolete once a cryptographically relevant quantum computer (CRQC) exists. Worse, adversaries already capture encrypted TLS traffic today (\textbf{Harvest-Now, Decrypt-Later}). NIST's 2024 post-quantum standards—\textbf{ML-KEM (FIPS 203)}, \textbf{ML-DSA (FIPS 204)}, and \textbf{SLH-DSA (FIPS 205)}—replace number-theoretic trapdoors with structured lattices and hash trees.
+\end{corebox}
+
+% ==============================================================================
+\section{Quantum Threat Model: Shor vs. Grover}
+\label{sec:quantum_threat}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+Primitive Family & Classical Cost & Quantum Algorithm & Post-Quantum Impact \& Mitigation \\
+\midrule
+AES-128 / AES-256 & $2^{128} / 2^{256}$ & Grover ($O(\sqrt{N})$) & Halves exponent: AES-128 $\to 2^{64}$, AES-256 $\to 2^{128}$ (Use AES-256). \\
+SHA-256 / SHA-512 & $2^{128} / 2^{256}$ coll. & BHT / Grover & Preimage halved ($2^{128}$ for SHA-256); SHA-256/512 remain strong. \\
+RSA-2048 / 3072 & $L_n[1/3]$ (NFS) & Shor ($O(\log^3 n)$) & \textbf{Totally Broken!} Must migrate to ML-KEM / ML-DSA. \\
+ECC-256 / Ed25519 & $O(2^{128})$ & Shor ($O(n^3)$) & \textbf{Totally Broken!} Must migrate to ML-KEM / ML-DSA. \\
+\bottomrule
+\end{tabularx}
+\caption{Impact of Quantum Algorithms on Classical Symmetric and Asymmetric Cryptography.}
+\end{table}
+
+% ==============================================================================
+\section{Lattices, SVP \& Learning With Errors (LWE / Module-LWE)}
+\label{sec:lwe}
+% ==============================================================================
+
+Given $n$ linearly independent basis vectors $\mathbf{b}_1, \dots, \mathbf{b}_n \in \mathbb{R}^n$, the \textbf{lattice} $\mathcal{L}(\mathbf{B})$ is the discrete set of all integer linear combinations $\mathbf{B}\mathbf{z}$ ($\mathbf{z} \in \Z^n$). While a ``good'' (nearly orthogonal) basis makes finding the closest lattice point easy, a ``bad'' (skewed) basis makes the \textbf{Shortest Vector Problem (SVP)} and \textbf{Closest Vector Problem (CVP)} NP-hard in the worst case and exponentially hard even for quantum computers!
+
+\begin{mathbox}{Learning With Errors (LWE, Regev 2005) \& Module-LWE}
+Without noise, solving $\mathbf{A}\mathbf{s} = \mathbf{b} \pmod q$ for secret $\mathbf{s} \in \Z_q^n$ takes trivial Gaussian elimination. Adding tiny secret noise $\mathbf{e} \in \Z_q^m$ (sampled from centered binomial distribution $\chi$) transforms linear algebra into an intractable lattice problem:
+\[
+    \mathbf{b} = \mathbf{A}\mathbf{s} + \mathbf{e} \pmod q, \qquad (\mathbf{A} \in \Z_q^{m \times n},\ \mathbf{s},\mathbf{e} \text{ small}).
+\]
+\textbf{Module-LWE (MLWE):} To shrink $O(n^2)$ matrix sizes, Kyber and Dilithium operate over polynomial ring $R_q = \Z_q[X]/(X^{256} + 1)$ (where multiplication takes $O(n\log n)$ via Number Theoretic Transform, \textbf{NTT}), packing small $k \times k$ matrices ($k \in \{2,3,4\}$) of polynomials!
+\end{mathbox}
+
+\begin{examplebox}{Toy LWE Encryption \& Decryption Over $\Z_{17}$}
+Let $q = 17$, dimension $n = 2$, public matrix $\mathbf{A} = \begin{pmatrix} 5 & 11 \\ 14 & 3 \\ 9 & 8 \end{pmatrix}$, secret $\mathbf{s} = \begin{pmatrix} 2 \\ 1 \end{pmatrix}$, and small error $\mathbf{e} = \begin{pmatrix} 1 \\ -1 \\ 0 \end{pmatrix}$:
+\begin{enumerate}
+    \item \textbf{Public Key:} $\mathbf{b} = \mathbf{A}\mathbf{s} + \mathbf{e} \bmod 17 = \begin{pmatrix} 21+1 \\ 31-1 \\ 26+0 \end{pmatrix} \bmod 17 = \begin{pmatrix} 5 \\ 13 \\ 9 \end{pmatrix}$.
+    \item \textbf{Encrypt bit $m = 1$ (scaled by $\lfloor q/2 \rceil = 9$):} Pick random binary subset $\mathbf{r} = (1, 0, 1)^\top$ (summing rows 1 and 3):
+    \begin{align*}
+        \mathbf{u} &= \mathbf{A}^\top \mathbf{r} \bmod 17 = \begin{pmatrix} 5+9 \\ 11+8 \end{pmatrix} \bmod 17 = \begin{pmatrix} 14 \\ 2 \end{pmatrix}, \\
+        v &= \mathbf{b}^\top \mathbf{r} + 9m \bmod 17 = (5 + 9 + 9) \bmod 17 = \mathbf{6}.
+    \end{align*}
+    \item \textbf{Decrypt $(\mathbf{u}, v)$:} Compute $d = v - \mathbf{s}^\top \mathbf{u} \bmod 17 = 6 - (2\cdot 14 + 1\cdot 2) \bmod 17 = 6 - 13 \equiv 10 \pmod{17}$.
+    Notice $d = \mathbf{e}^\top \mathbf{r} + 9m = (1 + 0) + 9(1) = 10$! Since $10$ is closer to $9$ ($\lfloor q/2 \rceil$) than to $0$, Bob decodes $\mathbf{m = 1}$! (Noise must stay $< q/4 \approx 4$ to avoid decryption failure.)
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{ML-KEM (Kyber) \& Fujisaki--Okamoto IND-CCA2 Transform}
+\label{sec:ml_kem}
+% ==============================================================================
+
+Plain LWE public-key encryption is only IND-CPA secure (and has a tiny non-zero decryption failure probability $\delta < 2^{-139}$). To turn Kyber's IND-CPA PKE into an IND-CCA2 \textbf{Key Encapsulation Mechanism (ML-KEM, FIPS 203)}, NIST applies the \textbf{Fujisaki--Okamoto (FO) Transform}:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=3.1cm] (alice) {\textbf{Encapsulator (Bob)}\\1. Random $m \xleftarrow{\$} \{0,1\}^{256}$\\2. $(K, r) = G(m \parallel H(pk))$\\3. $c = \mathsf{PKE.Enc}(pk, m; r)$};
+    \node[blkgreen, right=2.0cm of alice, minimum width=3.4cm] (bob) {\textbf{Decapsulator (Alice)}\\1. $m' = \mathsf{PKE.Dec}(sk, c)$\\2. $(K', r') = G(m' \parallel H(pk))$\\3. Re-encrypt $c' = \mathsf{PKE.Enc}(pk, m'; r')$\\4. If $c' = c$ return $K'$, else implicit reject!};
+
+    \draw[arr] (alice) -- node[above, font=\scriptsize\sffamily] {Ciphertext $c$} (bob);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Fujisaki--Okamoto Re-Encryption Verification Converting IND-CPA Kyber into IND-CCA2 ML-KEM.}
+\end{figure}
+
+Why re-encrypt $c'$ during decapsulation? If an attacker mutates ciphertext $c$ to probe decryption failures or extract $\mathbf{s}$ (reaction attacks), $c' \neq c$ catches tampering immediately and returns a pseudorandom rejection key $K_{\text{rej}} = J(z \parallel c)$ in constant time!
+
+% ==============================================================================
+\section{ML-DSA (Dilithium) \& SLH-DSA (SPHINCS+)}
+\label{sec:pqc_sigs}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{ML-DSA (Dilithium, FIPS 204):} Uses \textbf{Fiat--Shamir with Aborts} over Module-LWE/Module-SIS. Signer commits to masking vector $\mathbf{y}$, computes challenge $c = H(\mu \parallel \mathbf{w}_1)$, and outputs $\mathbf{z} = \mathbf{y} + c\mathbf{s}_1$. \emph{Crucial trick:} If any coefficient of $\mathbf{z}$ exceeds a safety bound (which would leak statistical shape of secret $\mathbf{s}_1$!), the signer \textbf{aborts and restarts} with fresh $\mathbf{y}$ (rejection sampling), ensuring $\mathbf{z}$'s distribution is completely independent of $\mathbf{s}_1$!
+    \item \textbf{SLH-DSA (SPHINCS+, FIPS 205):} A conservative \textbf{stateless hash-based signature} relying \emph{exclusively} on SHA-256 or SHAKE256 collision/preimage resistance (zero algebraic/lattice assumptions!). Combining WOTS+ one-time chains, FORS few-time subsets, and a Merkle hypertree produces $\sim 8$--$17\text{ KB}$ signatures that remain secure even if lattices are broken tomorrow.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c c X}
+\toprule
+NIST PQC Standard & Category & Public Key & Ciphertext / Sig. & Underlying Hard Problem \\
+\midrule
+ML-KEM-768 (Kyber) & KEM (192b) & 1184 B & 1088 B (CT) & Module-LWE ($q = 3329$, $k = 3$) \\
+ML-DSA-65 (Dilithium) & Signature & 1952 B & 3309 B (Sig) & Module-LWE \& Module-SIS ($q = 8380417$) \\
+SLH-DSA-128s (SPHINCS+) & Signature & 32 B & 7856 B (Sig) & Pure Symmetric Hash Functions (SHA-2/SHAKE) \\
+\bottomrule
+\end{tabularx}
+\caption{Key and Payload Sizes of NIST 2024 Post-Quantum Standards (NIST Security Level 3 / 1).}
+\end{table}
+
+\begin{securitybox}{Hybrid Post-Quantum Deployment (X25519MLKEM768)}
+Because post-quantum lattice parameters are newer than classical curves, Chrome, Cloudflare, and TLS 1.3 deploy \textbf{Hybrid Key Exchange} (combining X25519 + ML-KEM-768 inside HKDF): an attacker must break \emph{both} Curve25519 and Module-LWE simultaneously to compromise session confidentiality!
+\end{securitybox}
+
+\subsection{Number Theoretic Transform (NTT) \& ML-KEM Complete Specification}
+Multiplying two degree-255 polynomials $f(X) \cdot g(X) \bmod (X^{256} + 1)$ directly takes $256^2 = 65{,}536$ multiplications. Because Kyber chooses modulus $q = 3329$ satisfying $q \equiv 1 \pmod{256}$ ($3329 = 13 \times 256 + 1$), $\Z_q$ contains primitive $256$-th roots of unity $\zeta$ (specifically $\zeta = 17$ satisfies $\zeta^{256} \equiv -1 \dots$ splitting $X^{256}+1$ into 128 quadratic factors!), allowing the \textbf{Number Theoretic Transform (NTT)}—an exact integer FFT over $\Z_q$—to multiply polynomials in $O(n \log n)$ steps!
+
+\begin{algobox}{Complete ML-KEM (FIPS 203) KeyGen, Encaps \& Decaps}
+Let $\mathcal{B}_k$ denote centered binomial sampling, $H = \mathrm{SHA3\text{-}256}$, $G = \mathrm{SHA3\text{-}512}$, and $J = \mathrm{SHAKE256}$:
+\begin{enumerate}
+    \item \textbf{\texttt{ML-KEM.KeyGen()}:} Sample random seeds $(d, z) \xleftarrow{\$} \{0,1\}^{256}$; expand $(\rho, \sigma) = G(d)$; generate public matrix $\hat{\mathbf{A}} \in R_q^{k\times k}$ from $\rho$ in NTT domain; sample small secret/error vectors $(\mathbf{s}, \mathbf{e}) \leftarrow \mathcal{B}_\eta(\sigma)$; compute $\hat{\mathbf{t}} = \hat{\mathbf{A}}\hat{\mathbf{s}} + \hat{\mathbf{e}}$; output $pk = (\hat{\mathbf{t}}, \rho)$ and $sk = (\hat{\mathbf{s}}, pk, H(pk), z)$.
+    \item \textbf{\texttt{ML-KEM.Encaps($pk$)}:} Pick random $m \xleftarrow{\$} \{0,1\}^{256}$; compute $(K, r) = G(m \parallel H(pk))$; run IND-CPA encryption $c = \mathsf{K\text{-}PKE.Enc}(pk, m; r)$ (compressing polynomial coefficients to $d_u, d_v$ bits); output $(K, c)$.
+    \item \textbf{\texttt{ML-KEM.Decaps($sk, c$)}:} Decrypt $m' = \mathsf{K\text{-}PKE.Dec}(\hat{\mathbf{s}}, c)$; recompute $(K', r') = G(m' \parallel H(pk))$; re-encrypt $c' = \mathsf{K\text{-}PKE.Enc}(pk, m'; r')$; compute rejection key $\bar{K} = J(z \parallel c)$; constant-time select: if $c' = c$ return $K'$, else return $\bar{K}$.
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+PQC Family & Representative & Public Key & Trade-Offs vs. Lattices (ML-KEM) \\
+\midrule
+Code-Based & Classic McEliece & $261$--$1357$ KB & 45-year battle-tested Goppa codes; tiny ciphertexts (96 B), huge public keys! \\
+Isogeny-Based & CSIDH / SQIsign & $\sim 64$ B & Tiny keys, slow arithmetic (SIDH/SIKE broken in 2022 by Castryck--Decru!). \\
+Structured Lattice & ML-KEM / ML-DSA & $\sim 1.2$--$2.0$ KB & Best balanced size + NTT speed; NIST primary standards (2024). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Post-Quantum Cryptographic Families.}
+\end{table}
+
+\begin{examplebox}{Toy NTT Butterfly Computation Over $\Z_{17}$ ($X^4 + 1$)}
+In $\Z_{17}$, $\omega = 2$ satisfies $\omega^4 = 16 \equiv -1 \pmod{17}$ and $\omega^8 \equiv 1$, splitting $X^4 + 1 = (X^2 - 4)(X^2 + 4) \pmod{17}$:
+\begin{itemize}
+    \item A Cooley--Tukey \textbf{NTT Butterfly} takes pair $(a, b)$ and twiddle factor $\zeta$ and computes $(a + \zeta b,\ a - \zeta b) \bmod q$ in-place.
+    \item Once polynomials $f, g$ are converted to NTT evaluation vectors $\hat{f}, \hat{g}$, polynomial multiplication $f(X)\cdot g(X) \bmod (X^4 + 1)$ reduces to simple \textbf{pointwise multiplication} $\hat{h}[i] = \hat{f}[i]\cdot \hat{g}[i] \bmod 17$, followed by Inverse NTT—accelerating ML-KEM and ML-DSA by over $10\times$!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 18 Practice Exercises}
+\begin{enumerate}
+    \item Explain why Grover's search only requires doubling symmetric key lengths ($128 \to 256$ bits), whereas Shor's algorithm completely destroys RSA-4096 and ECC-521.
+    \item In the toy $\Z_{17}$ LWE example above, decrypt $(\mathbf{u} = (14, 2)^\top,\ v = 16)$ using $\mathbf{s} = (2, 1)^\top$ and determine whether $m = 0$ or $m = 1$.
+    \item Explain how the Fujisaki--Okamoto re-encryption check prevents chosen-ciphertext reaction attacks against ML-KEM.
+    \item Why must ML-DSA (Dilithium) perform rejection sampling (``aborting'') on candidate signature vector $\mathbf{z} = \mathbf{y} + c\mathbf{s}_1$?
+    \item Why did NIST standardize SLH-DSA (SPHINCS+) alongside ML-DSA despite its larger signature size?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 18 Key Takeaways}
+\begin{itemize}
+    \item Shor's algorithm breaks RSA, DH, and ECC; Module-LWE and hash trees provide quantum-resistant replacements.
+    \item ML-KEM (Kyber) uses NTT-accelerated Module-LWE plus the Fujisaki--Okamoto transform for IND-CCA2 key encapsulation.
+    \item ML-DSA uses Fiat--Shamir with Aborts, while SLH-DSA provides a conservative pure-hash backup.
+\end{itemize}
+\end{summarybox}

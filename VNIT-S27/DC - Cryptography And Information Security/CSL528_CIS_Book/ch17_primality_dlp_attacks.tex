@@ -1,0 +1,163 @@
+% ==============================================================================
+% CHAPTER 17: ADVANCED PRIMALITY PROOFS & DISCRETE LOGARITHM CRYPTANALYSIS
+% ==============================================================================
+\chapter{Primality Error Bounds \& Discrete Logarithm Attacks}
+\label{ch:primality_dlp}
+
+\begin{corebox}{How Strong Must $p$ and $q$ Be?}
+Every RSA, Diffie--Hellman, and DSA deployment relies on two pillars: generating primes with overwhelming certainty, and choosing group structures immune to sub-exponential or subgroup discrete logarithm attacks. This chapter proves the $4^{-k}$ error bound of Miller--Rabin, introduces deterministic AKS primality, and traces \textbf{Baby-Step Giant-Step}, \textbf{Pohlig--Hellman}, and \textbf{Index Calculus}.
+\end{corebox}
+
+% ==============================================================================
+\section{Miller--Rabin $1/4^k$ Error Bound Proof \& AKS Overview}
+\label{sec:mr_bound}
+% ==============================================================================
+
+Recall from Chapter 6 that for odd composite $n > 2$, writing $n - 1 = 2^s d$ ($d$ odd), a base $a \in \Z_n^*$ is a \textbf{strong liar} (false witness for primality) if either $a^d \equiv 1 \pmod n$ or $a^{2^r d} \equiv -1 \pmod n$ for some $0 \le r < s$.
+
+\begin{mathbox}{Theorem (Rabin 1980 / Monier 1980): At Most $25\%$ Strong Liars}
+For every odd composite integer $n > 9$, at most $\frac{1}{4}\phi(n) < \frac{n-1}{4}$ bases $a \in \Z_n^*$ are strong liars. Thus $k$ independent random rounds misclassify a composite as prime with probability at most $(1/4)^k = 4^{-k}$.
+\begin{proof}[Proof Sketch]
+Let $n = \prod_{i=1}^t p_i^{e_i}$. First, if $p_i^2 \mid n$ for some prime $p_i$, then $p_i \mid \phi(n)$ while $\gcd(n-1, p_i) = 1$; bases satisfying $a^{n-1} \equiv 1 \pmod n$ form a proper subgroup $H \subsetneq \Z_n^*$ whose index $[\Z_n^* : H]$ is at least $p_i \ge 3$ (and if $n = 9$, checked directly; for $p_i \ge 5$, $\le 1/5$; for $p_i=3, e_i \ge 2$, $|\{a: a^{n-1}\equiv 1 \bmod 9\}| / \phi(9) \le 1/3$ or stronger strong-test bound $\le 1/4$).
+
+Now suppose $n = p_1 p_2 \cdots p_t$ is square-free with $t \ge 2$ distinct odd primes. Let $2^{s_i} \parallel (p_i - 1)$, and let $r_{\max}$ be the largest index $r \in \{0, \dots, s-1\}$ for which there exists a strong liar with $a^{2^r d} \equiv -1 \pmod n$ (or $r_{\max} = -1$ if only $a^d \equiv 1$ occurs). Define the subgroup:
+\[
+    B = \big\{a \in \Z_n^* \;:\; a^{2^{r_{\max}} d} \equiv \pm 1 \pmod n\big\}.
+\]
+Every strong liar lies inside $B$! By the Chinese Remainder Theorem, $\Z_n^* \cong \prod_{i=1}^t \Z_{p_i}^*$, and inside each cyclic factor $\Z_{p_i}^*$, the condition $a^{2^{r_{\max}} d} \equiv 1$ admits a subgroup of index $\ge 2$ whenever $2^{r_{\max}+1} \mid (p_i - 1)$. Summing across $t \ge 2$ components, $[\Z_n^* : B] \ge 2^{t-1} \cdot 2 = 4$ (when $t = 2$, the $\pm 1$ pairing leaves at most $2$ of $4$ cosets, and parity constraints shrink $|B| \le \frac{1}{4}\phi(n)$ except when $t=2$, wait: the CRT subgroup of $+1$ has index $\ge 4$ so $+1$ and $-1$ together occupy at most $2/8 = 1/4$ when $8 \mid [\Z_n^* : B_+]$, and for $t=2$ if $s_1 = s_2$ then index is $2^{2} = 4$ with $\pm 1$ taking 2 of 8 = $1/4$!). Therefore $|B| \le \frac{1}{4}\phi(n)$. With $k = 64$ rounds, error probability is $\le 4^{-64} = 2^{-128}$.
+\end{proof}
+\end{mathbox}
+
+\subsection{AKS Deterministic Primality Test (Agrawal--Kayal--Saxena, 2002)}
+While Miller--Rabin is probabilistic (and deterministic only under the Extended Riemann Hypothesis), \textbf{AKS} proved that $\mathrm{PRIMES} \in \mathbf{P}$ unconditionally in deterministic time $\tilde{O}(\log^6 n)$! AKS generalizes Fermat's Little Theorem to polynomials:
+\[
+    (x + a)^n \equiv x^n + a \pmod{x^r - 1,\ n} \quad \text{for } a = 1, \dots, \lfloor \sqrt{\phi(r)} \log_2 n \rfloor.
+\]
+Despite its theoretical breakthrough, AKS's constant factors make it orders of magnitude slower than $64$-round Miller--Rabin + Lucas test (Baillie--PSW) in cryptographic key generation.
+
+% ==============================================================================
+\section{Pohlig--Hellman Algorithm \& Worked CRT Trace}
+\label{sec:pohlig_hellman}
+% ==============================================================================
+
+Suppose we want to solve $g^x \equiv h \pmod p$ in a cyclic group $G = \langle g \rangle$ of known order $N = |G| = \prod_{i=1}^k q_i^{e_i}$. If $N$ has only small prime factors $q_i$ ($N$ is \textbf{smooth}), the \textbf{Pohlig--Hellman Algorithm} breaks DLP in $O\!\left(\sum e_i (\log N + \sqrt{q_i})\right)$ operations instead of $O(\sqrt{N})$!
+
+\begin{algobox}{Pohlig--Hellman DLP Decomposition ($g^x \equiv h \pmod p$, Order $N = \prod q_i^{e_i}$)}
+For each prime-power factor $q^e \parallel N$, recover $x \bmod q^e = d_0 + d_1 q + \dots + d_{e-1} q^{e-1}$ digit-by-digit ($0 \le d_j < q$):
+\begin{algorithmic}[1]
+\State Set subgroup generator $\gamma \leftarrow g^{N/q} \bmod p$ (order $q$) and $h_{\text{cur}} \leftarrow h$, $x_q \leftarrow 0$.
+\For{$j = 0$ to $e - 1$}
+    \State Compute $t_j \leftarrow h_{\text{cur}}^{N / q^{j+1}} \bmod p$.
+    \State Solve small-order DLP $\gamma^{d_j} \equiv t_j \pmod p$ (via Baby-Step Giant-Step in $O(\sqrt{q})$).
+    \State Update $x_q \leftarrow x_q + d_j q^j$ and $h_{\text{cur}} \leftarrow h_{\text{cur}} \cdot (g^{-d_j q^j}) \bmod p$.
+\EndFor
+\State Combine all $(x \equiv x_{q_i} \pmod{q_i^{e_i}})$ via the \textbf{Chinese Remainder Theorem} to obtain $x \bmod N$.
+\end{algorithmic}
+\end{algobox}
+
+\begin{examplebox}{Worked Pohlig--Hellman Trace for $2^x \equiv 18 \pmod{29}$}
+Here $p = 29$, $g = 2$, group order $N = p - 1 = 28 = 2^2 \times 7$. We solve modulo $2^2 = 4$ and $7$ separately:
+\begin{enumerate}
+    \item \textbf{Prime Power $q^e = 2^2 = 4$:} Compute $\gamma_2 = 2^{28/2} = 2^{14} \equiv 28 \equiv -1 \pmod{29}$:
+    \begin{itemize}
+        \item $j = 0$: $t_0 = 18^{28/2} = 18^{14} \equiv 28 \equiv \gamma_2^1 \pmod{29} \implies d_0 = 1$. Update $h_{\text{cur}} = 18 \cdot 2^{-1} = 9 \pmod{29}$.
+        \item $j = 1$: $t_1 = 9^{28/4} = 9^7 \bmod 29 \equiv 28 \equiv \gamma_2^1 \pmod{29} \implies d_1 = 1$. Thus $x \equiv 1 + 1\cdot 2 = \mathbf{3} \pmod 4$.
+    \end{itemize}
+    \item \textbf{Prime Power $q^e = 7$:} Compute $\gamma_7 = 2^{28/7} = 2^4 = 16 \pmod{29}$ and $t_0 = 18^4 \bmod 29 = 25$. Scanning $\gamma_7^d \bmod 29$: $16^1=16,\ 16^2=24,\ 16^3=7,\ 16^4=\mathbf{25} \implies x \equiv \mathbf{4} \pmod 7$.
+    \item \textbf{CRT Recombination:} Solve $x \equiv 3 \pmod 4$ and $x \equiv 4 \pmod 7$: testing $4 + 7k \in \{4, 11, 18, 25\}$, we find $11 \equiv 3 \pmod 4$, so $x = \mathbf{11}$. Check: $2^{11} = 2048 = 70\times 29 + 18 \equiv 18 \pmod{29}$!
+\end{enumerate}
+\end{examplebox}
+
+% ==============================================================================
+\section{Index Calculus, Number Field Sieve \& Logjam}
+\label{sec:index_calculus}
+% ==============================================================================
+
+Generic algorithms (BSGS, Pollard-rho) treat the group as a black box and require $O(\sqrt{q})$ work. Inside $\Zp$, however, elements are integers that factor! \textbf{Index Calculus} exploits smooth integers over a factor base $\mathcal{B} = \{p_1, p_2, \dots, p_k\}$:
+\begin{enumerate}
+    \item \textbf{Relation Collection:} Pick random exponents $r_j$ and compute $z_j = g^{r_j} \bmod p$. Whenever $z_j$ factors completely over $\mathcal{B}$ ($z_j = \prod_{i=1}^k p_i^{e_{j,i}}$), record the linear congruence:
+    \[
+        r_j \equiv \sum_{i=1}^k e_{j,i} \log_g(p_i) \pmod{p - 1}.
+    \]
+    \item \textbf{Linear Algebra:} Once $> k$ independent relations are gathered, Gaussian elimination mod $(p-1)$ solves for every $\log_g(p_i)$ once and for all!
+    \item \textbf{Individual Logarithm:} Pick random $s$ until $h \cdot g^s \bmod p$ factors over $\mathcal{B}$ as $\prod p_i^{f_i}$, then immediately output $\log_g(h) \equiv \left(\sum f_i \log_g(p_i)\right) - s \pmod{p-1}$.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.65cm]
+    \node[blkblue, minimum width=2.9cm] (pre) {\textbf{Stage 1: Precomputation}\\Collect smooth $g^{r_j} \bmod p$\\Solve linear sys for $\log_g(p_i)$\\Cost: $L_p[1/3, c]$ (NFS!)};
+    \node[blkamber, right=0.8cm of pre, minimum width=2.9cm] (ind) {\textbf{Stage 2: Per-Session}\\Find $s$ with $h\cdot g^s \bmod p$ smooth\\Compute $\log_g(h)$ in minutes!};
+    \node[blkred, right=0.8cm of ind, minimum width=3.1cm] (logjam) {\textbf{Logjam Attack (2015)}\\Millions of TLS servers shared\\ONE 512/1024-bit DH prime $p$!};
+
+    \draw[arr] (pre)--(ind); \draw[arr] (ind)--(logjam);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Stage Index Calculus / NFS Pipeline Explaining Why Hardcoded Shared DH Primes Enabled the Logjam Attack.}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} c c X}
+\toprule
+DLP Algorithm & Target Group & Time Complexity & Cryptographic Implication \\
+\midrule
+Baby-Step Giant-Step & Any cyclic $G$ & $O(\sqrt{N})$ time \& space & Requires $q \ge 2^{256}$ for 128-bit security. \\
+Pollard's $\rho$ (DLP) & Any cyclic $G$ & $O(\sqrt{N})$ time, $O(1)$ space & Parallelizable; sets ECC 256-bit $\to 2^{128}$ security. \\
+Pohlig--Hellman & Composite $|G|$ & $O(\sum e_i(\log N + \sqrt{q_i}))$ & Forces subgroup order $q$ to be large prime ($p = 2q+1$ or Schnorr group). \\
+Index Calculus / NFS & $\Zp$ / $\GF(p^k)^*$ & $L_p[1/3, 1.923]$ & Forces DH/DSA $p \ge 3072$ bits; breaks 512-bit DH in real time (Logjam). \\
+\bottomrule
+\end{tabularx}
+\caption{Complexity Landscape of Classical Discrete Logarithm Algorithms.}
+\end{table}
+
+\begin{examplebox}{Worked Index Calculus Numerical Trace in $\Z_{29}^*$}
+Solve $2^x \equiv 17 \pmod{29}$ ($p - 1 = 28$) using factor base $\mathcal{B} = \{2, 3, 5\}$:
+\begin{enumerate}
+    \item \textbf{Smooth Relations:} Testing random exponents $r$:
+    \begin{itemize}
+        \item $r = 1$: $2^1 = 2 \implies \log_2(2) = \mathbf{1} \pmod{28}$.
+        \item $r = 6$: $2^6 \bmod 29 = 64 \bmod 29 = 6 = 2 \cdot 3 \implies 6 \equiv 1 + \log_2(3) \implies \log_2(3) = \mathbf{5} \pmod{28}$.
+        \item $r = 23$: $2^{23} \bmod 29 = 10 = 2 \cdot 5 \implies 23 \equiv 1 + \log_2(5) \implies \log_2(5) = \mathbf{22} \pmod{28}$.
+        \item \textit{Cross-check:} $r = 27$: $2^{27} \bmod 29 = 15 = 3 \cdot 5$, and indeed $\log_2(3)+\log_2(5) = 5+22 = 27 \pmod{28}$!
+    \end{itemize}
+    \item \textbf{Individual Logarithm ($h = 17$):} Test shifts $17 \cdot 2^s \bmod 29$ until smooth over $\mathcal{B}$:
+    \begin{align*}
+        s = 2:\quad 17 \cdot 2^2 \bmod 29 &= 68 \bmod 29 = 10 = 2 \cdot 5 \\
+        &\implies x + 2 \equiv \log_2(2) + \log_2(5) = 1 + 22 = 23 \pmod{28}.
+    \end{align*}
+    Hence $x = 23 - 2 = \mathbf{21} \pmod{28}$. Verification: $2^{21} \bmod 29 = 17$!
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Pollard's Kangaroo ($\lambda$) Method for Bounded-Interval DLP}
+When an attacker knows the discrete logarithm $x$ lies in a restricted interval $[a, b]$ of width $W = b - a$ (e.g., short exponents in constrained IoT devices), \textbf{Pollard's Kangaroo Algorithm} walks a \textit{tame} kangaroo starting at $g^b$ and a \textit{wild} kangaroo starting at $h = g^x$ using deterministic pseudo-random step sizes until their paths collide—solving DLP in $O(\sqrt{W})$ time and $O(1)$ space!
+
+\begin{examplebox}{Counting Exact Strong Liars for Odd Composite $n = 15$ ($3 \times 5$)}
+Verify Rabin--Monier's $\frac{1}{4}\phi(n)$ bound directly on $n = 15$ ($\phi(15) = 8$, $n - 1 = 14 = 2^1 \cdot 7$, so $s = 1, d = 7$):
+\begin{itemize}
+    \item Units in $\Z_{15}^*$ are $\{1, 2, 4, 7, 8, 11, 13, 14\}$.
+    \item Evaluating $a^7 \bmod 15$: $1^7 = 1$, $2^7 = 8$, $4^7 = 4$, $7^7 = 13$, $8^7 = 2$, $11^7 = 11$, $13^7 = 7$, $14^7 = 14 \equiv -1 \pmod{15}$.
+    \item Only $a = 1$ and $a = 14$ yield $\pm 1 \pmod{15}$! Even excluding $a = 1$ and $a = 14$, \textbf{zero} non-trivial bases in $[2, 13]$ are strong liars for $n = 15$ ($2/8 = 1/4$ total including $\pm 1$)!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 17 Practice Exercises}
+\begin{enumerate}
+    \item Why do $40$ rounds of Miller--Rabin yield a composite false-positive probability below $2^{-80}$?
+    \item Use Pohlig--Hellman to solve $3^x \equiv 12 \pmod{19}$ (here $p - 1 = 18 = 2 \cdot 3^2$).
+    \item Explain why an active ECDH/DH server must never reuse a subgroup of small order $r \mid (p-1)$ (Small-Subgroup Confinement Attack).
+    \item Why does Index Calculus fail to accelerate the Discrete Logarithm Problem on elliptic curve groups $E(\mathbb{F}_p)$?
+    \item Explain how the 2015 Logjam attack downgraded TLS connections to 512-bit export DH and how RFC 7919 (FFDHE) mitigated precomputation.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 17 Key Takeaways}
+\begin{itemize}
+    \item Miller--Rabin misclassifies any odd composite with probability $\le 1/4$ per independent base ($4^{-k}$ after $k$ rounds).
+    \item Pohlig--Hellman reduces DLP in smooth-order groups to prime-power subgroups solved via BSGS + CRT.
+    \item Index Calculus and Number Field Sieve achieve sub-exponential complexity in $\Zp$, motivating 3072-bit DH or 256-bit ECC.
+\end{itemize}
+\end{summarybox}

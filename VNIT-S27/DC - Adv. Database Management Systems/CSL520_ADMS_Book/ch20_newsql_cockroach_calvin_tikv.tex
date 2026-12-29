@@ -1,0 +1,160 @@
+% ==============================================================================
+% CHAPTER 20: NEWSQL ARCHITECTURES: COCKROACHDB, CALVIN & TIDB/TIKV
+% ==============================================================================
+\chapter{NewSQL Architectures: CockroachDB, Calvin \& TiDB/TiKV}
+\label{ch:newsql_architectures}
+
+Early NoSQL databases sacrificed ACID transactions and SQL joins to scale horizontally across commodity servers, while Google Spanner required proprietary GPS and atomic clocks. \textbf{NewSQL} systems deliver horizontal scale-out, high availability, and full distributed ACID SQL on standard cloud VMs using three distinct concurrency architectures: \textbf{Hybrid Logical Clocks + Multi-Raft (CockroachDB)}, \textbf{Deterministic Ordering (Calvin / FaunaDB)}, and \textbf{Decentralized Percolator + Timestamp Oracle (TiDB / TiKV)}.
+
+\section{CockroachDB: Multi-Raft Ranges, HLC \& Read-Refresh}
+
+CockroachDB maps all relational tables and indexes into a single globally sorted key-value space (\texttt{RocksDB} / \texttt{Pebble} LSM-Trees) partitioned into contiguous $64\text{ MB}$ \textbf{Ranges}. Each Range forms an independent 3- or 5-node \textbf{Multi-Raft} consensus group, dynamically splitting on size/load and rebalancing across zones.
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkblue, minimum width=2.8cm] (sql) {\textbf{Stateless SQL Layer}\\Cost Optimizer (Cascades)\\Vectorized Execution};
+    \node[blkamber, right=0.85cm of sql, minimum width=3.1cm] (kv) {\textbf{Transactional KV}\\Write Intents + Parallel\\Commits (1-RTT!)};
+    \node[blkgreen, right=0.85cm of kv, minimum width=3.0cm] (raft) {\textbf{Multi-Raft Consensus}\\64\,MB Ranges + Leaseholder\\HLC Timestamp Bounds};
+    \node[blkpurple, right=0.85cm of raft, minimum width=2.5cm] (pebble) {\textbf{Pebble (LSM)}\\MVCC Keys:\\\texttt{k @ HLC\_ts}};
+    \draw[arr] (sql)--(kv); \draw[arr] (kv)--(raft); \draw[arr] (raft)--(pebble);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{CockroachDB Five-Layer Architecture Combining Cascades SQL, Multi-Raft Ranges, and Pebble LSM Storage.}
+\label{fig:ch20_crdb}
+\end{figure}
+
+\subsection{Hybrid Logical Clocks (HLC) \& Uncertainty Intervals}
+Without TrueTime hardware, CockroachDB relies on NTP synchronized within a configurable maximum clock offset $\varepsilon_{\max}$ (typically $250\text{--}500\text{ ms}$) using \textbf{Hybrid Logical Clocks (HLC)}, which combine physical wall time $pt$ with a Lamport logical counter $l$:
+\begin{itemize}
+    \item Every node advances $l_j = \max(l_j, pt_{\text{local}})$ and on message receipt updates $l_j = \max(l_j, l_{\text{msg}}, pt_{\text{local}})$ with tie-breaking logical counter $c$, preserving causal order $e_1 \to e_2 \implies \mathrm{HLC}(e_1) < \mathrm{HLC}(e_2)$ even when NTP skews!
+    \item \textbf{Read-Restart / Uncertainty Interval:} Because two nodes' clocks may differ by up to $\varepsilon_{\max}$, if reader $T_{\text{read}}$ at timestamp $t_r$ encounters a value committed at $t_w \in (t_r, t_r + \varepsilon_{\max}]$, it cannot know whether $T_w$ happened before or after $T_{\text{read}}$ in real time! CockroachDB either bumps $T_{\text{read}}$'s read timestamp up to $t_w$ (via \textbf{Read Refresh} if previously read keys were not overwritten in $(t_r, t_w]$) or restarts the transaction—eliminating Spanner's mandatory $2\varepsilon$ write sleep on every commit!
+\end{itemize}
+
+\subsection{Parallel Commits: Cutting 2PC Latency to One Round Trip}
+Instead of waiting for \texttt{PREPARE} on participant shards before writing \texttt{COMMIT} on the Transaction Record, CockroachDB uses \textbf{Parallel Commits}: the coordinator writes the \texttt{STAGING} transaction record (listing all write-intent keys) \emph{in parallel} with the participant write intents! Once all participant intents and the \texttt{STAGING} record replicate via Raft, the transaction is implicitly committed and the client receives \texttt{OK} in \textbf{one single consensus round-trip}!
+
+\section{Calvin: Deterministic Databases Without 2PC}
+
+Thomson et al. (2012) asked a radical question: \emph{why pay 2PC coordination overhead at all during transaction execution?} \textbf{Calvin} eliminates distributed 2PC completely by shifting agreement \emph{before} execution:
+
+\begin{algobox}{Calvin Three-Phase Deterministic Execution Pipeline}
+\begin{enumerate}
+    \item \textbf{Sequencing Layer (Paxos/Raft Log):} A replicated sequencer orders incoming transaction requests into deterministic $10\text{ ms}$ batch epochs across all partitions—creating a single global total order of transactions before any data is read or locked!
+    \item \textbf{Deterministic Lock Scheduling:} Every storage partition independently acquires locks strictly in the Sequencer's log order (no deadlocks possible, zero distributed Wait-For Graphs, zero 2PC aborts!).
+    \item \textbf{Deterministic Execution:} Replicas execute transactions identically using only read/write sets (if a transaction needs an unknown secondary key, Calvin runs a reconnaissance read first and re-submits if keys changed).
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{Calvin's Achilles Heel: Dependent Reads \& Interactive SQL}
+Because Calvin must know a transaction's read/write set \emph{before} locking begins, it cannot run interactive multi-statement SQL transactions (\texttt{BEGIN; SELECT ...; /* client thinks */ UPDATE ...; COMMIT}) without either locking entire tables or performing optimistic reconnaissance reads that retry on contention! Systems like FaunaDB and Aurora DSQL mitigate this using stored-procedure execution or hybrid OCC.
+\end{pitfallbox}
+
+\section{TiDB / TiKV: Google Percolator 2PC + Centralized TSO}
+
+Inspired by Google Spanner and Percolator, PingCAP's \textbf{TiDB} separates stateless SQL compute from \textbf{TiKV} (Multi-Raft RocksDB key-value storage) using a centralized \textbf{Placement Driver (PD)} issuing strictly monotonic timestamps (\textbf{TSO}) via batch allocation:
+\begin{itemize}
+    \item \textbf{Primary-Lock Percolator 2PC:} A transaction chooses one key as its \textbf{Primary Lock} and all other keys as Secondary Locks pointing to the Primary. Phase~1 writes prewrite locks+values across TiKV Raft groups; Phase~2 atomically flips \textit{only} the Primary Lock to a Commit record at \texttt{commit\_ts}. Once the Primary is committed, secondary locks resolve lazily or asynchronously!
+    \item \textbf{TiKV MVCC Column Families:} TiKV stores Locks in \texttt{CF\_LOCK}, commit metadata in \texttt{CF\_WRITE}, and large values in \texttt{CF\_DEFAULT}, allowing range scans to inspect metadata without reading large payloads.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X X}
+\toprule
+Engine & Timestamp Authority & Distributed Commit & Read / Write Trade-Off \\
+\midrule
+Google Spanner & Hardware TrueTime (GPS/Atomic) & 2PL + Paxos + 2PC + $2\varepsilon$ Wait & Linearizable external consistency; pays $2\varepsilon$ on writes. \\
+CockroachDB & Hybrid Logical Clocks (NTP) & Write Intents + Parallel Commits (1 RTT) & Fast writes; read restarts possible under clock skew. \\
+Calvin & Replicated Sequencer Log & Deterministic Locking (Zero 2PC!) & Zero 2PC aborts; requires known read/write sets upfront. \\
+TiDB / TiKV & Centralized PD TSO & Percolator Primary-Lock 2PC & Clean Snapshot Isolation; single-region TSO round-trip. \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Comparison of Modern NewSQL Distributed Database Engines.}
+\label{tab:ch20_newsql}
+\end{table}
+
+\begin{examplebox}{Tracing a Distributed Transfer Across Two CockroachDB Ranges}
+Transfer $\$100$ from Account $A$ (Range 1, Node 1) to Account $B$ (Range 2, Node 3):
+\begin{enumerate}
+    \item Coordinator Node 1 starts transaction $T$ at HLC timestamp $t_0 = (1700.000, 0)$ and acquires read snapshots of $A$ and $B$.
+    \item Node 1 dispatches three Raft writes \emph{in parallel}: write intent $(A-100)$ to Range 1, write intent $(B+100)$ to Range 2, and \texttt{STAGING} txn record to Range 1.
+    \item Once all three Raft quorums ACK ($\approx 1$ WAN RTT), Node 1 returns \texttt{COMMIT OK} to the client immediately and asynchronously flips \texttt{STAGING} $\to$ \texttt{COMMITTED} and clears intents!
+\end{enumerate}
+\end{examplebox}
+
+\section{Range Splits, Leaseholders \& Geo-Partitioning Topologies}
+
+Managing millions of 64\,MB Ranges across global clusters requires strict control over both Raft placement and CPU locality:
+\begin{itemize}
+    \item \textbf{Load-Based Range Splitting:} CockroachDB splits a Range not only when size hits $64\text{ MB}$, but also automatically when QPS on a hot key range exceeds a threshold (\textbf{Load-Based Splitting}), isolating hot-key contention onto dedicated CPU cores!
+    \item \textbf{Follower Reads (\texttt{AS OF SYSTEM TIME}):} Analytical queries tolerating $5\text{ s}$ staleness read directly from the nearest regional Raft follower using \textbf{Closed Timestamps}—avoiding WAN trips to the Leaseholder completely!
+    \item \textbf{Percolator Asynchronous Lock Resolution in TiKV:} If a client crashes mid-Phase~2 after committing its Primary Lock, subsequent readers encountering an orphaned Secondary Lock inspect the Primary Lock's Raft record: if committed, they roll the Secondary Lock forward to committed; if absent/rolled back, they roll it back cleanly!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.7cm] (cli) {\textbf{TiDB Client}\\Begins Txn $T$\\Gets \texttt{start\_ts} from PD};
+    \node[blkamber, right=0.85cm of cli, minimum width=3.1cm] (pre) {\textbf{Phase 1: Prewrite}\\Locks Primary + Secondaries\\in TiKV \texttt{CF\_LOCK}};
+    \node[blkgreen, right=0.85cm of pre, minimum width=3.1cm] (com) {\textbf{Phase 2: Commit Primary}\\Gets \texttt{commit\_ts} from PD\\Commits Primary Key Atomically!};
+    \node[blkpurple, right=0.85cm of com, minimum width=2.6cm] (async) {\textbf{Async Cleanup}\\Converts Secondary Locks\\to \texttt{CF\_WRITE}};
+    \draw[arr] (cli)--(pre); \draw[arr] (pre)--(com); \draw[arr] (com)--(async);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{TiDB / TiKV Percolator Two-Phase Commit Driven by Centralized Placement Driver (PD) Timestamps.}
+\label{fig:ch20_percolator}
+\end{figure}
+
+\section{Distributed SQL Execution in NewSQL: DistSQL \& Coprocessor Pushdown}
+
+Executing analytical queries (\texttt{SUM}, \texttt{GROUP BY}, filters) across 50 distributed TiKV or CockroachDB ranges by streaming all raw rows back to one SQL gateway node would saturate the gateway's network interface and RAM! NewSQL engines execute \textbf{DistSQL / Coprocessor Pushdown}:
+\begin{algobox}{Pushdown Physical Plan Routing Across Multi-Raft Ranges}
+\begin{enumerate}
+    \item \textbf{Predicate \& Projection Pushdown:} Each storage node (\texttt{TiKV} Coprocessor or \texttt{CockroachDB} DistSQL processor) evaluates \texttt{WHERE} filters and projects needed columns locally inside its Pebble/RocksDB range before sending bytes over TCP!
+    \item \textbf{Partial Local Aggregation:} Each range computes partial \texttt{SUM}, \texttt{COUNT}, \texttt{MIN}, and \texttt{MAX} per group locally, streaming only compact intermediate state to the gateway (\texttt{FinalAgg}).
+    \item \textbf{Lookup Joins vs. Distributed Hash Joins:} When one side is tiny or selective, DistSQL performs batched \textbf{Index Lookup Joins} directly against target Range Leaseholders; for large joins, it shuffles rows by join key hash across gateway/compute nodes.
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{Write Contention Hotspots on Monotonic Sequential Primary Keys}
+Declaring \texttt{id SERIAL PRIMARY KEY} (sequential $1, 2, 3, \dots$) in a range-partitioned NewSQL database funnels $100\%$ of new \texttt{INSERT}s onto the \textbf{single rightmost $64\text{ MB}$ Range}, turning a 30-node cluster into a single-node bottleneck! Fix: use random \textbf{UUIDv4}, \textbf{Hash-Sharded Indexes} (\texttt{USING HASH}), or composite keys prefixed by \texttt{tenant\_id} to spray writes evenly across all cluster nodes!
+\end{pitfallbox}
+
+\section{CockroachDB Write Intents, Read Refresh \& Closed Timestamps}
+
+Every uncommitted key mutation in CockroachDB writes a provisional MVCC value tagged with a \textbf{Write Intent} pointing to its \texttt{TransactionRecord}. Look how readers and writers interact cleanly without deadlocking across WANs:
+\begin{algobox}{Write Intent Conflict Resolution \& Read Refresh}
+\begin{enumerate}
+    \item \textbf{Encountering an Intent:} If reader $R$ at timestamp $t_r$ encounters a Write Intent from $T_w$:
+    \begin{itemize}
+        \item If $T_w.\text{ts} > t_r$, $R$ ignores the intent cleanly (outside $R$'s snapshot!).
+        \item If $T_w.\text{ts} \le t_r$, $R$ inspects $T_w$'s TransactionRecord: if \texttt{ABORTED}, $R$ skips it; if \texttt{COMMITTED}, $R$ reads it; if \texttt{PENDING}, $R$ pushes $T_w$'s timestamp forward or waits on an intent-wait queue!
+    \end{itemize}
+    \item \textbf{Read Refresh Optimization:} When $R$ hits an uncertainty value at $t_w \in (t_r, t_r + \varepsilon_{\max}]$, instead of aborting $R$ immediately, CockroachDB checks if any previously read key was modified in $(t_r, t_w]$. If unchanged, it bumps $t_r \leftarrow t_w$ in place and keeps running!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Closed Timestamps for Zero-Coordinator Follower Reads}
+Suppose Mumbai users query an e-commerce catalog whose Leaseholder sits in Frankfurt ($140\text{ ms}$ away). Frankfurt periodically broadcasts \textbf{Closed Timestamps} $t_{\text{closed}} = t_{\text{now}} - 3\text{ s}$ promising no future writes will commit at $\le t_{\text{closed}}$. A local Mumbai Raft follower receiving $t_{\text{closed}}$ serves \texttt{SELECT ... AS OF SYSTEM TIME '-3s'} in \textbf{$1\text{ ms}$ locally} with zero Frankfurt WAN round-trips!
+\end{examplebox}
+
+\section*{Chapter 20 Practice Exercises}
+\begin{enumerate}
+    \item Explain how CockroachDB's Hybrid Logical Clock preserves causal ordering $e_1 \to e_2 \implies \mathrm{HLC}(e_1) < \mathrm{HLC}(e_2)$ even if a node's NTP wall clock lags by $150\text{ ms}$.
+    \item How do CockroachDB Parallel Commits cut distributed commit latency from 2 Raft RTTs down to 1 Raft RTT without losing atomicity?
+    \item Why can Calvin run distributed multi-partition transactions with zero 2PC messages and zero deadlocks, yet struggle with interactive client transactions?
+    \item In TiKV's Percolator protocol, what happens if a reader encounters a lingering Secondary Lock left behind after the Coordinator crashed mid-Phase~2?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 20 Key Takeaways}
+\begin{itemize}
+    \item CockroachDB scales SQL via 64\,MB Multi-Raft Ranges, HLC uncertainty checks, and 1-RTT Parallel Commits.
+    \item Calvin sequences transactions deterministically \emph{before} lock acquisition, eliminating 2PC and deadlocks.
+    \item TiDB/TiKV pairs a central TSO with Percolator's Primary-Lock 2PC over RocksDB column families.
+\end{itemize}
+\end{summarybox}

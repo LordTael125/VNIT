@@ -1,0 +1,168 @@
+% ==============================================================================
+% CHAPTER 27: CLOUD-NATIVE STORAGE (AURORA, SNOWFLAKE & APACHE ICEBERG)
+% ==============================================================================
+\chapter{Cloud-Native Disaggregated Storage: Aurora, Snowflake \& Iceberg}
+\label{ch:cloud_native_storage}
+
+Classical shared-nothing databases tightly coupled local NVMe disks to compute nodes, forcing painful data-shuffling whenever capacity or compute scaled independently. Modern cloud-native DBMSs disaggregate compute from shared object/quorum storage—exemplified by \textbf{Amazon Aurora} (OLTP log-is-the-database), \textbf{Snowflake} (elastic OLAP virtual warehouses), and \textbf{Open Lakehouse Formats} (\textbf{Apache Iceberg / Delta Lake}).
+
+\section{Amazon Aurora: The Log Is the Database}
+
+In traditional replicated PostgreSQL/MySQL over EBS storage, the primary writes: (1) full 8\,KB/16\,KB dirty pages, (2) doublewrite/full-page-write blocks, (3) WAL logs, and (4) binlogs—multiplying network traffic across availability zones (\textbf{I/O Amplification}). \textbf{Amazon Aurora (Verbitski et al., SIGMOD 2017)} strips storage down to a single rule: \textbf{the Primary never writes dirty data pages over the network—only WAL redo log records!}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.95cm]
+    \node[blkblue, minimum width=3.1cm] (pri) {\textbf{Aurora Primary (Compute)}\\Sends ONLY Redo Log\\Records (Zero Data Page Flushes!)};
+    \node[blkgreen, right=1.2cm of pri, yshift=0.6cm, minimum width=3.5cm] (stor) {\textbf{6 Storage Nodes (3 AZs)}\\$V=6, W=4, R=3$ Quorum\\Materializes 8\,KB Pages Async!};
+    \node[blkamber, right=1.2cm of pri, yshift=-0.75cm, minimum width=3.5cm] (ro) {\textbf{Up to 15 Read Replicas}\\Share Same Storage +\\Receive Async Redo Stream};
+    \draw[arr] (pri.east) |- node[pos=0.72, above, font=\scriptsize] {4/6 Quorum ACK} (stor.west);
+    \draw[darr] (pri.east) |- node[pos=0.72, below, font=\scriptsize] {Invalidate Cache Pages} (ro.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Amazon Aurora Disaggregated Storage Architecture Eliminating Checkpoint Page Writes and Replica Storage Duplication.}
+\label{fig:ch27_aurora}
+\end{figure}
+
+\begin{corebox}{Aurora's 6-Way Quorum \& Instant Crash Recovery}
+\begin{itemize}
+    \item \textbf{4-of-6 Quorum Across 3 AZs:} Each 10\,GB Protection Group replicates across 6 storage nodes (2 per Availability Zone). A commit waits for only $W=4$ of $6$ ACKs—surviving a full AZ outage ($2$ nodes) plus $1$ degraded node without stalling!
+    \item \textbf{Storage-Side Page Materialization:} Storage nodes continuously apply incoming redo records to base pages asynchronously in the background. Read replicas share the exact same storage layer with zero storage duplication!
+    \item \textbf{Zero ARIES Redo Replay on Crash:} Because storage nodes are always materializing logs into pages continuously, primary failover takes seconds instead of minutes of single-threaded WAL replay!
+\end{itemize}
+\end{corebox}
+
+\section{Snowflake: Elastic Virtual Warehouses \& Micro-Partitions}
+
+Snowflake (Dageville et al., SIGMOD 2016) pioneered pure separation of \textbf{Storage (S3/GCS/Blob)}, \textbf{Stateless Elastic Compute (Virtual Warehouses)}, and \textbf{Cloud Services (FoundationDB Metadata + Optimizer)}:
+\begin{itemize}
+    \item \textbf{Immutable Micro-Partitions:} Tables are sliced horizontally into immutable $50\text{--}500\text{ MB}$ compressed PAX/columnar files in S3. Updates write new micro-partitions via Copy-on-Write, enabling zero-copy \textbf{Time Travel} and instant \textbf{Zero-Copy Cloning} (metadata pointer copy only!).
+    \item \textbf{Independent Compute Scaling:} An ETL load runs on an X-Large Virtual Warehouse while BI dashboards query the exact same S3 micro-partitions concurrently on a Medium Warehouse with local NVMe SSD caching (consistent hashing by file ID) and zero lock contention!
+\end{itemize}
+
+\section{Open Table Formats: Apache Iceberg \& Delta Lake}
+
+Raw Parquet directories in S3 lack ACID transactions, atomic multi-file commits, schema evolution, and consistent snapshots (readers see half-written files during concurrent ETL!). \textbf{Apache Iceberg} and \textbf{Delta Lake} layer a lightweight transactional metadata tree over immutable Parquet files:
+
+\begin{algobox}{Apache Iceberg Optimistic Snapshot Commit Tree}
+\begin{enumerate}
+    \item \textbf{Catalog Pointer (Atomic CAS):} Tracks a single atomic pointer to the current \texttt{metadata.json} file (using DynamoDB/Hive/REST atomic swap).
+    \item \textbf{Snapshot $\to$ Manifest List $\to$ Manifest Files:} Each commit creates an immutable \textbf{Snapshot} pointing to a Manifest List, which points to Manifest Files tracking individual Parquet data files alongside their per-column \texttt{(min, max, null\_count)} statistics!
+    \item \textbf{Hidden Partitioning \& Time Travel:} Partition transforms (\texttt{days(ts)}, \texttt{bucket(16, user\_id)}) live in metadata, pruning irrelevant Parquet files automatically without exposing brittle directory paths to SQL authors!
+\end{enumerate}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X X}
+\toprule
+Cloud Platform & Primary Workload & Storage Disaggregation & Key Innovation \\
+\midrule
+Amazon Aurora & OLTP (MySQL/PG) & 6-node 3-AZ Log Storage ($W=4, R=3$) & Ships only WAL records; storage nodes materialize pages. \\
+Snowflake & Cloud Data Warehouse & S3 Micro-Partitions + SSD Cache & Independent Virtual Warehouses + Zero-Copy Clones. \\
+Apache Iceberg & Open Data Lakehouse & S3 Parquet + Manifest Snapshot Tree & Engine-agnostic ACID snapshots (Spark, DuckDB, Trino, Flink). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Cloud-Native Disaggregated Database and Lakehouse Architectures.}
+\label{tab:ch27_cloud}
+\end{table}
+
+\begin{examplebox}{Quantifying Aurora vs. Standard EBS Network I/O Savings}
+Suppose an OLTP workload modifies 2{,}000 random rows/sec across scattered 8\,KB pages:
+\begin{itemize}
+    \item \textbf{Traditional Replicated Postgres (with \texttt{full\_page\_writes} + Sync Standby):} Primary sends $8\text{ KB}$ full-page WAL images + dirty 8\,KB checkpoints + doublewrite/EBS mirror writes $\approx 32\text{--}48\text{ KB}$ per modified page ($\sim 80\text{ MB/s}$ network I/O).
+    \item \textbf{Aurora:} Primary sends only compact $100\text{ B}$ logical/physical redo deltas across 6 storage nodes ($600\text{ B}$ total!), cutting network write bandwidth by $> 50\times$!
+\end{itemize}
+\end{examplebox}
+
+\begin{pitfallbox}{Small-Files Problem \& Metadata Compaction in Iceberg/Delta}
+Streaming Flink/Kafka writers committing every 10 seconds to Apache Iceberg create thousands of tiny $2\text{ MB}$ Parquet files and bloated Manifest Lists—degrading query planning and S3 \texttt{GET} latency! Lakehouses require periodic background \textbf{Compaction (\texttt{rewrite\_data\_files})} to bin-pack small files into $128\text{--}512\text{ MB}$ Parquet targets and \textbf{Expire Snapshots} to vacuum orphaned files.
+\end{pitfallbox}
+
+\section{Apache Iceberg Merge-on-Read (MoR) vs. Copy-on-Write (CoW)}
+
+When CDC pipelines update or delete $1{,}000$ rows inside a $256\text{ MB}$ Parquet file holding $5\text{M}$ rows, rewriting the entire $256\text{ MB}$ file on every commit creates massive write amplification! Apache Iceberg and Delta Lake support two physical update modes:
+\begin{itemize}
+    \item \textbf{Copy-on-Write (CoW):} Rewrites the entire affected Parquet file with the 1,000 updated rows baked in. Writes are slow, yet reads run at maximum speed with zero merge overhead (best for daily batch ETL).
+    \item \textbf{Merge-on-Read (MoR):} Appends tiny \textbf{Position Delete Files} (\texttt{(file\_path, row\_pos)}) or \textbf{Equality Delete Files} alongside unchanged Parquet data files! Commits complete in milliseconds; readers filter out deleted positions on-the-fly until async compaction merges deltas back into clean CoW files.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.85cm]
+    \node[blkamber, minimum width=2.6cm] (cat) {\textbf{Catalog Pointer}\\ \texttt{v42.metadata.json}\\Atomic CAS Swap};
+    \node[blkblue, right=0.8cm of cat, minimum width=2.7cm] (snap) {\textbf{Snapshot S42}\\Points to Manifest List\\\texttt{snap-42.avro}};
+    \node[blkpurple, right=0.8cm of snap, minimum width=2.9cm] (man) {\textbf{Manifest Files}\\File Paths + Per-Column\\Min/Max Zone Stats};
+    \node[blkgreen, right=0.8cm of man, minimum width=2.9cm] (par) {\textbf{Immutable Parquet}\\Data + Position Delete\\Files on S3/GCS};
+    \draw[arr] (cat)--(snap); \draw[arr] (snap)--(man); \draw[arr] (man)--(par);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Apache Iceberg Four-Layer Snapshot Tree Enabling Atomic Multi-File Commits and Zero-Copy Time Travel.}
+\label{fig:ch27_iceberg_tree}
+\end{figure}
+
+\subsection{Consistent Hashing of S3 Micro-Partitions on Virtual Warehouse SSDs}
+In Snowflake, stateless Virtual Warehouse nodes lack permanent local storage—yet cold S3 \texttt{GET} requests take $30\text{--}80\text{ ms}$. To maximize NVMe SSD cache hits across queries, Snowflake routes file-processing tasks to compute workers using \textbf{Consistent Hashing on Micro-Partition File IDs}, ensuring repeated analytical queries over hot tables hit local worker NVMe caches rather than re-fetching from S3!
+
+\section{Serverless Scale-to-Zero, Aurora DSQL \& Iceberg Z-Order Compaction}
+
+Next-generation serverless databases push disaggregation even further by separating stateful transaction logging from compute pools completely:
+\begin{itemize}
+    \item \textbf{Serverless Buffer Pool Warming:} When a serverless Postgres instance (Neon / Aurora Serverless) wakes from cold scale-to-zero, its local RAM buffer pool is empty! To avoid cold-cache stalls, engines record an \textbf{L1/L2 Working-Set Bloom/Page Heat Map} on shutdown and pre-fetch the top hot B+ Tree pages from disaggregated page servers in parallel batches.
+    \item \textbf{Iceberg Maintenance Automation:} Running \texttt{CALL system.rewrite\_data\_files(table => 'db.events', strategy => 'sort', sort\_order => 'zorder(tenant\_id, event\_date)')} compacts streaming micro-files into $256\text{ MB}$ Z-Ordered Parquet files, boosting downstream DuckDB/Spark multi-dimensional Zone Map pruning by $10\times$!
+\end{itemize}
+
+\begin{examplebox}{Iceberg Snapshot Time-Travel \& Zero-Copy Rollback}
+If a buggy ETL pipeline accidentally corrupts \texttt{db.orders} at Snapshot \texttt{S43}, an engineer restores production instantly in $O(1)$ metadata time without restoring multi-terabyte backups:
+\begin{lstlisting}[language=SQL]
+SELECT snapshot_id, committed_at, operation FROM db.orders.snapshots;
+-- Roll back catalog pointer atomically from S43 back to healthy S42:
+CALL spark_catalog.system.rollback_to_snapshot('db.orders', 4288190441);
+\end{lstlisting}
+\end{examplebox}
+
+\section{Aurora Parallel Query Pushdown \& Snowflake Search Optimization}
+
+Disaggregating storage across S3 or distributed page servers enables pushing heavy scans and filters down into the \textbf{Storage Tier} itself, slashing compute-network bottlenecks:
+\begin{itemize}
+    \item \textbf{Amazon Aurora Parallel Query:} Pushes \texttt{WHERE} predicates, column projections, and partial aggregations down onto the $64\text{--}1000+$ distributed SSD storage nodes holding 10\,GB segments—returning only surviving filtered rows over the network to the MySQL/PostgreSQL head node ($10\times\text{--}100\times$ faster analytical queries without starving OLTP buffer pool!).
+    \item \textbf{Snowflake Search Optimization Service:} Maintains persistent \textbf{Bloom Filter Access Paths} alongside S3 micro-partitions for high-cardinality point lookups (\texttt{WHERE user\_uuid = '...' AND ...}), skipping $99.9\%$ of micro-partitions on selective queries without sorting the table!
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.2cm} X X}
+\toprule
+Cloud Feature & Mechanism & Operational Benefit \\
+\midrule
+Aurora Storage Quorum & $W=4, R=3$ across 6 nodes / 3 AZs & Zero data loss across full AZ outage; instant failover. \\
+Snowflake Zero-Copy Clone & Metadata pointer copy to immutable S3 files & Instant TB-scale dev/test environments at \$0 extra storage! \\
+Iceberg Position Deletes & Merge-on-Read delta files + async compaction & Fast streaming CDC upserts without rewriting 256\,MB Parquet. \\
+Serverless Warmup & Pre-fetch heat-mapped hot pages on wake & Eliminates cold-cache latency spikes after scale-to-zero. \\
+\bottomrule
+\end{tabularx}
+\caption{Key Cloud-Native Storage Optimizations Across OLTP and Open Lakehouses.}
+\label{tab:ch27_opt_summary}
+\end{table}
+
+\section*{Chapter 27 Practice Exercises}
+\begin{enumerate}
+    \item Explain why Amazon Aurora's storage quorum ($V=6, W=4, R=3$) tolerates a complete Availability Zone outage plus one degraded storage node without losing writes or reads.
+    \item How does Snowflake implement \texttt{CREATE TABLE dev\_db CLONE prod\_db} in milliseconds on a $50\text{ TB}$ database?
+    \item Contrast reading raw partitioned Parquet files in S3 versus querying an Apache Iceberg table during a concurrent Spark \texttt{MERGE} job.
+    \item Why do streaming writes to Iceberg/Delta Lake require scheduled file-compaction and snapshot-expiration jobs?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 27 Key Takeaways}
+\begin{itemize}
+    \item Disaggregated cloud storage decouples elastic compute scaling from durable shared storage.
+    \item Amazon Aurora treats the WAL as the database across 6-node 3-AZ storage quorums, eliminating page-flush network storms and slow crash recovery.
+    \item Snowflake and Apache Iceberg bring ACID snapshots, time travel, and metadata-driven pruning to immutable columnar object storage.
+\end{itemize}
+\end{summarybox}

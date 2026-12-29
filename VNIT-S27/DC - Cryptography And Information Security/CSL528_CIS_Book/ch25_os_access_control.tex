@@ -1,0 +1,137 @@
+% ==============================================================================
+% CHAPTER 25: OS SECURITY & FORMAL ACCESS CONTROL MODELS
+% ==============================================================================
+\chapter{Operating System Security \& Formal Access Control Models}
+\label{ch:os_access_control}
+
+\begin{corebox}{Enforcing Least Privilege Inside the Kernel Reference Monitor}
+Cryptography protects data in transit and at rest, yet once an operating system decrypts a file or validates a user login, the OS kernel must enforce who can read, write, or execute every resource. Formal access control models—\textbf{DAC}, \textbf{MAC (Bell--LaPadula \& Biba)}, \textbf{RBAC/ABAC}, and \textbf{Object Capabilities}—define the mathematical rules enforced by a tamper-proof, always-invoked, verifiable \textbf{Reference Monitor}.
+\end{corebox}
+
+% ==============================================================================
+\section{Access Control Paradigms: DAC, MAC, RBAC \& ABAC}
+\label{sec:ac_paradigms}
+% ==============================================================================
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.7cm} X X}
+\toprule
+Model & Core Authorization Basis & Primary Strengths \& Weaknesses \\
+\midrule
+DAC (Discretionary) & File owner sets ACLs / POSIX \texttt{rwx} bits & Flexible; vulnerable to \textbf{Trojan Horses} copying secret files to public directories! \\
+MAC (Mandatory) & System-wide security labels (\texttt{TopSecret}, SELinux types) & Users cannot override policy; stops Trojan exfiltration and lateral movement. \\
+RBAC (Role-Based) & Permissions bound to job Roles (\texttt{Admin}, \texttt{Auditor}) & Simplifies enterprise administration; struggles with fine-grained context rules. \\
+ABAC (Attribute) & Boolean policies over Subject/Object/Env attributes & Expressive cloud IAM (e.g., allow only during business hours from VPN IP). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Classical and Enterprise Access Control Paradigms.}
+\end{table}
+
+% ==============================================================================
+\section{Formal Lattice Models: Bell--LaPadula vs. Biba vs. Clark--Wilson}
+\label{sec:blp_biba}
+% ==============================================================================
+
+Let every subject $S$ and object $O$ carry a security clearance/classification label $L(\cdot) = (c, \mathcal{K})$ consisting of a hierarchical level $c$ (e.g., $\text{Unclassified} < \text{Confidential} < \text{Secret} < \text{Top Secret}$) and a set of need-to-know compartments $\mathcal{K}$ (forming a partial order $L_1 \preceq L_2 \iff c_1 \le c_2 \land \mathcal{K}_1 \subseteq \mathcal{K}_2$).
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 1.2cm]
+    % Left: BLP
+    \node[blkred, minimum width=2.8cm] (ts1) {\textbf{Top Secret} ($L_{\text{high}}$)};
+    \node[blkblue, below=1.4cm of ts1, minimum width=2.8cm] (sec1) {\textbf{Secret} ($L_{\text{mid}}$)};
+    \node[blkgreen, below=1.4cm of sec1, minimum width=2.8cm] (unc1) {\textbf{Unclassified} ($L_{\text{low}}$)};
+    \draw[arr] (unc1.east) to[bend right=35] node[right, font=\scriptsize\sffamily] {Write Up OK ($*$)} (sec1.east);
+    \draw[darr] (ts1.west) to[bend right=35] node[left, font=\scriptsize\sffamily\color{cisAccent}] {Read Up FORBIDDEN ($ss$)} (sec1.west);
+    \node[above=0.25cm of ts1, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Bell--LaPadula (Confidentiality)};
+
+    % Right: Biba
+    \node[blkgreen, right=4.6cm of ts1, minimum width=2.8cm] (ts2) {\textbf{High Integrity} ($I_{\text{high}}$)};
+    \node[blkblue, below=1.4cm of ts2, minimum width=2.8cm] (sec2) {\textbf{Medium Integrity} ($I_{\text{mid}}$)};
+    \node[blkred, below=1.4cm of sec2, minimum width=2.8cm] (unc2) {\textbf{Low / Untrusted} ($I_{\text{low}}$)};
+    \draw[arr] (ts2.east) to[bend left=35] node[right, font=\scriptsize\sffamily] {Write Down OK} (sec2.east);
+    \draw[darr] (unc2.west) to[bend left=35] node[left, font=\scriptsize\sffamily\color{cisAccent}] {Read Down FORBIDDEN} (sec2.west);
+    \node[above=0.25cm of ts2, font=\footnotesize\sffamily\bfseries\color{cisPrimary}] {Biba Model (Integrity Dual)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Information-Flow Lattice Constraints: Bell--LaPadula (``No Read Up, No Write Down'') vs. Biba (``No Read Down, No Write Up'').}
+\end{figure}
+
+\begin{mathbox}{Bell--LaPadula (1973) vs. Biba (1977) Formal Rules}
+\begin{itemize}
+    \item \textbf{Bell--LaPadula (Confidentiality):} Prevents downward leakage of secrets:
+    \begin{enumerate}
+        \item \textit{Simple Security Property ($ss$-property, ``No Read Up''):} Subject $S$ may \textbf{read} object $O$ only if $L(O) \preceq L(S)$.
+        \item \textit{Star Property ($*$-property, ``No Write Down''):} Subject $S$ may \textbf{write} object $O$ only if $L(S) \preceq L(O)$ (preventing a Top Secret Trojan process from writing secrets to an Unclassified file!).
+    \end{enumerate}
+    \item \textbf{Biba Model (Integrity Dual):} Prevents upward tainting by untrusted inputs:
+    \begin{enumerate}
+        \item \textit{Simple Integrity (``No Read Down''):} $S$ may \textbf{read} $O$ only if $I(S) \preceq I(O)$ (a trusted kernel must not trust unverified user inputs).
+        \item \textit{Integrity $*$-Property (``No Write Up''):} $S$ may \textbf{write} $O$ only if $I(O) \preceq I(S)$ (untrusted user apps cannot overwrite system binaries!).
+    \end{enumerate}
+    \item \textbf{Clark--Wilson (Commercial Integrity):} Protects Constrained Data Items (CDIs) by allowing updates \textit{only} through certified \textbf{Transformation Procedures (TPs)} and enforcing \textbf{Separation of Duties} (e.g., creator $\neq$ approver).
+\end{itemize}
+\end{mathbox}
+
+% ==============================================================================
+\section{Confused Deputy, Capabilities \& Linux Isolation (SELinux / seccomp)}
+\label{sec:capabilities_linux}
+% ==============================================================================
+
+\begin{securitybox}{The Confused Deputy Problem \& Ambient Authority}
+Under ACL/DAC systems, a privileged program (e.g., a compiler that writes to a billing file) holds \textbf{ambient authority}: if a user tricks it into writing their compiled output to \texttt{/etc/billing}, the OS sees the compiler's own identity and allows the overwrite! \textbf{Object-Capability Systems} (like Capsicum, seL4, and Fuchsia) solve this by bundling authority and resource designation into unforgeable tokens (\emph{capabilities}), eliminating ambient authority completely.
+\end{securitybox}
+
+Modern Linux containers combine three kernel mechanisms to build defense-in-depth sandboxes:
+\begin{enumerate}
+    \item \textbf{Namespaces \& cgroups:} Virtualize PIDs, network interfaces, mounts, and CPU/RAM quotas per container.
+    \item \textbf{seccomp-BPF:} Filters raw system calls via a kernel eBPF policy (e.g., blocking \texttt{ptrace}, \texttt{kexec\_load}, or \texttt{socket} inside a PDF parser).
+    \item \textbf{SELinux / AppArmor (Type Enforcement MAC):} Assigns domain types to processes (e.g., \texttt{httpd\_t}) and labels to files (\texttt{httpd\_sys\_content\_t}). Even if a web server is compromised as \texttt{root} (UID 0), SELinux blocks \texttt{httpd\_t} from reading \texttt{shadow\_t} (\texttt{/etc/shadow})!
+\end{enumerate}
+
+\subsection{SELinux Policy Trace, Tranquility Principle \& Covert Channels}
+\begin{examplebox}{SELinux Type Enforcement Policy \& Confined Web Worker Trace}
+Consider an Nginx worker running in domain \texttt{httpd\_t} compromised via an HTTP parser RCE:
+\begin{enumerate}
+    \item Attacker tries \texttt{cat /etc/shadow} (labeled \texttt{shadow\_t}). The Linux Security Module (LSM) hook checks SELinux policy rules: only \texttt{allow httpd\_t httpd\_sys\_content\_t : file \{ read getattr open \};} exists—no rule permits \texttt{httpd\_t $\to$ shadow\_t} read, so the kernel returns \texttt{EACCES} even for UID 0!
+    \item Similarly, \textbf{seccomp-BPF} enforces an explicit syscall allowlist (\texttt{read}, \texttt{write}, \texttt{epoll\_wait}, \texttt{futex}), killing the process immediately with \texttt{SIGSYS} if shellcode attempts \texttt{execve("/bin/sh")}!
+\end{enumerate}
+\end{examplebox}
+
+\textbf{Tranquility Principle \& Covert Channels:} Classic Bell--LaPadula assumes \textbf{Strong Tranquility} (security labels never change during execution) or \textbf{Weak Tranquility} (labels change only in ways preserving secrecy). Even with strict MAC rules, a Top Secret process can signal bits to an Unclassified receiver via \textbf{Covert Channels}—modulating CPU load, disk lock contention, or free RAM pages (timing/storage channels outside the Reference Monitor's file API)!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+Operation & Bell--LaPadula & Biba Integrity & Concrete Security Purpose \\
+\midrule
+Subject Read Object & $L(O) \preceq L(S)$ & $I(S) \preceq I(O)$ & BLP stops reading secrets above clearance; Biba stops trusting tainted inputs. \\
+Subject Write Object & $L(S) \preceq L(O)$ & $I(O) \preceq I(S)$ & BLP stops leaking secrets downward; Biba stops untrusted code overwriting OS files. \\
+\bottomrule
+\end{tabularx}
+\caption{Side-by-Side Lattice Inequality Comparison: Bell--LaPadula vs. Biba.}
+\end{table}
+
+\section*{Chapter 25 Practice Exercises}
+\begin{enumerate}
+    \item Suppose Alice holds clearance $(\text{Secret}, \{\text{Crypto}\})$ and accesses files $F_1: (\text{Confidential}, \{\text{Crypto}\})$, $F_2: (\text{Secret}, \{\text{Crypto, Nuclear}\})$, and $F_3: (\text{Top Secret}, \{\text{Crypto}\})$. Which files can Alice read and write under Bell--LaPadula?
+    \item Why can Bell--LaPadula and Biba NOT both be enforced simultaneously on the exact same security labels for arbitrary read/write objects?
+    \item Explain how a Trojan Horse inside a DAC system leaks confidential files and how Bell--LaPadula's $*$-property stops it.
+    \item Describe the Confused Deputy attack and explain how Object Capabilities prevent it.
+    \item How does SELinux Type Enforcement protect \texttt{/etc/shadow} even after an attacker gains UID 0 inside an Nginx worker?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 25 Key Takeaways}
+\begin{itemize}
+    \item DAC allows owner-defined sharing (vulnerable to Trojans); MAC enforces global system labels.
+    \item Bell--LaPadula protects confidentiality (``No Read Up, No Write Down''); Biba protects integrity (``No Read Down, No Write Up'').
+    \item Capabilities eliminate Confused Deputy bugs, while Linux pairs Namespaces, seccomp-BPF, and SELinux MAC.
+\end{itemize}
+\end{summarybox}

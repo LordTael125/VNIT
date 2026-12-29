@@ -1,0 +1,242 @@
+% ==============================================================================
+% ch09_qos_network_calculus.tex
+% ==============================================================================
+\chapter[QoS, Shaping \& Deterministic Network Calculus]{QoS Provisioning, Traffic Shaping \& Deterministic Network Calculus}
+\label{ch:ch09}
+
+\begin{objbox}{CO1 --- SLAs, Policing vs.\ Shaping, Network Calculus \& Packet Scheduling}
+\begin{itemize}
+    \item Distinguish Traffic Policing from Traffic Shaping using token-bucket parameters $(r, b, p)$ (VNIT PYQ).
+    \item Derive exact worst-case backlog $B_{\max}$ and delay $D_{\max}$ bounds using min-plus Network Calculus arrival and service curves $(\alpha(t), \beta(t))$.
+    \item Contrast IntServ (RSVP) and DiffServ (DSCP EF/AF PHBs) and map Web, VoIP, Video, Gaming, and Bulk flows (VNIT PYQ).
+    \item Compare packet schedulers: Strict Priority, Weighted Fair Queuing (WFQ), and Deficit Round Robin (DRR).
+\end{itemize}
+\end{objbox}
+
+\section{Traffic Policing vs.\ Traffic Shaping}
+\label{sec:ch09_policing_shaping}
+
+Service Level Agreements (SLAs) specify contractual traffic envelopes. Enforcing conformance at network ingress or egress uses two complementary mechanisms:
+\begin{itemize}
+    \item \textbf{Token Bucket Regulator $(r, b)$:} Tokens accumulate at rate $r\text{ bps}$ into a bucket of depth $b\text{ bits}$. Over any interval of length $\tau \ge 0$, conforming traffic cannot exceed $b + r\tau$. A dual-rate regulator $(r, b, p)$ caps peak burst output rate at $p > r$.
+    \item \textbf{Traffic Policing (Drop / Re-mark):} Non-conforming excess packets are immediately dropped or remarked to lower DSCP priority (e.g., srTCM RFC 2697 / trTCM RFC 2698 Green/Yellow/Red). Adds \textbf{zero queuing delay} and requires \textbf{no packet buffer}, but causes abrupt TCP drops.
+    \item \textbf{Traffic Shaping (Buffer \& Smooth):} Non-conforming packets are held in a shaping queue and released smoothly when tokens replenish, preventing downstream drops at the expense of added buffering delay.
+\end{itemize}
+
+\begin{exambox}{VNIT PYQ Table: Traffic Policing vs.\ Traffic Shaping (2024 Midsem S24 Q5)}
+\begin{center}
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} X X}
+\toprule
+Feature & Traffic Policing & Traffic Shaping \\
+\midrule
+Excess Packets & Dropped or DSCP re-marked (e.g., AF13 / BE). & Buffered in queue and delayed until tokens arrive. \\
+Buffer Requirement & Minimal / zero queue memory needed. & Requires dedicated per-flow/class packet buffer (risk of tail drop if full). \\
+Latency Impact & Zero queuing delay added to forwarded packets. & Introduces variable queuing delay and jitter during bursts. \\
+TCP Behavior & Triggers sawtooth packet loss and retransmissions. & Smooths bursty traffic, avoiding downstream loss. \\
+Typical Deployment & ISP ingress PE enforcing customer SLA contract. & Enterprise CPE egress matching ISP CIR rate. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{exambox}
+
+\section{Deterministic Network Calculus: $(\alpha, \beta)$ Bounds}
+\label{sec:ch09_netcalc}
+
+Le Boudec and Thiran's \textbf{Network Calculus} replaces stochastic queueing averages with deterministic worst-case bounds using min-plus algebra $(f \otimes g)(t) = \inf_{0 \le s \le t} \{f(s) + g(t-s)\}$.
+
+\begin{definition}[Arrival Curve $\alpha(t)$ \& Rate-Latency Service Curve $\beta(t)$]
+Let $R(t)$ and $R^*(t)$ denote cumulative arrived and departed bits by time $t$.
+\begin{itemize}
+    \item A flow is constrained by arrival curve $\alpha(t)$ iff $R(t) - R(s) \le \alpha(t - s)$ for all $0 \le s \le t$. For a dual-rate token bucket: $\alpha(t) = \min(M + pt,\ b + rt)$ (or single bucket $\alpha(t) = b + rt$ for $t > 0$, $\alpha(0) = 0$).
+    \item A network element offers a minimum service curve $\beta(t)$ iff $R^*(t) \ge (R \otimes \beta)(t)$. For a rate-latency scheduler (rate $R$, startup latency $T$): $\beta_{R,T}(t) = R \cdot [t - T]^+$.
+\end{itemize}
+\end{definition}
+
+\begin{theorem}[Network Calculus Backlog \& Delay Bounds]
+For a flow with arrival curve $\alpha(t) = b + rt$ served by rate-latency curve $\beta_{R,T}(t) = R[t-T]^+$ with stability condition $r \le R$:
+\begin{align}
+B_{\max} &= \sup_{t \ge 0} \{\alpha(t) - \beta(t)\} = b + rT \quad \text{(Maximum Vertical Deviation)}, \\
+D_{\max} &= \sup_{t \ge 0} \big\{\inf\{\tau \ge 0 : \alpha(t) \le \beta(t + \tau)\}\big\} = T + \frac{b}{R} \quad \text{(Maximum Horizontal Deviation)}.
+\end{align}
+\end{theorem}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=11.5cm, height=6.0cm,
+    xlabel={Time $t$ (ms)}, ylabel={Cumulative Bits},
+    xmin=0, xmax=12, ymin=0, ymax=18,
+    grid=both, grid style={gray!20},
+    legend pos=north west,
+    title={\sffamily\bfseries Network Calculus: Backlog $B_{\max}$ (Vertical) \& Delay $D_{\max}$ (Horizontal)}
+]
+\addplot[thick, color=netAccent, domain=0:12, samples=2] {4 + 0.9*x};
+\addlegendentry{Arrival Curve $\alpha(t) = b + rt$}
+\addplot[thick, color=netPrimary, domain=0:2, samples=2] {0};
+\addplot[thick, color=netPrimary, domain=2:12, samples=2] {1.5*(x-2)};
+\addlegendentry{Service Curve $\beta_{R,T}(t) = R[t-T]^+$}
+
+\draw[biarr, color=netGreen] (axis cs:2, 0) -- (axis cs:2, 5.8) node[midway, right, font=\scriptsize\sffamily] {$B_{\max} = b + rT$};
+\draw[biarr, color=netPurple] (axis cs:0, 4) -- (axis cs:4.67, 4) node[midway, above, font=\scriptsize\sffamily] {$D_{\max} = T + b/R$};
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Geometric Interpretation of Worst-Case Backlog and Delay in Min-Plus Network Calculus.}
+\label{fig:ch09_netcalc}
+\end{figure}
+
+\begin{tracebox}{Worked Network Calculus Calculation}
+A VoIP aggregate has token-bucket burst $b = 12\text{ KB} = 96\text{ kb}$ and sustainable rate $r = 2\text{ Mbps}$. It traverses a router WFQ scheduler guaranteeing rate $R = 5\text{ Mbps}$ with max non-preemptive latency $T = 4\text{ ms}$.
+\[
+B_{\max} = b + rT = 96\text{ kb} + (2000\text{ kbps})(0.004\text{ s}) = 104\text{ kb} = 13\text{ KB},
+\]
+\[
+D_{\max} = T + \frac{b}{R} = 4\text{ ms} + \frac{96\text{ kb}}{5000\text{ kbps}} = 4 + 19.2 = 23.2\text{ ms}.
+\]
+\end{tracebox}
+
+\section{IntServ (RSVP) vs.\ DiffServ (EF / AF PHBs)}
+\label{sec:ch09_intserv_diffserv}
+
+The IETF standardized two contrasting Internet QoS architectures:
+\begin{itemize}
+    \item \textbf{Integrated Services (IntServ, RFC 1633):} Per-flow hard resource reservation signaled end-to-end via \textbf{RSVP} (\texttt{PATH} / \texttt{RESV} soft-state messages) with Call Admission Control (CAC). Provides strict deterministic delay bounds (\textit{Guaranteed Service}), but fails to scale in the Internet core due to $O(N_{\mathrm{flows}})$ per-router state.
+    \item \textbf{Differentiated Services (DiffServ, RFC 2475):} Scales to millions of flows by pushing per-flow classification and policing to the network edge, stamping a 6-bit \textbf{DSCP} inside the IP header. Core routers execute stateless Per-Hop Behaviors (\textbf{PHBs}) over coarse traffic classes: \textbf{EF} (Expedited Forwarding, DSCP 46, low loss/jitter), \textbf{AF1x--AF4x} (Assured Forwarding, 4 classes $\times$ 3 drop precedences), and \textbf{BE} (Best Effort).
+\end{itemize}
+
+\begin{exambox}{VNIT PYQ Mapping: Traffic Classes to IntServ vs.\ DiffServ (2024 W24 Q4)}
+\begin{center}
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.4cm} c X}
+\toprule
+Application Traffic & Best-Fit Model & Technical Justification \\
+\midrule
+Web Traffic (HTTP/HTTPS) & DiffServ (AF / BE) & Short-lived bursty TCP flows; per-flow RSVP setup latency would exceed transfer duration. \\
+VoIP (Voice over IP) & DiffServ (EF) / IntServ & Ultra-sensitive to delay ($< 150\text{ ms}$) and jitter; DiffServ EF scales globally, IntServ fits closed enterprise campuses. \\
+Video Streaming (VOD/DASH) & DiffServ (AF3x / AF4x) & Client playout buffer absorbs seconds of jitter; needs high sustained bandwidth, not hard RSVP bounds. \\
+Video Conferencing & IntServ (or DiffServ EF) & Interactive bidirectional real-time audio/video demands strict bounded latency and guaranteed bandwidth. \\
+Online Gaming & DiffServ (EF / CS4) & Small periodic UDP packets requiring minimal queuing jitter across wide-area ISPs without RSVP overhead. \\
+Bulk File Transfer (FTP/SCP) & DiffServ (CS1 / Scavenger) & Elastic, delay-tolerant traffic; best relegated to Best-Effort or Lower-Effort Scavenger PHBs. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{exambox}
+
+\section{Packet Scheduling: WFQ vs.\ Deficit Round Robin (DRR)}
+\label{sec:ch09_schedulers}
+
+To isolate traffic classes sharing an output link of capacity $C$:
+\begin{itemize}
+    \item \textbf{Weighted Fair Queuing (WFQ / PGPS):} Emulates bit-by-bit Generalized Processor Sharing (GPS) by computing each arriving packet's virtual GPS finish time $F_i^k = \max(F_i^{k-1}, V(a_i^k)) + L_i^k / w_i$ and transmitting in ascending order of $F_i^k$. Guarantees tight rate-latency curve $\beta_i(t) = w_i C [t - L_{\max}/C]^+$, at $O(\log N)$ priority-queue cost per packet.
+    \item \textbf{Deficit Round Robin (DRR, Shreedhar \& Varghese):} Achieves weighted fairness in \textbf{$O(1)$ per-packet time} without virtual-time sorting! Each active queue $i$ has a quantum $Q_i \propto w_i$ and deficit counter $\mathrm{DC}_i$; in each round, queue $i$ adds $Q_i$ to $\mathrm{DC}_i$ and transmits head packets while $L_{\mathrm{pkt}} \le \mathrm{DC}_i$, decrementing $\mathrm{DC}_i \mathrel{-}= L_{\mathrm{pkt}}$.
+\end{itemize}
+
+\section{Tandem Network Calculus: ``Pay Bursts Only Once''}
+\label{sec:ch09_tandem}
+
+Consider a token-bucket flow $\alpha(t) = b + rt$ traversing $H$ tandem rate-latency nodes in series with parameters $(R_1, T_1), (R_2, T_2), \dots, (R_H, T_H)$ where $r \le \min_i R_i$.
+\begin{itemize}
+    \item \textbf{Naive Node-by-Node Bound:} Treating each hop separately adds burstiness at every hop ($\alpha_2 = b + rT_1 + rt$, etc.), yielding an overly pessimistic worst-case delay bound $\sum_{i=1}^H (T_i + \frac{b + r\sum_{j<i} T_j}{R_i})$.
+    \item \textbf{End-to-End Min-Plus Convolution ($\beta_{\mathrm{net}} = \beta_1 \otimes \dots \otimes \beta_H$):} Convolving $H$ rate-latency service curves produces a single equivalent rate-latency curve with rate $R_{\min} = \min_i R_i$ and summed latency $T_{\mathrm{sum}} = \sum_{i=1}^H T_i$:
+    \[
+    D_{\max}^{\mathrm{tandem}} = \sum_{i=1}^{H} T_i + \frac{b}{\min_i R_i}.
+    \]
+    The burst term $b / R_{\min}$ appears \textbf{only once} regardless of hop count $H$---known in Network Calculus as the \textbf{Pay Bursts Only Once} phenomenon!
+\end{itemize}
+
+\begin{tracebox}{Worked 3-Hop Tandem Network Calculus Example}
+A flow $(b=20\text{ KB}=160\text{ kb},\; r=4\text{ Mbps})$ traverses 3 hops with identical schedulers $(R=20\text{ Mbps}, T=1.5\text{ ms})$.
+\begin{itemize}
+    \item \textbf{Tight Tandem Bound:} $D_{\max} = (1.5+1.5+1.5) + \frac{160}{20000} = 4.5 + 8.0 = \mathbf{12.5\text{ ms}}$.
+    \item \textbf{Naive Hop-by-Hop Bound:} Hop 1 delay $= 1.5 + 8.0 = 9.5\text{ ms}$, output burst $b_1 = 160 + 4000(0.0015) = 166\text{ kb}$; Hop 2 delay $= 1.5 + 166/20000 = 9.8\text{ ms}$, $b_2 = 172\text{ kb}$; Hop 3 delay $= 1.5 + 172/20000 = 10.1\text{ ms}$ $\implies$ naive sum $= \mathbf{29.4\text{ ms}}$ (over $2.3\times$ too pessimistic!).
+\end{itemize}
+\end{tracebox}
+
+\section{Active Queue Management: RED, CoDel \& FQ-CoDel}
+\label{sec:ch09_aqm}
+
+Traditional \textbf{Tail-Drop} FIFO queues wait until the physical buffer completely fills before dropping packets, inducing persistent standing queues (\textbf{Bufferbloat}) and global TCP synchronization. Active Queue Management (\textbf{AQM}) signals congestion \textit{early} via ECN marking or probabilistic drops:
+\begin{itemize}
+    \item \textbf{RED (Random Early Detection):} Computes an EWMA queue length $\bar{q}$; drops/marks packets linearly between $\min_{\mathrm{th}}$ and $\max_{\mathrm{th}}$, though tuning thresholds across varying link rates proved brittle.
+    \item \textbf{CoDel (Controlled Delay, Nichols \& Jacobson 2012):} Parameter-free AQM measuring packet \textbf{sojourn time} (time spent waiting in queue) rather than byte depth! Whenever minimum sojourn time stays above $5\text{ ms}$ for an entire $100\text{ ms}$ interval, CoDel drops/marks one packet at decreasing intervals $100\text{ ms} / \sqrt{n}$.
+    \item \textbf{FQ-CoDel (RFC 8290):} Combines DRR flow isolation (hash queues per 5-tuple) with per-queue CoDel, protecting interactive VoIP/DNS packets from competing bulk downloads with zero manual tuning!
+\end{itemize}
+
+\begin{tracebox}{Worked WFQ Virtual Finish Time Trace}
+Three flows share a $1\text{ Mbps}$ link with weights $w_1 = 0.5, w_2 = 0.25, w_3 = 0.25$. At $t=0$ ($V(0)=0$), each flow receives one $1000\text{-bit}$ packet ($L=1000$):
+\[
+F_1^1 = 0 + \frac{1000}{0.5} = 2000, \qquad F_2^1 = 0 + \frac{1000}{0.25} = 4000, \qquad F_3^1 = 0 + \frac{1000}{0.25} = 4000.
+\]
+WFQ transmits Flow 1 first ($F=2000$), then Flow 2 and Flow 3 in sequence. If Flow 1 sends a second $1000\text{-bit}$ packet at $t=0$, $F_1^2 = 2000 + \frac{1000}{0.5} = 4000$, ensuring Flow 1 receives $2\times$ the transmission slots of Flows 2 and 3!
+\end{tracebox}
+
+\section{Blind Multiplexing Leftover Service Curves \& Scheduler Matrix}
+\label{sec:ch09_leftover}
+
+When two independent flows $\alpha_1(t)$ (interactive VoIP) and $\alpha_2(t)$ (background traffic) share a single FIFO queue served by rate-latency curve $\beta_{R,T}(t)$ without WFQ isolation, Network Calculus provides the \textbf{Blind Multiplexing Leftover Service Curve} guaranteed to Flow 1:
+\[
+\beta_1^{\mathrm{left}}(t) = \big[\beta_{R,T}(t) - \alpha_2(t)\big]^+ = (R - r_2)\left[t - \left(T + \frac{b_2 + r_2 T}{R - r_2}\right)\right]^+.
+\]
+Observe how Flow 2's burst $b_2$ directly inflates Flow 1's effective startup latency $T_1$, proving mathematically why strict priority or WFQ isolation is essential for real-time audio!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.4cm} p{2.9cm} X}
+\toprule
+Scheduler & Complexity & Isolation Guarantee & Key Deployment Hazard \\
+\midrule
+FIFO Tail-Drop & $O(1)$ & None (Blind mux) & Head-of-line delay \& burst starvation. \\
+Strict Priority (SP) & $O(1)$ & Absolute for high class & Starves low-priority queues unless policed. \\
+WFQ / PGPS & $O(\log N)$ & Tight GPS error ($\le L_{\max}/C$) & Virtual-time sorting expensive at $100+\text{ Mpps}$. \\
+DRR & $O(1)$ & Weighted rate fairness & Burstiness up to $Q_i + L_{\max}$ per round. \\
+FQ-CoDel & $O(1)$ & Flow isolation + low sojourn & Best default AQM for ISP CPE/broadband edge. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparative Scheduling and AQM Algorithm Matrix.}
+\label{tab:ch09_sched_matrix}
+\end{table}
+
+\section{End-to-End DiffServ Inter-Domain QoS \& VoIP Budget}
+\label{sec:ch09_voip_budget}
+
+In enterprise voice and video deployments (ITU-T G.114), one-way mouth-to-ear latency must stay under \textbf{$150\text{ ms}$}. Breaking down the delay budget across a global MPLS/DiffServ WAN reveals why deterministic bounds matter:
+\begin{itemize}
+    \item Codec frame + DSP packetization (Opus/G.711): $\sim 20\text{ ms}$.
+    \item Propagation across $6{,}000\text{ km}$ glass fiber: $\sim 29.4\text{ ms}$.
+    \item Jitter playout buffer (absorbs queuing variance): $\sim 30\text{ ms}$.
+    \item Remaining Network Calculus worst-case queuing budget across $H$ hops: $\le 70\text{ ms}$.
+\end{itemize}
+Without \texttt{EF} strict priority policing or \texttt{WFQ} isolation, a single congested $10\text{ Mbps}$ access router with a $2\text{ MB}$ tail-drop queue adds $1600\text{ ms}$ of bufferbloat---shattering the $150\text{ ms}$ SLA instantaneously!
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch09_exercises}
+
+Traffic policing drops or remarks bursts at zero buffer cost whereas shaping smooths them; Network Calculus derives exact backlog $b+rT$ and delay $T+b/R$ bounds; DiffServ scales via stateless DSCP PHBs where IntServ cannot; and WFQ/DRR enforce link isolation.
+
+\begin{enumerate}
+    \item A token bucket with $r = 4\text{ Mbps}$ and $b = 100\text{ KB}$ starts full at $t=0$. At $t=0$, a continuous $10\text{ Mbps}$ stream arrives for $0.5\text{ s}$. How much data is conforming, and at what time does the bucket exhaust?
+    \item Using Network Calculus, compute $B_{\max}$ and $D_{\max}$ if two identical flows $(b=8\text{ KB}, r=1\text{ Mbps})$ aggregate into a single FIFO served by $\beta_{R,T}$ with $R=5\text{ Mbps}, T=2\text{ ms}$.
+    \item Compare IntServ and DiffServ across state complexity, admission control, scalability, and end-to-end SLA guarantees across multiple ASes.
+    \item Trace two rounds of DRR for three backlogged queues with quanta $Q_1=1000\text{ B}, Q_2=500\text{ B}, Q_3=500\text{ B}$ and packet sizes $q_1=\{700,600\}$, $q_2=\{400,400\}$, $q_3=\{600,300\}$.
+    \item Why can Strict Priority queuing starve lower-priority AF/BE queues, and how does combining Strict Priority (for EF with a policer cap) and DRR (for AF/BE) prevent starvation?
+    \item Using Blind Multiplexing, compute Flow 1's leftover service curve parameters $(R_1, T_1)$ if Flow 2 has $(b_2=10\text{ KB}, r_2=3\text{ Mbps})$ and the shared FIFO offers $(R=10\text{ Mbps}, T=2\text{ ms})$.
+    \item Explain how \textbf{FQ-CoDel} measures packet sojourn time instead of queue byte depth and why this prevents bufferbloat across dynamic wireless link rates.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Network Calculus \& DiffServ vs.\ IntServ}
+For token bucket $(r,b)$ and rate-latency $(R,T)$: memorize $B_{\max} = b + rT$ (vertical gap) and $D_{\max} = T + b/R$ (horizontal gap). In tandem paths, apply convolution first (\textbf{Pay Bursts Only Once}) before evaluating $D_{\max}$!
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 9)}
+\textbf{Core Texts:} Kurose \& Ross Ch.\ 7.5--7.7 (Multimedia QoS, DiffServ, IntServ, Leaky/Token Bucket).\\
+\textbf{Seminal Books \& Papers:} Le Boudec \& Thiran (Springer LNCS 2050), \textit{Network Calculus: A Theory of Deterministic Queuing Systems}; Shreedhar \& Varghese (ToN 1996), \textit{Efficient Fair Queuing Using Deficit Round-Robin}; Nichols \& Jacobson (ACM Queue 2012), \textit{CoDel}.
+\end{netbox}
+\clearpage

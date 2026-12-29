@@ -1,0 +1,217 @@
+% ==============================================================================
+% ch15_openflow_pipelines.tex
+% ==============================================================================
+\chapter{OpenFlow Protocol \& Multi-Table Match-Action Pipelines}
+\label{ch:ch15}
+
+\begin{objbox}{CO2, CO3 --- OpenFlow 1.0 vs.\ 1.3, Pipeline Processing, Groups \& Meters}
+\begin{itemize}
+    \item Contrast OpenFlow 1.0 single-table matching against OpenFlow 1.3 multi-table pipelines and \texttt{Metadata} propagation.
+    \item Detail core OpenFlow messages (\texttt{Packet-In}, \texttt{Packet-Out}, \texttt{Flow-Mod}, \texttt{Multipart Stats}) and rule fields (Priority, Match, Counters, Instructions, Timeouts).
+    \item Design \textbf{Group Tables} (\texttt{ALL}, \texttt{SELECT}, \texttt{INDIRECT}, \texttt{FF}) for multicast, ECMP, and sub-50ms Fast Failover.
+    \item Formulate \textbf{Meter Tables} for line-rate policing and analyze reactive vs.\ proactive rule installation overhead.
+\end{itemize}
+\end{objbox}
+
+\section{Evolution from OpenFlow 1.0 to OpenFlow 1.3}
+\label{sec:ch15_of_evolution}
+
+\textbf{OpenFlow 1.0} (2009) introduced a single monolithic match-action table matching a fixed 12-tuple of L2/L3/L4 fields. However, representing cross-product policies (e.g., $M$ MAC security rules $\times$ $N$ L3 routes $\times$ $K$ TCP ACLs) inside one flat table triggers a $M \times N \times K$ \textbf{Cartesian rule explosion} that rapidly exhausts scarce switch TCAM!
+
+\textbf{OpenFlow 1.3} (2012, the enduring industry standard supported by OVS and Ryu) fixes this with \textbf{multi-table pipelining} ($M + N + K$ rules total!):
+\begin{itemize}
+    \item Table 0 performs L2/VLAN ingress checks, writes a 64-bit internal \texttt{Metadata} register, and executes \texttt{Goto-Table(1)}.
+    \item Table 1 performs L3 LPM routing (without repeating L2 rules) and jumps to Table 2 for L4 firewalling.
+    \item Actions can be accumulated in an \textbf{Action Set} across tables and executed together at the end of the pipeline, or applied immediately via \texttt{Apply-Actions}.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blk, minimum width=1.8cm] (in) {Ingress\\Port};
+    \node[blkblue, right=0.8cm of in, minimum width=2.5cm] (t0) {\textbf{Table 0: L2/Ingress}\\Match: \texttt{in\_port, eth\_dst}\\Update \texttt{Metadata}};
+    \node[blkblue, right=0.9cm of t0, minimum width=2.5cm] (t1) {\textbf{Table 1: L3 Routing}\\Match: \texttt{ipv4\_dst} (LPM)\\Write Action: \texttt{Group}};
+    \node[blkamber, right=0.9cm of t1, minimum width=2.5cm] (t2) {\textbf{Table 2: L4 ACL/QoS}\\Match: \texttt{tcp\_dst}\\Attach \texttt{Meter}};
+    \node[blkgreen, below=0.9cm of t2, minimum width=2.6cm] (grp) {\textbf{Group Table} (\texttt{SELECT/FF})\\+\ \textbf{Meter Table} (Rate Limit)};
+    \node[blkred, below=0.9cm of t0, minimum width=3.4cm] (ctrl) {\textbf{SDN Controller (Port 6653)}\\Receives \texttt{OFPT\_PACKET\_IN}\\Sends \texttt{OFPT\_FLOW\_MOD}};
+
+    \draw[arr] (in) -- (t0);
+    \draw[arr] (t0) -- node[above, font=\tiny] {\texttt{Goto(1)}} (t1);
+    \draw[arr] (t1) -- node[above, font=\tiny] {\texttt{Goto(2)}} (t2);
+    \draw[arr] (t2) -- node[right, font=\tiny] {Execute Action Set} (grp);
+    \draw[darr] (t0.south) -- node[left, font=\tiny] {Table-Miss (\texttt{OFPR\_NO\_MATCH})} (ctrl.north);
+    \draw[arr, color=netGreen] (ctrl.east) -- node[below, font=\tiny] {\texttt{FlowMod} + \texttt{PacketOut}} (grp.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{OpenFlow 1.3 Multi-Table Pipeline, Action Set Execution, Group/Meter Processing, and Controller Fallback.}
+\label{fig:ch15_of13}
+\end{figure}
+
+\section{Flow Table Entries, Priorities \& Wildcard TCAM Rules}
+\label{sec:ch15_flow_entries}
+
+Every OpenFlow flow entry comprises six components:
+\begin{enumerate}
+    \item \textbf{Match Fields (OXM TLVs):} Exact or wildcard/masked values across 40+ OpenFlow Extensible Match fields (\texttt{in\_port}, \texttt{eth\_src/dst}, \texttt{vlan\_vid}, \texttt{ipv4\_src/dst}, \texttt{tcp\_src/dst}, \texttt{tunnel\_id}).
+    \item \textbf{Priority (16-bit integer, $0$--$65535$):} Resolves overlapping wildcard matches in TCAM; higher numeric value wins. Priority $0$ with empty match is the mandatory OpenFlow 1.3 \textbf{table-miss entry} (sending unmatched packets to \texttt{OFPP\_CONTROLLER}).
+    \item \textbf{Counters:} Hardware packet and byte counters per flow, table, port, and meter.
+    \item \textbf{Instructions:} \texttt{Apply-Actions}, \texttt{Write-Actions}, \texttt{Clear-Actions}, \texttt{Goto-Table}, \texttt{Write-Metadata}, \texttt{Meter}.
+    \item \textbf{Timeouts:} \texttt{idle\_timeout} (evicts rule after $T$ seconds with zero matching packets) and \texttt{hard\_timeout} (evicts unconditionally after $T$ seconds).
+    \item \textbf{Cookie:} 64-bit opaque identifier chosen by the controller to track or delete rule groups cleanly.
+\end{enumerate}
+
+\section{Group Tables \& Meter Tables}
+\label{sec:ch15_groups_meters}
+
+\subsection{OpenFlow Group Types}
+Group Tables decouple forwarding decisions from multi-port output mechanics:
+\begin{itemize}
+    \item \textbf{\texttt{ALL} (Multicast / Flooding):} Replicates the packet across every action bucket simultaneously.
+    \item \textbf{\texttt{SELECT} (ECMP Load Balancing):} Hashes packet headers to pick \textit{one} bucket proportionally by bucket weight.
+    \item \textbf{\texttt{INDIRECT}:} Single bucket; allows 100{,}000 BGP prefixes sharing one next-hop MAC to point to a single Group ID---updating the next-hop MAC requires 1 Group modification instead of 100{,}000 \texttt{FlowMod} writes!
+    \item \textbf{\texttt{FAST\_FAILOVER (FF)}:} Monitors link/port liveness (BFD or physical carrier) and instantaneously executes the \textit{first live bucket} in the data plane without contacting the SDN controller!
+\end{itemize}
+
+\subsection{Meter Tables (Token-Bucket QoS)}
+Meters measure per-flow or aggregate packet rate directly inside the OpenFlow pipeline and execute: \texttt{OFPMBT\_DROP} (police/drop excess packets exceeding rate $r$ + burst $b$) or \texttt{OFPMBT\_DSCP\_REMARK} (increase drop precedence for DiffServ AF classes).
+
+\section{Reactive vs.\ Proactive Rule Installation \& Scaling Overhead}
+\label{sec:ch15_reactive_proactive}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} X X}
+\toprule
+Metric & Reactive Mode (\texttt{Packet-In} Driven) & Proactive Mode (Pre-Populated FIB) \\
+\midrule
+First-Packet Latency & High ($1$--$10\text{ ms}$ RTT to controller + \texttt{FlowMod} write delay). & Zero; line-rate forwarding from packet \#1. \\
+Control-Plane Load & Vulnerable to SYN/scan storms flooding \texttt{Packet-In} CPU channel. & Minimal steady-state controller chatter. \\
+TCAM Table Size & Holds only currently active flows (saves TCAM). & Must fit entire aggregated forwarding policy in TCAM. \\
+Controller Failure & New flows blackhole if controller disconnects. & Existing and aggregated flows survive controller outage. \\
+\bottomrule
+\end{tabularx}
+\caption{Reactive vs.\ Proactive SDN Control Paradigms.}
+\label{tab:ch15_reactive}
+\end{table}
+
+\begin{tracebox}{Worked TCAM Explosion Avoidance via Multi-Table Pipelining}
+Suppose an edge switch enforces $1{,}000$ source MAC spoofing filters, $5{,}000$ destination IPv4 routes, and $200$ TCP destination port ACLs.
+\begin{itemize}
+    \item \textbf{Flat OpenFlow 1.0 Table:} Requires up to $1000 \times 5000 \times 200 = 10^9$ rules in the worst-case cross-product---impossible in any switch TCAM!
+    \item \textbf{OpenFlow 1.3 3-Table Pipeline:} Table 0 ($1000$ rules) $\to$ Table 1 ($5000$ rules) $\to$ Table 2 ($200$ rules) $= \mathbf{6{,}200}$ rules total, fitting comfortably in commodity $16\text{K}$--$128\text{K}$ TCAM!
+\end{itemize}
+\end{tracebox}
+
+\section{OpenFlow 1.3 Meter Band Math \& Cache-Miss Latency Model}
+\label{sec:ch15_latency_meters}
+
+Let $T_{\mathrm{hw}}$ be switch ASIC pipeline latency ($\sim 0.5\,\mu\text{s}$), $T_{\mathrm{ctrl}}$ be controller round-trip propagation + socket serialization ($\sim 1.5\text{ ms}$), and $T_{\mathrm{cpu}}$ be controller Python/Java flow-computation + TCAM insertion time ($\sim 2.0\text{ ms}$). For a reactive flow of $k$ packets where the first packet misses TCAM and triggers \texttt{Packet-In} $\to$ \texttt{Flow-Mod}:
+\[
+T_{\mathrm{first}} = T_{\mathrm{ctrl}} + T_{\mathrm{cpu}} + T_{\mathrm{hw}} \approx 3.5\text{ ms}, \qquad \overline{T}(k) = \frac{T_{\mathrm{first}} + (k-1) T_{\mathrm{hw}}}{k}.
+\]
+For a 1-packet DNS query ($k=1$), reactive OpenFlow suffers a \textbf{$7000\times$ latency penalty}! Worse, if a burst of $M$ TCP SYN packets arrives before the \texttt{Flow-Mod} settles in TCAM, all $M$ packets punt to the controller unless buffered via \texttt{buffer\_id}!
+
+\begin{tracebox}{Worked OpenFlow 1.3 Dual-Rate Meter Band Configuration}
+An enterprise SLA allocates Guaranteed Rate $\mathrm{CIR} = 10\text{ Mbps}$ (burst $10\text{ KB}$) and Peak Burst Rate $\mathrm{PIR} = 25\text{ Mbps}$ (burst $20\text{ KB}$) using a single OpenFlow Meter (\texttt{OFPMF\_KBPS | OFPMF\_BURST}):
+\begin{itemize}
+    \item \textbf{Band 1 (\texttt{OFPMBT\_DSCP\_REMARK}):} \texttt{rate = 10000} kbps, \texttt{burst\_size = 80} kb, \texttt{prec\_level = 1} (demotes AF21 $\to$ AF22 above $10\text{ Mbps}$).
+    \item \textbf{Band 2 (\texttt{OFPMBT\_DROP}):} \texttt{rate = 25000} kbps, \texttt{burst\_size = 160} kb (hard-drops all packets exceeding $25\text{ Mbps}$).
+\end{itemize}
+\end{tracebox}
+
+\section{OpenFlow Table Features, Match Fields \& TCAM Packing}
+\label{sec:ch15_tcam_pack}
+
+OpenFlow 1.3 replaces fixed 12-tuple structs with \textbf{OXM (OpenFlow Extensible Match)} Type-Length-Value bitfields (\texttt{OFPXMC\_OPENFLOW\_BASIC}), allowing switches to advertise supported match fields per table during negotiation (\texttt{OFPMP\_TABLE\_FEATURES}).
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.8cm} X}
+\toprule
+Instruction / Action & Pipeline Stage & Operational Effect \\
+\midrule
+\texttt{Apply-Actions} & Immediate & Executes action list immediately on the packet inside the current table before jumping. \\
+\texttt{Write-Actions} & Deferred Set & Merges/overwrites actions into the per-packet Action Set executed only when pipeline finishes. \\
+\texttt{Write-Metadata} & Internal State & Writes masked 64-bit value into internal register passed across \texttt{Goto-Table}. \\
+\texttt{Goto-Table(t)} & Control Flow & Jumps strictly forward to higher-numbered table $t > t_{\mathrm{curr}}$ (preventing pipeline loops). \\
+\texttt{Meter(id)} & QoS Enforcement & Evaluates packet rate against token-bucket bands (\texttt{DROP} or \texttt{DSCP\_REMARK}). \\
+\bottomrule
+\end{tabularx}
+\caption{OpenFlow 1.3 Multi-Table Instruction Set Semantics.}
+\label{tab:ch15_instructions}
+\end{table}
+
+\begin{netbox}{Seminal Paper Spotlight: OpenFlow --- Enabling Innovation in Campus Networks (McKeown et al., CCR 2008)}
+McKeown et al.\ observed that researchers could not test novel routing or security designs on production networks because switch hardware was locked behind proprietary OSes. By exposing a common abstraction---flow tables already present in commodity Ethernet ASIC TCAMs---OpenFlow enabled safe multi-tenant research slicing alongside production campus traffic.
+\end{netbox}
+
+\section{OpenFlow Stats Polling Overhead vs.\ Flow-Removed Notifications}
+\label{sec:ch15_stats_polling}
+
+Monitoring traffic matrices in OpenFlow relies on two complementary controller mechanisms:
+\begin{enumerate}
+    \item \textbf{Active Multipart Polling (\texttt{OFPMP\_FLOW} / \texttt{OFPMP\_PORT}):} The controller sends periodic stats requests every $\Delta t$ seconds. Polling 50{,}000 microflows every $100\text{ ms}$ saturates the switch CPU agent (\texttt{ovs-vswitchd} or ASIC PCIe bus), whereas polling coarse aggregate port/table counters scales to millions of flows (\textbf{FlowSense} / \textbf{OpenSketch} adaptive polling).
+    \item \textbf{Passive \texttt{OFPT\_FLOW\_REMOVED} Flags:} Setting \texttt{OFPFF\_SEND\_FLOW\_REM} on a \texttt{FlowMod} instructs the switch to emit a zero-polling summary containing exact duration, packet count, and byte count automatically when \texttt{idle\_timeout} expires!
+\end{enumerate}
+
+\section{OpenFlow 1.3 vs.\ 1.4/1.5 Enhancements \& Switch Buffer Pitfalls}
+\label{sec:ch15_of14_15}
+
+While OpenFlow 1.3 remains the universal production baseline across OVS and Ryu, OpenFlow 1.4 added \textbf{Synchronized Bundles} (\texttt{OFPT\_BUNDLE\_CONTROL} for atomic multi-switch commit/rollback) and \textbf{Eviction / Vacancy Events} (proactively alerting controllers when TCAM reaches $90\%$ full), and OpenFlow 1.5 introduced \textbf{Egress Tables} (\texttt{OFPT\_EGRESS}) allowing actions conditioned on actual egress port selection.
+
+\begin{pitfallbox}{The \texttt{buffer\_id = OFP\_NO\_BUFFER} Memory Trap}
+When a switch sends a \texttt{Packet-In} to the controller, it can either hold the packet payload inside limited switch RAM (\texttt{buffer\_id}) or forward the full 1500B packet bytes (\texttt{OFP\_NO\_BUFFER}). Under a reactive SYN flood, switch \texttt{buffer\_id} pools fill in milliseconds, silently dropping subsequent packets unless the controller either specifies \texttt{OFP\_NO\_BUFFER} or installs proactive wildcard rules!
+\end{pitfallbox}
+
+\begin{tracebox}{Worked OpenFlow 1.3 Multi-Table \texttt{Metadata} Forwarding Trace}
+A campus switch separates VLAN security (Table 0) from L3 routing (Table 1):
+\begin{enumerate}
+    \item Table 0 matches \texttt{in\_port=1, vlan\_vid=100}, executes \texttt{Write-Metadata(0x000A, mask=0xFFFF)} (encoding Tenant VRF 10), and invokes \texttt{Goto-Table(1)}.
+    \item Table 1 matches \texttt{(metadata=0x000A, eth\_type=0x0800, ipv4\_dst=10.20.0.0/16)}, decrements IPv4 TTL, rewrites \texttt{eth\_dst}, and executes \texttt{Group(id=5)} (\texttt{SELECT} ECMP across uplinks 3 and 4).
+\end{enumerate}
+\end{tracebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.3cm]
+    \node[blkblue, minimum width=2.8cm] (ff) {\textbf{Group ID 20 (Type: FF)}\\Liveness Check via BFD/Port};
+    \node[blkgreen, above right=0.4cm and 1.5cm of ff, minimum width=3.2cm] (b1) {\textbf{Bucket 1 (Primary)}\\Watch Port 4 $\to$ \texttt{Output:4} ($s_4$)};
+    \node[blkamber, below right=0.4cm and 1.5cm of ff, minimum width=3.2cm] (b2) {\textbf{Bucket 2 (Backup)}\\Watch Port 3 $\to$ \texttt{Output:3} ($s_2$)};
+
+    \draw[arr, color=netGreen] (ff.north east) -- node[above, sloped, font=\tiny] {Port 4 UP} (b1.west);
+    \draw[darr] (ff.south east) -- node[below, sloped, font=\tiny] {Port 4 DOWN ($<5\text{ ms}$)} (b2.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{OpenFlow 1.3 \texttt{FAST\_FAILOVER} Group Table Switching Locally Without Controller RTT.}
+\label{fig:ch15_ff}
+\end{figure}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch15_exercises}
+
+OpenFlow 1.3 resolves flat-table TCAM explosion via multi-table pipelines, supports line-rate ECMP, indirect next-hop sharing, and sub-50ms fast failover through Group Tables, enforces QoS policing with Meters, and trades first-packet latency against TCAM footprint via proactive vs.\ reactive rule provisioning.
+
+\begin{enumerate}
+    \item Explain why OpenFlow 1.3 requires controllers to explicitly install a priority-0 table-miss rule sending unmatched packets to \texttt{OFPP\_CONTROLLER}, whereas OpenFlow 1.0 forwarded unmatched packets to the controller by default.
+    \item Show how an \texttt{INDIRECT} group reduces BGP route-convergence churn when a border router's next-hop MAC changes across $250{,}000$ prefixes.
+    \item Calculate the controller \texttt{Packet-In} rate in packets/sec if a switch running purely reactive microflow OpenFlow encounters a Nmap scan probing $20{,}000$ distinct TCP ports/sec, and describe two mitigations.
+    \item Contrast \texttt{Apply-Actions} and \texttt{Write-Actions} across a 3-table pipeline if Table 0 sets \texttt{output:1} in the Action Set and Table 2 executes \texttt{Write-Actions(output:2)}. Which port transmits the packet?
+    \item Design an OpenFlow 1.3 \texttt{FAST\_FAILOVER} Group Table configuration for switch $S_1$ in the VNIT 4-switch loop topology (Lab 3/5) so $h_1 \to h_3$ automatically fails over from $S_1 \to S_4 \to S_3$ to $S_1 \to S_2 \to S_3$ if link $(S_1, S_4)$ drops.
+    \item Compute the reactive \texttt{Packet-In} average latency for a 10-packet TCP flow if $T_{\mathrm{ctrl}} = 2.0\text{ ms}$, $T_{\mathrm{cpu}} = 1.5\text{ ms}$, and switch hardware pipeline latency is $T_{\mathrm{hw}} = 1\,\mu\text{s}$.
+    \item Compare active \texttt{OFPMP\_FLOW} polling every $500\text{ ms}$ against passive \texttt{OFPFF\_SEND\_FLOW\_REM} notifications for billing and elephant-flow telemetry.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: OpenFlow 1.3 Multi-Table \& Group Tables}
+Explain how OpenFlow 1.3 avoids $M \times N \times K$ TCAM Cartesian explosion via multi-table \texttt{Goto-Table} + \texttt{Metadata}, and contrast \texttt{ALL}, \texttt{SELECT}, \texttt{INDIRECT}, and \texttt{FAST\_FAILOVER} Group Table types.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 15)}
+\textbf{Core Reference Book:} Peterson et al.\ Ch.\ 5 (OpenFlow Switch Specification 1.3); Official VNIT Labs 4--5 (Ryu Controller).\\
+\textbf{Specification:} Open Networking Foundation (ONF), \textit{OpenFlow Switch Specification Version 1.3.5} (Flow Tables, Group Tables, Meters, and OXM Match Fields).
+\end{netbox}
+\clearpage

@@ -291,6 +291,77 @@ Suppose three LAN hosts run quartz clocks reading \texttt{12:00:00}, \texttt{12:
 \end{figure}
 
 % ==============================================================================
+\section{NTP Marzullo Intersection \& Precision Time Protocol (IEEE 1588 PTP)}
+\label{sec:marzullo_ptp}
+% ==============================================================================
+
+When an NTP client queries $M$ upstream Stratum-1/2 servers, individual samples can suffer transient asymmetric queueing or even misconfigured ``falseticker'' oscillators. Rather than naively averaging all offsets, NTP employs \textbf{Marzullo's Intersection Algorithm} to discard outliers and isolate the tightest overlapping true-time interval.
+
+\begin{algobox}{Marzullo's Interval Intersection Algorithm (Truechimer Filtering)}
+Each server $s_i$ returns an estimated offset $\theta_i$ and root dispersion/half-RTT bound $\epsilon_i$, forming confidence interval $I_i = [L_i, U_i] = [\theta_i - \epsilon_i,\; \theta_i + \epsilon_i]$:
+\begin{enumerate}
+    \item Create $2M$ tagged endpoints: $(L_i, -1)$ for interval starts and $(U_i, +1)$ for interval ends, sorted in ascending coordinate order (ties place $+1$ or $-1$ carefully; standard NTP places $-1$ before $+1$ at identical points to count closed intersections).
+    \item Sweep from left to right maintaining \texttt{cnt} (active intervals) and \texttt{best = 0}. Each $-1$ increments \texttt{cnt}; each $+1$ decrements \texttt{cnt}.
+    \item Output the tightest interval $[L^*, U^*]$ achieving maximum overlap \texttt{best}. Any server whose interval fails to intersect $[L^*, U^*]$ is rejected as a \textbf{falseticker}; surviving servers are \textbf{truechimers}.
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{Worked Marzullo Trace With 4 NTP Servers (1 Falseticker)}
+Suppose a client queries 4 NTP servers and derives intervals (in ms relative to local clock):
+$S_1: [-2, +6]$, $S_2: [+1, +7]$, $S_3: [+2, +9]$, and faulty $S_4: [+10, +16]$.
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{c c c X}
+\toprule
+Sorted Endpoint & Type & Active Count & Observation \\
+\midrule
+$-2$ & Start $S_1$ ($-1$) & $1$ & $[S_1]$ \\
+$+1$ & Start $S_2$ ($-1$) & $2$ & $[S_1, S_2]$ \\
+$+2$ & Start $S_3$ ($-1$) & $\mathbf{3}$ & \textbf{Max overlap begins at $L^* = +2\text{ ms}$} \\
+$+6$ & End $S_1$ ($+1$) & $3 \to 2$ & \textbf{Max overlap ends at $U^* = +6\text{ ms}$} \\
+$+7, +9$ & End $S_2, S_3$ & $1 \to 0$ & -- \\
+$+10 \dots +16$ & $S_4$ Start/End & $1 \to 0$ & Disjoint from $[+2, +6]$ $\implies$ \textbf{$S_4$ rejected as falseticker!} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Marzullo's algorithm isolates $[+2, +6]\text{ ms}$ (center $+4\text{ ms}$, worst-case error $\pm 2\text{ ms}$), completely immune to $S_4$'s $+13\text{ ms}$ faulty bias!
+\end{examplebox}
+
+\subsection{IEEE 1588 Precision Time Protocol (PTP): Sub-Microsecond Hardware Clocks}
+While NTP achieves $1\text{--}10\text{ ms}$ over WANs due to OS interrupt jitter and buffer queueing, datacenter financial trading and distributed databases (e.g., cloud NICs using PTP) reach \textbf{10--100 nanoseconds} via \textbf{IEEE 1588 PTP}:
+\begin{itemize}
+    \item \textbf{Hardware PHY/MAC Timestamping:} Timestamps are latched directly inside the NIC hardware as the Ethernet Start-of-Frame Delimiter crosses the wire, bypassing kernel socket queues completely.
+    \item \textbf{Boundary \& Transparent Switches:} PTP-aware switches either act as Grandmaster-disciplined Boundary Clocks or rewrite the \texttt{correctionField} inside packets in hardware to subtract exact switch residence latency!
+    \item \textbf{Four-Message Asymmetric Offset Formula:} Grandmaster sends \texttt{Sync} ($t_1$) and optional \texttt{Follow\_Up} ($t_1$); slave records $t_2$, sends \texttt{Delay\_Req} ($t_3$), and Grandmaster returns \texttt{Delay\_Resp} ($t_4$):
+    \[
+        \theta_{\text{PTP}} = \frac{(t_2 - t_1) - (t_4 - t_3)}{2}, \qquad \bar{d}_{\text{one-way}} = \frac{(t_2 - t_1) + (t_4 - t_3)}{2}.
+    \]
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[>=Stealth]
+    \draw[thick, dsPrimary] (0, 2.2) -- (10.5, 2.2);
+    \draw[thick, dsSecondary] (0, 0.2) -- (10.5, 0.2);
+    \node[left, font=\small\bfseries] at (0, 2.2) {Grandmaster};
+    \node[left, font=\small\bfseries] at (0, 0.2) {Slave NIC};
+
+    \draw[arr] (1.2, 2.2) -- node[left, font=\scriptsize]{\texttt{Sync} ($t_1$)} (3.0, 0.2);
+    \draw[darr, dsPurple] (2.2, 2.2) -- node[right, font=\scriptsize]{\texttt{Follow\_Up($t_1$)}} (4.2, 0.2);
+    \draw[arr, dsGreen] (5.5, 0.2) -- node[left, font=\scriptsize]{\texttt{Delay\_Req} ($t_3$)} (7.3, 2.2);
+    \draw[darr, dsAmber] (8.0, 2.2) -- node[right, font=\scriptsize]{\texttt{Delay\_Resp($t_4$)}} (9.8, 0.2);
+
+    \node[above, font=\scriptsize] at (1.2, 2.2) {$t_1$};
+    \node[below, font=\scriptsize] at (3.0, 0.2) {$t_2$};
+    \node[below, font=\scriptsize] at (5.5, 0.2) {$t_3$};
+    \node[above, font=\scriptsize] at (7.3, 2.2) {$t_4$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{IEEE 1588 PTP Two-Step Hardware Timestamping Protocol Achieving Sub-Microsecond Offset Synchronization.}
+\end{figure}
+
+% ==============================================================================
 \section*{End-of-Chapter Practice Exercises}
 \addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
 % ==============================================================================

@@ -1,0 +1,294 @@
+% ==============================================================================
+% appA_reference_sheets.tex
+% ==============================================================================
+\chapter[Protocol Reference Sheets \& Complexity Matrices]{Protocol Reference Sheets, Packet Layouts \& Complexity Matrices}
+\label{app:A}
+
+\section{BGP-4 11-Step Decision Ladder \& Well-Known Communities}
+\label{sec:appA_bgp}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{c >{\bfseries\color{netPrimary}}p{3.6cm} X c}
+\toprule
+Order & Criterion & Rule (Only Valid Routes with Reachable \texttt{NEXT\_HOP}) & Direction \\
+\midrule
+0 & \texttt{WEIGHT} (Local) & Prefer highest local weight (default $0$; local router only) & $\uparrow$ Higher \\
+1 & \texttt{LOCAL\_PREF} & Prefer highest Local Preference (default $100$; AS-wide) & $\uparrow$ Higher \\
+2 & Locally Originated & Prefer local \texttt{network}/\texttt{aggregate}/\texttt{redistribute} over peer routes & Local first \\
+3 & \texttt{AS\_PATH} Length & Prefer shortest count of ASNs (\texttt{AS\_SET} counts as 1) & $\downarrow$ Shorter \\
+4 & \texttt{ORIGIN} Code & Prefer $\mathrm{IGP}\ (0) < \mathrm{EGP}\ (1) < \mathrm{Incomplete}\ (2)$ & $\downarrow$ Lower \\
+5 & \texttt{MED} & Prefer lowest Multi-Exit Discriminator (same neighbor AS only) & $\downarrow$ Lower \\
+6 & eBGP over iBGP & Prefer eBGP-learned path (including Confederation external) over iBGP & eBGP first \\
+7 & IGP Metric & Prefer lowest IGP cost to BGP \texttt{NEXT\_HOP} (Hot-Potato) & $\downarrow$ Lower \\
+8 & BGP Multipath & Optional: if tied through Step 7, install up to $k$ paths in FIB & Load-share \\
+9 & Route Age & Prefer oldest stable eBGP route (ignore if router-ID tie-break deterministic) & $\uparrow$ Older \\
+10 & Router ID & Prefer path from peer with lowest BGP Router ID / \texttt{ORIGINATOR\_ID} & $\downarrow$ Lower \\
+11 & Peer IP Address & Prefer path from peer with lowest neighbor IP address & $\downarrow$ Lower \\
+\bottomrule
+\end{tabularx}
+\caption{Canonical BGP-4 Best-Path Selection Ladder.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{>{\bfseries\ttfamily\color{netPrimary}}p{3.4cm} p{2.8cm} X}
+\toprule
+Community Name & Hex Value & Export Scope Restriction (RFC 1997 / 8092) \\
+\midrule
+NO\_EXPORT & 0xFFFFFF01 & Do not advertise outside the local AS (or Confederation). \\
+NO\_ADVERTISE & 0xFFFFFF02 & Do not advertise to \textit{any} BGP peer (neither eBGP nor iBGP). \\
+NO\_EXPORT\_SUBCONFED & 0xFFFFFF03 & Do not advertise outside local sub-AS (or any eBGP peer). \\
+BLACKHOLE & 0xFFFF029A & RFC 7999 (65535:666): signal upstream provider to null-route prefix during DDoS. \\
+GRACEFUL\_SHUTDOWN & 0xFFFF0000 & RFC 8326 (65535:0): lower \texttt{LOCAL\_PREF} ahead of planned maintenance. \\
+\bottomrule
+\end{tabularx}
+\caption{Standard Well-Known BGP Communities.}
+\end{table}
+
+\section{Protocol Header Bit-Field Reference Diagrams}
+\label{sec:appA_headers}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0pt]
+    % VXLAN Header (RFC 7348)
+    \node[font=\small\sffamily\bfseries\color{netPrimary}] at (4.5, 4.2) {VXLAN Header (8 Bytes, Over UDP Port 4789)};
+    \node[pkt, minimum width=2.2cm] (vx1) at (1.1, 3.6) {Flags \texttt{R R R R I R R R} (8b)};
+    \node[pkt, minimum width=6.8cm, right=of vx1] (vx2) {Reserved (24 bits)};
+    \node[pkt, fill=netSecondary!15, minimum width=6.8cm, below=of vx1.south west, anchor=north west] (vx3) {\textbf{VXLAN Network Identifier (VNI)} (24 bits --- $16.7\text{M}$ Tenants)};
+    \node[pkt, minimum width=2.2cm, right=of vx3] (vx4) {Reserved (8b)};
+
+    % P4 INT Shim + Hop Header
+    \node[font=\small\sffamily\bfseries\color{netGreen}] at (4.5, 1.9) {P4 In-Band Network Telemetry (INT v2.1) Metadata Stack};
+    \node[pkt, fill=netAmber!15, minimum width=1.6cm] (in1) at (0.8, 1.3) {Type (4b)};
+    \node[pkt, fill=netAmber!15, minimum width=1.4cm, right=of in1] (in2) {NPT (2b)};
+    \node[pkt, fill=netAmber!15, minimum width=1.4cm, right=of in2] (in3) {Rsvd (2b)};
+    \node[pkt, fill=netAmber!15, minimum width=2.0cm, right=of in3] (in4) {Shim Len (8b)};
+    \node[pkt, fill=netAmber!15, minimum width=2.6cm, right=of in4] (in5) {Next Proto / DSCP (16b)};
+
+    \node[pkt, fill=netGreen!12, minimum width=2.2cm, below=of in1.south west, anchor=north west] (ih1) {Ver=2 (4b) + Flags};
+    \node[pkt, fill=netGreen!12, minimum width=2.2cm, right=of ih1] (ih2) {Hop ML (5b) + RemHop};
+    \node[pkt, fill=netGreen!12, minimum width=4.6cm, right=of ih2] (ih3) {Instruction Bitmap (SwitchID, QDepth, Ing/Eg TS)};
+
+    % OpenFlow 1.3 Header + FlowMod
+    \node[font=\small\sffamily\bfseries\color{netPurple}] at (4.5, -0.4) {OpenFlow 1.3 \texttt{OFPT\_FLOW\_MOD} Wire Layout};
+    \node[pkt, fill=netPurple!10, minimum width=2.2cm] (of1) at (1.1, -1.0) {Ver=0x04 (8b)};
+    \node[pkt, fill=netPurple!10, minimum width=2.2cm, right=of of1] (of2) {Type=14 (8b)};
+    \node[pkt, fill=netPurple!10, minimum width=2.2cm, right=of of2] (of3) {Length (16b)};
+    \node[pkt, fill=netPurple!10, minimum width=2.4cm, right=of of3] (of4) {\texttt{xid} (32b)};
+    \node[pkt, fill=netLightGray, minimum width=4.5cm, below=of of1.south west, anchor=north west] (of5) {\texttt{cookie} + \texttt{mask} (128b)};
+    \node[pkt, fill=netLightGray, minimum width=4.5cm, right=of of5] (of6) {\texttt{table, cmd, timeouts, prio}};
+    \node[pkt, fill=netSecondary!10, minimum width=9.0cm, below=of of5.south west, anchor=north west] (of7) {\texttt{ofp\_match} (OXM TLVs) $\Vert$ \texttt{ofp\_instruction[]} (\texttt{Apply}, \texttt{Goto}, \texttt{Meter})};
+
+    % NDN Interest & Data TLV Layout
+    \node[font=\small\sffamily\bfseries\color{netAmber}] at (4.5, -3.5) {NDN Interest \& Data Packet TLV Encoding};
+    \node[pkt, fill=netAmber!10, minimum width=2.0cm] (nd1) at (1.0, -4.1) {Type=0x05 (Interest)};
+    \node[pkt, fill=netAmber!10, minimum width=2.4cm, right=of nd1] (nd2) {\texttt{Name} TLV (/vnit/...)};
+    \node[pkt, fill=netAmber!10, minimum width=2.2cm, right=of nd2] (nd3) {\texttt{CanBePrefix}/\texttt{MustBeFresh}};
+    \node[pkt, fill=netAmber!10, minimum width=2.4cm, right=of nd3] (nd4) {\texttt{Nonce} (32b) + \texttt{Lifetime}};
+    \node[pkt, fill=netGreen!10, minimum width=2.0cm, below=of nd1.south west, anchor=north west] (nd5) {Type=0x06 (Data)};
+    \node[pkt, fill=netGreen!10, minimum width=2.4cm, right=of nd5] (nd6) {\texttt{Name} + \texttt{MetaInfo}};
+    \node[pkt, fill=netGreen!10, minimum width=2.2cm, right=of nd6] (nd7) {\texttt{Content} Payload};
+    \node[pkt, fill=netGreen!10, minimum width=2.4cm, right=of nd7] (nd8) {\texttt{SignatureInfo + SigValue}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Wire-Format Layouts for VXLAN, P4 INT, OpenFlow 1.3 FlowMod, and NDN Interest/Data Packets.}
+\end{figure}
+
+\section{Deterministic Network Calculus Equation Compendium}
+\label{sec:appA_netcalc}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{4.0cm} >{\raggedright\arraybackslash}p{4.6cm} X}
+\toprule
+Concept / Theorem & Mathematical Expression & Operational Meaning \\
+\midrule
+Min-Plus Convolution & $(f \otimes g)(t) = \inf_{0 \le s \le t} \{f(s) + g(t-s)\}$ & Concatenates tandem network elements in series. \\
+Min-Plus Deconvolution & $(f \oslash g)(t) = \sup_{u \ge 0} \{f(t+u) - g(u)\}$ & Output arrival envelope after service $\beta$: $\alpha^*(t) = (\alpha \oslash \beta)(t)$. \\
+Token Bucket Curve & $\alpha(t) = b + rt \quad (t > 0)$ & Burst size $b$ bits, sustainable token rate $r$ bps. \\
+Dual-Rate Shaper & $\alpha(t) = \min(M + pt,\, b + rt)$ & Maximum packet $M$, peak rate $p > r$. \\
+Rate-Latency Service & $\beta_{R,T}(t) = R \cdot \max(0, t - T)$ & Link/scheduler service rate $R$ after latency $T$. \\
+Worst-Case Backlog & $B_{\max} = \sup_{t \ge 0}\{\alpha(t) - \beta(t)\} = b + rT$ & Minimum lossless buffer size ($r \le R$). \\
+Worst-Case Delay & $D_{\max} = \sup_{t \ge 0} h(\alpha, \beta) = T + \frac{b}{R}$ & Maximum packet queueing + serialization delay. \\
+Tandem Concatenation & $\beta_{\mathrm{net}}(t) = (\beta_1 \otimes \beta_2)(t)$ & For $\beta_{R_i, T_i}$: $\beta_{\mathrm{net}} = \beta_{\min(R_1, R_2),\, T_1 + T_2}$ (\textbf{Pay Bursts Only Once}!). \\
+Leftover Service (Blind) & $\beta_1^{\mathrm{left}}(t) = [\beta(t) - \alpha_2(t)]^+$ & Residual service guaranteed to Flow 1 sharing aggregate FIFO with Flow 2. \\
+\bottomrule
+\end{tabularx}
+\caption{Core Min-Plus Network Calculus Identities (Le Boudec \& Thiran).}
+\end{table}
+
+\section{Lookup, Switch, Congestion \& DCN Complexity Matrices}
+\label{sec:appA_matrices}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.5cm} p{2.7cm} p{2.5cm} X}
+\toprule
+LPM / Classifier & Lookup Reads & Memory Footprint & Update Cost & Key Deployment Trade-Off \\
+\midrule
+Unibit Binary Trie & $O(W)$ (32 IPv4) & Low ($O(NW)$) & $O(W)$ (fast) & Too many DRAM reads for $100\text{ Gbps}$. \\
+Multi-Bit Stride $k$ & $\lceil W/k \rceil$ & Moderate (expansion) & $O(2^k)$ subtree & Balances SRAM reads vs.\ expansion waste. \\
+DIR-24-8 & $1$ or $2$ reads & $32\text{ MiB}+$ SRAM & Medium (expand) & Hardware-friendly constant IPv4 lookup. \\
+TCAM & $1$ clock cycle & Expensive / High Power & $O(N)$ priority shift & Essential for arbitrary 5-tuple wildcard ACLs. \\
+OVS Megaflow (TSS) & $O(T)$ tuple hashes & Linear in rule count & $O(1)$ hash insert & Fast kernel software cache; vulnerable to tuple explosion. \\
+\bottomrule
+\end{tabularx}
+\caption{IP LPM Lookup and Packet Classification Complexity Comparison.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.5cm} p{2.7cm} p{2.9cm} X}
+\toprule
+Protocol / Tool & Congestion Signal & Window / Rate Law & Target Regime \\
+\midrule
+TCP Reno & Packet Loss (3 DupACK) & $+1$ MSS/RTT;\ $\times 0.5$ & Legacy low-BDP LANs/WANs. \\
+TCP CUBIC & Packet Loss & $C(t-K)^3 + W_{\max}$;\ $\times 0.7$ & High-BDP WANs (Linux default). \\
+TCP BBR & $\max \mathrm{BtlBw}$, $\min \mathrm{RTprop}$ & Pacing at $g \cdot \mathrm{BtlBw}$ ($\mathrm{inflight} \approx \mathrm{BDP}$) & Shallow-buffered WANs \& lossy links. \\
+DCTCP & ECN CE fraction $\alpha$ & $\mathrm{cwnd} \leftarrow \mathrm{cwnd}(1 - \alpha/2)$ & Microsecond ECN data centers. \\
+\bottomrule
+\end{tabularx}
+\caption{Congestion Control Protocol Comparison Matrix.}
+\end{table}
+
+\section{Data Center, SDN \& Programmable Data Plane Design Cheat Sheet}
+\label{sec:appA_dcn_sdn}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{3.6cm} X}
+\toprule
+System / Topology & Core Formula / Invariant & Key Operational Constraint \\
+\midrule
+$k$-ary Fat-Tree & Hosts $= k^3/4$, Switches $= 5k^2/4$ & Requires even $k$; 1:1 non-blocking bisection; 2-level ECMP. \\
+$\mathrm{BCube}(n,k)$ & Hosts $= n^{k+1}$, Switches $= (k+1)n^k$ & Server-centric $k+1$ NICs; max $k+1$ hops; graceful fault tolerance. \\
+$\mathrm{DCell}(k,n)$ & $t_k = t_{k-1} \cdot (t_{k-1} + 1)$ & Doubly exponential scaling with 2 NICs/server; asymmetric link loads. \\
+P4 PISA / Tofino & $\le 12\text{--}20$ MAU stages, $\sim 4\text{ kb}$ PHV & Zero backward loops; integer-only ALUs; SRAM vs.\ TCAM split. \\
+OVS Megaflows & $O(T)$ tuple hashes in kernel & Wildcard masks cover shadowing higher-priority rules cleanly. \\
+RPKI ROV & \texttt{Valid} / \texttt{Invalid} / \texttt{NotFound} & Off-router RP sync via RRDP; pushes VRPs via TCP RTR port 323. \\
+IEEE 1588 PTP & $\hat{\theta} = \frac{(t_2-t_1)-(t_4-t_3)}{2}$ & Path asymmetry $\Delta$ induces $\Delta/2$ offset bias; needs TC/BC switches. \\
+\bottomrule
+\end{tabularx}
+\caption{Master Systems Formulas and Operational Constraints Across CSL543.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.2cm} p{2.8cm} X}
+\toprule
+IPv6 / BGP / OF Field & Bit Width & Critical Semantics in CSL543 \\
+\midrule
+IPv6 Traffic Class & 8 bits & Upper 6 bits = DSCP (DiffServ PHB); lower 2 bits = ECN (\texttt{ECT}/\texttt{CE}). \\
+IPv6 Flow Label & 20 bits & Stateless ECMP hash entropy across encrypted QUIC/IPsec flows. \\
+BGP \texttt{LOCAL\_PREF} & 32 bits & Step-1 AS-wide preference; stripped across eBGP, preserved across iBGP. \\
+BGP \texttt{AS\_PATH} & Variable & Loop detection + Step-3 hop count; prepended only on eBGP export. \\
+BGP \texttt{ORIGINATOR\_ID} & 32 bits & Non-transitive RR attribute preventing intra-AS reflection loops. \\
+OpenFlow \texttt{Priority} & 16 bits & Resolves overlapping wildcard TCAM entries ($0$ = table-miss). \\
+OpenFlow \texttt{Metadata} & 64 bits & Carries internal pipeline tags across \texttt{Goto-Table} stages. \\
+\bottomrule
+\end{tabularx}
+\caption{Field-Level Semantic Reference for IPv6, BGP-4, and OpenFlow 1.3.}
+\end{table}
+
+\section{OpenFlow 1.3 OXM Match Fields \& Linux \texttt{tc} QoS Commands}
+\label{sec:appA_oxm_tc}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\ttfamily\color{netPrimary}}p{3.8cm} p{2.4cm} X}
+\toprule
+OXM Match Field & Bit Width & Protocol Layer \& Masking Support \\
+\midrule
+OXM\_OF\_IN\_PORT & 32 bits & Ingress physical/logical switch port ID (exact match). \\
+OXM\_OF\_ETH\_DST & 48 bits & Destination MAC address (arbitrary bitmask supported). \\
+OXM\_OF\_ETH\_TYPE & 16 bits & Ethernet EtherType (\texttt{0x0800} IPv4, \texttt{0x0806} ARP, \texttt{0x86DD} IPv6). \\
+OXM\_OF\_VLAN\_VID & 12+1 bits & IEEE 802.1Q VLAN ID + \texttt{OFPVID\_PRESENT} bit. \\
+OXM\_OF\_IP\_DSCP & 6 bits & Differentiated Services Code Point (QoS PHB matching). \\
+OXM\_OF\_IPV4\_DST & 32 bits & IPv4 Destination (arbitrary CIDR/wildcard netmask). \\
+OXM\_OF\_TCP\_DST & 16 bits & TCP destination port (prerequisite: \texttt{eth\_type=0x0800, ip\_proto=6}). \\
+OXM\_OF\_TUNNEL\_ID & 64 bits & VXLAN / Geneve VNI mapped by OVS tunnel port. \\
+\bottomrule
+\end{tabularx}
+\caption{Core OpenFlow 1.3 OXM Match Fields Supported Across OVS and Hardware Switches.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.8cm} p{2.8cm} X}
+\toprule
+Protocol / Identifier & Value / Port & Role in CSL543 Architectures \\
+\midrule
+EtherType IPv4 / ARP & \texttt{0x0800} / \texttt{0x0806} & Standard Ethernet L3 payload \& address resolution (Ch.\ 1, 15). \\
+EtherType VLAN / IPv6 & \texttt{0x8100} / \texttt{0x86DD} & IEEE 802.1Q VLAN tagging \& IPv6 transport (Ch.\ 7, 15). \\
+EtherType MPLS / PTP & \texttt{0x8847} / \texttt{0x88F7} & SR-MPLS label stack \& L2 IEEE 1588v2 sync frames (Ch.\ 7, 32). \\
+IP Protocol TCP / UDP & \texttt{6} / \texttt{17} & Transport framing inside IPv4/IPv6 headers. \\
+IP Protocol GRE / INT & \texttt{47} / \texttt{253} & Magic Transit return tunnel \& experimental P4 INT shim (Ch.\ 20, 31). \\
+BGP-4 Control Session & TCP \texttt{179} & Inter-domain eBGP/iBGP/RR \texttt{UPDATE} exchange (Ch.\ 3). \\
+RPKI-to-Router (RTR) & TCP \texttt{323} & Relying Party to router ROA VRP cache sync (Ch.\ 6). \\
+PTP Event / General & UDP \texttt{319} / \texttt{320} & Hardware-timestamped \texttt{Sync} \& \texttt{Delay\_Req} over IP (Ch.\ 32). \\
+HTTP/3 / QUIC / HTTPS & UDP/TCP \texttt{443} & Encrypted QUIC transport \& RPKI RRDP delta sync (Ch.\ 6, 11). \\
+OpenFlow / OVSDB & TCP \texttt{6653} / \texttt{6640} & SDN flow programming (Ryu) \& OVS bridge/port config (Ch.\ 14--16). \\
+VXLAN / Geneve & UDP \texttt{4789} / \texttt{6081} & Multi-tenant virtual overlay encapsulation (Ch.\ 16, 22). \\
+P4Runtime gRPC / gNMI & TCP \texttt{9559} / \texttt{57400} & Schema-driven P4 table writes \& YANG telemetry streaming (Ch.\ 20). \\
+NetFlow / IPFIX & UDP \texttt{2055} / \texttt{4739} & Passive router flow-record export to collectors (Ch.\ 13). \\
+\bottomrule
+\end{tabularx}
+\caption{Well-Known EtherTypes, IP Protocols, and Transport Ports Across CSL543.}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{>{\ttfamily\small\color{netPrimary}}p{4.3cm} p{2.0cm} X}
+\toprule
+\textrm{\textbf{v1model Metadata Field}} & Bit Width & Pipeline Stage \& Operational Meaning \\
+\midrule
+ingress\_port & \texttt{bit<9>} & Physical/virtual ingress port ID populated by parser. \\
+egress\_spec & \texttt{bit<9>} & Target egress port written by Ingress (\texttt{511} = drop). \\
+egress\_port & \texttt{bit<9>} & Read-only actual egress port visible inside \texttt{MyEgress}. \\
+instance\_type & \texttt{bit<32>} & \texttt{0} = normal, \texttt{1} = ingress-to-egress clone, \texttt{4} = recirculate. \\
+packet\_length & \texttt{bit<32>} & Total wire packet length in bytes. \\
+enq\_timestamp & \texttt{bit<32>} & Timestamp (microseconds) when packet enters Traffic Manager queue. \\
+enq\_qdepth & \texttt{bit<19>} & Instantaneous queue occupancy in packets at enqueue time (INT). \\
+deq\_timedelta & \texttt{bit<32>} & Actual queueing sojourn latency ($\mu$s) experienced in TM. \\
+ingress\_global\_timestamp & \texttt{bit<48>} & Switch-wide ingress timestamp used for INT telemetry hops. \\
+\bottomrule
+\end{tabularx}
+\caption{Standard P4\textsubscript{16} \texttt{v1model} \texttt{standard\_metadata\_t} Fields for Lab 7 \& INT.}
+\end{table}
+
+\clearpage
+\begin{lstlisting}[language=bash, caption={Linux \texttt{tc} (Traffic Control) Commands for Token Bucket Shaping, FQ-CoDel, and Mininet Delay Emulation}, label={lst:appA_tc}]
+# 1. Attach FQ-CoDel AQM directly to eth0 (sub-5ms sojourn target)
+sudo tc qdisc replace dev eth0 root fq_codel target 5ms interval 100ms ecn
+
+# 2. Hierarchical Token Bucket (HTB) shaping: 100 Mbps cap with 50 KB burst
+sudo tc qdisc add dev eth0 root handle 1: htb default 10
+sudo tc class add dev eth0 parent 1: classid 1:10 htb rate 100mbit ceil 100mbit burst 50k
+
+# 3. Netem WAN Emulation (40 ms RTT +/- 5 ms jitter + 0.5% loss)
+sudo tc qdisc add dev s1-eth2 root netem delay 20ms 5ms distribution normal loss 0.5%
+\end{lstlisting}
+\clearpage

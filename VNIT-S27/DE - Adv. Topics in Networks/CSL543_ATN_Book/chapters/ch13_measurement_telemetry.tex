@@ -1,0 +1,191 @@
+% ==============================================================================
+% ch13_measurement_telemetry.tex
+% ==============================================================================
+\chapter{Network Measurement, Sampling \& Sketch-Based Telemetry}
+\label{ch:ch13}
+
+\begin{objbox}{CO1, CO3 --- Active/Passive Measurement, Flow Export \& Streaming Sketches}
+\begin{itemize}
+    \item Contrast active probing (\texttt{ping}, \texttt{traceroute}, \textbf{Paris Traceroute}, OWAMP/TWAMP) against passive capture.
+    \item Compare packet/flow telemetry protocols: \textbf{NetFlow/IPFIX} vs.\ \textbf{sFlow} vs.\ \textbf{SNMP} vs.\ Streaming gNMI.
+    \item Derive exact error-memory bounds for \textbf{Count-Min Sketch} (heavy hitters) and \textbf{HyperLogLog} (cardinality).
+    \item Apply network tomography and INT telemetry for automated root-cause localization of microbursts and gray failures.
+\end{itemize}
+\end{objbox}
+
+\section{Active Probing \& Paris Traceroute}
+\label{sec:ch13_active}
+
+Active measurement injects synthetic probe packets into the network to observe delay, loss, jitter, and path topology:
+\begin{itemize}
+    \item \textbf{ICMP Echo (\texttt{ping}) \& OWAMP/TWAMP:} Measures round-trip time (RTT) and one-way delay (OWAMP requires PTP/NTP clock synchronization across endpoints).
+    \item \textbf{Classic \texttt{traceroute} \& ECMP Anomaly:} Increments IP TTL $1, 2, 3, \dots$ to elicit ICMP \textit{Time Exceeded} replies. However, standard \texttt{traceroute} varies UDP destination port numbers across probes! When routers apply 5-tuple ECMP hashing (Chapter~\ref{ch:ch02}), consecutive probes take \textit{different} physical paths, fabricating non-existent false links and loops!
+    \item \textbf{Paris Traceroute (Augustin et al., IMC 2006):} Holds the ECMP 5-tuple constant (for UDP/TCP, embedding the probe sequence ID inside the IP Identification or UDP Checksum field by adjusting payload bytes) so all TTL probes traverse the exact same physical ECMP branch!
+\end{itemize}
+
+\section{Passive Telemetry: SNMP, NetFlow/IPFIX \& sFlow}
+\label{sec:ch13_passive}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.7cm} p{2.8cm} X}
+\toprule
+Protocol / Tool & Granularity & Operational Trade-Off \\
+\midrule
+SNMP / gNMI & Interface counters (polling $1$--$300\text{ s}$) & Negligible overhead, but misses sub-second microbursts and per-flow identity. \\
+NetFlow v9 / IPFIX & Stateful 5-tuple flow records & Aggregates packets into flows on router; risks flow-table exhaustion during SYN/DDoS floods unless $1:N$ sampled. \\
+sFlow & Stateless $1:N$ packet header sampling & Samples 1 in $N$ (e.g., $1:1024$) raw packet headers directly to collector; zero router flow state, high scalability, misses rare short flows. \\
+In-Band Telemetry (INT) & Per-packet hop metadata & Programmable P4 switches stamp Switch ID, ingress/egress timestamps, and queue depth directly onto live packets (Chapter~\ref{ch:ch20}). \\
+\bottomrule
+\end{tabularx}
+\caption{Passive Network Telemetry Paradigms.}
+\label{tab:ch13_telemetry}
+\end{table}
+
+\section{Sketch-Based Heavy-Hitter \& Cardinality Telemetry}
+\label{sec:ch13_sketches}
+
+Maintaining an exact per-flow hash table inside a switch ASIC at $100\text{ Mpps}$ is impossible when millions of concurrent flows exist in small SRAM ($\sim 10$--$50\text{ MiB}$). Sub-linear \textbf{streaming sketches} provide mathematically bounded accuracy in constant SRAM and $O(1)$ per-packet hash updates.
+
+\subsection{Count-Min Sketch (CMS) for Heavy Hitters}
+A \textbf{Count-Min Sketch} (Cormode \& Muthukrishnan, 2005) consists of a $d \times w$ matrix of counters initialized to $0$, paired with $d$ pairwise-independent hash functions $h_1, \dots, h_d : \mathcal{U} \to \{1, \dots, w\}$.
+\begin{itemize}
+    \item \textbf{Update $(x, c)$:} For each row $i \in \{1, \dots, d\}$, increment $\mathrm{CMS}[i, h_i(x)] \mathrel{+}= c$ (e.g., packet byte length).
+    \item \textbf{Query $\hat{f}(x)$:} Because collisions only \textit{add} positive counts, every row is an overestimate; return the tightest upper bound:
+    \[
+    \hat{f}(x) = \min_{1 \le i \le d} \mathrm{CMS}[i, h_i(x)].
+    \]
+\end{itemize}
+\begin{theorem}[Count-Min Sketch Error Guarantee]
+Setting width $w = \lceil e / \varepsilon \rceil$ and depth $d = \lceil \ln(1/\delta) \rceil$ guarantees that for any flow $x$ in a stream of total volume $N = \sum_y f(y)$:
+\[
+f(x) \le \hat{f}(x) \le f(x) + \varepsilon N \quad \text{with probability at least } 1 - \delta.
+\]
+\end{theorem}
+
+\begin{tracebox}{Worked Count-Min Sketch Sizing \& Query}
+Suppose a $100\text{ Gbps}$ router wants to detect elephant flows exceeding $1\%$ of link traffic with error bound $\varepsilon = 0.002$ ($0.2\%$ of total volume) and failure probability $\delta = e^{-4} \approx 0.0183$:
+\[
+w = \lceil e / 0.002 \rceil = \lceil 1359.1 \rceil = 1360\text{ counters/row}, \qquad d = \lceil \ln(e^4) \rceil = 4\text{ rows}.
+\]
+Total counters $= 4 \times 1360 = 5440$ 32-bit ints $\approx \mathbf{21.25\text{ KiB}}$ of ASIC SRAM---regardless of whether $10{,}000$ or $100{,}000{,}000$ distinct flows pass through the switch!
+\end{tracebox}
+
+\subsection{HyperLogLog (HLL) for Distinct Flow / Superspreader Counting}
+To detect port-scanning worms or DDoS botnets (counting distinct destination IPs or distinct sources), \textbf{HyperLogLog} hashes each item $x$ into a 64-bit uniform string, tracks the maximum leading-zero run $\rho(x)$ across $m = 2^p$ registers $M[1 \dots m]$, and estimates cardinality $n$ via the bias-corrected harmonic mean:
+\[
+\hat{n} = \alpha_m m^2 \left(\sum_{j=1}^{m} 2^{-M[j]}\right)^{-1}, \qquad \text{Relative Standard Error} \approx \frac{1.04}{\sqrt{m}}.
+\]
+With just $m = 2048$ 6-bit registers ($1.5\text{ KiB}$ SRAM!), HLL tracks billions of distinct flows with $\approx 2.3\%$ standard error.
+
+\section{Root-Cause Localization \& Gray Failures}
+\label{sec:ch13_rca}
+
+In large clouds, \textbf{gray failures}---silent packet drops ($0.1\%$), intermittent optical CRC bursts, or asymmetric link flaps---evade binary up/down SNMP traps. Modern localization combines:
+\begin{itemize}
+    \item \textbf{Boolean / Loss Network Tomography:} Correlating end-to-end mesh probes across overlapping paths (e.g., Pingmesh) via sparse L1 regression or Bayesian belief propagation to pinpoint the exact faulty spine link or ToR ASIC.
+    \item \textbf{P4 INT + Drop Reports (Postcards):} Instructing switches to emit a miniature telemetry postcard to a collector \textit{only} when queue latency exceeds an SLA threshold or a packet is dropped due to checksum/ACL/buffer exhaustion.
+\end{itemize}
+
+\section{HyperLogLog Worked Estimation \& Streaming Sketch Comparison}
+\label{sec:ch13_hll_trace}
+
+\begin{tracebox}{Worked HyperLogLog Cardinality \& Superspreader Detection}
+Suppose an ISP edge router monitors distinct destination IPs per source IP using a tiny $m = 8$-register HyperLogLog sketch ($p=3$ index bits). For a scanning botnet source, the 8 registers record maximum leading-zero positions (counting the first \texttt{1} bit):
+\[
+M = [4, 5, 3, 6, 4, 5, 4, 5].
+\]
+Computing the harmonic sum and applying $\alpha_8 \approx 0.673$:
+\[
+S = \sum_{j=1}^8 2^{-M[j]} = 3(2^{-4}) + 3(2^{-5}) + 2^{-3} + 2^{-6} = \frac{3}{16} + \frac{3}{32} + \frac{1}{8} + \frac{1}{64} = 0.421875.
+\]
+\[
+\hat{n} = \alpha_8 \cdot m^2 \cdot S^{-1} = 0.673 \times 64 \times \frac{1}{0.421875} \approx \mathbf{102.1} \text{ distinct destination IPs!}
+\]
+With $m=2048$ 6-bit registers ($1.5\text{ KiB}$), this tracks $10^9$ unique IPs within $\pm 2.3\%$ error!
+\end{tracebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.7cm} p{2.5cm} X}
+\toprule
+Sketch Structure & Query Type & Memory Cost & Key Limitation \\
+\midrule
+Bloom Filter & Set Membership ($x \in S$?) & $\sim 10\text{ bits/item}$ ($<1\%$ FP) & No deletions (unless Counting Bloom); no frequencies. \\
+Count-Min Sketch & Point Frequency / Heavy Hitter & $O(\frac{1}{\varepsilon}\ln\frac{1}{\delta})$ & One-sided overestimation from hash collisions. \\
+HyperLogLog & Distinct Cardinality ($|S|$) & $\sim 1.5\text{ KiB}$ fixed & Estimates count only; cannot enumerate flow IDs. \\
+Elastic Sketch & Flow-Size Dist.\ + Heavy Hitters & $100\text{--}500\text{ KiB}$ & Separates mice (CM) from elephants (Heavy Part) cleanly. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Line-Rate Telemetry Sketches for Programmable Switches.}
+\label{tab:ch13_sketches}
+\end{table}
+
+\section{Python Implementation of Count-Min Sketch \& Telemetry Postcards}
+\label{sec:ch13_cms_code}
+
+Listing~\ref{lst:ch13_cms_py} implements a production-style Count-Min Sketch heavy-hitter tracker in Python, directly illustrating the ASIC register operations used inside P4 pipelines:
+
+\begin{lstlisting}[language=Python, caption={Count-Min Sketch Heavy-Hitter Estimator in Python}, label={lst:ch13_cms_py}]
+import math, hashlib
+
+class CountMinSketch:
+    def __init__(self, eps=0.002, delta=0.01):
+        self.w = math.ceil(math.e / eps)
+        self.d = math.ceil(math.log(1.0 / delta))
+        self.table = [[0] * self.w for _ in range(self.d)]
+
+    def _hash(self, row, key):
+        h = hashlib.blake2b(f"{row}:{key}".encode(), digest_size=8).digest()
+        return int.from_bytes(h, "big") % self.w
+
+    def update(self, key, weight=1):
+        for r in range(self.d):
+            self.table[r][self._hash(r, key)] += weight
+
+    def query(self, key):
+        return min(self.table[r][self._hash(r, key)] for r in range(self.d))
+\end{lstlisting}
+
+In modern \textbf{Postcard-Based Telemetry (INT-XD)}, rather than inflating every data packet with growing per-hop INT headers (which risks exceeding the $1500\text{-B}$ MTU on multi-hop fabrics), each switch inspects packet latency/queue depth locally and emits an out-of-band UDP telemetry digest to a collector \textit{only} when an anomaly or sampling trigger fires!
+
+\section{Elastic Sketch \& Microburst Queue Telemetry in Data Centers}
+\label{sec:ch13_elastic_microburst}
+
+Traditional SNMP counters poll interface byte totals every $30\text{--}60\text{ seconds}$, averaging away \textbf{$100\text{--}500\,\mu\text{s}$ microbursts} that overflow switch buffers and drop financial/RPC traffic! Modern telemetry solves this with:
+\begin{itemize}
+    \item \textbf{Elastic Sketch (Yang et al., SIGCOMM 2018):} Separates elephant flows (tracked accurately inside a compact hash table with heavy-hitter eviction voting) from mice flows (offloaded to a lightweight Count-Min Sketch), achieving near-zero relative error on elephants while preserving full flow-size distribution entropy in $< 200\text{ KiB}$ SRAM.
+    \item \textbf{High-Water-Mark (HWM) Buffer Telemetry:} Switch ASICs latch the peak instantaneous buffer occupancy per queue within every $1\text{ ms}$ epoch and stream alerts via gNMI/INT whenever microburst occupancy crosses $70\%$ of shared MMU buffer.
+\end{itemize}
+
+\section{Streaming Telemetry Scaling: Flow Sampling Bias \& INT Overhead}
+\label{sec:ch13_bias}
+
+When deploying $1:N$ packet sampling (sFlow / sampled NetFlow) at $N=1000$, short $3\text{-packet}$ mouse flows (e.g., DNS lookups or RPC pings) are missed $99.7\%$ of the time, creating severe estimation bias if operators try to infer flow-size distributions directly from raw sampled counters! Statistical estimators (\textbf{FlowSize EM / Sketch Inversion}) correct sampling bias mathematically, whereas P4 \textbf{INT} captures exact hop-by-hop queueing without sampling---provided operators bound INT header growth via \textbf{hop-count limits} or \textbf{Selective INT} (attaching INT metadata only to $1\%$ of flows or packets exceeding a queueing delay threshold).
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch13_exercises}
+
+Paris Traceroute fixes ECMP path distortion, IPFIX/sFlow balance flow aggregation against stateless sampling, Count-Min Sketch and HyperLogLog bring provable $O(1)$ heavy-hitter and cardinality tracking into tiny ASIC SRAM, and tomography plus INT postcards localize gray failures.
+
+\begin{enumerate}
+    \item Explain why classic \texttt{traceroute} reports bogus ``star'' loops across an ECMP spine fabric, and how Paris Traceroute manipulates UDP/ICMP headers to hold the 5-tuple invariant.
+    \item Compare NetFlow/IPFIX and sFlow during a $5\text{ Mpps}$ random-source-IP SYN flood attack. Which collector/switch component fails first under NetFlow?
+    \item Design a Count-Min Sketch guaranteeing error at most $0.001 N$ with probability $99\%$. Compute $w$, $d$, and total SRAM in KiB assuming 32-bit counters.
+    \item Why does HyperLogLog use the \textit{harmonic mean} across $m$ buckets rather than the arithmetic mean?
+    \item Given 3 Pingmesh paths $P_1 = \{e_1, e_2\}$, $P_2 = \{e_2, e_3\}$, $P_3 = \{e_1, e_3\}$ where $P_1$ and $P_2$ experience $2\%$ packet loss while $P_3$ has $0\%$ loss, localize the faulty link.
+    \item Why do $30\text{-second}$ SNMP interface averages completely miss data-center TCP Incast microbursts, and how do High-Water-Mark (HWM) telemetry and INT postcards expose them?
+    \item Compare Count-Min Sketch against Elastic Sketch when both heavy-hitter detection and exact flow-size distribution estimation are required inside $150\text{ KiB}$ of switch SRAM.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Sketch Sizing \& Paris Traceroute}
+Remember exact Count-Min Sketch sizing formulas ($w = \lceil e/\varepsilon \rceil$, $d = \lceil \ln(1/\delta) \rceil$) and why HyperLogLog relies on the harmonic mean ($1.04/\sqrt{m}$ relative standard error) rather than arithmetic averaging.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 13)}
+\textbf{Seminal Papers:} Augustin et al.\ (IMC 2006), \textit{Avoiding Traceroute Anomalies with Paris Traceroute}; Cormode \& Muthukrishnan (J.\ Alg.\ 2005), \textit{Count-Min Sketch}; Flajolet et al.\ (2007), \textit{HyperLogLog}; Yang et al.\ (SIGCOMM 2018), \textit{Elastic Sketch}.
+\end{netbox}
+\clearpage

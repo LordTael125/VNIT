@@ -1,0 +1,332 @@
+% ==============================================================================
+% appD_vnit_pyqs_mock_exams.tex
+% ==============================================================================
+\chapter[VNIT ATN PYQs (2023--2024) \& Mock Exams]{Official VNIT ATN Past Year Question Papers (2023--2024) \& Honors Mock Exams}
+\label{app:D}
+
+This appendix presents verbatim transcriptions and complete, exam-ready solutions for all four official VNIT Nagpur CSL543 examination papers (\texttt{ATN 2024 Midsem W24}, \texttt{ATN 2024 Midsem S24}, \texttt{ATN 2023 Midsem}, and \texttt{ATN 2023 Endsem}), followed by two original Honors Practice Exams with answer keys.
+
+% ==============================================================================
+\section{Official PYQ 1: Mid-Term Examination Winter-2024 (26/09/2024, 30 Marks)}
+\label{sec:appD_w24}
+% ==============================================================================
+
+\subsection*{Question 1 [10 Marks, CO1]}
+\textbf{Statement (Verbatim):} \textit{Consider the figure below. The dotted lines depict the BGP advertisements and not user traffic. Autonomous System (AS) 100 is advertising its own prefix \texttt{100.20.0.0/23}. AS 600 will receive advertisements from three different paths shown in dotted lines.}
+\begin{enumerate}
+    \item What will be the \texttt{AS\_PATH} value at AS 600 for each of the three different paths?
+    \item If AS 400 is malicious and advertises \texttt{100.20.0.0/23} as its own address: (a) Explain what can happen with such a malicious advertisement. (b) Which AS (or ASes) are assured of having correct routes to \texttt{100.20.0.0/23} even with such a malicious advertisement?
+    \item If AS 400 advertises a more specific prefix, say \texttt{100.20.0.0/24}, what are the consequences of such an advertisement?
+    \item How can AS 500 launch an AS-Path manipulation/forgery attack in this scenario?
+    \item Why cannot BGP itself provide security against these attacks?
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.1cm and 1.4cm]
+    \node[blkgreen, minimum width=1.9cm] (a1) at (0, 2.2) {\textbf{AS 100}\\\scriptsize \texttt{100.20.0.0/23}};
+    \node[blkblue, minimum width=1.7cm] (a2) at (3.6, 2.8) {\textbf{AS 200}};
+    \node[blkblue, minimum width=1.7cm] (a3) at (2.2, 0.9) {\textbf{AS 300}};
+    \node[blkred, minimum width=1.7cm] (a4) at (5.0, -0.4) {\textbf{AS 400}};
+    \node[blkamber, minimum width=1.7cm] (a5) at (7.4, 1.0) {\textbf{AS 500}};
+    \node[blkpurple, minimum width=1.7cm] (a6) at (8.4, 3.0) {\textbf{AS 600}};
+
+    % Solid physical/BGP links
+    \draw[thick, color=netDarkText] (a1) -- (a2) -- (a6);
+    \draw[thick, color=netDarkText] (a1) -- (a3) -- (a2);
+    \draw[thick, color=netDarkText] (a3) -- (a4) -- (a5) -- (a6);
+    \draw[thick, color=netDarkText] (a2) -- (a5) -- (a3);
+
+    % Dotted BGP Advertisement Path 1: 100 -> 200 -> 600
+    \draw[arr, dashed, color=netPrimary] (a1.north east) to[bend left=14] (a2.north west);
+    \draw[arr, dashed, color=netPrimary] (a2.north east) to[bend left=14] node[above, font=\tiny] {Path 1} (a6.north west);
+
+    % Dotted BGP Advertisement Path 2: 100 -> 300 -> 200 -> 500 -> 600
+    \draw[arr, densely dotted, thick, color=netSecondary] (a1.south) to[bend right=12] (a3.west);
+    \draw[arr, densely dotted, thick, color=netSecondary] (a3.north east) to[bend left=10] (a2.south west);
+    \draw[arr, densely dotted, thick, color=netSecondary] (a2.south east) to[bend right=12] node[below, sloped, font=\tiny] {Path 2} (a5.north west);
+    \draw[arr, densely dotted, thick, color=netSecondary] (a5.north) to[bend left=10] (a6.south west);
+
+    % Dotted BGP Advertisement Path 3: 100 -> 300 -> 400 -> 500 -> 600
+    \draw[arr, dash dot, thick, color=netAccent] (a3.south) to[bend right=12] (a4.west);
+    \draw[arr, dash dot, thick, color=netAccent] (a4.east) to[bend right=12] node[below right, font=\tiny] {Path 3} (a5.south);
+    \draw[arr, dash dot, thick, color=netAccent] (a5.north east) to[bend right=14] (a6.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Reconstruction of Official VNIT Midsem W24 Q1 Topology and Three Dotted BGP Advertisement Paths.}
+\end{figure}
+
+\textbf{Complete Solution:}
+\begin{enumerate}
+    \item \textbf{\texttt{AS\_PATH} Values at AS 600} (reading left-to-right from most recent neighbor to origin AS 100):
+    \begin{itemize}
+        \item \textbf{Path 1 (AS 100 $\to$ AS 200 $\to$ AS 600):} \texttt{AS\_PATH = [200, 100]} (length 2).
+        \item \textbf{Path 2 (AS 100 $\to$ AS 300 $\to$ AS 200 $\to$ AS 500 $\to$ AS 600):} \texttt{AS\_PATH = [500, 200, 300, 100]} (length 4).
+        \item \textbf{Path 3 (AS 100 $\to$ AS 300 $\to$ AS 400 $\to$ AS 500 $\to$ AS 600):} \texttt{AS\_PATH = [500, 400, 300, 100]} (length 4).
+    \end{itemize}
+    \item \textbf{AS 400 Exact-Prefix Hijack (\texttt{100.20.0.0/23}):}
+    \begin{itemize}
+        \item \textbf{(a) Consequences:} This is an \textit{exact-prefix origin hijack}. ASes closer to AS 400 (specifically AS 500, which sees \texttt{[400]} of length 1 vs.\ legitimate \texttt{[200, 300, 100]} or \texttt{[300, 100]} of length 2--3) adopt the fraudulent route and divert traffic destined to AS 100 into AS 400 (causing blackholing, eavesdropping, or traffic interception). Even AS 600 receives \texttt{[500, 400]} (length 2), tying legitimate \texttt{[200, 100]} (length 2) and deciding via \texttt{LOCAL\_PREF} or Router ID tie-breakers!
+        \item \textbf{(b) ASes Assured of Correct Routes} (assuming uniform \texttt{LOCAL\_PREF} and shortest \texttt{AS\_PATH} tie-breaking): \textbf{AS 100} (originates the prefix locally) and \textbf{AS 200} (receives the direct 1-hop legitimate path \texttt{[100]} versus $\ge 2$-hop hijacked paths \texttt{[300, 400]} or \texttt{[500, 400]}). By contrast, \textbf{AS 300} has a direct link to AS 400 and therefore sees a 1-hop tie between legitimate \texttt{[100]} and hijacked \texttt{[400]}; AS 300 retains the valid route only if AS 100 is preferred by higher \texttt{LOCAL\_PREF}, older route age, or lower BGP Router ID. Thus, \textbf{AS 100 and AS 200} are unconditionally assured by hop count alone.
+    \end{itemize}
+    \item \textbf{AS 400 Sub-Prefix Hijack (\texttt{100.20.0.0/24}):} Because data-plane forwarding enforces \textbf{Longest Prefix Match (LPM)} before any BGP attribute, \texttt{/24} strictly beats \texttt{/23} everywhere! Consequently, \textbf{every AS in the network (200, 300, 500, 600)} routes traffic for \texttt{100.20.0.0--100.20.0.255} to malicious AS 400, causing a total hijack of the lower half of AS 100's block.
+    \item \textbf{AS 500 AS-Path Manipulation / Forgery:} AS 500 can strip intermediate hops and announce \texttt{100.20.0.0/23} with forged path \texttt{AS\_PATH = [500, 100]} (length 2) to AS 600, AS 200, and AS 300---falsely claiming a direct peering link to AS 100 to defeat longer valid paths (like Path 2/3) while mimicking AS 100 as origin to bypass naive origin checks.
+    \item \textbf{Why BGP Lacks Built-In Security:} BGP-4 uses implicit transitive trust over TCP; it carries no cryptographic certificates proving prefix ownership (RIR delegation binding) and no hop-by-hop digital signatures verifying \texttt{AS\_PATH} adjacency or integrity.
+\end{enumerate}
+
+\subsection*{Question 2 [4 Marks, CO1]}
+\textbf{Statement:} \textit{Identify the challenges associated with adopting RPKI and BGPsec for protecting against BGP hijacking attacks.}
+\textbf{Solution:} See Chapter~\ref{ch:ch06}, Section~\ref{sec:ch06_challenges}: (a) \textbf{RPKI:} origin-only protection (vulnerable to Type-3 path forgery \& route leaks), loose \texttt{maxLength} misconfiguration risk, stale/expired ROA self-blackholes, and Relying Party cache availability; (b) \textbf{BGPsec:} severe on-router ECDSA signing/verification CPU overhead during route flaps, inflated \texttt{UPDATE} sizes, complex key rollover, and the \textbf{partial-deployment cliff} (falls back to unsigned BGP-4 if any single AS on the path lacks BGPsec).
+
+\subsection*{Question 3 [5 Marks, CO2]}
+\textbf{Statement:} \textit{(a) List major reasons for longer interconnection time among ASes despite openness and on-demand connectivity. (b) How can IXPs reduce interconnection times?}
+\textbf{Solution:} See Chapter~\ref{ch:ch08}, Section~\ref{sec:ch08_interconnection}: (a) Physical fiber trenching \& colocation cross-connect lead times; bespoke bilateral legal MSAs \& peering ratio negotiations; $O(N^2)$ manual BGP session/filter/MD5 configuration and maintenance coordination. (b) IXPs co-locate hundreds of ASes onto a single Layer-2 Ethernet switch with standardized multilateral peering terms and a central \textbf{Route Server} (\texttt{BIRD}), allowing a member to establish $1$ physical port + $1$ BGP session to exchange routes with $400+$ peers in minutes.
+
+\subsection*{Question 4 [6 Marks, CO2]}
+\textbf{Statement:} \textit{Differentiate between DiffServ and IntServ Models for QoS. For (a) Web Traffic, (b) VoIP, (c) Video Streaming, (d) Video Conferencing, (e) Online Gaming, (f) Bulk File Transfer, identify the best-fit QoS model.}
+\textbf{Solution:} See Chapter~\ref{ch:ch09}, Section~\ref{sec:ch09_intserv_diffserv} table: IntServ uses per-flow RSVP signaling (strict guarantees, poor core scalability) while DiffServ uses stateless 6-bit DSCP PHBs (\texttt{EF}, \texttt{AF}, \texttt{BE}) pushed to edge policers (high Internet scalability). Assignments: (a) Web $\to$ DiffServ (\texttt{AF}/\texttt{BE}); (b) VoIP $\to$ DiffServ (\texttt{EF}, or IntServ in closed enterprise); (c) Video Streaming $\to$ DiffServ (\texttt{AF3x}/\texttt{AF4x}); (d) Video Conferencing $\to$ IntServ (hard SLA) or DiffServ (\texttt{EF}); (e) Online Gaming $\to$ DiffServ (\texttt{EF}/\texttt{CS4}); (f) Bulk Transfer $\to$ DiffServ (\texttt{BE} / Scavenger \texttt{CS1}).
+
+\subsection*{Question 5 [5 Marks, CO2]}
+\textbf{Statement:} \textit{Briefly discuss SDN architecture, and illustrate a traffic engineering scenario handled effectively with SDN compared to traditional networking.}
+\textbf{Solution:} See Chapter~\ref{ch:ch14}: Disaggregated 3-plane stack (Data/Control/Application) with Southbound OpenFlow/P4Runtime and Northbound REST/Intent APIs. TE Scenario: Diamond topology $S_1 - S_2 - S_3$ (OSPF cost 10, congested at 95\%) vs.\ $S_1 - S_4 - S_3$ (OSPF cost 20, idle). Legacy OSPF routes \textit{all} flows onto congested $S_2$; SDN polls switch port statistics, detects saturation, and installs fine-grained 5-tuple rules steering elephant/new flows along $S_1 \to S_4 \to S_3$ (Google B4 / Lab 5).
+
+% ==============================================================================
+\section{Official PYQ 2: Mid-Sem Examination February 2024 (S24, 25 Marks)}
+\label{sec:appD_s24}
+% ==============================================================================
+
+\subsection*{Question 1 [4 Marks, CO2]}
+\textbf{Statement:} \textit{40 users share a $1\text{ Mbps}$ link. Each user alternates independently between active ($100\text{ Kbps}$, $10\%$ of time) and inactive ($0$, $90\%$ of time). (a) Under packet switching, what is the probability that 11 or more users are active simultaneously? (b) Does the result change if all 40 users synchronize?}
+\textbf{Solution:}
+\begin{enumerate}
+    \item Let $X \sim \mathrm{Binomial}(n=40,\ p=0.1)$ be the number of simultaneously active users. Since circuit switching reserves $100\text{ Kbps}$ per user, $10$ users fit in $1\text{ Mbps}$, and congestion occurs iff $X \ge 11$:
+    \[
+    P(X \ge 11) = 1 - \sum_{k=0}^{10} \binom{40}{k} (0.1)^k (0.9)^{40-k}.
+    \]
+    Computing exact cumulative terms: $\sum_{k=0}^{10} P(X=k) \approx 0.99852 \implies \mathbf{P(X \ge 11) \approx 0.00148\ (0.148\%)}$. Statistical multiplexing supports $4\times$ more users than circuit switching with $< 0.15\%$ overload probability!
+    \item \textbf{Synchronized Users:} Yes, the result changes completely! If all 40 users activate and idle simultaneously (perfect positive correlation, $\rho=1$), then with probability $0.10$ all $40$ are active ($4\text{ Mbps}$ demand $\gg 1\text{ Mbps}$, massive overload $10\%$ of the time!) and with probability $0.90$ zero users are active. Statistical multiplexing relies critically on user \textbf{independence}.
+\end{enumerate}
+
+\subsection*{Question 2 [2 Marks, CO1]}
+\textbf{Statement:} \textit{Packets arriving at a router are timestamped $T_A$ before the queue and $T_B$ after leaving link $L$ (processing delay negligible). Five 500-byte packets record $(T_B - T_A) = \{10,\, 2.8,\, 2.4,\, 4,\, 5.5\}\text{ ms}$; five 1000-byte packets record $\{11.0,\, 10,\, 2.8,\, 3.0,\, 5.5\}\text{ ms}$. Find: (1) average queuing delay for 1000-byte packets; (2) transmission and propagation delays for a 600-byte packet.}
+\textbf{Solution:}
+Notice $T_B - T_A = d_{\mathrm{queue}} + d_{\mathrm{trans}}(S) + d_{\mathrm{prop}}$. The minimum observed sample for each packet size corresponds to zero queuing delay ($d_{\mathrm{queue}} = 0$):
+\[
+\min_{500\text{ B}}(T_B - T_A) = 2.4\text{ ms} = d_{\mathrm{trans}}(500) + d_{\mathrm{prop}}, \qquad \min_{1000\text{ B}}(T_B - T_A) = 2.8\text{ ms} = d_{\mathrm{trans}}(1000) + d_{\mathrm{prop}}.
+\]
+Since $d_{\mathrm{trans}}(S) = S/R$ is linear in size $S$ and $1000\text{ B} = 2 \times 500\text{ B}$:
+\[
+d_{\mathrm{trans}}(1000) - d_{\mathrm{trans}}(500) = 2.8 - 2.4 = 0.4\text{ ms} \implies d_{\mathrm{trans}}(500\text{ B}) = \mathbf{0.4\text{ ms}},\quad d_{\mathrm{trans}}(1000\text{ B}) = \mathbf{0.8\text{ ms}}.
+\]
+(Link rate $R = 4000\text{ bits}/0.4\text{ ms} = 10\text{ Mbps}$, and $d_{\mathrm{prop}} = 2.4 - 0.4 = \mathbf{2.0\text{ ms}}$.)
+\begin{enumerate}
+    \item \textbf{Average Queuing Delay (1000-byte packets):}
+    \[
+    \overline{d_{\mathrm{total}}} = \frac{11.0 + 10.0 + 2.8 + 3.0 + 5.5}{5} = \frac{32.3}{5} = 6.46\text{ ms} \implies \overline{d_{\mathrm{queue}}} = 6.46 - 2.80 = \mathbf{3.66\text{ ms}}.
+    \]
+    \item \textbf{600-Byte Packet Estimates:} $d_{\mathrm{trans}}(600\text{ B}) = \frac{600}{500} \times 0.4 = \mathbf{0.48\text{ ms}}$, and propagation delay (size-independent!) $d_{\mathrm{prop}} = \mathbf{2.0\text{ ms}}$.
+\end{enumerate}
+
+\subsection*{Question 3 [5 Marks, CO1]}
+\textbf{Statement:} \textit{Explain two IP Address Lookup Algorithms with example and diagram.}
+\textbf{Solution:} Present Unibit Binary Trie (with path compression) and Multi-Bit Stride Trie / DIR-24-8 exactly as detailed in Chapter~\ref{ch:ch01}, Section~\ref{sec:ch01_lpm} and Figure~\ref{fig:ch01_lpm}.
+
+\subsection*{Question 4 [4 Marks, CO2]}
+\textbf{Statement:} \textit{Explain the need for packet classification and methods for packet classification in detail.}
+\textbf{Solution:} Packet classification inspects multi-field 5-tuples (Src/Dst IP, Src/Dst Port, Protocol, DSCP) to enforce Firewalls/ACLs, QoS DiffServ marking, NAT, and SDN OpenFlow policies. Methods: (1) Linear Search ($O(N)$ rules); (2) Hierarchical 2D/Grid of Tries; (3) Bit-Vector / Recursive Flow Classification (RFC); (4) \textbf{Tuple Space Search (TSS)} grouping rules by bitmask into $O(T)$ exact hash lookups (used in OVS Megaflows, Chapter~\ref{ch:ch16}); (5) Hardware \textbf{TCAM} ($O(1)$ parallel match).
+
+\subsection*{Question 5 [5 Marks, CO3]}
+\textbf{Statement:} \textit{Make a table and state the difference between Traffic Policing and Traffic Shaping.}
+\textbf{Solution:} Reproduce the complete 5-row comparison table from Chapter~\ref{ch:ch09}, Section~\ref{sec:ch09_policing_shaping}.
+
+\subsection*{Question 6 [5 Marks, CO3]}
+\textbf{Statement:} \textit{Harry Bovik claims steady-state TCP throughput should be 75\% of bottleneck bandwidth ($50\% \to 100\%$ linear sawtooth). Is he right or wrong? Explain.}
+\textbf{Solution:} Complete analysis in Chapter~\ref{ch:ch10}, Section~\ref{sec:ch10_reno}: Bovik is \textbf{wrong} when router buffer $B \ge \mathrm{BDP}$ (where halving cwnd from $2\,\mathrm{BDP}$ to $1\,\mathrm{BDP}$ keeps the bottleneck link $100\%$ busy while the queue drains $\Rightarrow 100\%$ throughput!), and \textbf{right} only in the extreme zero-buffer limit ($B \approx 0$) where halving cwnd immediately halves link utilization from $100\%$ to $50\%$.
+
+% ==============================================================================
+\section{Official PYQ 3: Mid-Sem Examination September 2023 (25 Marks)}
+\label{sec:appD_23mid}
+% ==============================================================================
+
+\subsection*{Question 1 [5 Marks, CO1]}
+\textbf{Statement:} \textit{What are Prefix hijacking and Autonomous System (AS)-path manipulating attacks and their consequences on the Internet? Why cannot BGP provide security against these attacks?}
+\textbf{Model Solution:}
+\begin{itemize}
+    \item \textbf{Prefix Hijacking:} An unauthorized AS $M$ originates a victim AS $V$'s exact prefix $P/m$ (splitting traffic across the Internet by BGP hop count/local-pref) or a more-specific sub-prefix $P'/m'$ ($m'>m$, capturing nearly $100\%$ of global traffic via Longest Prefix Match, as in the 2008 Pakistan Telecom--YouTube incident).
+    \item \textbf{AS-Path Manipulation / Forgery:} An attacker modifies \texttt{AS\_PATH} (e.g., removing intermediate transit ASes and announcing forged direct path \texttt{[M, V]}), artificially shortening its hop count to beat genuine paths at Step 3 while evading naive origin-only checks.
+    \item \textbf{Consequences:} Global traffic blackholing (outage), covert Man-in-the-Middle traffic interception/surveillance, reputation/spam abuse under victim IP blocks, and downstream link exhaustion.
+    \item \textbf{Why BGP Cannot Prevent Them:} BGP-4 relies on implicit transitive trust over TCP; it carries neither cryptographic certificates linking prefixes to RIR delegations nor hop-by-hop digital signatures verifying \texttt{AS\_PATH} adjacency.
+\end{itemize}
+
+\subsection*{Question 2 [5 Marks, CO1]}
+\textbf{Statement:} \textit{Identify the challenges associated with RPKI and BGPsec when adopted for protecting BGP hijacking attacks.}
+\textbf{Model Solution:}
+\begin{itemize}
+    \item \textbf{RPKI Challenges:} (1) Validates origin ASN only---cannot stop Type-3 AS-Path forgery or RFC 7908 route leaks; (2) Overly broad \texttt{maxLength} or expired/stale ROAs risk accidentally dropping legitimate customer prefixes (self-blackholing); (3) Operational dependency on off-router Relying Party caches and RRDP/rsync availability.
+    \item \textbf{BGPsec Challenges:} (1) Severe control-plane CPU cost for signing and verifying ECDSA P-256 signatures across every \texttt{UPDATE} during churn storms; (2) Larger \texttt{BGPsec\_PATH} attributes and complex router key rollovers; (3) \textbf{Partial-Deployment Cliff:} if even one transit AS along a path lacks BGPsec, the entire path degrades to unauthenticated BGP-4.
+\end{itemize}
+
+\subsection*{Question 3 [5 Marks, CO2]}
+\textbf{Statement:} \textit{(a) Discuss the major reasons for longer inter-connection time among ASes despite openness and on-demand connectivity. (b) How can Internet Exchange Points help reduce the long interconnection times?}
+\textbf{Model Solution:}
+\begin{itemize}
+    \item \textbf{(a) Causes of Delay:} Physical metro fiber trenching and optical cross-connect provisioning across disparate carrier hotels; lengthy bilateral legal MSA negotiations and traffic-ratio clauses; $O(N^2)$ manual BGP session provisioning, prefix-filter maintenance, and MD5/TCP-AO coordination.
+    \item \textbf{(b) IXP Acceleration:} An IXP co-locates hundreds of ASes onto a shared carrier-neutral Layer-2 Ethernet switch with standardized multilateral peering rules and a centralized \textbf{Route Server} (e.g., BIRD). A new member orders one local cross-connect and establishes a single BGP session to the Route Server to exchange routes with $400+$ peers in minutes rather than months.
+\end{itemize}
+
+\subsection*{Question 4 [5 Marks, CO2]}
+\textbf{Statement:} \textit{Differentiate between DiffServ and IntServ Models for providing QoS on the Internet. Give a suitable traffic delivery scenario that best fits each of these models.}
+\textbf{Model Solution:}
+\begin{itemize}
+    \item \textbf{IntServ:} Per-flow end-to-end resource reservation via RSVP (\texttt{PATH}/\texttt{RESV}) and Call Admission Control; delivers strict deterministic bandwidth/delay guarantees (\texttt{Guaranteed Service}), but fails to scale in the Internet core due to $O(N_{\mathrm{flows}})$ per-router state. \textit{Best Fit:} Real-time interactive Telemedicine / Video Conferencing over a private enterprise WAN requiring strict SLA guarantees.
+    \item \textbf{DiffServ:} Coarse class-based QoS using a 6-bit DSCP header tag set at network edge policers/markers; core routers apply stateless Per-Hop Behaviors (\texttt{EF}, \texttt{AF1x--AF4x}, \texttt{BE}), scaling to millions of Internet flows. \textit{Best Fit:} Public Internet VoIP (\texttt{EF}), Adaptive Video Streaming (\texttt{AF3x}), and Web/Bulk traffic (\texttt{BE}).
+\end{itemize}
+
+\subsection*{Question 5 [5 Marks, CO2]}
+\textbf{Statement:} \textit{What is Path Validation on the Internet? Discuss the consequences of not validating network paths on the Internet.}
+\textbf{Model Solution:}
+\textbf{Path Validation} verifies cryptographically that routing announcements (control-plane path validation via \textbf{BGPsec}) and actual forwarded data packets (data-plane path validation via architectures such as \textbf{SCION / EPIC / ICING}) genuinely traversed the exact sequence of authorized ASes claimed in \texttt{AS\_PATH}. Without path validation: (1) attackers bypass origin-only RPKI ROV via Type-3 AS-Path shortening; (2) valley-violating route leaks pass undetected, overloading customer links; (3) adversaries perform silent geopolitical detouring/MitM traffic interception across untrusted jurisdictions without endpoint visibility; and (4) operators lack cryptographic forensics to prove SLA compliance or path integrity.
+
+% ==============================================================================
+\section{Official PYQ 4: End-Sem Examination December 2023 (50 Marks)}
+\label{sec:appD_23end}
+% ==============================================================================
+
+\subsection*{Question 1 [5 Marks, CO1]}
+\textbf{Statement:} \textit{How IP address delegation happens from IANA to Regional and National registries and to autonomous systems (ASes). (b) What are the problems (possible attacks) associated with this kind of delegation?}
+\textbf{Model Solution:}
+(a) Global unallocated IPv4/IPv6 pools and ASN blocks are managed by \textbf{IANA} (Internet Assigned Numbers Authority), which delegates large blocks (e.g., \texttt{/8} IPv4, \texttt{/12} IPv6) to five \textbf{RIRs} (ARIN, RIPE NCC, APNIC, LACNIC, AFRINIC). RIRs allocate blocks either directly to Local Internet Registries (LIRs/ISPs) or via \textbf{NIRs} (e.g., IRINN/NIXI in India), which sub-allocate CIDR prefixes to customer ASes and enterprises recorded in WHOIS/RDAP.
+(b) Because legacy BGP-4 operates without verifying RIR delegation databases cryptographically, this separation enables \textbf{Exact-Prefix Hijacking}, \textbf{Sub-Prefix Deaggregation Hijacking}, \textbf{Squatting on unannounced legacy IP space}, and \textbf{Stale IRR record exploitation} (resolved via RPKI ROAs).
+
+\subsection*{Question 2 [6 Marks, CO2, CO3]}
+\textbf{Statement:} \textit{Discuss two major types of attacks possible on BGP.}
+\textbf{Model Solution:}
+(1) \textbf{Sub-Prefix Origin Hijacking:} Attacker announces a more-specific prefix (\texttt{100.20.0.0/24} instead of victim's \texttt{/23}); Longest Prefix Match overrides all BGP policy attributes worldwide, capturing nearly $100\%$ of traffic (e.g., Pakistan Telecom--YouTube 2008). (2) \textbf{AS-Path Forgery \& Route Leaks:} Attacker either strips/forges hops (\texttt{[M, Victim]}) to appear topologically closer, or leaks provider/peer routes to another provider (RFC 7908 Type-1 leak), causing massive collateral transit congestion while bypassing RPKI origin validation.
+
+\subsection*{Question 3 [6 Marks, CO1]}
+\textbf{Statement:} \textit{How do you achieve end-to-end QoS on the Internet? Discuss.}
+\textbf{Model Solution:}
+End-to-end multi-domain QoS requires layering five mechanisms: (1) Edge classification, token-bucket policing/shaping, and DSCP marking; (2) DiffServ PHB enforcement (\texttt{EF} strict priority with policer cap, \texttt{AF} via WFQ/DRR schedulers) inside each AS; (3) Bilateral peering SLA mapping tables translating DSCP values consistently across IXPs/PNIs; (4) ECN/AQM signaling + congestion control (BBR/DCTCP) preventing bufferbloat; and (5) Explicit path pinning via Segment Routing (\texttt{SRv6}/\texttt{TI-LFA}) or centralized SD-WAN TE (Google B4 / Microsoft SWAN).
+
+\subsection*{Question 4 [6 Marks, CO2, CO3]}
+\textbf{Statement:} \textit{Briefly discuss SDN architecture and list any two traffic engineering scenarios that can be handled with SDN effectively compared to traditional networking architecture.}
+\textbf{Model Solution:}
+SDN decouples the control plane (logically centralized controller maintaining global topology NIB) from the data plane (programmable match-action switches) via Southbound (\texttt{OpenFlow}, \texttt{P4Runtime}) and Northbound (\texttt{REST}, \texttt{Intent}) APIs. \textbf{Two TE Scenarios:} (1) \textit{Congestion-Aware Multi-Path Load Balancing:} Steering Flow $B$ onto higher-IGP-cost idle path $S_1\to S_4\to S_3$ when shortest path $S_1\to S_2\to S_3$ saturates (impossible in static OSPF/ECMP); (2) \textit{Inter-DC WAN Packing (Google B4 / Microsoft SWAN):} Packing elastic/interactive flows via global Max-Min Fair MCF optimization to lift WAN utilization from $35\%$ to $95\%$ with zero transient congestion.
+
+\subsection*{Question 5 [6 Marks, CO4]}
+\textbf{Statement:} \textit{Differentiate Software Defined Networking (SDN) architecture and SDN with Programmable data planes (P4) architectures. What benefit does SDN with P4 provide compared to SDN?}
+\textbf{Model Solution:}
+Traditional OpenFlow SDN leaves switch parsing and table semantics fixed in vendor ASIC silicon (supporting only standard Ethernet/IPv4/IPv6/MPLS headers and requiring 3--5 year hardware refresh cycles for new protocols). \textbf{SDN + P4 (PISA/RMT)} replaces fixed decoders with a software-defined \textbf{Programmable Parser FSM}, generic \textbf{PHV}, chained \textbf{MAU} stages with \textbf{Stateful Register ALUs}, and a \textbf{Deparser}, controlled via schema-driven \textbf{P4Runtime}. \textbf{Key Benefits:} rapid deployment of custom protocols (INT, VXLAN, NDN, SRv6) in weeks rather than years; line-rate stateful processing (sketches, SYN-cookies, NetCache, SwitchML); and strict target portability (\texttt{BMv2}, \texttt{eBPF}, \texttt{Tofino}).
+
+\subsection*{Question 6 [16 Marks, CO2, CO3]}
+\textbf{Statement:} \textit{Write a short note on: (a) Information Centric Networking, (b) Named Data Networking, (c) Data Center Networking, (d) Software Defined Internet Exchange Points.}
+\textbf{Model Solution:}
+\begin{itemize}
+    \item \textbf{(a) ICN:} Shifts networking from host-centric IP locations (\textit{where}) to named immutable data objects (\textit{what}), embedding ubiquitous in-network caching, receiver-driven transport, native multicast, and data-level cryptographic authenticity independent of storage location.
+    \item \textbf{(b) NDN:} Concrete ICN architecture using hierarchical human-readable names, two packet types (\texttt{Interest} and signed \texttt{Data}), and three router tables: \textbf{CS} (cache), \textbf{PIT} (Interest aggregation \& reverse-path breadcrumbs), and \textbf{FIB} (name LPM + multi-path forwarding strategy).
+    \item \textbf{(c) DCN:} Replaces oversubscribed 3-tier trees with non-blocking $k$-ary Fat-Tree / Leaf-Spine Clos topologies ($k^3/4$ hosts, $5k^2/4$ switches, 1:1 bisection) or server-centric BCube/DCell, paired with Hedera elephant scheduling and DCTCP ECN against TCP Incast.
+    \item \textbf{(d) SDX:} Upgrades Layer-2 IXP switches to OpenFlow/P4 fabrics allowing members to execute L4/L7 application-specific peering, inline DDoS flow dropping, and isolated virtual-switch policies compiled conflict-free against BGP prefix ownership.
+\end{itemize}
+
+\subsection*{Question 7 [5 Marks, CO3]}
+\textbf{Statement:} \textit{Discuss Network Function Virtualization and its benefits when used in conjunction with Software Defined Networking for CAPEX and OPEX.}
+\textbf{Model Solution:}
+ETSI NFV decouples middleboxes (firewalls, NAT, IDS, 5G UPF) from proprietary appliances into software \textbf{VNFs/CNFs} running on commodity COTS \textbf{NFVI} servers orchestrated by \textbf{MANO} (NFVO, VNFM, VIM). Paired with \textbf{SDN} dynamic Service Function Chaining (\texttt{NSH}), operators slash \textbf{CAPEX} (replacing $10\times$-marked-up hardware boxes with pooled commodity servers sized via statistical multiplexing) and \textbf{OPEX} (automating zero-touch instantiation/scaling/healing, cutting manual CLI errors, truck rolls, power, and rack footprint).
+
+% ==============================================================================
+\section{Honors Practice Mock Exams (With Answer Keys)}
+\label{sec:appD_mocks}
+% ==============================================================================
+
+\subsection*{Honors Mid-Semester Mock Exam (30 Marks, 90 Minutes)}
+\begin{enumerate}
+    \item \textbf{[8M]} Explain how RPKI ROAs with overly permissive \texttt{MaxLength} remain vulnerable to forged-origin sub-prefix hijacks, and trace how ASPA prevents RFC 7908 Type-1 route leaks.
+    \item \textbf{[7M]} Derive the worst-case Network Calculus delay bound $D_{\max}$ and buffer requirement $B_{\max}$ for an aggregate of 3 token-bucket flows $(b=16\text{ KB}, r=2\text{ Mbps})$ sharing a rate-latency link $(R=10\text{ Mbps}, T=3\text{ ms})$.
+    \item \textbf{[8M]} Trace Open vSwitch Megaflow Tuple Space Search mask generation when Table 0 matches \texttt{eth\_dst} and Table 1 enforces a priority-200 drop rule on \texttt{tcp\_dst=23} above a priority-100 route \texttt{172.16.0.0/16 -> port 3}.
+    \item \textbf{[7M]} Prove why Reitblatt's Two-Phase Version-Tagged update eliminates forwarding loops and blackholes, and contrast its TCAM cost with SWAN's $T$-step scratch-capacity plan.
+\end{enumerate}
+\textbf{Detailed Model Solutions (Mid-Semester Mock):}
+\begin{enumerate}
+    \item \textbf{Q1 (RPKI + ASPA):} If ROA covers \texttt{100.20.0.0/22} with \texttt{maxLen=24} while only \texttt{/22} is announced, an attacker $M$ announces \texttt{/24} with forged \texttt{AS\_PATH = [M, Victim]}. Because origin matches \texttt{Victim} and $24 \le 24$, ROV marks it \texttt{Valid}! Tightening \texttt{maxLen=22} blocks it. For Type-1 leaks, ASPA checks every edge moving from origin toward receiver on customer imports: any step $A_i \to A_{i+1}$ absent from $A_i$'s authorized provider list flags a valley violation and drops the leak.
+    \item \textbf{Q2 (Network Calculus):} Three identical flows yield aggregate arrival curve $\alpha_{\mathrm{agg}}(t) = 3(16\text{ KB}) + 3(2\text{ Mbps})t = 48\text{ KB} + 6\text{ Mbps}\cdot t = 384\text{ kb} + 6000t$. With $R = 10{,}000\text{ kbps}, T = 0.003\text{ s}$:
+    \[
+    B_{\max} = 384 + 6000(0.003) = \mathbf{402\text{ kb}\ (50.25\text{ KB})}, \qquad D_{\max} = 3\text{ ms} + \frac{384}{10000} = \mathbf{41.4\text{ ms}}.
+    \]
+    \item \textbf{Q3 (OVS Megaflows):} An incoming TCP packet to \texttt{172.16.5.9:443} misses EMC and upcalls to \texttt{ovs-vswitchd}. Table 0 inspects \texttt{eth\_dst} (exact). Table 1 tests higher-priority Rule \texttt{tcp\_dst=23} (\texttt{proto=6, tcp\_dst != 23}) before matching \texttt{172.16.0.0/16}. Thus OVS installs one kernel Megaflow matching \texttt{(eth\_dst, eth\_type=0x0800, proto=6, ipv4\_dst=172.16.0.0/16, tcp\_dst=443)} while completely wildcarding \texttt{ipv4\_src} and \texttt{tcp\_src}.
+    \item \textbf{Q4 (Reitblatt vs.\ SWAN):} Reitblatt Phase 1 installs \texttt{v+1} rules across interior/egress switches, waits \texttt{BARRIER\_REPLY}, then Phase 2 flips ingress tagging (\texttt{v -> v+1}), preventing mixed $C_1/C_2$ loops at $2\times$ temporary TCAM cost. SWAN reserves $10\%$ scratch bandwidth per link and solves a linearized LP generating $T$ barriered steps where peak overlap never exceeds $100\%$ link capacity ($1\times$ TCAM, $10\%$ throughput headroom cost).
+\end{enumerate}
+
+\subsection*{Honors End-Semester Mock Exam (60 Marks, 180 Minutes)}
+\begin{enumerate}
+    \item \textbf{[12M]} Design a complete P4\textsubscript{16} parser and \texttt{MyIngress} block implementing a stateful SYN-Cookie DDoS shield paired with an IPv4 LPM forwarder.
+    \item \textbf{[12M]} For a $k=16$ Fat-Tree DCN, calculate total hosts, total switches, total switch-to-switch cables, and explain why Hedera outperforms 5-tuple ECMP under skewed MapReduce shuffle traffic.
+    \item \textbf{[12M]} Contrast Minesweeper (Z3 SMT control-plane verification) against Veriflow (incremental data-plane EC trie) and Count-Min Sketch ($w, d$ sizing for $\varepsilon=0.005, \delta=0.01$).
+    \item \textbf{[12M]} Explain how Netflix Open Connect, Consistent Hashing, and Pensieve Neural ABR jointly optimize video QoE while minimizing Tier-1 transit fees.
+    \item \textbf{[12M]} Compare DPDK Poll-Mode Drivers vs.\ eBPF/XDP for building a 100G 5G UPF, and explain how IEEE 802.1Qbv TAS + 802.1Qbu Preemption guarantee deterministic latency over Ethernet.
+\end{enumerate}
+\textbf{Detailed Model Solutions (End-Semester Mock):}
+\begin{enumerate}
+    \item \textbf{Q1 (P4 SYN-Proxy):} Parser extracts Ethernet $\to$ IPv4 $\to$ TCP. In \texttt{MyIngress}, if \texttt{tcp.flags == 0x02} (SYN), compute \texttt{hash(cookie, HashAlgorithm.crc32, secret, {srcIP, dstIP, srcPort, dstPort})}, swap \texttt{src/dst} MAC/IP/Port, set \texttt{tcp.flags = 0x12} (\texttt{SYN+ACK}), \texttt{tcp.seqNo = cookie}, \texttt{tcp.ackNo = old\_seq + 1}, and bounce back out \texttt{std.ingress\_port}. For \texttt{ACK} packets (\texttt{flags == 0x10}), verify \texttt{ackNo == cookie + 1} statelessly before executing \texttt{ipv4\_lpm.apply()}.
+    \item \textbf{Q2 ($k=16$ Fat-Tree):} Hosts $= 16^3/4 = \mathbf{1{,}024}$; Switches $= \frac{5}{4}(256) = \mathbf{320}$ ($64$ Core, $128$ Agg, $128$ Edge); Switch-to-switch cables $= 2 \times 16 \times 8^2 = \mathbf{2{,}048}$. Unlike flow-blind 5-tuple ECMP (which collides two $10\text{ Gbps}$ elephants onto one uplink), Hedera polls flow stats and schedules elephants across disjoint Spine cores via Global First-Fit.
+    \item \textbf{Q3 (Verification + CMS):} Minesweeper encodes BGP/OSPF/ACLs + failure booleans into Z3 SMT to check all $2^{|E|}$ failure scenarios symbolically; Veriflow slices real-time OpenFlow diffs into Equivalence Classes in $< 1\text{ ms}$. CMS sizing: $w = \lceil e/0.005 \rceil = \mathbf{544}$, $d = \lceil \ln(100) \rceil = \mathbf{5}$ rows ($5 \times 544 \times 4\text{ B} = 10.6\text{ KiB}$ SRAM).
+    \item \textbf{Q4 (CDN + ABR):} Open Connect embeds OCAs inside ISP metro networks (nightly off-peak fill $\to 95\%$ local hit rate, zero transit fees); Consistent Hashing limits cache misses to $1/N$ on server reboots; Pensieve A3C dynamically selects chunk bitrates maximizing $\sum q(R_n) - \mu\sum T_{\mathrm{rebuf}} - \sum|\Delta q|$ across cellular fluctuations.
+    \item \textbf{Q5 (UPF + TSN):} DPDK achieves $40+\text{ Mpps/core}$ via polled \texttt{rte\_mbuf} rings at $100\%$ CPU burn; XDP runs in-driver ahead of \texttt{sk\_buff} ($24+\text{ Mpps/core}$) with zero idle CPU and seamless \texttt{XDP\_PASS} to Linux control sockets. TSN 802.1Qbv schedules PTP-synced gate windows while 802.1Qbu pauses low-priority frames mid-flight, shrinking guard bands by $90\%$ for microsecond determinism.
+\end{enumerate}
+
+% ==============================================================================
+\section{CSL543 Oral Viva \& SDN/P4 Project Defense Question Bank (25 Questions)}
+\label{sec:appD_viva}
+% ==============================================================================
+
+Because $20\text{--}30$ marks of CSL543 are evaluated via the \textbf{SDN/P4 Design Project}, the following 25 rapid-fire defense questions prepare students for end-semester project vivas:
+\begin{enumerate}
+    \item \textbf{Why does \texttt{simple\_switch\_13.py} crash on Lab 3's 4-switch loop?} Broadcast ARP frames cycle indefinitely around $s_1-s_2-s_3-s_4-s_1$, flooding \texttt{Packet-In}.
+    \item \textbf{How did your Lab 5 controller break the ARP loop without deleting link $s_2$--$s_3$?} By intercepting ARP via priority-100 rule and answering as a stateless ARP Proxy from the controller.
+    \item \textbf{In OpenFlow 1.3, what happens if no priority-0 table-miss flow is installed?} Unknown packets are silently dropped instead of sent to the controller.
+    \item \textbf{Why must \texttt{eth\_type=0x0800} be included before matching \texttt{ipv4\_dst} in OpenFlow/OVS?} OXM prerequisites reject L3/L4 match fields unless the parent L2/L3 EtherType/Protocol is explicitly matched.
+    \item \textbf{What is the role of \texttt{OFPIT\_APPLY\_ACTIONS} vs.\ \texttt{OFPIT\_WRITE\_ACTIONS}?} Apply executes immediately; Write defers into the per-packet Action Set until pipeline exit.
+    \item \textbf{How do you verify in OVS that $h_1\to h_3$ traversed $s_4$ and not $s_2$?} Inspect packet/byte counters via \texttt{ovs-ofctl -O OpenFlow13 dump-flows s4} and \texttt{s2}.
+    \item \textbf{Why does BGP Step 7 (IGP cost) cause asymmetric Internet paths?} Both ASes pick their nearest exit (hot-potato) independently.
+    \item \textbf{Why can RPKI ROV not detect AS-Path forgery?} ROAs sign only \texttt{(prefix, maxLen, origin\_ASN)}, ignoring intermediate transit hops.
+    \item \textbf{What single P4\textsubscript{16} line marks a packet to be dropped?} \texttt{mark\_to\_drop(standard\_metadata);} inside Ingress or Egress.
+    \item \textbf{Why can't P4 Ingress compute exact queueing delay?} The packet has not entered the Traffic Manager buffer yet; queueing delay (\texttt{deq\_timedelta}) is only known in Egress.
+    \item \textbf{Why must \texttt{MyComputeChecksum} recompute the IPv4 header checksum?} Decrementing \texttt{ttl} or adding INT bytes mutates IPv4 header fields covered by the 16-bit one's-complement sum.
+    \item \textbf{What does \texttt{p4c --p4runtime-files} generate?} The \texttt{p4info.txt} Protobuf schema mapping human table/action names to numeric IDs.
+    \item \textbf{Why does OVS Megaflow synthesis inspect higher-priority non-matching rules?} To unmask discriminating bits ensuring future packets don't bypass higher-priority ACL drops.
+    \item \textbf{What causes tuple explosion in OVS Tuple Space Search?} Mixing many distinct CIDR mask lengths and port ranges across ACLs.
+    \item \textbf{How does Google B4 avoid loops during WAN TE updates?} Uses Paxos-replicated TE state, OpenFlow group weight swaps, and Quagga IS-IS loops prevention.
+    \item \textbf{Why did Microsoft SWAN reserve $10\%$ scratch link capacity?} Guarantees feasible congestion-free intermediate steps across asynchronous \texttt{FlowMod} writes.
+    \item \textbf{Why does TCP Incast occur even with low average link utilization?} Synchronized barrier replies overflow shallow ToR buffers within microseconds, triggering $200\text{ ms}$ RTOs.
+    \item \textbf{How does DCTCP avoid Incast?} Marks ECN early at shallow threshold $K$ and scales \texttt{cwnd} smoothly by $(1 - \alpha/2)$.
+    \item \textbf{Why does Count-Min Sketch never underestimate flow frequency?} Hash collisions only add non-negative counts; taking $\min$ across rows yields the tightest upper bound.
+    \item \textbf{Why does eBPF XDP outperform DPDK on CPU idle efficiency?} XDP stays interrupt/NAPI-driven (0\% CPU at idle) while DPDK PMDs spin cores at 100\% continuously.
+    \item \textbf{What check does the Linux eBPF Verifier enforce on packet pointer arithmetic?} Every dereference must prove \texttt{ptr + size <= data\_end} on all branches.
+    \item \textbf{How does NDN support native multicast without PIM/IGMP?} Multiple downstream Interests for the same name merge in the router's PIT, returning one Data copy fanned out to all requesting Faces.
+    \item \textbf{What prevents a NetCache write (\texttt{PUT}) from returning stale cached data?} Writes pass through the ToR switch, invalidating the P4 register \texttt{valid} bit inline.
+    \item \textbf{Why does SwitchML quantize FP32 gradients to INT32?} Programmable ASIC MAU ALUs lack IEEE-754 floating-point units.
+    \item \textbf{How does PTP Transparent Clock eliminate switch queue jitter error?} Adds the exact switch residence time into the PTP packet's \texttt{correctionField}.
+\end{enumerate}
+
+% ==============================================================================
+\section{Honors End-Semester Mock Exam 2 (60 Marks, Complete Solutions)}
+\label{sec:appD_mock2}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{[12M] BGP Decision Process \& Gao--Rexford:} An AS 700 border router receives prefix \texttt{198.51.100.0/22} from: (a) Customer AS 710 (\texttt{AS\_PATH=[710, 720, 730]}, \texttt{MED=80}); (b) Peer AS 800 (\texttt{AS\_PATH=[800, 730]}, \texttt{MED=10}); (c) Provider AS 900 (\texttt{AS\_PATH=[900, 730]}, \texttt{MED=5}). Apply Gao--Rexford + 11-step BGP ladder to select the active route, and prove why AS 700 must NOT re-advertise Path (b) to Provider AS 900.
+    \item \textbf{[12M] Network Calculus \& DRR:} A video flow $(b=32\text{ KB}, r=4\text{ Mbps})$ traverses two tandem routers with rate-latency service curves $(R_1=20\text{ Mbps}, T_1=2\text{ ms})$ and $(R_2=12\text{ Mbps}, T_2=3\text{ ms})$. Compute tight $D_{\max}$ vs.\ naive sum, and explain how DRR achieves $O(1)$ weighted fairness.
+    \item \textbf{[12M] SDN Consistent Updates \& Google B4:} Construct an example where naive switch rule ordering creates a transient forwarding loop, show how Reitblatt Two-Phase updates prevent it, and contrast B4 Max-Min Fair TE with SWAN $T$-step updates.
+    \item \textbf{[12M] P4\textsubscript{16} + eBPF/XDP:} Contrast PISA MAU register constraints against Linux kernel eBPF/XDP maps for deploying a $100\text{ Mpps}$ Heavy-Hitter DDoS filter.
+    \item \textbf{[12M] DCN \& NetAI:} Size a $k=32$ Fat-Tree DCN, diagnose TCP Incast vs.\ RoCEv2 PFC Deadlock, and explain how Pensieve A3C + Metis tree distillation bring safe RL control to production streaming.
+\end{enumerate}
+
+\textbf{Complete Worked Solutions (Mock Exam 2):}
+\begin{enumerate}
+    \item Under Gao--Rexford import policy, AS 700 sets $\mathrm{LP}(\text{Cust}=710)=200 > \mathrm{LP}(\text{Peer}=800)=150 > \mathrm{LP}(\text{Prov}=900)=100$. At Step 1 (\texttt{LOCAL\_PREF}), \textbf{Path (a) wins immediately} despite having the longest \texttt{AS\_PATH} (3 hops vs.\ 2) and highest MED! AS 700 must not export Peer Path (b) to Provider AS 900 because doing so violates valley-freeness ($\text{p2p} \to \text{c2p}$), tricking AS 900 into transiting peer traffic for free across AS 700's links.
+    \item Tight tandem convolution: $R_{\min} = \min(20, 12) = 12\text{ Mbps}$, $T_{\mathrm{sum}} = 2+3=5\text{ ms}$, $b = 256\text{ kb} \implies D_{\max} = 5 + \frac{256}{12{,}000} = \mathbf{26.33\text{ ms}}$. Naive Hop 1 delay $= 2 + 256/20000 = 14.8\text{ ms}$ with output burst $b_1 = 256 + 4000(0.002) = 264\text{ kb}$; Hop 2 delay $= 3 + 264/12000 = 25\text{ ms} \implies \text{naive sum} = \mathbf{39.8\text{ ms}}$ ($51\%$ too conservative). DRR maintains per-queue deficit counters incremented by quantum $Q_i \propto w_i$ in $O(1)$ per packet without WFQ's $O(\log N)$ virtual-time heap.
+    \item $C_1: S_1\to S_2\to S_3$, $C_2: S_2\to S_1\to S_3$; if $S_2$ updates before $S_1$, $S_1 \leftrightarrow S_2$ loops. Reitblatt installs \texttt{v+1} on $S_2, S_3$, awaits \texttt{BARRIER\_REPLY}, then flips $S_1$ ingress tag \texttt{v -> v+1}. B4 optimizes steady-state weighted Max-Min Fair tunnel splits via Paxos; SWAN adds $10\%$ scratch headroom to keep every intermediate transition congestion-free.
+    \item PISA MAUs run deterministic 1-pkt/ns pipelines with fixed SRAM register arrays per pipe and integer-only ALUs (no loops), whereas eBPF/XDP runs statically verified JIT x86 code ahead of \texttt{sk\_buff} with arbitrary kernel hash/percpu maps (\texttt{24--40 Mpps/core}) and seamless \texttt{XDP\_PASS} fallback to Linux sockets.
+    \item $k=32$ Fat-Tree: $32^3/4 = \mathbf{8{,}192}$ hosts, $\frac{5}{4}(1024) = \mathbf{1{,}280}$ switches ($256$ Core, $512$ Agg, $512$ Edge). Incast overflows shallow ToR buffers during synchronized worker replies; PFC deadlocks freeze fabrics in cyclic \texttt{PAUSE} loops. Pensieve optimizes QoE via A3C while Metis distills the neural policy into a verifiable, nanosecond-fast bounded Decision Tree.
+\end{enumerate}
+\clearpage

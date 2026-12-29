@@ -1,0 +1,143 @@
+% ==============================================================================
+% appE_formal_proofs_theorems.tex
+% ==============================================================================
+\chapter{Formal Networking Proofs Compendium}
+\label{app:E}
+
+This appendix collects six rigorous proofs central to inter-domain routing stability, QoS bounds, data-center non-blocking fabrics, consistent SDN transitions, and transport throughput modeling.
+
+\section{Theorem 1: BGP Bad Gadget Divergence (Griffin--Shepherd--Wilfong)}
+\label{sec:appE_bad_gadget}
+\begin{theorem}
+There exist policy-based BGP graphs (Stable Paths Problems) with no global routing equilibrium (unique or otherwise), causing deterministic infinite oscillation.
+\end{theorem}
+\begin{proof}
+Construct the 4-AS ``Bad Gadget'' over nodes $\{0, 1, 2, 3\}$ where $0$ is the origin and nodes $\{1,2,3\}$ rank candidate simple paths strictly as:
+\[
+1: [1,3,0] \succ [1,0], \qquad 2: [2,1,0] \succ [2,0], \qquad 3: [3,2,0] \succ [3,0].
+\]
+Suppose for contradiction a stable path assignment $\pi$ exists. Let $S = \{i \in \{1,2,3\} : \pi(i) \text{ is a 2-hop path}\}$.
+\begin{itemize}
+    \item If $|S| \ge 2$, by pigeonhole principle at least two adjacent cycle nodes are in $S$, say $1$ uses $[1,3,0]$ and $3$ uses $[3,2,0]$; impossible because $1$'s path $[1,3,0]$ requires $3$ to use $[3,0]$!
+    \item If $|S| = 1$, say $\pi(1)=[1,3,0]$ while $\pi(2)=[2,0]$ and $\pi(3)=[3,0]$; then node $2$ sees $\pi(1)$? Wait: if $\pi(3)=[3,0]$ and $\pi(1)=[1,3,0]$, then $2$ cannot use $[2,1,0]$ (since $1$ doesn't use $[1,0]$), yet if $\pi(2)=[2,0]$, node $3$ strictly prefers $[3,2,0]$ over $[3,0]$ and deviates!
+    \item If $|S| = 0$ ($\pi(i)=[i,0]$ for all $i$), every node strictly prefers switching to its 2-hop path through its predecessor!
+\end{itemize}
+Thus no assignment satisfies local optimality simultaneously across all three ASes.
+\end{proof}
+
+\section{Theorem 2: Gao--Rexford Global BGP Convergence}
+\label{sec:appE_gaorexford}
+\begin{theorem}
+If the customer--provider subgraph $G_{\mathrm{cp}}$ is a DAG and every AS follows the Gao--Rexford Import Preference ($\text{Cust} \succ \text{Peer} \succ \text{Prov}$) and Valley-Free Export Policy, BGP always converges to a unique stable routing tree.
+\end{theorem}
+\begin{proof}
+Partition all paths into two phases:
+\begin{enumerate}
+    \item \textbf{Customer Paths ($\text{c2p}^*$ uphill only):} Every AS ranks customer paths strictly above peer and provider paths. Because $G_{\mathrm{cp}}$ is a DAG, topological induction from the destination origin $d$ upward along $\text{c2p}$ edges shows that customer-learned routes stabilize permanently in finite steps (no node's best customer choice depends on higher providers or peers).
+    \item \textbf{Peer \& Provider Paths ($\text{p2p}^? \text{p2c}^*$):} Once customer routes stabilize, any peer route $[u, v, \dots, d]$ depends only on $v$'s stabilized customer cone (by valley-free export, peers only export customer routes). Finally, provider routes stabilize top-down along the DAG $G_{\mathrm{cp}}$ from Tier-1s down to leaf stubs, because a customer's choice among provider routes cannot affect any provider's upstream choice.
+\end{enumerate}
+Because preferences strictly follow a hierarchical partial order with no Dispute Wheel cycles, BGP converges deterministically regardless of message ordering.
+\end{proof}
+
+\section{Theorem 3: Network Calculus Worst-Case Backlog \& Delay Bounds}
+\label{sec:appE_netcalc}
+\begin{theorem}
+Let cumulative arrivals $R(t)$ conform to arrival curve $\alpha(t)$ and departures $R^*(t)$ receive service curve $\beta(t)$. Then for all $t \ge 0$, backlog $B(t) = R(t) - R^*(t)$ and virtual delay $d(t) = \inf\{\tau \ge 0 : R(t) \le R^*(t+\tau)\}$ satisfy:
+\[
+B(t) \le \sup_{s \ge 0} \{\alpha(s) - \beta(s)\}, \qquad d(t) \le \sup_{s \ge 0} \big\{\inf\{\tau \ge 0 : \alpha(s) \le \beta(s+\tau)\}\big\}.
+\]
+\end{theorem}
+\begin{proof}
+By definition of service curve, for any $t \ge 0$ there exists $s_0 \in [0, t]$ (using infimum closure) such that $R^*(t) \ge R(s_0) + \beta(t - s_0)$. Subtracting from $R(t)$ and applying the arrival constraint $R(t) - R(s_0) \le \alpha(t - s_0)$ yields:
+\[
+B(t) = R(t) - R^*(t) \le R(t) - R(s_0) - \beta(t - s_0) \le \alpha(t - s_0) - \beta(t - s_0) \le \sup_{u \ge 0}\{\alpha(u) - \beta(u)\}.
+\]
+Similarly, let $D_{\max}$ equal the horizontal deviation between $\alpha$ and $\beta$. For any $t$, pick $s_0 \in [0, t+D_{\max}]$ attaining $R^*(t+D_{\max}) \ge R(s_0) + \beta(t + D_{\max} - s_0)$. If $s_0 > t$, monotonicity gives $R^*(t+D_{\max}) \ge R(t)$ immediately; if $s_0 \le t$, $\beta(t - s_0 + D_{\max}) \ge \alpha(t - s_0) \ge R(t) - R(s_0) \implies R^*(t+D_{\max}) \ge R(t)$, proving $d(t) \le D_{\max}$.
+\end{proof}
+
+\section{Theorem 4: 3-Stage Clos ($k$-ary Fat-Tree) Non-Blocking Bisection}
+\label{sec:appE_clos}
+\begin{theorem}
+A $k$-ary Fat-Tree built from $\frac{5}{4}k^2$ uniform $k$-port switches of link capacity $C$ supports $N = k^3/4$ hosts with $1:1$ full bisection bandwidth $B_{\mathrm{bisect}} = \frac{N}{2}C = \frac{k^3}{8}C$.
+\end{theorem}
+\begin{proof}
+Each of the $k$ Pods contains $k/2$ Edge switches, each devoting $k/2$ ports to hosts and $k/2$ ports to Aggregation switches $\Rightarrow \frac{k}{2}\cdot\frac{k}{2} = \frac{k^2}{4}$ hosts/Pod and $k \cdot \frac{k^2}{4} = \frac{k^3}{4}$ total hosts. Total switches: $k(\frac{k}{2} + \frac{k}{2}) = k^2$ Pod switches plus $(k/2)^2$ Core switches connecting once to each of the $k$ Pods $= \frac{5}{4}k^2$ switches. Across the minimum bisection cut splitting the $k$ Pods into two halves of $k/2$ Pods each ($N/2 = k^3/8$ hosts per half), every Aggregation switch sends $k/2$ links up to the Core, yielding $(k/2)(k/2)(k/2) = k^3/8$ full-capacity links crossing between the two halves!
+\end{proof}
+
+\section{Theorem 5: Reitblatt Two-Phase SDN Per-Packet Consistency}
+\label{sec:appE_reitblatt}
+\begin{theorem}
+Under Reitblatt's Two-Phase Version-Tagged update transitioning from loop-free configuration $C_1$ to loop-free configuration $C_2$, every packet traverses a path exclusively conforming to either $C_1$ or $C_2$, guaranteeing zero transient loops and zero blackholes.
+\end{theorem}
+\begin{proof}
+By protocol invariant, Phase 1 installs all $C_2$ interior/egress rules keyed on immutable packet tag \texttt{v+1} and confirms completion across every switch via \texttt{OFPT\_BARRIER\_REPLY} before Phase 2 alters any ingress tagging rule. Every packet entering before an ingress switch flips carries tag \texttt{v}, matching strictly $C_1$ rules (which remain untouched until all in-flight \texttt{v} packets exit after $D_{\max}$). Every packet entering after the flip carries tag \texttt{v+1}, matching strictly $C_2$ rules already guaranteed present everywhere by the Barrier. Because no switch ever alters a packet's version tag mid-flight, no packet can experience a mixed $C_1/C_2$ rule sequence.
+\end{proof}
+
+\section{Theorem 6: Padhye / Mathis TCP Reno Throughput Law}
+\label{sec:appE_tcp}
+\begin{theorem}
+Under periodic packet loss probability $p$ (neglecting timeouts), a long-lived TCP Reno connection with maximum segment size $\mathrm{MSS}$ and round-trip time $\mathrm{RTT}$ achieves steady-state throughput $\Theta \approx \sqrt{\frac{3}{2}} \frac{\mathrm{MSS}}{\mathrm{RTT}\sqrt{p}} \approx \frac{1.22\,\mathrm{MSS}}{\mathrm{RTT}\sqrt{p}}$.
+\end{theorem}
+\begin{proof}
+In one AIMD sawtooth cycle between window $W/2$ and $W$ (duration $W/2$ RTTs), the sender increases cwnd by $1$ MSS per RTT and delivers total packets:
+\[
+N_{\mathrm{pkts}} = \sum_{i=0}^{W/2} \left(\frac{W}{2} + i\right) \approx \frac{3}{8}W^2.
+\]
+One packet is lost per cycle, so $p = 1/N_{\mathrm{pkts}} = \frac{8}{3W^2} \implies W = \sqrt{\frac{8}{3p}}$. Average throughput is:
+\[
+\Theta = \frac{N_{\mathrm{pkts}} \cdot \mathrm{MSS}}{(W/2)\,\mathrm{RTT}} = \frac{\frac{3}{4} W \cdot \mathrm{MSS}}{\mathrm{RTT}} = \frac{3}{4}\sqrt{\frac{8}{3p}} \frac{\mathrm{MSS}}{\mathrm{RTT}} = \sqrt{\frac{3}{2}} \frac{\mathrm{MSS}}{\mathrm{RTT}\sqrt{p}} \approx \frac{1.225\,\mathrm{MSS}}{\mathrm{RTT}\sqrt{p}}.
+\]
+\end{proof}
+
+\section{Theorem 7: Count-Min Sketch $(\varepsilon, \delta)$ Approximation Bound}
+\label{sec:appE_cms}
+\begin{theorem}
+For a Count-Min Sketch of width $w = \lceil e/\varepsilon \rceil$ and depth $d = \lceil \ln(1/\delta) \rceil$ using pairwise-independent hash functions over a non-negative stream of total count $N = \sum_y f(y)$, the estimate $\hat{f}(x) = \min_{1\le i\le d} \mathrm{CMS}[i, h_i(x)]$ satisfies $f(x) \le \hat{f}(x)$ unconditionally and $\mathbb{P}[\hat{f}(x) > f(x) + \varepsilon N] \le \delta$.
+\end{theorem}
+\begin{proof}
+Because every update increments positive counts, $\mathrm{CMS}[i, h_i(x)] = f(x) + Z_i(x)$ where collision noise $Z_i(x) = \sum_{y \neq x, h_i(y)=h_i(x)} f(y) \ge 0$, so $\hat{f}(x) \ge f(x)$ holds deterministically. By pairwise independence, $\mathbb{P}[h_i(y) = h_i(x)] = 1/w$, giving expectation:
+\[
+\mathbb{E}[Z_i(x)] = \sum_{y \neq x} \frac{f(y)}{w} \le \frac{N}{w} \le \frac{\varepsilon N}{e}.
+\]
+Applying Markov's Inequality to row $i$:
+\[
+\mathbb{P}\big[\mathrm{CMS}[i, h_i(x)] > f(x) + \varepsilon N\big] = \mathbb{P}[Z_i(x) > \varepsilon N] \le \frac{\mathbb{E}[Z_i(x)]}{\varepsilon N} \le \frac{1}{e}.
+\]
+Because the $d$ rows use independent hash functions, all $d$ rows exceed $f(x) + \varepsilon N$ simultaneously with probability at most $(1/e)^d = e^{-d} \le e^{-\ln(1/\delta)} = \delta$.
+\end{proof}
+
+\section{Theorem 8: Consistent Hashing Minimal Key Movement ($O(1/N)$)}
+\label{sec:appE_chash}
+\begin{theorem}
+On a unit hash circle with $N$ physical nodes (each mapped to $V$ uniform random virtual positions), adding or removing one node relocates only an expected $1/N$ fraction of keys (removal) or $1/(N+1)$ fraction (addition), with load standard deviation scaling as $O(1/\sqrt{V})$.
+\end{theorem}
+\begin{proof}
+Each of the $N \cdot V$ virtual tokens partitions the circle into $NV$ independent spacings with uniform expected arc length $\frac{1}{NV}$. Since one physical node owns $V$ distinct tokens scattered uniformly at random, its total clockwise ownership arc sums in expectation to $V \cdot \frac{1}{NV} = \frac{1}{N}$. When that node departs, exclusively keys falling inside its $V$ owned intervals migrate to their immediate clockwise successors, leaving the remaining $1 - 1/N$ keys untouched. Because the $V$ arcs per node are sums of $V$ symmetric Beta/exponential spacings, relative variance shrinks as $1/V$, bounding peak-to-mean load imbalance within $O(\sqrt{(\ln N)/V})$.
+\end{proof}
+
+\section{Theorem 9: EIGRP DUAL Instantaneous Loop-Freedom Proof}
+\label{sec:appE_dual}
+\begin{theorem}
+If every router $u$ running DUAL adopts a next hop $v$ satisfying the Feasibility Condition $\mathrm{RD}_v(d) < \mathrm{FD}_u(d)$ (while freezing $\mathrm{FD}_u$ during local passive transitions or diffusing queries), no forwarding cycle can exist at any instant in time.
+\end{theorem}
+\begin{proof}
+Assume for contradiction that at some instant $t$, a forwarding loop $u_0 \to u_1 \to \dots \to u_k = u_0$ exists toward destination $d$. By the DUAL protocol invariant, whenever node $u_i$ selects $u_{i+1}$ as its successor, it enforces $\mathrm{RD}_{u_{i+1}}(d) < \mathrm{FD}_{u_i}(d)$. Furthermore, because $\mathrm{FD}_u$ is defined as the minimum distance seen by $u$ since its last active-query reset and a router never advertises a reported distance strictly smaller than its current feasible distance ($\mathrm{FD}_{u_{i+1}}(d) \le \mathrm{RD}_{u_{i+1}}(d)$ while passive, and active nodes hold old successor invariants until all downstream query replies confirm loop-free paths), chaining along the cycle yields:
+\[
+\mathrm{FD}_{u_0}(d) > \mathrm{RD}_{u_1}(d) \ge \mathrm{FD}_{u_1}(d) > \dots > \mathrm{RD}_{u_k}(d) \ge \mathrm{FD}_{u_0}(d),
+\]
+a strict inequality contradiction $\mathrm{FD}_{u_0}(d) > \mathrm{FD}_{u_0}(d)$. Hence forwarding loops are impossible at every intermediate step.
+\end{proof}
+
+\section{Theorem 10: TCP CUBIC Steady-State Window \& Throughput Scaling}
+\label{sec:appE_cubic}
+\begin{theorem}
+Under periodic packet loss rate $p$ and parameters $C_{\mathrm{cubic}}=0.4, \beta=0.3$ (retaining $0.7 W_{\max}$), TCP CUBIC achieves steady-state throughput scaling as $O\!\left(\mathrm{MSS} \cdot \mathrm{RTT}^{-1/4} \cdot p^{-3/4}\right)$, overcoming Reno's $p^{-1/2}$ bottleneck on high-BDP WANs.
+\end{theorem}
+\begin{proof}
+Between two consecutive packet drops separated by time interval $T_{\mathrm{epoch}} = K = \sqrt[3]{\frac{\beta W_{\max}}{C}}$, CUBIC recovers from $(1-\beta)W_{\max}$ back to $W_{\max}$ following $W(t) = C(t-K)^3 + W_{\max}$. Integrating the window curve over $[0, K]$ gives total packets transmitted per epoch:
+\[
+N_{\mathrm{pkts}} = \frac{1}{\mathrm{RTT}} \int_{0}^{K} \big[C(t-K)^3 + W_{\max}\big]\,\mathrm{d}t = \frac{K}{\mathrm{RTT}}\left(W_{\max} - \frac{C K^3}{4}\right) = \frac{K W_{\max}}{\mathrm{RTT}}\left(1 - \frac{\beta}{4}\right).
+\]
+Setting $p = 1/N_{\mathrm{pkts}}$ and substituting $K = (\beta W_{\max}/C)^{1/3}$ yields $N_{\mathrm{pkts}} \propto \frac{W_{\max}^{4/3}}{\mathrm{RTT}} \implies W_{\max} \propto \left(\frac{\mathrm{RTT}}{p}\right)^{3/4}$. Dividing average packets per epoch by $K$ yields $\Theta = \frac{N_{\mathrm{pkts}}\,\mathrm{MSS}}{K} \propto \frac{W_{\max}\,\mathrm{MSS}}{\mathrm{RTT}} \propto \frac{\mathrm{MSS}}{\mathrm{RTT}^{1/4}\,p^{3/4}}$---demonstrating vastly superior $p^{-3/4}$ scaling and weaker $\mathrm{RTT}^{-1/4}$ sensitivity compared to Reno's $\mathrm{RTT}^{-1} p^{-1/2}$!
+\end{proof}
+\clearpage

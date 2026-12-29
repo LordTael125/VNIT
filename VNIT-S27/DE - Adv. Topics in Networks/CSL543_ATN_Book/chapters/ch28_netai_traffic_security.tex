@@ -1,0 +1,152 @@
+% ==============================================================================
+% ch28_netai_traffic_security.tex
+% ==============================================================================
+\chapter[NetAI I: Traffic, Security \& Telemetry]{Machine Learning for Networks (NetAI I): Traffic, Security \& Telemetry}
+\label{ch:ch28}
+
+\begin{objbox}{CO3, CO4 --- Encrypted Traffic Classification, Anomaly Autoencoders \& RouteNet GNNs}
+\begin{itemize}
+    \item Classify TLS 1.3 and QUIC encrypted flows without payload DPI using \textbf{FlowPic} and Packet-Sequence Transformers.
+    \item Design unsupervised \textbf{Autoencoders} (Kitsune) and LSTM predictors for zero-day DDoS and BGP hijack detection.
+    \item Formulate \textbf{Graph Neural Networks (RouteNet)} to predict per-flow delay, jitter, and loss across unseen topologies.
+    \item Deploy quantized Random Forests and Decision Trees directly inside P4 ASICs (\textbf{Planter / IIsy}) at line rate.
+\end{itemize}
+\end{objbox}
+
+\section{Encrypted Traffic Classification Without DPI}
+\label{sec:ch28_flowpic}
+
+With $> 95\%$ of web traffic encrypted via TLS 1.3, DoH, and QUIC (which encrypts even packet headers), classical port-based rules and regex Deep Packet Inspection (DPI) fail completely. Yet encrypted flows still leak distinctive \textbf{side-channel spatiotemporal fingerprints} via packet sizes, inter-arrival times (IATs), and burst directions!
+
+\begin{itemize}
+    \item \textbf{FlowPic (Shapira \& Shavitt, INFOCOM 2019):} Transforms a flow's packet sequence into a 2D image histogram where the $x$-axis is normalized arrival time ($0\text{--}60\text{ s}$) and the $y$-axis is packet length ($0\text{--}1500\text{ B}$), feeding standard 2D CNNs to distinguish VoIP, video streaming, file transfer, and Tor browsing at $> 98\%$ accuracy.
+    \item \textbf{Packet-Sequence Transformers (ET-BERT / YaTC):} Tokenize raw burst lengths, directions ($\pm 1$), and IATs across the first $10$--$30$ packets with self-attention, enabling early application identification on handshake bursts alone before bulk data completes.
+\end{itemize}
+
+\section{Unsupervised Anomaly Detection: Kitsune \& BGP Autoencoders}
+\label{sec:ch28_anomaly}
+
+Supervised DDoS classifiers miss zero-day botnet signatures. Unsupervised \textbf{Autoencoders} learn a compressed $k$-dimensional latent manifold $\mathbf{z} = f_{\mathrm{enc}}(\mathbf{x})$ of \textit{benign} baseline traffic and reconstruct $\hat{\mathbf{x}} = f_{\mathrm{dec}}(\mathbf{z})$:
+\[
+\mathcal{L}_{\mathrm{recon}}(\mathbf{x}) = \|\mathbf{x} - \hat{\mathbf{x}}\|_2^2.
+\]
+\begin{itemize}
+    \item \textbf{Kitsune (Mirsky et al., NDSS 2018):} Extracts lightweight damped-window traffic statistics (packet count, mean, variance, 2D covariance across host/socket keys) and feeds them into an ensemble of tiny online autoencoders (\texttt{KitNET}) capable of flagging Mirai SYN floods and ARP poisoning on Raspberry-Pi-class IoT gateways.
+    \item \textbf{BGP Anomaly Autoencoders:} Encode per-minute RouteViews features (number of \texttt{UPDATE}s, \texttt{WITHDRAW}s, average \texttt{AS\_PATH} length, new origin-AS pairs, duplicate announcements) to isolate subtle BGP route leaks and sub-prefix hijacks seconds after onset.
+\end{itemize}
+
+\section{Graph Neural Networks for Network Performance: RouteNet}
+\label{ch:ch28_routenet}
+
+Discrete-event simulators (ns-3, OMNeT++) take hours to simulate $1\text{ second}$ of $100\text{ Gbps}$ traffic, while analytical queueing models ($M/M/1$) collapse under bursty non-Poisson traffic and arbitrary routing matrices. \textbf{RouteNet (Rusek et al., IEEE JSAC 2020)} uses \textbf{Message-Passing Graph Neural Networks (GNNs)} to predict per-flow mean delay, jitter, and packet loss in \textbf{milliseconds} across \textit{unseen} network topologies!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkblue, minimum width=3.1cm] (inp) {\textbf{Input Graph}\\Topology $G(V,E)$ + Routing\\+ Traffic Matrix + Scheduling};
+    \node[blkpurple, right=1.0cm of inp, minimum width=3.6cm] (mp) {\textbf{Bipartite Message Passing}\\Path Hidden States $\mathbf{h}_p$\\$\longleftrightarrow$ Link/Queue States $\mathbf{h}_l$};
+    \node[blkgreen, right=1.0cm of mp, minimum width=3.1cm] (out) {\textbf{Readout MLP}\\Predict Per-Path Delay $\hat{d}_p$,\\Jitter $\hat{j}_p$, Loss $\hat{\ell}_p$};
+
+    \draw[arr] (inp) -- (mp);
+    \draw[arr] (mp) -- (out);
+    \draw[arr, dashed, color=netAmber] (mp.north) to[out=60, in=120, looseness=3.5] node[above, font=\scriptsize] {$T$ Recurrent Iterations} (mp.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{RouteNet Message-Passing Architecture Coupling Path Embeddings and Link Queue States.}
+\label{fig:ch28_routenet}
+\end{figure}
+
+Crucially, RouteNet constructs a \textbf{bipartite graph} linking paths $p$ and links/queues $l$ ($l \in p$). Paths aggregate hidden states of traversed links via a GRU/RNN (preserving sequence order!), while links aggregate states of all traversing paths, allowing zero-shot generalization to topologies with different node counts and routing policies!
+
+\section{In-Switch Line-Rate ML Inference in P4}
+\label{sec:ch28_p4ml}
+
+Running a PyTorch GPU inference server per packet is far too slow for $100\text{ Mpps}$ forwarding. Frameworks like \textbf{IIsy} and \textbf{Planter} map trained \textbf{Decision Trees, Random Forests, and Support Vector Machines} directly into P4 match-action tables:
+\begin{itemize}
+    \item Each feature $f_i$ (e.g., packet length, IAT, TCP flags) is quantized via a range/prefix match table into a 1-hot bit-vector encoding which leaf intervals $f_i$ satisfies.
+    \item A final P4 table performs an exact/ternary match over the concatenated feature bit-codes to output the class verdict (\texttt{Benign} vs.\ \texttt{DDoS}) at \textbf{$100\%$ switch ASIC line rate}!
+\end{itemize}
+
+\begin{tracebox}{Worked Decision-Tree-to-P4 Match-Action Mapping}
+Suppose a 2-feature tree classifies a flow as \texttt{Malicious} if $(\text{pkt\_len} \le 80 \text{ AND } \text{IAT} \le 100\,\mu\text{s})$.
+\begin{enumerate}
+    \item \textbf{P4 Stage 0 (Feature Encoding):} Table \texttt{T\_len} uses \texttt{range} match on \texttt{hdr.ipv4.totalLen}: $[0..80] \to \texttt{code\_len = 0b01}$, $[81..1500] \to \texttt{0b10}$. Table \texttt{T\_iat} similarly sets \texttt{code\_iat = 0b01} for $[0..100]$.
+    \item \textbf{P4 Stage 1 (Tree Verdict):} Table \texttt{T\_tree} matches \texttt{(code\_len = 0b01, code\_iat = 0b01)} $\to$ action \texttt{drop\_or\_flag()} in 2 nanoseconds!
+\end{enumerate}
+\end{tracebox}
+
+\section{RouteNet Message-Passing Equations \& Feature Engineering}
+\label{sec:ch28_routenet_eq}
+
+In \textbf{RouteNet}, every path $p$ and link $l$ maintains $d$-dimensional hidden vectors $\mathbf{h}_p^{(t)}$ and $\mathbf{h}_l^{(t)}$ updated across $T$ recurrent message-passing iterations:
+\begin{align}
+\mathbf{h}_p^{(t+1)} &= \mathrm{GRU}_{\mathrm{path}}\!\left(\mathbf{h}_p^{(t)},\; \mathrm{SeqUpdate}\big(\{\mathbf{h}_l^{(t)} : l \in p\}\big)\right), \\
+\mathbf{m}_l^{(t+1)} &= \sum_{p : l \in p} \mathbf{h}_p^{(t+1)}, \qquad \mathbf{h}_l^{(t+1)} = \mathrm{GRU}_{\mathrm{link}}\!\left(\mathbf{h}_l^{(t)},\; \mathbf{m}_l^{(t+1)}\right).
+\end{align}
+Notice how summing path embeddings at each link models shared queue contention symmetrically, while the ordered sequential GRU along paths captures upstream-to-downstream traffic shaping! After $T=4$ iterations, an MLP readout predicts per-path mean delay $\hat{d}_p$, jitter $\hat{j}_p$, and loss $\hat{\ell}_p$ with $< 3\%$ error even on topologies $5\times$ larger than the training graphs.
+
+\begin{netbox}{Seminal Paper Spotlight: RouteNet (IEEE JSAC 2020) \& IIsy In-Switch ML}
+RouteNet bridged Graph Neural Networks and queueing theory by separating topology-agnostic path/link message passing from fixed graph adjacency matrices, unlocking zero-shot SLA prediction for IBN Digital Twins. In parallel, IIsy/Planter brought ML inference down to line rate by encoding trained tree thresholds directly into P4 match-action pipelines.
+\end{netbox}
+
+\section{NetAI Deployment Challenges: Concept Drift, Bias \& Latency}
+\label{sec:ch28_challenges}
+
+Deploying ML models inside live networks faces three production hazards absent in static benchmarks (e.g., CIC-IDS2017):
+\begin{enumerate}
+    \item \textbf{Concept Drift:} Application traffic evolves weekly (new QUIC versions, CDN TLS padding, viral SaaS updates), degrading static supervised classifiers from $99\%$ to $< 70\%$ accuracy within months unless paired with continuous active labeling and online recalibration.
+    \item \textbf{Shortcut / Spurious Feature Leakage:} Models trained on lab captures often memorize spurious IP prefixes, TTLs, or PCAP capture artifacts rather than true behavioral invariants---failing catastrophically when moved to another campus router!
+    \item \textbf{High Base-Rate False Positives:} At $100{,}000$ flows/sec, even a seemingly tiny $0.1\%$ False Positive Rate generates \textbf{$100$ false DDoS blocks per second}, knocking legitimate customers offline unless anomaly scores feed human-in-the-loop or high-confidence threshold gates.
+\end{enumerate}
+
+\section{Kitsune Feature Extraction \& Online Autoencoder Thresholding}
+\label{sec:ch28_kitsune_eq}
+
+In \textbf{Kitsune}, each arriving packet updates exponentially damped incremental statistics ($w_\lambda(t) = 2^{-\lambda \Delta t}$) across multiple time windows ($\lambda \in \{5\text{ s}, 1\text{ min}, 10\text{ min}\}$) tracking packet rate, size mean $\mu$, variance $\sigma^2$, and cross-channel correlation without storing raw packet histories! An ensemble of lightweight autoencoders produces root-mean-square reconstruction errors $\mathbf{e} \in \mathbb{R}^K$, combined by a final output autoencoder $\phi(\mathbf{e})$ flagging an intrusion whenever $\phi(\mathbf{e}) > \mu_{\mathrm{benign}} + 3\sigma_{\mathrm{benign}}$.
+
+\section{Traffic Forecasting \& Matrix Completion for Proactive WAN TE}
+\label{sec:ch28_tm_forecast}
+
+Beyond classification and security, deep sequence models (\textbf{ConvLSTM / Graph WaveNet}) forecast inter-datacenter Traffic Matrices (TMs) $5\text{--}15\text{ minutes}$ ahead using historical periodicity (diurnal user spikes, nightly batch jobs) and spatial cross-PoP correlations. Pairing predicted TMs with Google B4 / SWAN LP solvers lets WAN controllers pre-stage optical/MPLS tunnels \textit{before} congestion hits, cutting peak tail packet loss by $> 60\%$!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.7cm} p{2.8cm} p{2.8cm} X}
+\toprule
+NetAI Model & ML Architecture & Execution Plane & Primary Operational Output \\
+\midrule
+FlowPic & 2D CNN Histogram & Offline / Edge GPU & Classifies encrypted QUIC/TLS apps without DPI. \\
+Kitsune & Autoencoder Ensemble & IoT Gateway / CPU & Unsupervised zero-day anomaly reconstruction score. \\
+RouteNet & Bipartite Message-Passing GNN & Control-Plane Digital Twin & Zero-shot per-path delay, jitter, and loss prediction. \\
+IIsy / Planter & Quantized Decision Tree & P4 Switch ASIC MAUs & Multi-Tbps line-rate flow classification (\texttt{Benign/DDoS}). \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Machine Learning Systems for Network Traffic, Telemetry, and Security.}
+\label{tab:ch28_netai1}
+\end{table}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch28_exercises}
+
+NetAI applies CNNs/Transformers (\texttt{FlowPic}) to encrypted side channels, unsupervised Autoencoders (\texttt{Kitsune}) to zero-day anomalies, bipartite GNNs (\texttt{RouteNet}) to millisecond QoS prediction across unseen topologies, and quantized tree-to-TCAM compilation (\texttt{IIsy}/\texttt{Planter}) for Tbps in-switch classification.
+
+\begin{enumerate}
+    \item Explain why TLS 1.3 and QUIC defeat traditional port/regex DPI yet remain distinguishable via FlowPic packet-length and IAT distributions.
+    \item Contrast supervised classification vs.\ unsupervised Autoencoder reconstruction loss when a novel Mirai DDoS variant emerges on an enterprise edge.
+    \item Why does RouteNet use a Recurrent Neural Network (GRU) to aggregate link states along a path $p = (l_1, l_2, \dots, l_k)$ instead of an order-invariant sum?
+    \item Map a 3-feature Random Forest (2 trees of depth 3) onto P4 Stage 0 feature tables and Stage 1 voting tables, and calculate the number of TCAM entries needed if each feature splits into $4$ intervals.
+    \item List three BGP control-plane features suitable for training a real-time BGP hijack anomaly detector over RouteViews MRT streams.
+    \item Why does \textbf{Kitsune} use exponentially damped sliding-window statistics ($2^{-\lambda \Delta t}$) rather than storing raw per-flow packet buffers on resource-constrained edge switches/IoT routers?
+    \item Explain the \textbf{Base-Rate Fallacy} in ML intrusion detection: if true attacks occur on $0.01\%$ of flows and a classifier has $99\%$ accuracy ($1\%$ false positive rate), compute the precision (fraction of alerts that are true attacks)!
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: NetAI Traffic Classification \& GNN QoS}
+Distinguish side-channel encrypted classification (\texttt{FlowPic} CNNs), unsupervised anomaly detection (\texttt{Kitsune} autoencoders), topology-generalizable QoS prediction (\texttt{RouteNet} bipartite GNNs), and line-rate P4 tree mapping (\texttt{IIsy}/\texttt{Planter}).
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 28)}
+\textbf{Seminal Papers:} Shapira \& Shavitt (INFOCOM 2019), \textit{FlowPic}; Mirsky et al.\ (NDSS 2018), \textit{Kitsune: An Ensemble of Autoencoders for Online Network Intrusion Detection}; Rusek et al.\ (IEEE JSAC 2020), \textit{RouteNet: Unveiling the Potential of Graph Neural Networks for Network Modeling}; Xiong \& Zilberman (CoNEXT 2019), \textit{Do Switches Dream of Machine Learning?} (IIsy).
+\end{netbox}
+\clearpage

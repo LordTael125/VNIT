@@ -1,0 +1,172 @@
+% ==============================================================================
+% CHAPTER 31: FOUNDATIONDB, DETERMINISTIC SIMULATION & RECORD LAYER
+% ==============================================================================
+\chapter{FoundationDB: Ordered KV Layering, Deterministic Simulation \& Record Layer}
+\label{ch:foundationdb_sim}
+
+Building a distributed relational, document, or graph database from scratch typically tangles consensus, transactions, query parsing, and indexing into one monolithic codebase—producing subtle split-brain and recovery bugs that manifest only under rare production failures. \textbf{FoundationDB (FDB, Zhou et al., SIGMOD 2021)} revolutionized cloud database engineering (powering Snowflake metadata, Apple CloudKit, and Tigris) by splitting the problem into two strictly decoupled halves: a minimalist \textbf{Strictly Serializable Ordered Key-Value Core} verified by a \textbf{Deterministic Simulation Engine}, and stateless \textbf{Data-Model Layers} built on top.
+
+\section{The Minimalist Core + Layering Architecture}
+
+FoundationDB's core engine deliberately omits SQL parsers, secondary indexes, schemas, and stored procedures. It exposes only a lexicographically ordered byte-string map (\texttt{key -> value}) supporting \textbf{ACID Multi-Key Transactions} with \textbf{Strict Serializability} (External Consistency) via Optimistic Concurrency Control (OCC):
+\begin{itemize}
+    \item \textbf{Core Transaction API:} Clients call \texttt{getReadVersion()}, issue point \texttt{get(k)} or \texttt{getRange(k1, k2)} reads, buffer writes locally via \texttt{set(k, v)} and \texttt{clearRange(k1, k2)}, declare explicit read/write conflict ranges, and invoke \texttt{commit()}.
+    \item \textbf{Stateless Multi-Model Layers:} Higher-level engines—such as the \textbf{FoundationDB Record Layer} (relational rows, Protobuf schemas, B-tree-like secondary indexes, online backfills) or \textbf{Document Layer}—run as stateless client libraries that translate structured queries into FDB ordered key-value operations inside standard ACID transactions!
+\end{itemize}
+
+\section{Unbundled Transaction Pipeline: GRV Proxies, Resolvers \& TLogs}
+
+Rather than running symmetric Raft/Paxos groups per shard that handle reads, conflict detection, and logging together (as in Spanner or CockroachDB), FDB \textbf{unbundles} transaction roles into specialized stateless and stateful processes:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 0.95cm]
+    \node[blkblue, minimum width=2.5cm] (cli) {\textbf{Stateless Layer}\\(Record Layer / App)\\Buffers Read/Write Sets};
+    \node[blkamber, right=1.0cm of cli, yshift=0.95cm, minimum width=2.6cm] (grv) {\textbf{GRV Proxy}\\Assigns Monotonic\\Read Version $V_R$};
+    \node[blkpurple, right=1.0cm of cli, yshift=-0.95cm, minimum width=2.6cm] (cpx) {\textbf{Commit Proxy}\\Batches Commits \&\\Assigns $V_C$};
+    \node[blkred, right=1.25cm of cpx, yshift=0.95cm, minimum width=2.7cm] (res) {\textbf{Resolvers (RAM)}\\Lock-Free OCC Check\\Last 5s Write Ranges};
+    \node[blkgreen, right=1.25cm of res, yshift=-0.95cm, minimum width=2.6cm] (tlog) {\textbf{TLogs (Quorum)}\\Sequential fsync\\Commit Pipeline};
+    \node[blk, below=0.7cm of tlog, minimum width=2.6cm] (ss) {\textbf{Storage Servers}\\MVCC B-Tree/RocksDB\\Pulls Committed Logs};
+    \draw[arr] (cli.east) |- node[pos=0.72, above, font=\scriptsize] {1. GRV} (grv.west);
+    \draw[arr] (cli.east) |- node[pos=0.72, below, font=\scriptsize] {3. Commit} (cpx.west);
+    \draw[arr] (cpx.east) -- (res.west) node[midway, sloped, above, font=\scriptsize] {4. Check};
+    \draw[arr] (res.east) |- (tlog.west) node[pos=0.25, above right, font=\scriptsize] {5. Log};
+    \draw[darr] (tlog.south) -- (ss.north) node[midway, right, font=\scriptsize] {Async Pull};
+    \draw[biarr] (cli.south) |- node[pos=0.25, left, font=\scriptsize] {2. Reads @ $V_R$} (ss.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{FoundationDB Unbundled Transaction Pipeline Separating Read Versioning, OCC Resolution, and Quorum Logging.}
+\label{fig:ch31_fdb_pipeline}
+\end{figure}
+
+\begin{algobox}{FoundationDB 5-Step Strictly Serializable Commit Protocol}
+\begin{enumerate}
+    \item \textbf{Get Read Version (GRV):} Client requests a cluster-wide monotonic \texttt{ReadVersion} $V_R$ from a GRV Proxy (which verifies with TLogs that no newer version has leaked without durability—guaranteeing linearizable reads!).
+    \item \textbf{Snapshot Reads:} Client reads keys directly from Storage Servers at MVCC version $V_R$ without acquiring any locks.
+    \item \textbf{Commit Submission:} Client sends its Read Conflict Ranges $R$, Write Conflict Ranges $W$, and mutations to a Commit Proxy, which assigns a tentative strictly higher \texttt{CommitVersion} $V_C > V_R$ (via the central Sequencer).
+    \item \textbf{In-Memory OCC Resolution:} Commit Proxy partitions conflict ranges across stateless \textbf{Resolvers}. Each Resolver stores the exact key ranges written by committed transactions over the trailing $5$-second MVCC window in a fast skip-list/radix tree. If \emph{any} key in $R$ was written at a version $v \in (V_R, V_C)$, the transaction \textbf{aborts} ($100\%$ lock-free, zero distributed 2PC!).
+    \item \textbf{Quorum Logging:} If all Resolvers reply \texttt{OK}, the Commit Proxy streams mutations to $k$ \textbf{Transaction Logs (TLogs)} for sequential \texttt{fsync} quorum durability and returns \texttt{Committed} to the client. Storage Servers pull committed log batches asynchronously in the background.
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{The 5-Second Transaction Limit \& Resolver Memory Bound}
+Because Resolvers retain the conflict history in RAM only for the trailing $5\text{ seconds}$ (at $1{,}000{,}000$ version ticks/sec) and Storage Servers keep MVCC history for $5\text{ seconds}$, any transaction running longer than $5\text{ seconds}$ receives \texttt{transaction\_too\_old} and aborts! Long analytical scans or index backfills must checkpoint progress via \textbf{continuation keys} and chain multiple short $<5\text{ s}$ transactions.
+\end{pitfallbox}
+
+\section{Deterministic Simulation Engine: Finding Distributed Bugs Before Release}
+
+Testing distributed databases with Chaos Monkey on real clusters suffers from non-determinism: when a network split triggers a rare data-loss bug once in $10{,}000$ hours, engineers cannot reproduce the exact packet interleaving. FoundationDB solves this by implementing the entire distributed server in \textbf{Flow} (a C++ actor/coroutine extension) compiled against a \textbf{Deterministic Simulation Runtime (\texttt{sim2})}:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.8cm]
+    \node[blkamber, minimum width=2.8cm] (seed) {\textbf{64-bit PRNG Seed}\\Controls Scheduling,\\Packet Drops \& Disk};
+    \node[blkpurple, right=0.85cm of seed, minimum width=3.1cm] (evq) {\textbf{Single-Thread Loop}\\Virtual Clock + Heap\\of Deterministic Events};
+    \node[blkred, right=0.85cm of evq, minimum width=2.9cm] (bug) {\textbf{\texttt{BUGGIFY} Injector}\\Forces Clocks Skew,\\Disk Bitflips \& Kills};
+    \node[blkgreen, right=0.85cm of bug, minimum width=2.9cm] (inv) {\textbf{Invariant Oracle}\\Checks Strict Serializability\\Every Commit};
+    \draw[arr] (seed)--(evq); \draw[arr] (evq)--(bug); \draw[arr] (bug)--(inv);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{FoundationDB Single-Threaded Deterministic Simulation Loop Replaying Entire Clusters from One Seed.}
+\label{fig:ch31_simulation}
+\end{figure}
+
+\begin{corebox}{How Deterministic Simulation Achieves 100\% Reproducibility}
+\begin{itemize}
+    \item \textbf{Virtual Hardware Abstraction:} Every call to wall-clock time (\texttt{now()}), TCP sockets, disk \texttt{read()}/\texttt{fsync()}, and random numbers passes through FDB's \texttt{INetwork} / \texttt{IAsyncFile} interfaces. In production, they invoke Linux \texttt{epoll} and NVMe; in test mode, they run inside a single-threaded discrete-event simulator!
+    \item \textbf{Simulated Time Speedup:} Because simulated \texttt{sleep(10s)} advances a virtual counter instantly when CPU work finishes, FDB compresses days of cluster restarts, TLog recoveries, and network partitions into minutes on a laptop.
+    \item \textbf{\texttt{BUGGIFY} Chaos Macros:} Developers embed \texttt{if (BUGGIFY)} branches throughout storage and networking code to probabilistically inject asymmetric partitions, corrupted CRC pages, slow \texttt{fsync}, and aggressive shard splits. Whenever an invariant fails, re-running with the exact 64-bit seed reproduces the failure instruction-for-instruction!
+\end{itemize}
+\end{corebox}
+
+\section{The FoundationDB Record Layer \& Order-Preserving Tuple Encoding}
+
+The \textbf{FoundationDB Record Layer} (open-sourced by Apple, powering CloudKit's billions of user databases) builds full relational capabilities atop FDB's ordered key-value space:
+\begin{itemize}
+    \item \textbf{Order-Preserving Tuple Layer:} Composite keys such as \texttt{(tenant\_id, dept, salary, pk)} are serialized into byte strings whose lexicographical \texttt{memcmp} ordering matches numerical and string comparison! Negative integers invert their bits after a unary length prefix; strings escape \texttt{0x00} bytes with \texttt{0x00 0xFF} and terminate with \texttt{0x00}.
+    \item \textbf{Transactional Secondary Indexes:} Every \texttt{INSERT}, \texttt{UPDATE}, or \texttt{DELETE} of a Protobuf record atomically updates the primary record key \emph{and} all secondary index keys (e.g., \texttt{idx\_email -> pk}, \texttt{SUM}/\texttt{COUNT} atomic aggregate keys via \texttt{atomicAdd}) in the exact same FDB transaction!
+    \item \textbf{Online Index Building with Scrubber Continuity:} Adding a new index on a $10\text{ TB}$ table sets the index state to \texttt{WRITE\_ONLY} (new mutations update it immediately), while an asynchronous builder scans primary records in $100\text{-ms}$ transactions using continuation keys before flipping the index to \texttt{READABLE}.
+\end{itemize}
+
+\subsection{Record Layer Subspace Layout \& Continuation-Key Code Trace}
+Every Record Store divides its prefix subspace cleanly into metadata, primary records, and secondary indexes so scans touch contiguous byte ranges:
+\begin{lstlisting}[language=Python]
+# Order-preserving KV subspaces inside one FDB RecordStore:
+# (store_prefix, 0x01, primary_key_tuple)       -> Serialized Protobuf Record
+# (store_prefix, 0x02, index_id, val, pk_tuple) -> Secondary Index Entry
+# (store_prefix, 0x03, agg_index_id, group_key) -> Atomic SUM/COUNT Counter
+
+def online_backfill_step(db, last_pk, batch_limit=500):
+    with db.transaction() as tr:
+        records = tr.get_range(pack_pk(last_pk), END_OF_RECORDS, limit=batch_limit)
+        for pk, blob in records:
+            rec = decode_proto(blob)
+            tr.set(pack_index('idx_dept_sal', rec.dept, rec.sal, pk), b'')
+            last_pk = pk
+        return last_pk  # Resumes cleanly if >5s window approaches!
+\end{lstlisting}
+Notice how FDB's \texttt{ReadYourWrites} local transaction cache merges buffered \texttt{tr.set()} writes with \texttt{tr.get\_range()} reads inside the client library before sending a single atomic batch to the Commit Proxy—eliminating redundant network round trips!
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+FDB Subsystem & Statefulness & Primary Responsibility \\
+\midrule
+GRV Proxy & Stateless & Serves strictly monotonic Read Versions without reading disk. \\
+Commit Proxy & Stateless & Batches client commits, obtains $V_C$, routes to Resolvers and TLogs. \\
+Resolver & Soft-State (RAM) & Detects Read/Write conflicts across $(V_R, V_C)$ in 5s sliding window. \\
+Transaction Log (TLog) & Stateful (WAL) & Persists committed mutation stream via synchronous quorum \texttt{fsync}. \\
+Storage Server & Stateful (B-Tree/Rocks) & Serves MVCC point/range reads at $V_R$ and pulls TLog mutations. \\
+Data Distributor & Stateless Coordinator & Splits overloaded shard ranges and rebalances across Storage Servers. \\
+\bottomrule
+\end{tabularx}
+\caption{Roles and Failure Semantics of FoundationDB Unbundled Cluster Processes.}
+\label{tab:ch31_roles}
+\end{table}
+
+\begin{examplebox}{Tracing FoundationDB OCC Conflict Resolution}
+Suppose key \texttt{acct/42} holds balance $\$500$ at version $V = 1000$. Two concurrent transactions start at $V_R = 1000$:
+\begin{itemize}
+    \item $T_1$ reads \texttt{acct/42} ($\implies R_1 = \{[\texttt{acct/42}, \texttt{acct/42\textbackslash0})\}$), deducts $\$100$, and submits commit with $W_1 = R_1$. Commit Proxy assigns $V_{C1} = 1005$. Resolver checks $(1000, 1005)$: empty! $T_1$ \textbf{commits}; Resolver records \texttt{acct/42 -> 1005}.
+    \item $T_2$ also read \texttt{acct/42} at $V_R = 1000$ ($R_2 = R_1$) and tries to commit at $V_{C2} = 1008$. Resolver checks $(1000, 1008)$ for $R_2$: finds committed write at $1005 \in (1000, 1008)$! Resolver rejects $T_2$ with \texttt{not\_committed} (conflict), preserving Strict Serializability with zero distributed locks!
+\end{itemize}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Design Axis & Monolithic NewSQL (Spanner/CRDB) & Layered FDB + Record Layer \\
+\midrule
+Consensus Scope & Per-shard Raft/Paxos groups & Unbundled TLogs + Central Sequencer/Resolvers \\
+Concurrency Protocol & 2PL + Wait-Die / Lock Intents & Lock-free OCC over 5s MVCC sliding window \\
+Multi-Model Agility & Fixed SQL table engine & Stateless Layers (Record, Document, Graph) \\
+Testing Methodology & Unit tests + Jepsen chaos clusters & Deterministic \texttt{sim2} + \texttt{BUGGIFY} seed replay \\
+\bottomrule
+\end{tabularx}
+\caption{Architectural Comparison Between Monolithic Distributed SQL and Layered FoundationDB.}
+\label{tab:ch31_compare}
+\end{table}
+
+\section*{Chapter 31 Practice Exercises}
+\begin{enumerate}
+    \item Explain why FoundationDB separates GRV Proxies, Commit Proxies, Resolvers, and TLogs instead of running Raft directly inside every Storage Server.
+    \item Why can a single non-deterministic \texttt{std::unordered\_map} iteration order break FoundationDB's deterministic simulation?
+    \item Suppose a transaction reads $10$ keys at $V_R = 5000$, computes for $6\text{ seconds}$, and calls \texttt{commit()}. Why does FDB abort it even if zero concurrent writers touched those $10$ keys?
+    \item How does the FDB Record Layer execute a multi-table \texttt{CREATE INDEX} across $500\text{M}$ rows without violating FDB's $5$-second transaction window?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 31 Key Takeaways}
+\begin{itemize}
+    \item FoundationDB pairs a minimal Strictly Serializable ordered KV core with stateless multi-model layers such as the Record Layer.
+    \item Unbundling GRV Proxies, Commit Proxies, RAM-only OCC Resolvers, TLogs, and Storage Servers isolates read, conflict, and durability scaling.
+    \item Single-threaded deterministic simulation with \texttt{BUGGIFY} fault injection makes rare distributed split-brain bugs $100\%$ reproducible from a 64-bit seed.
+\end{itemize}
+\end{summarybox}

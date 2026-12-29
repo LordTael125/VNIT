@@ -1,0 +1,137 @@
+% ==============================================================================
+% Frontmatter: Title Page, Metadata, Preface, Syllabus Mapping, TOC
+% ==============================================================================
+
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+
+\begin{tcolorbox}[
+    enhanced, colback=mlPrimary, colframe=mlPrimary,
+    arc=5pt, left=14pt, right=14pt, top=18pt, bottom=18pt
+]
+\centering
+{\Large\sffamily\bfseries\color{white} VISVESVARAYA NATIONAL INSTITUTE OF TECHNOLOGY, NAGPUR}\\[6pt]
+{\large\sffamily\color{mlAmber!45!white} Department of Computer Science \& Engineering}\\[10pt]
+\rule{0.85\textwidth}{0.8pt}\\[12pt]
+{\Huge\sffamily\bfseries\color{white} CSL508: MACHINE LEARNING}\\[8pt]
+{\Large\sffamily\color{white!92!black} A Complete Graduate \& Undergraduate Textbook}\\[6pt]
+{\normalsize\sffamily\color{mlSecondary!35!white} Foundations, Statistical Inference, Deep Learning, Probabilistic Graphical Models, Kernel Methods, Evolutionary \& Reinforcement Learning, Python Labs, and VNIT PYQ Solutions}
+\end{tcolorbox}
+
+\vspace{1.0cm}
+
+\begin{tcolorbox}[
+    enhanced, colback=mlLightGray, colframe=mlSecondary,
+    arc=4pt, left=12pt, right=12pt, top=10pt, bottom=10pt, width=0.92\textwidth
+]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{4.2cm} X}
+Course Code \& Title & \textbf{CSL508: Machine Learning} \\
+Programme \& Level & B.Tech. (8th Sem) / M.Tech. (CSE) --- Department Elective (S27) \\
+Credits \& Structure & \textbf{4 Credits} \quad (L--T--P: 3--0--2) \\
+Prerequisites & CSL321: Design \& Analysis of Algorithms \\
+Course Outcomes & CO1, CO2, CO3, CO4, CO5 (100\% Mapped Across Chapters 1--32) \\
+Primary Textbooks & Tom M. Mitchell (\textit{McGraw-Hill}), Ethem Alpaydin (\textit{PHI}), Christopher M. Bishop (\textit{Springer}) \\
+Key References & Prof. Sudeshna Sarkar (NPTEL/IIT Kharagpur), Hastie--Tibshirani--Friedman (\textit{ESL}), Duda--Hart--Stork \\
+\end{tabularx}
+\end{tcolorbox}
+
+\vspace{1.0cm}
+
+\begin{tikzpicture}
+    \node[blk, minimum width=3.1cm] (c1) {\textbf{Part I--II}\\Concept Learning\\\& Decision Trees};
+    \node[blkblue, right=0.5cm of c1, minimum width=3.1cm] (c2) {\textbf{Part III--IV}\\Regression, ANNs\\\& Deep Learning};
+    \node[blkgreen, right=0.5cm of c2, minimum width=3.1cm] (c3) {\textbf{Part V--VI}\\Bayesian Nets, EM,\\HMMs \& Evaluation};
+    \node[blkamber, below=0.6cm of c1, minimum width=3.1cm] (c4) {\textbf{Part VII--VIII}\\SVMs, Kernels,\\KNN \& Clustering};
+    \node[blkpurple, right=0.5cm of c4, minimum width=3.1cm] (c5) {\textbf{Part IX--X}\\GA/GP, Analytical,\\RL \& Ensembles};
+    \node[blkred, right=0.5cm of c5, minimum width=3.1cm] (c6) {\textbf{Part XI \& App.}\\Modern ML, Labs,\\PYQs \& Proofs};
+    \draw[arr] (c1) -- (c2);
+    \draw[arr] (c2) -- (c3);
+    \draw[arr] (c4) -- (c5);
+    \draw[arr] (c5) -- (c6);
+\end{tikzpicture}
+
+\vfill
+
+{\small\sffamily\color{mlDarkText}
+\textbf{Edition:} S27 Comprehensive Academic Edition (32 Chapters + 6 Appendices)\\[3pt]
+Prepared for VNIT Nagpur CSE Curriculum Mastery, Laboratory Practicals, and End-Semester Examinations}
+\end{titlepage}
+
+% ==============================================================================
+\chapter*{Preface \& How to Use This Textbook}
+\addcontentsline{toc}{chapter}{Preface \& How to Use This Textbook}
+% ==============================================================================
+
+This textbook is designed as a self-contained, mathematically rigorous, and examination-ready reference for \textbf{CSL508: Machine Learning} at Visvesvaraya National Institute of Technology (VNIT), Nagpur. While standard machine learning textbooks each emphasize one tradition---Mitchell for symbolic concept learning, decision trees, analytical learning, and genetic algorithms; Bishop for Bayesian inference, variational/EM methods, and graphical models; Alpaydin for parametric/non-parametric foundations and ensembles; Hastie--Tibshirani--Friedman for statistical learning and regularization---this volume unifies all four perspectives into a single coherent progression mapped directly to the six official modules of CSL508 and extended to modern deep learning, transformers, deep reinforcement learning, graph neural networks, explainable AI, and production MLOps.
+
+\section*{Pedagogical Structure of Each Chapter}
+Every chapter follows a consistent, high-yield academic layout:
+\begin{enumerate}
+    \item \textbf{Learning Objectives \& Syllabus Alignment:} Explicit mapping to CSL508 Modules and Course Outcomes (CO1--CO5).
+    \item \textbf{Formal Mathematical Foundations:} Definitions, theorem statements, step-by-step derivations, and inductive bias analysis.
+    \item \textbf{Pseudocode \& Computational Complexity:} Exact algorithmic specifications with asymptotic time and space complexity bounds.
+    \item \textbf{Worked Numerical Traces:} Hand-traceable step-by-step calculations of the exact style tested in VNIT Sessional, Mid-Semester, and End-Semester examinations.
+    \item \textbf{Visual Diagrams \& Plots:} TikZ architectural diagrams, version-space lattices, Bayesian DAGs, and \texttt{pgfplots} convergence/margin curves.
+    \item \textbf{VNIT PYQ Corner:} Authentic problems adapted from archived VNIT papers (2018--2024) with complete worked solutions and marking insights.
+    \item \textbf{End-of-Chapter Exercises:} Conceptual, derivation, and numerical problems whose complete solutions appear in Appendix~C.
+\end{enumerate}
+
+\section*{Official Course Outcomes (CO1--CO5)}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{1.2cm} X c c c c}
+\toprule
+CO & Course Outcome Statement & PO1 & PO2 & PO3 & PO4 \\
+\midrule
+CO1 & Demonstrate ability to apply Decision Trees, ANNs/RNN/CNN, Bayesian analysis, HMMs, KNNs, K-means, regression, and clustering algorithms. & 2 & -- & 1 & -- \\
+CO2 & Characterize ML algorithms as supervised, semi-supervised, and unsupervised, and choose appropriately based on data and problem structure. & 2 & -- & 1 & -- \\
+CO3 & Effectively use machine learning toolboxes (NumPy, Scikit-Learn, PyTorch). & 2 & 1 & 2 & 1 \\
+CO4 & Conceptually understand and apply inductive, conceptual, analytical, and reinforcement learning techniques. & 1 & -- & 2 & 2 \\
+CO5 & Model a real-world problem and arrive at a feasible end-to-end ML solution. & 1 & 1 & 2 & 2 \\
+\bottomrule
+\end{tabularx}
+\caption{Official CSL508 Course Outcomes and PO Alignment (High = 3, Medium = 2, Low = 1).}
+\end{table}
+
+% ==============================================================================
+\chapter*{100\% Official Syllabus Coverage Mapping}
+\addcontentsline{toc}{chapter}{100\% Official Syllabus Coverage Mapping}
+% ==============================================================================
+
+Table~\ref{tab:syllabus_map} verifies that every topic listed in Annexure-IV of the VNIT CSL508 syllabus is covered in full depth, alongside modern extensions that bridge classical foundations with contemporary ML practice.
+
+\begin{longtable}{p{1.5cm} p{5.5cm} p{4.2cm} p{3.6cm}}
+\caption{Complete Chapter-by-Chapter Mapping to Official CSL508 Syllabus Modules.} \label{tab:syllabus_map}\\
+\toprule
+\textbf{Module} & \textbf{Official Syllabus Topics} & \textbf{Textbook Chapters} & \textbf{COs \& Appendices} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Module} & \textbf{Official Syllabus Topics} & \textbf{Textbook Chapters} & \textbf{COs \& Appendices} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Module 1 (1 Wk) & History of ML; programs vs. learning algorithms; ML definition ($T, P, E$); components of a learning system; supervised, unsupervised, semi-supervised, RL types. & Ch.~1 (Foundations \& Taxonomy) & CO1, CO2; App.~A, App.~F \\
+\midrule
+Module 2 (2 Wks) & Concept learning task; concept learning as search; inductive learning bias; FIND-S; Candidate-Elimination; Decision Trees (ID3), inductive bias, overfitting, pruning. & Ch.~2 (Concept Learning), Ch.~3 (Decision Trees) & CO2, CO3; Lab~1--2; App.~C, D \\
+\midrule
+Module 3 (3 Wks) & Linear regression \& error terms; ANNs, Perceptron, MLPs, Backpropagation; regularization \& avoiding overfitting; Deep NNs, RNNs, LSTMs, CNNs. & Ch.~4 (Linear Reg.), Ch.~5 (Logistic/Perceptron), Ch.~6 (MLPs/Backprop), Ch.~7 (CNNs), Ch.~8 (RNN/LSTM), Ch.~9 (Transformers) & CO3; Lab~3; App.~C, D, E \\
+\midrule
+Module 4 (3 Wks) & Evaluating hypotheses; sampling theory; comparing algorithms; Bayesian learning, Bayes theorem, Gibbs, EM, Naive Bayes, BBNs, HMMs. & Ch.~10 (Evaluation), Ch.~11 (Bayesian/NB), Ch.~12 (BBNs), Ch.~13 (EM), Ch.~14 (HMMs) & CO3, CO4; Lab~4--6; App.~C, D, E \\
+\midrule
+Module 5 (3 Wks) & Instance-based (KNN, LWR); Logistic Regression; SVM, Multiclass \& Ordinal, Kernels; Clustering (Generative, Mixture, Hierarchical, Model-based, K-Means, Adaptive, GMM). & Ch.~15 (KNN/CBR), Ch.~16 (SVMs), Ch.~17 (Kernels/Multiclass), Ch.~18 (K-Means/DBSCAN), Ch.~19 (Hierarchical/GMM), Ch.~20 (PCA/LDA) & CO4, CO5; Lab~7--8; App.~C, D, E \\
+\midrule
+Module 6 (2 Wks) & Genetic Algorithms \& Genetic Programming; Analytical Learning, combining inductive + analytical (EBL/KBANN); Reinforcement Learning; Ensembles (Boosting, Bagging, Stacking). & Ch.~21 (GA/GP), Ch.~22 (EBL/KBANN), Ch.~23 (RL MDPs/Q-Learning), Ch.~24 (Deep RL), Ch.~25 (Ensembles) & CO4, CO5; Lab~9--10; App.~C, D, E \\
+\midrule
+Modern Extensions & PAC/VC Theory; Semi/Self-Supervised \& Active Learning; Recommenders; Anomaly/Calibration; Graphs \& Time-Series; XAI/Fairness/Adversarial; MLOps. & Ch.~26--32 (Statistical Theory, Self-Supervised, RecSys, Anomaly, GNNs, XAI, MLOps) & CO2, CO3, CO5; App.~A, E, F \\
+\end{longtable}
+
+\cleardoublepage
+\tableofcontents

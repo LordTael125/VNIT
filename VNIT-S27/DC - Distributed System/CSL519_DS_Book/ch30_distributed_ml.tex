@@ -1,0 +1,160 @@
+% ==============================================================================
+% CHAPTER 30: DISTRIBUTED MACHINE LEARNING SYSTEMS
+% ==============================================================================
+\chapter{Distributed Machine Learning Systems: SSP, Ring-AllReduce \& FSDP}
+\label{ch:distributed_ml}
+
+Training trillion-parameter foundation models across $10{,}000+$ GPUs transforms distributed systems bottlenecks: instead of millisecond RPCs on kilobyte rows, workers synchronize multi-gigabyte dense gradient tensors every few hundred milliseconds while surviving frequent GPU hardware/ECC failures.
+
+% ==============================================================================
+\section{Parallelism Strategies \& Parameter Server Consistency (BSP, ASP, SSP)}
+\label{sec:ps_ssp}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Data Parallelism (DP):} Replicates the entire model on $N$ GPUs; each GPU processes a disjoint mini-batch slice and averages gradients globally every step.
+    \item \textbf{Tensor \& Pipeline Parallelism (TP/PP):} Splits individual weight matrices across NVLink GPUs (TP) or partitions transformer layers sequentially across nodes (PP with micro-batch schedules like 1F1B to hide pipeline bubbles).
+\end{itemize}
+
+In classic \textbf{Parameter Server (PS)} architectures (Li et al., 2014), workers push gradients to sharded servers under three synchronization models:
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} p{2.9cm} p{2.9cm} X}
+\toprule
+Sync Model & Barrier Rule & Convergence Guarantee & Straggler Sensitivity \\
+\midrule
+BSP (Bulk Synchronous) & Wait for $100\%$ workers each iter & Exact SGD math; guaranteed convergence & Severe (cluster runs at speed of slowest GPU!) \\
+ASP (Asynchronous) & Zero barrier; read/write latest & May diverge on non-convex loss due to stale gradients & Immune to stragglers; high throughput \\
+\textbf{SSP (Stale Synchronous)} & Fastest worker leads slowest by $\le s$ iterations & \textbf{Bounded staleness $s$ provably converges!} & Absorbs minor jitter without global stalls \\
+\bottomrule
+\end{tabularx}
+\caption{Parameter Server Consistency Models: BSP vs.\ ASP vs.\ Bounded Staleness (SSP).}
+\end{table}
+
+% ==============================================================================
+\section{Collective Communication: Ring-AllReduce \& Tree-AllReduce}
+\label{sec:allreduce}
+% ==============================================================================
+
+Central Parameter Servers create an $O(N)$ network incast bottleneck at the server NICs. Modern GPU collectives (NCCL) eliminate central servers using decentralized \textbf{Ring-AllReduce}:
+
+\begin{algobox}{Bandwidth-Optimal Ring-AllReduce ($N$ GPUs, Tensor Size $D$ Bytes)}
+Partition tensor $D$ into $N$ equal chunks ($D/N$ bytes each) along a logical ring $G_0 \to G_1 \to \dots \to G_{N-1} \to G_0$:
+\begin{enumerate}
+    \item \textbf{Phase 1 (Reduce-Scatter --- $N - 1$ steps):} In each step, GPU $i$ sends one $D/N$-byte chunk to $(i+1)\bmod N$ and sums the received chunk from $(i-1)\bmod N$. After $N - 1$ steps, every GPU holds the \textbf{fully summed global result for exactly 1 chunk}!
+    \item \textbf{Phase 2 (All-Gather --- $N - 1$ steps):} GPUs circulate their finalized $D/N$-byte chunks around the ring for $N - 1$ steps without summing, until all $N$ GPUs hold the complete summed tensor!
+\end{enumerate}
+\textbf{Total Data Transferred per GPU:} $2 \cdot \frac{N - 1}{N} D \approx 2D$ bytes --- \textbf{completely independent of cluster size $N$!}
+\end{algobox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.6cm and 1.1cm]
+    \node[blkblue, text width=2.2cm] (g0) at (0, 2.0) {\textbf{GPU 0}\\Sends Chunk $c_0$};
+    \node[blkgreen, text width=2.2cm] (g1) at (4.0, 2.0) {\textbf{GPU 1}\\Sends Chunk $c_1$};
+    \node[blkamber, text width=2.2cm] (g2) at (4.0, 0.0) {\textbf{GPU 2}\\Sends Chunk $c_2$};
+    \node[blkpurple, text width=2.2cm] (g3) at (0, 0.0) {\textbf{GPU 3}\\Sends Chunk $c_3$};
+    \draw[arr, dsSecondary, very thick] (g0) -- (g1);
+    \draw[arr, dsGreen, very thick] (g1) -- (g2);
+    \draw[arr, dsAmber, very thick] (g2) -- (g3);
+    \draw[arr, dsPurple, very thick] (g3) -- (g0);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Ring-AllReduce Pipelined Chunk Circulation Achieving Bandwidth Optimality ($2 \frac{N-1}{N} D$) Independent of $N$.}
+\end{figure}
+
+For small latency-sensitive tensors across massive $N$, Ring-AllReduce's $2(N-1)$ sequential hops suffer high latency; NCCL switches to \textbf{Double-Binary Tree AllReduce} achieving \textbf{$O(\log N)$ latency} while retaining optimal $2D$ bandwidth!
+
+% ==============================================================================
+\section{ZeRO / FSDP Memory Sharding \& Elastic Fault Recovery}
+\label{sec:fsdp_faults}
+% ==============================================================================
+
+Training a 70B-parameter model in AdamW FP16+FP32 requires $\sim 1.1\text{ TB}$ of optimizer states, gradients, and weights --- impossible on an $80\text{ GB}$ GPU! \textbf{PyTorch FSDP (Fully Sharded Data Parallel)} / DeepSpeed \textbf{ZeRO-3} shards parameters, gradients, and optimizer states across all $N$ GPUs ($1/N$ RAM per GPU):
+\begin{itemize}
+    \item Before executing layer $L$'s forward or backward pass, FSDP issues an \texttt{AllGather} to reconstruct layer $L$'s full weights transiently, computes, and immediately frees non-local shards; after backward, it issues \texttt{ReduceScatter} to update only local optimizer shards!
+    \item \textbf{Fault Tolerance at 10{,}000-GPU Scale:} With Mean Time Between Failures (MTBF) dropping to hours, synchronous collectives hang if 1 GPU dies. Modern trainers use \textbf{asynchronous RAM-to-NVMe checkpointing} (writing a consistent step snapshot to local host DRAM in $<1\text{ s}$ while background threads flush to object storage) and \textbf{TorchElastic / Spare Hot-Standby Nodes} to swap failed nodes and resume cleanly without losing days of compute.
+\end{itemize}
+
+\begin{examplebox}{Ring-AllReduce vs.\ Parameter Server Bandwidth Math ($N = 64$ GPUs, $D = 1\text{ GB}$)}
+Compare transferring $1\text{ GB}$ of FP32 gradients across $N = 64$ GPUs on a $25\text{ GB/s}$ ($200\text{ Gbps}$) fabric:
+\begin{itemize}
+    \item \textbf{Single Parameter Server:} PS receives $63 \times 1\text{ GB} = 63\text{ GB}$ and sends $63\text{ GB}$ back = $126\text{ GB}$ across one NIC $\implies 126 / 25 = \mathbf{5.04\text{ s}}$ bottleneck!
+    \item \textbf{Ring-AllReduce:} Every GPU sends/receives only $2 \cdot \frac{63}{64} \cdot 1\text{ GB} \approx \mathbf{1.97\text{ GB}}$ concurrently along the ring $\implies 1.97 / 25 = \mathbf{0.079\text{ s}}$ ($64\times$ faster!).
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section{3D Parallelism Topology, Pipeline Bubbles \& Activation Checkpointing}
+\label{sec:3d_parallelism}
+% ==============================================================================
+
+Large Language Models exceeding $100\text{ B}$ parameters combine three orthogonal parallelism axes across GPU clusters (\textbf{3D Parallelism}):
+\begin{itemize}
+    \item \textbf{Tensor Parallelism (TP = 8, Intra-Node NVLink):} Splits attention heads and MLP GEMMs across the $8$ GPUs inside a single DGX host ($900\text{ GB/s}$ NVLink!), because every transformer layer requires $2$ latency-critical \texttt{AllReduce} barriers per forward/backward pass!
+    \item \textbf{Pipeline Parallelism (PP = 4, Inter-Node InfiniBand):} Places consecutive layer groups on different hosts; ships only small activation tensors point-to-point across pipeline stages! Using $M$ micro-batches with \textbf{1F1B (One-Forward-One-Backward)} scheduling bounds the idle pipeline bubble fraction to $(p - 1) / (M + p - 1)$ and keeps peak activation memory at $O(p)$ instead of $O(M)$.
+    \item \textbf{Data Parallelism / FSDP (DP = $N / (\text{TP} \times \text{PP})$):} Replicates the remaining pipeline shards across racks and synchronizes via \texttt{ReduceScatter}/\texttt{AllGather}.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.35cm and 0.35cm]
+    \node[font=\footnotesize\bfseries] at (-1.1, 1.8) {Stage 0};
+    \node[blkblue, minimum width=1.1cm] at (0.3, 1.8) {$F_1$};
+    \node[blkblue, minimum width=1.1cm] at (1.5, 1.8) {$F_2$};
+    \node[blkblue, minimum width=1.1cm] at (2.7, 1.8) {$F_3$};
+    \node[blkamber, minimum width=1.1cm] at (5.1, 1.8) {$B_1$};
+    \node[blkamber, minimum width=1.1cm] at (6.3, 1.8) {$B_2$};
+    \node[blkamber, minimum width=1.1cm] at (7.5, 1.8) {$B_3$};
+
+    \node[font=\footnotesize\bfseries] at (-1.1, 0.7) {Stage 1};
+    \node[blkred, minimum width=1.1cm] at (0.3, 0.7) {Idle};
+    \node[blkblue, minimum width=1.1cm] at (1.5, 0.7) {$F_1$};
+    \node[blkblue, minimum width=1.1cm] at (2.7, 0.7) {$F_2$};
+    \node[blkamber, minimum width=1.1cm] at (3.9, 0.7) {$B_1$};
+    \node[blkblue, minimum width=1.1cm] at (5.1, 0.7) {$F_3$};
+    \node[blkamber, minimum width=1.1cm] at (6.3, 0.7) {$B_2$};
+    \node[blkamber, minimum width=1.1cm] at (7.5, 0.7) {$B_3$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{1F1B Pipeline Schedule Overlapping Forward ($F_i$) and Backward ($B_i$) Micro-Batches to Shrink Idle Bubbles.}
+\end{figure}
+
+\begin{notebox}{Exam Check: Gradient Accumulation vs.\ Communication Overlap}
+In FSDP / DDP, wrapping backward passes in \texttt{no\_sync()} during micro-batch accumulation runs $K$ local forward/backward passes before triggering a single \texttt{AllReduce} / \texttt{ReduceScatter} --- cutting network collective overhead by $K\times$! Furthermore, overlapping backward computation of layer $L-1$ concurrently with \texttt{AllReduce} of layer $L$'s gradients (\textbf{Bucketed Comm/Comp Overlap}) hides $>80\%$ of network latency behind GPU tensor-core math!
+\end{notebox}
+
+% ==============================================================================
+\section{Activation Checkpointing, All-to-All MoE Routing \& Straggler Profiling}
+\label{sec:moe_activation_ckpt}
+% ==============================================================================
+
+Even with ZeRO-3 sharding weights and optimizer states, storing intermediate activations for a batch of $4{,}096$-token sequences across $80$ layers easily exceeds $80\text{ GB}$ HBM!
+\begin{itemize}
+    \item \textbf{Activation Checkpointing (Gradient Checkpointing):} Discards intermediate layer activations during the forward pass, retaining only transformer block boundaries, and \textbf{recomputes} the forward sub-activations on the fly during backward --- trading $\sim 33\%$ extra compute FLOPs to slash activation memory by $5\text{--}10\times$!
+    \item \textbf{Mixture-of-Experts (MoE) \texttt{All-to-All} Collective:} When $64$ sparse experts reside on $64$ different GPUs, a gating router sends each token's hidden vector to its top-2 experts using a dynamic \textbf{\texttt{All-to-All}} collective (unlike AllReduce, tokens are routed to specific destination GPUs!). Load-balancing auxiliary losses prevent ``expert collapse'' where $90\%$ of tokens hit GPU 0 and stall all peers!
+\end{itemize}
+
+\begin{examplebox}{Worked 3D Parallelism GPU Allocation ($N = 512$ H100 GPUs)}
+Configure a $70\text{ B}$ model training run across $64$ nodes ($8$ GPUs/node $= 512$ GPUs):
+\begin{itemize}
+    \item \textbf{Tensor Parallel ($\text{TP} = 8$):} Confined strictly within each $8$-GPU NVLink host ($900\text{ GB/s}$ intra-node).
+    \item \textbf{Pipeline Parallel ($\text{PP} = 4$):} $4$ sequential stages across $4$ hosts ($20$ layers/stage), using $M = 32$ micro-batches $\implies$ bubble $= 3 / 35 = \mathbf{8.6\%}$.
+    \item \textbf{Data Parallel / FSDP ($\text{DP} = 512 / (8 \times 4) = \mathbf{16}$):} $16$ independent replicas running InfiniBand \texttt{ReduceScatter}/\texttt{AllGather} across $16$ pipeline groups!
+\end{itemize}
+\end{examplebox}
+
+% ==============================================================================
+\section*{End-of-Chapter Practice Exercises}
+\addcontentsline{toc}{section}{End-of-Chapter Practice Exercises}
+% ==============================================================================
+\begin{enumerate}
+    \item Trace an SSP Parameter Server ($s = 2$) with 3 workers $W_1, W_2, W_3$ currently at iterations $(4, 2, 3)$. Which workers may proceed to their next step, and which worker must block?
+    \item Prove why Ring-AllReduce transfers exactly $2 \cdot \frac{N-1}{N} D$ bytes per node and explain why $N = 1{,}024$ nodes still suffers latency degradation for tiny $4\text{ KB}$ tensors unless Tree-AllReduce is used.
+    \item Compute total GPU RAM required per GPU for a $16\text{ B}$-parameter model under mixed-precision AdamW ($2\text{ B}$ weights + $2\text{ B}$ grads + $12\text{ B}$ FP32 master/momentum/variance $= 16\text{ B}$/param) using DDP vs.\ ZeRO-3 / FSDP across $N = 64$ GPUs.
+    \item Why can an asynchronous host-RAM checkpoint capture a consistent distributed training step without pausing GPU execution for disk I/O, provided GPUs flush a copy-on-write state snapshot at step boundary $t$?
+\end{enumerate}

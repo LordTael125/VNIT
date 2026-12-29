@@ -253,3 +253,36 @@ NoSQL Stability & Compaction Storm / Split-Brain & Enforce $R + W > N$ where str
 \caption{Production Architectural Verification Checklist Spanning CSL520 Units 1--5.}
 \label{tab:arch_checklist}
 \end{table}
+
+% ==============================================================================
+\section{Case Study 6: Global Multi-Region FinTech Ledger (Spanner vs. CockroachDB)}
+\label{app:cs6_spanner}
+% ==============================================================================
+A cross-border payment processor operates across Mumbai, Frankfurt, and Virginia ($150\text{ ms}$ inter-region WAN RTT), requiring strict External Consistency for account transfers ($15{,}000\text{ TPS}$) and sub-10\,ms local balance reads.
+\begin{itemize}
+    \item \textbf{Geo-Partitioned Raft/Paxos Placement:} Hot Indian user accounts are pinned via \texttt{LOCALITY} constraints so all 3 Paxos/Raft replicas sit across 3 Availability Zones in Mumbai ($\sim 1.5\text{ ms}$ local Raft RTT instead of $150\text{ ms}$ cross-ocean!).
+    \item \textbf{Commit Wait vs. HLC Trade-Off:} Under Spanner TrueTime ($\varepsilon = 3\text{ ms}$), cross-account commits pay a $2\varepsilon = 6\text{ ms}$ Commit Wait overlapped with Paxos replication, guaranteeing global linearizable timestamps. Under CockroachDB Parallel Commits, writes complete in 1 Raft RTT, paying occasional Read-Restart retries under NTP clock skew ($\varepsilon_{\max} = 250\text{ ms}$).
+    \item \textbf{Lock-Free Local Read Replicas:} Read-only regulatory dashboards query follower replicas at bounded stale timestamps (\texttt{AS OF SYSTEM TIME '-5s'}) with zero locks and zero cross-region WAN traffic!
+\end{itemize}
+
+% ==============================================================================
+\section{Case Study 7: Open Lakehouse Migration (Snowflake / Apache Iceberg + DuckDB)}
+\label{app:cs7_lakehouse}
+% ==============================================================================
+An analytics team migrated $40\text{ TB}$ of daily clickstream logs from a single overloaded PostgreSQL warehouse to an Apache Iceberg + DuckDB/Spark lakehouse:
+\begin{itemize}
+    \item \textbf{Storage Transformation:} Raw JSON logs are compacted hourly into $256\text{ MB}$ Z-Ordered Parquet files partitioned via Iceberg hidden partitioning (\texttt{days(event\_ts), bucket(32, tenant\_id)}) with Dictionary + Bit-Packing + Zstd compression ($40\text{ TB} \to \mathbf{5.2\text{ TB}}$, $7.7\times$ reduction!).
+    \item \textbf{Concurrent ACID Writes + Zero-Copy Time Travel:} Spark ETL runs atomic \texttt{MERGE} upserts creating new Iceberg Manifest snapshots while BI analysts query consistent prior snapshots with zero table locks.
+    \item \textbf{Vectorized Local Offload:} Mid-sized $10\text{--}100\text{ GB}$ data science jobs execute directly inside single-node DuckDB containers via HTTP range requests on S3 Parquet files—cutting cloud compute bills by $70\%$!
+\end{itemize}
+
+% ==============================================================================
+\section{Case Study 8: Production Post-Mortem --- PostgreSQL XID Bloat \& SSI Contention}
+\label{app:cs8_postmortem}
+% ==============================================================================
+A fast-growing SaaS ticketing engine experienced severe p99 query latency degradation ($8\text{ ms} \to 2.4\text{ s}$) over 6 weeks:
+\begin{enumerate}
+    \item \textbf{Root Cause 1 (Zombie \texttt{IDLE IN TRANSACTION} Session):} A forgotten BI Python script left an open transaction holding an old snapshot, pinning \texttt{OldestXmin} and blocking \texttt{AUTOVACUUM} from reclaiming $140\text{M}$ dead tuples (\texttt{Tickets} table swelled $8\times$, defeating Index-Only Scans because Visibility Map \texttt{all-visible} bits were cleared!).
+    \item \textbf{Root Cause 2 (Hot Non-HOT Updates):} \texttt{fillfactor = 100} forced every status update to spill onto new pages, inflating 5 secondary B+ Tree indexes.
+    \item \textbf{Remediation:} Enabled \texttt{idle\_in\_transaction\_session\_timeout = '5min'}, tuned \texttt{fillfactor = 75}, ran \texttt{pg\_repack} online to compact bloat without exclusive table locks, and added retry logic for SQLSTATE \texttt{40001} serialization failures under SSI—restoring p99 latency to $6\text{ ms}$!
+\end{enumerate}

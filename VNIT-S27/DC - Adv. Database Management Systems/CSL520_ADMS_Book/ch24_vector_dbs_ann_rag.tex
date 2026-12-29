@@ -1,0 +1,177 @@
+% ==============================================================================
+% CHAPTER 24: VECTOR DATABASES, ANN INDEXING (HNSW, IVF-PQ) & HYBRID RAG
+% ==============================================================================
+\chapter{Vector Databases, ANN Indexing (HNSW, IVF-PQ) \& Hybrid RAG}
+\label{ch:vector_dbs_ann}
+
+Large Language Models (LLMs), multimodal search, and Retrieval-Augmented Generation (RAG) embed text, images, and code into high-dimensional dense vectors $\mathbf{x} \in \mathbb{R}^d$ ($d = 768\text{--}3072$). Because exact nearest-neighbor search fails at scale due to the \textbf{Curse of Dimensionality}, Vector Databases (Milvus, Qdrant, Pinecone, \texttt{pgvector}) index embeddings using \textbf{Approximate Nearest Neighbor (ANN)} structures—chiefly \textbf{IVF-PQ} and \textbf{HNSW}—combined with relational metadata filtering.
+
+\section{Distance Metrics \& The Curse of Dimensionality}
+
+Vector similarity is measured primarily via three metrics (equivalent up to normalization):
+\[
+    \text{L2 (Euclidean): } \|\mathbf{q} - \mathbf{x}\|_2^2, \qquad
+    \text{Inner Product: } -\langle \mathbf{q}, \mathbf{x} \rangle, \qquad
+    \text{Cosine Similarity: } \frac{\langle \mathbf{q}, \mathbf{x} \rangle}{\|\mathbf{q}\|_2 \|\mathbf{x}\|_2}.
+\]
+In $d = 2$ or $3$ dimensions, KD-Trees and R-Trees prune subtrees cleanly. However, in $d = 1536$ dimensions, hyper-spheres concentrate near the shell and query bounding boxes overlap virtually \textit{every} tree branch—degrading tree indexes to a full $\bigO(N \cdot d)$ linear scan! ANN indexes trade $< 2\%$ recall loss for $100\times\text{--}1000\times$ lower query latency.
+
+\section{IVF-Flat \& Product Quantization (IVF-PQ)}
+
+\begin{corebox}{Inverted File with Product Quantization (IVF-PQ)}
+\begin{enumerate}
+    \item \textbf{Coarse Partitioning (IVF):} Run $k$-means clustering over training vectors to pick $C$ centroids (e.g., $C = 4096 \approx \sqrt{N}$). Assign each vector $\mathbf{x}$ to its nearest centroid's inverted list. At query time, probe only the top $n_{\text{probe}}$ nearest centroids (e.g., $n_{\text{probe}} = 16$).
+    \item \textbf{Product Quantization (PQ Compression):} Storing $10^8$ raw $1536$-dim \texttt{float32} vectors consumes $10^8 \times 6\text{ KB} = 600\text{ GB}$ RAM! PQ slices each $d$-dim vector into $M$ sub-vectors of dimension $d/M$ (e.g., $M = 96$ chunks of $16$ dims) and quantizes each chunk to its nearest 8-bit centroid ID ($256$ sub-centroids)—compressing $6{,}144\text{ B} \to \mathbf{96\text{ B}}$ ($64\times$ RAM reduction!) and computing asymmetric distances in $O(M)$ via precomputed lookup tables!
+\end{enumerate}
+\end{corebox}
+
+\section{HNSW: Hierarchical Navigable Small World Graphs}
+
+\textbf{HNSW (Malkov \& Yashunin, 2018)} is the industry-standard high-recall in-memory ANN index (used in Qdrant, Weaviate, \texttt{pgvector}, Milvus), combining \textbf{Skip Lists} with \textbf{Navigable Small World (NSW)} proximity graphs:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.45cm and 0.9cm]
+    \node[blkpurple, minimum width=9.2cm] (l2) {\textbf{Layer 2 (Sparse Express Highway)}: Entry $E \longrightarrow \text{Hub } H_1$ (Long-range greedy hops!)};
+    \node[blkblue, below=0.45cm of l2, minimum width=9.2cm] (l1) {\textbf{Layer 1 (Medium Graph)}: $H_1 \longrightarrow N_4 \longrightarrow N_7$ (Refines neighborhood)};
+    \node[blkgreen, below=0.45cm of l1, minimum width=9.2cm] (l0) {\textbf{Layer 0 (All $N$ Vectors, degree $\le 2M_{\max}$)}: Beam Search (\texttt{efSearch}) $\to$ Top-$k$ Nearest!};
+    \draw[arr] (l2.south) -- (l1.north); \draw[arr] (l1.south) -- (l0.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{HNSW Multi-Layer Proximity Graph: Exponentially Sparse Upper Layers Route Queries in $\bigO(\log N)$ Hops.}
+\label{fig:ch24_hnsw}
+\end{figure}
+
+\begin{algobox}{HNSW Construction \& Beam Search Parameters (\texttt{M}, \texttt{efConstruction}, \texttt{efSearch})}
+\begin{itemize}
+    \item \textbf{Level Assignment:} Each inserted vector draws an exponentially decaying maximum layer $\ell = \lfloor -\ln(\text{uniform}(0,1)) \cdot m_L \rfloor$, creating a Skip-List hierarchy.
+    \item \textbf{Insert \& Heuristic Edge Pruning:} Starting at the top layer entry point, greedily descend to layer $\ell$, then run beam search keeping the closest \texttt{efConstruction} candidates and link at most $M$ diverse neighbors (preferring angular diversity so the graph remains globally navigable!).
+    \item \textbf{Query Search (\texttt{efSearch}):} Greedily route 1-best down upper layers ($L_{\max} \dots 1$), then execute a best-first \textbf{Beam Search} of priority queue size \texttt{efSearch} $\ge k$ on Layer~0, returning the top $k$ vectors in $\bigO(\log N)$ distance evaluations!
+\end{itemize}
+\end{algobox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.4cm} p{2.3cm} p{2.3cm} X X}
+\toprule
+ANN Index & Memory Footprint & Recall@10 vs. QPS & Key Strengths & Limitations \\
+\midrule
+Flat (Brute Force) & $1.0\times$ raw vectors & $100\%$ exact; slow ($\bigO(N)$). & Zero build time; exact baseline for $<50\text{K}$ rows. \\
+IVF-PQ & $\mathbf{0.02\times\text{--}0.05\times}$ (Tiny!) & $80\text{--}92\%$; high QPS. & Fits billion-scale indexes in RAM; lossy quantization (needs re-rank!). \\
+HNSW & $1.3\times\text{--}2.0\times$ (Vectors + graph) & $\mathbf{96\text{--}99\%}$; ultra-fast QPS! & Sub-5\,ms high recall; dynamic incremental inserts; heavy RAM. \\
+DiskANN (Vamana) & $\sim 0.1\times$ RAM (PQ) + SSD graph & $95\%+$; NVMe SSD scale. & Billion-scale graph search directly on NVMe SSDs. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Vector Index Architectures in Modern Vector Databases.}
+\label{tab:ch24_vector}
+\end{table}
+
+\section{Filtered Hybrid Vector Search \& RAG Pipelines}
+
+Real RAG queries rarely search embeddings blindly—they apply relational predicates: \texttt{WHERE tenant\_id = 42 AND published\_at >= '2026-01-01' ORDER BY embedding <=> :q LIMIT 10}. Filtering interacts dangerously with HNSW:
+\begin{itemize}
+    \item \textbf{Post-Filtering Pitfall:} Running HNSW unconstrained for top-$100$ and then discarding non-matching tenants returns \textbf{0 results} if tenant 42 owns only $0.5\%$ of the table!
+    \item \textbf{Pre-Filtering Pitfall:} Checking the predicate first and brute-forcing remaining rows skips HNSW completely, failing if tenant 42 owns $50\%$ of rows.
+    \item \textbf{Single-Stage Filtered HNSW (Acorn / Qdrant / \texttt{pgvector} Iterative Scan):} Evaluates the predicate \textit{inside} HNSW graph traversal, dynamically expanding \texttt{efSearch} (or skipping deleted/non-matching hops via 2-hop bridges) until $k$ valid matches are collected!
+\end{itemize}
+
+\begin{examplebox}{Hybrid Dense + Sparse (BM25) RAG Query in PostgreSQL (\texttt{pgvector})}
+Combining HNSW semantic similarity with PostgreSQL full-text \texttt{tsvector} via Reciprocal Rank Fusion (RRF):
+\begin{lstlisting}[language=SQL]
+CREATE INDEX idx_docs_hnsw ON Docs USING hnsw (emb vector_cosine_ops)
+WITH (m = 16, ef_construction = 128);
+
+SET hnsw.ef_search = 64;
+SELECT doc_id, title, 1 - (emb <=> $1) AS cosine_sim
+FROM Docs
+WHERE access_role = 'PUBLIC'
+ORDER BY emb <=> $1
+LIMIT 10;
+\end{lstlisting}
+Memory estimate for $10\text{M}$ 768-dim \texttt{float32} vectors in HNSW ($M=16$, 32 links at Layer~0): vector data $= 10^7 \times 3072\text{ B} = 30.7\text{ GB}$, graph links $\approx 10^7 \times 32 \times 4\text{ B} \approx 1.3\text{ GB}$, total $\approx \mathbf{32\text{ GB}}$ (halved to $\mathbf{16.7\text{ GB}}$ using \texttt{halfvec} \texttt{fp16}!).
+\end{examplebox}
+
+\section{Vector Quantization Tuning: Scalar SQ8, Binary BQ \& DiskANN}
+
+Between full 32-bit \texttt{fp32} HNSW and lossy 8-bit sub-vector IVF-PQ sit two practical quantization tiers widely used in Qdrant, Elasticsearch, and \texttt{pgvector}:
+\begin{itemize}
+    \item \textbf{Scalar Quantization (\texttt{int8} / SQ8):} Maps each float dimension linearly into $[-128, 127]$ using min/max percentiles—shrinking RAM by \textbf{$4\times$} while retaining $98\%+$ recall with minimal re-ranking!
+    \item \textbf{Binary Quantization (BQ, 1-bit/dim):} Keeps only the sign bit ($\ge 0 \to 1$, $< 0 \to 0$) per dimension! A $1536$-dim vector shrinks from $6{,}144\text{ B} \to \mathbf{192\text{ B}}$ ($32\times$ smaller!), and distance reduces to hardware CPU \texttt{XOR + POPCNT} at $>100\text{M}$ vectors/sec—followed by an exact \texttt{fp32} oversampling re-rank of the top-$4k$ candidates!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.5cm,
+    xlabel={Queries Per Second (QPS, Higher = Faster)},
+    ylabel={Recall@10 (\%)},
+    xmin=200, xmax=8000, ymin=75, ymax=100,
+    grid=major,
+    legend pos=south west,
+    title={\sffamily\bfseries ANN Pareto Frontier: Recall@10 vs. QPS Across Index Types}
+]
+\addplot[ultra thick, color=dbGreen, mark=*] coordinates {(450,99.5) (1100,98.8) (2400,97.2) (4100,94.5)};
+\addlegendentry{HNSW (\texttt{fp16} / \texttt{efSearch} sweep)}
+\addplot[ultra thick, color=dbSecondary, mark=square*] coordinates {(1200,97.5) (2800,95.8) (5200,92.5) (7400,88.0)};
+\addlegendentry{HNSW + SQ8 + Oversample Rerank}
+\addplot[ultra thick, color=dbAmber, mark=triangle*] coordinates {(1800,93.0) (3900,89.2) (6500,84.0) (7800,79.5)};
+\addlegendentry{IVF-PQ ($M=64$, no rerank)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Recall--Throughput Pareto Curves Comparing HNSW, Scalar-Quantized HNSW+Rerank, and IVF-PQ.}
+\label{fig:ch24_pareto}
+\end{figure}
+
+\section{DiskANN (Vamana Graph) \& Late-Interaction Multi-Vector Search}
+
+When $10^9$ high-dimensional vectors exceed affordable cluster DRAM ($>6\text{ TB}$), \textbf{DiskANN (Subramanya et al., NeurIPS 2019)} achieves $<5\text{ ms}$ latency at $95\%+$ Recall@10 directly from a single NVMe SSD:
+\begin{itemize}
+    \item \textbf{Single-Layer Vamana Graph on SSD:} Unlike HNSW's sparse upper layers, DiskANN builds one flat Vamana graph stored contiguously on NVMe SSD pages alongside full \texttt{fp32} vectors, while keeping \emph{only} compressed PQ vectors ($32\text{--}64\text{ B/vec}$) in DRAM!
+    \item \textbf{Beam-Width SSD Prefetching:} Search reads PQ distances in RAM during beam traversal, issues parallel asynchronous \texttt{io\_uring} SSD page reads for the top-$W$ candidate neighborhoods, and re-ranks final results using exact full-precision SSD vectors!
+\end{itemize}
+
+\begin{pitfallbox}{HNSW Tombstone Degradation Under Heavy Deletes}
+Deleting $40\%$ of vectors from an HNSW graph via soft-delete tombstones leaves broken routing hubs and forces Beam Search to visit dead nodes—slashing Recall@10 and doubling QPS latency! Production vector engines (Qdrant, \texttt{pgvector} vacuum, Milvus segments) run background \textbf{Segment Vacuum \& Graph Re-linking} to repair broken 2-hop edges when dead ratios exceed $15\%$.
+\end{pitfallbox}
+
+\section{Multi-Vector Late Interaction (ColBERT) \& Hybrid Reciprocal Rank Fusion}
+
+Single-vector embeddings compress an entire 500-word document into one 768-dim point, losing fine-grained lexical exactness (e.g., SKU codes \texttt{"AX-904B"} or rare entity names). Enterprise RAG architectures combine three retrieval signals:
+\begin{enumerate}
+    \item \textbf{Hybrid Sparse (BM25) + Dense (HNSW) via Reciprocal Rank Fusion (RRF):} Merges ranked lists from inverted text indexes and HNSW without requiring score calibration:
+    \[
+        \mathrm{RRF\_Score}(d) = \sum_{r \in \{\text{BM25},\, \text{HNSW}\}} \frac{1}{k_0 + \mathrm{rank}_r(d)}, \qquad (k_0 = 60).
+    \]
+    \item \textbf{Late Interaction (ColBERT MaxSim):} Stores per-token vectors for documents and computes $\sum_{i \in Q} \max_{j \in D} \langle \mathbf{q}_i, \mathbf{d}_j \rangle$ over top-100 candidates—delivering cross-encoder accuracy at $100\times$ lower latency!
+\end{enumerate}
+
+\begin{examplebox}{Worked RRF Score Calculation for Document Fusion}
+Suppose BM25 ranks Doc $A$ at position $1$ and Doc $B$ at position $8$, while HNSW ranks Doc $B$ at position $2$ and Doc $A$ at position $15$ ($k_0 = 60$):
+\begin{itemize}
+    \item $\mathrm{RRF}(A) = \frac{1}{60+1} + \frac{1}{60+15} = 0.01639 + 0.01333 = \mathbf{0.02972}$.
+    \item $\mathrm{RRF}(B) = \frac{1}{60+8} + \frac{1}{60+2} = 0.01471 + 0.01613 = \mathbf{0.03084}$ ($\mathbf{Doc\ B\ wins!}$).
+\end{itemize}
+Notice how RRF rewards documents ranking consistently high across \textit{both} lexical and semantic retrievers!
+\end{examplebox}
+
+\section*{Chapter 24 Practice Exercises}
+\begin{enumerate}
+    \item Why do KD-Trees and R-Trees fail on $1536$-dimensional LLM embeddings, whereas HNSW remains $\bigO(\log N)$?
+    \item Calculate the RAM footprint of an IVF-PQ index ($M = 64$ 8-bit sub-quantizers) vs. HNSW ($M_{\text{graph}} = 24$, \texttt{fp32}) for $50\text{M}$ 1024-dimensional vectors.
+    \item Explain why both naive Pre-Filtering and naive Post-Filtering break down under selective relational filters, and how Filtered HNSW Iterative Scan resolves both cases.
+    \item How does \texttt{efConstruction} vs. \texttt{efSearch} trade build speed against query Recall@10 in HNSW?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 24 Key Takeaways}
+\begin{itemize}
+    \item High-dimensional embeddings require ANN structures (IVF-PQ, HNSW, DiskANN) to overcome the Curse of Dimensionality.
+    \item IVF-PQ compresses vectors up to $64\times$ via sub-space quantization, while HNSW achieves $98\%+$ recall in $\bigO(\log N)$ hops via multi-layer proximity graphs.
+    \item Production RAG demands Single-Stage Filtered Vector Search and Hybrid Sparse+Dense ranking (BM25 + HNSW).
+\end{itemize}
+\end{summarybox}

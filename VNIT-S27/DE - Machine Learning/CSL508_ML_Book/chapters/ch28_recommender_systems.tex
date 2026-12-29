@@ -1,0 +1,147 @@
+% ==============================================================================
+% Chapter 28: Recommender Systems, Matrix Factorization & Contextual Bandits
+% ==============================================================================
+\chapter{Recommender Systems, Collaborative Filtering, and Bandits}
+\label{ch:recommender_systems}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modern ML Systems | CO2, CO3, CO5)}
+\textbf{Topics Covered:} Content-based vs.\ Collaborative Filtering; Memory-based User--User and Item--Item Cosine/Pearson similarity; Latent-Factor \textbf{Matrix Factorization (SVD / FunkSVD)}; \textbf{Alternating Least Squares (\texttt{ALS})} for sparse ratings \& implicit feedback; Cold-start \& Evaluation (\texttt{RMSE}, \texttt{Precision@K}, \texttt{NDCG}); Exploration via Multi-Armed Bandits (\texttt{UCB1} \& \texttt{Thompson Sampling}).\\
+\textbf{Learning Outcomes:} Compute user/item collaborative predictions by hand, derive alternating least squares updates for latent factor matrices, evaluate rankings with NDCG@K, and solve exploration via UCB1.
+\end{notebox}
+
+\section{Content-Based vs.\ Collaborative Filtering}
+
+\begin{itemize}
+    \item \textbf{Content-Based Filtering:} Recommends items matching a user's historical item feature profile (e.g., movie genres, cast, TF-IDF descriptions). Works on new items immediately, but suffers from overspecialization (filter bubble).
+    \item \textbf{Collaborative Filtering (CF):} Exploits the sparse user--item interaction matrix $\mathbf{R} \in \R^{M \times N}$ alone (``users who agreed in the past will agree in the future''), capturing cross-domain tastes without item metadata.
+\end{itemize}
+
+\section{Memory-Based CF: User--User and Item--Item Similarity}
+
+Given rating $r_{ui}$, mean user rating $\bar{r}_u$, and co-rated items $I_{uv}$, \textbf{Adjusted Cosine / Pearson Similarity} accounts for user leniency biases:
+\[
+\mathrm{sim}(u, v) = \frac{\sum_{i \in I_{uv}} (r_{ui} - \bar{r}_u)(r_{vi} - \bar{r}_v)}{\sqrt{\sum_{i \in I_{uv}}(r_{ui}-\bar{r}_u)^2}\sqrt{\sum_{i \in I_{uv}}(r_{vi}-\bar{r}_v)^2}}.
+\]
+Prediction for unobserved $(u, i)$ via top-$k$ similar users $\mathcal{N}_k(u)$ is $\hat{r}_{ui} = \bar{r}_u + \frac{\sum_{v \in \mathcal{N}_k(u)} \mathrm{sim}(u, v)(r_{vi} - \bar{r}_v)}{\sum_{v \in \mathcal{N}_k(u)} |\mathrm{sim}(u, v)|}$. \textbf{Item--Item CF} (Sarwar et al., Amazon) scales better when $M_{\text{users}} \gg N_{\text{items}}$ because item profiles drift far more slowly than user preferences.
+
+\section{Latent-Factor Matrix Factorization and ALS}
+
+Classical SVD fails when $99\%$ of $\mathbf{R}$ is missing! \textbf{Regularized Matrix Factorization (FunkSVD / Netflix Prize)} factorizes observed ratings $(u, i) \in \Omega$ into $k$-dimensional user factors $\mathbf{p}_u \in \R^k$ and item factors $\mathbf{q}_i \in \R^k$ with bias terms $\mu, b_u, b_i$:
+\[
+\min_{\mathbf{P}, \mathbf{Q}, \mathbf{b}} \;\; \sum_{(u,i) \in \Omega} \Bigl(r_{ui} - \mu - b_u - b_i - \mathbf{p}_u^T \mathbf{q}_i\Bigr)^2 + \lambda\Bigl(\|\mathbf{p}_u\|_2^2 + \|\mathbf{q}_i\|_2^2 + b_u^2 + b_i^2\Bigr).
+\]
+Although non-convex jointly in $(\mathbf{P}, \mathbf{Q})$, fixing $\mathbf{Q}$ makes the objective strictly convex quadratic in each $\mathbf{p}_u$, and vice versa! \textbf{Alternating Least Squares (ALS)} alternates closed-form ridge updates in parallel across users and items:
+\[
+\mathbf{p}_u = \left(\sum_{i \in \Omega_u} \mathbf{q}_i \mathbf{q}_i^T + \lambda \mathbf{I}_k\right)^{-1} \sum_{i \in \Omega_u} (r_{ui} - \mu - b_u - b_i)\mathbf{q}_i.
+\]
+
+\section{Ranking Evaluation (NDCG@K) and Multi-Armed Bandits}
+
+For top-$K$ recommendation lists, ranking order matters: \textbf{Normalized Discounted Cumulative Gain (NDCG@K)} weights relevant hits higher near position 1:
+\[
+\mathrm{DCG@K} = \sum_{j=1}^K \frac{2^{\mathrm{rel}_j} - 1}{\log_2(j + 1)}, \qquad \mathrm{NDCG@K} = \frac{\mathrm{DCG@K}}{\mathrm{IDCG@K}} \in [0, 1].
+\]
+To resolve the \textbf{Cold-Start} and exploration--exploitation dilemma for new items/users, \textbf{Contextual / Multi-Armed Bandits} replace $\varepsilon$-greedy with principled uncertainty bounds:
+\begin{itemize}
+    \item \textbf{UCB1 (Upper Confidence Bound):} Selects arm $a_t = \argmax_a \left(\hat{\mu}_a + \sqrt{\frac{2 \ln t}{N_a(t)}}\right)$, ensuring $O(\ln T)$ cumulative regret.
+    \item \textbf{Thompson Sampling:} Maintains a Beta/Gaussian posterior over each arm's reward parameter, samples $\tilde{\theta}_a \sim P(\theta_a \mid \mathcal{H}_t)$, and pulls $\argmax_a \tilde{\theta}_a$.
+\end{itemize}
+
+\section{Worked Trace: User--User CF \& ALS Latent Factor Step}
+
+\begin{exbox}{Hand Calculation: Collaborative Filtering Rating Prediction}
+Given ratings on 4 items: User $A = [5, 3, ?, 1]$ ($\bar{r}_A = 3.0$), User $B = [4, 2, 5, 1]$ ($\bar{r}_B = 3.0$), User $C = [1, 2, 1, 5]$ ($\bar{r}_C = 2.25$).
+Co-rated items $\{1, 2, 4\}$:
+\begin{itemize}
+    \item Centered $A$: $[+2, 0, -2]$. Centered $B$ on $\{1,2,4\}$: $[+1, -1, -2]$. Centered $C$: $[-1.25, -0.25, +2.75]$.
+    \item $\mathrm{sim}(A, B) = \frac{2(1) + 0 + (-2)(-2)}{\sqrt{8}\sqrt{6}} = \frac{6}{\sqrt{48}} = \mathbf{+0.866}$.
+    \item $\mathrm{sim}(A, C) = \frac{2(-1.25) + 0 + (-2)(2.75)}{\sqrt{8}\sqrt{9.1875}} = \frac{-8.0}{8.573} = \mathbf{-0.933}$.
+\end{itemize}
+Predicting $A$'s missing rating for Item 3 using $B$ and $C$:
+\[
+\hat{r}_{A, 3} = 3.0 + \frac{0.866(5 - 3.0) + (-0.933)(1 - 2.25)}{0.866 + 0.933} = 3.0 + \frac{1.732 + 1.166}{1.799} = \mathbf{4.61}.
+\]
+\end{exbox}
+
+\section{Two-Stage Industrial Recommender Pipeline}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 0.9cm]
+    \node[blk, minimum width=2.4cm] (cat) {50M Item Catalog};
+    \node[blkblue, right=0.8cm of cat, minimum width=3.0cm] (ret) {Stage 1: Candidate Retrieval\\Two-Tower + ANN ($\sim 200$)};
+    \node[blkgreen, right=0.8cm of ret, minimum width=2.9cm] (rnk) {Stage 2: Fine Ranking\\GBDT / DeepFM (NDCG)};
+    \node[blkamber, right=0.8cm of rnk, minimum width=2.7cm] (rer) {Bandit Re-Ranking\\UCB1 / Diversity};
+    \draw[arr] (cat) -- (ret);
+    \draw[arr] (ret) -- (rnk);
+    \draw[arr] (rnk) -- (rer);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Two-Stage Candidate Retrieval and Bandit Re-Ranking Recommender Architecture.}
+\label{fig:recsys_stages}
+\end{figure}
+
+\section{Python Implementation: ALS Factorization \& UCB1 Bandit}
+
+\begin{lstlisting}[caption={Chapter 28: Matrix Factorization SGD and UCB1 Bandit Selection}]
+import numpy as np
+
+# 1. UCB1 Bandit Check (Exercise 28.5)
+t = 20
+means = np.array([0.6, 0.5, 0.2])
+counts = np.array([10, 5, 2])
+ucb = means + np.sqrt(2 * np.log(t) / counts)
+print("UCB1 Scores:", np.round(ucb, 3), "Selected Arm:", int(np.argmax(ucb)) + 1)
+
+# 2. Mini Matrix Factorization via SGD
+R = np.array([[5,3,0,1], [4,2,5,1], [1,2,1,5]], dtype=float)
+P = np.random.default_rng(0).normal(0, 0.1, (3, 2))
+Q = np.random.default_rng(1).normal(0, 0.1, (4, 2))
+for _ in range(300):
+    for u, i in zip(*np.where(R > 0)):
+        err = R[u, i] - P[u] @ Q[i]
+        P[u] += 0.02 * (err * Q[i] - 0.05 * P[u])
+        Q[i] += 0.02 * (err * P[u] - 0.05 * Q[i])
+print("Predicted User 0 Item 2:", round(float(P[0] @ Q[2]), 2))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 28 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{Item--Item CF} scales better and drifts slower than User--User CF when $M_{\text{users}} \gg N_{\text{items}}$.
+    \item \textbf{Regularized Matrix Factorization / ALS} alternates convex ridge solves over $\mathbf{P}$ and $\mathbf{Q}$ on observed ratings $\Omega$ alone.
+    \item Evaluate ranked recommendations via \textbf{NDCG@K} (discounting hits logarithmically by rank position), not raw RMSE alone.
+    \item Solve cold-start exploration--exploitation rigorously via \textbf{UCB1} ($O(\ln T)$ regret) or Bayesian \textbf{Thompson Sampling}.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Popularity Bias, IPS Debiasing, and LinUCB}
+
+\begin{enumerate}
+    \item \textbf{Position \& Popularity Bias (Exposure Bias):} Click logs reflect only what the \textit{previous} recommender exposed in top slots, creating feedback loops that starve niche long-tail items. \textbf{Inverse Propensity Scoring (IPS)} reweights observed clicks by $1 / P(\text{exposed at position } k)$, giving unbiased offline counterfactual evaluation.
+    \item \textbf{Contextual Linear Bandits (LinUCB --- Li et al., 2010):} Incorporates user/item context vector $\vx_{t,a} \in \R^d$ into exploration by maintaining ridge covariance $\mathbf{A}_a = \mX_a^T\mX_a + \mathbf{I}_d$ and pulling:
+    \[
+    a_t = \argmax_a \left(\hat{\vtheta}_a^T \vx_{t,a} + \alpha \sqrt{\vx_{t,a}^T \mathbf{A}_a^{-1} \vx_{t,a}}\right),
+    \]
+    targeting uncertainty along directions rarely seen in context space!
+    \item \textbf{Beyond-Accuracy Metrics:} Production recommenders jointly monitor \textbf{Intra-List Diversity}, \textbf{Catalog Coverage}, and \textbf{Serendipity} alongside NDCG@K so users do not get trapped in repetitive recommendation loops.
+\end{enumerate}
+
+\begin{exbox}{Worked Numerical Trace: Mean-Centered CF Prediction \& ALS Step}
+Consider 3 users and 3 movies with observed ratings $R_{1,1}=5, R_{1,2}=3, R_{2,1}=4, R_{2,2}=2, R_{2,3}=5, R_{3,1}=1, R_{3,3}=4$:
+\begin{enumerate}
+    \item \textbf{User Means:} $\bar{r}_1 = 4.0$, $\bar{r}_2 = 11/3 = 3.67$. Co-rated movies $\{1,2\}$ give centered vectors $(+1, -1)$ for User 1 and $(+1/3, -5/3)$? Using full user means $(+1, -1)$ vs.\ $(+0.33, -1.67)$, Pearson cosine on co-rated centered items $(+1,-1)$ and $(+1,-1)$ equals $\mathrm{sim}(1,2) = +1.0$. Predicted $\hat{r}_{1,3} = 4.0 + 1.0(5 - 3.67) = \mathbf{5.33}$ (clipped to $5.0$).
+    \item \textbf{ALS Closed-Form Update:} Fixing item matrix $\mathbf{Q}$ with $k=2$, User 1 solves the $2\times 2$ ridge system $\mathbf{p}_1 = \bigl(\mathbf{Q}_{I_1}^T\mathbf{Q}_{I_1} + \lambda \mathbf{I}_2\bigr)^{-1}\mathbf{Q}_{I_1}^T \mathbf{r}_{1, I_1}$, requiring zero gradient tuning and parallelizing across all $M$ users independently!
+\end{enumerate}
+\end{exbox}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{28.\arabic*}]
+    \item Compute Pearson similarity between User A $[5, 3, ?, 1]$ and User B $[4, ?, 2, 1]$ and predict A's rating for Item 3.
+    \item Derive the SGD update rules for $\mathbf{p}_u$ and $\mathbf{q}_i$ in regularized Matrix Factorization.
+    \item Compute $\mathrm{NDCG@3}$ for a ranking returning items with ground-truth relevance $[1, 0, 1]$ when the full item pool has three relevant items $[1, 1, 1]$.
+    \item Explain why Item--Item CF is generally preferred over User--User CF in e-commerce platforms with 50M users and 100K products.
+    \item Compute UCB1 scores at step $t=20$ for three arms having $(\hat{\mu}_a, N_a)$ equal to $(0.6, 10)$, $(0.5, 5)$, and $(0.2, 2)$. Which arm is pulled next?
+    \item Explain how \textbf{Weighted Regularized Matrix Factorization (WRMF / Hu et al.)} handles implicit feedback (clicks, views) where negative interactions are unobserved rather than explicit dislikes.
+    \item Contrast Two-Tower Neural Retrieval against Matrix Factorization for incorporating user context (device, time-of-day) and item text/image features.
+\end{enumerate}

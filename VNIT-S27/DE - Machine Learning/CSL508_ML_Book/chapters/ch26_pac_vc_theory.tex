@@ -1,0 +1,204 @@
+% ==============================================================================
+% Chapter 26: Statistical Learning Theory (PAC Learning & VC Dimension)
+% ==============================================================================
+\chapter{Statistical Learning Theory: PAC Bounds and VC Dimension}
+\label{ch:pac_vc}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 6 / Theory | CO2, CO4)}
+\textbf{Topics Covered:} Probably Approximately Correct (\texttt{PAC}) learning framework; Sample complexity for \textbf{finite hypothesis spaces} (Consistent learner bound); Agnostic learning via \textbf{Hoeffding's Inequality}; Shattering and \textbf{Vapnik--Chervonenkis (\texttt{VC}) Dimension} calculations (Intervals, Rays, Half-planes, Axis-aligned Rectangles); Sauer's Lemma; Structural Risk Minimization (\texttt{SRM}).\\
+\textbf{Learning Outcomes:} Derive finite-space PAC sample complexity, compute VC dimensions of geometric classifiers rigorously, and interpret generalization bounds via Structural Risk Minimization.
+\end{notebox}
+
+\section{The PAC Learning Framework}
+
+Suppose instances $\vx \in \calX$ are drawn i.i.d.\ from an unknown distribution $\calD$, and labeled by target concept $c \in \mathcal{C}$. A learner outputs $h \in \calH$ with true error $\mathrm{err}_{\calD}(h) = \Pr_{\vx \sim \calD}[h(\vx) \neq c(\vx)]$.
+
+\begin{defbox}{PAC Learnability (Valiant, 1984)}
+A concept class $\mathcal{C}$ is \textbf{Probably Approximately Correct (PAC) learnable} by learner $L$ using hypothesis space $\calH$ if for all $c \in \mathcal{C}$, all distributions $\calD$ over $\calX$, and all $\epsilon \in (0, 1/2), \delta \in (0, 1/2)$, $L$ outputs with probability at least $1 - \delta$ a hypothesis $h \in \calH$ satisfying $\mathrm{err}_{\calD}(h) \le \epsilon$, using sample size $m$ and runtime polynomial in $1/\epsilon$, $1/\delta$, instance dimension, and concept size.
+\end{defbox}
+
+\section{Sample Complexity for Finite Hypothesis Spaces}
+
+\subsection{Realizable Case (\texorpdfstring{$c \in \calH$}{c}, Zero Training Error)}
+Suppose $h \in \calH$ is a ``bad'' hypothesis with true error $\mathrm{err}_{\calD}(h) > \epsilon$. The probability that $h$ happens to be consistent with all $m$ i.i.d.\ training examples is at most $(1 - \epsilon)^m \le e^{-\epsilon m}$. By the \textbf{Union Bound} over all at most $|\calH|$ hypotheses in $\calH$:
+\[
+\Pr\bigl[\exists h \in \calH : \mathrm{err}_{\calD}(h) > \epsilon \text{ and } \mathrm{err}_S(h) = 0\bigr] \le |\calH| e^{-\epsilon m}.
+\]
+Setting $|\calH| e^{-\epsilon m} \le \delta$ and solving for $m$ yields the \textbf{Haussler (1988) Sample Complexity Bound}:
+\[
+m \ge \frac{1}{\epsilon}\Bigl(\ln|\calH| + \ln\frac{1}{\delta}\Bigr).
+\]
+Notice the logarithmic dependence on $|\calH|$ and $1/\delta$!
+
+\subsection{Agnostic Case (Generalization Error via Hoeffding's Inequality)}
+When $c \notin \calH$ (or labels are noisy), we cannot guarantee $\mathrm{err}_S(h) = 0$. Using \textbf{Hoeffding's Inequality} $\Pr[|\mathrm{err}_S(h) - \mathrm{err}_{\calD}(h)| > \epsilon] \le 2 e^{-2m\epsilon^2}$ plus the Union Bound over $|\calH|$ hypotheses:
+\[
+\Pr\left[\forall h \in \calH, \; |\mathrm{err}_{\calD}(h) - \mathrm{err}_S(h)| \le \sqrt{\frac{\ln|\calH| + \ln(2/\delta)}{2m}}\right] \ge 1 - \delta.
+\]
+Here sample complexity scales as $O\bigl(\frac{1}{\epsilon^2}\ln\frac{|\calH|}{\delta}\bigr)$.
+
+\section{Shattering and the VC Dimension}
+
+For continuous hypothesis spaces like linear separators in $\R^2$, $|\calH| = \infty$, rendering the finite bound vacuous! Vapnik and Chervonenkis replaced $\ln|\calH|$ with a combinatorial measure of expressive capacity:
+
+\begin{defbox}{Shattering and VC Dimension}
+A hypothesis space $\calH$ \textbf{shatters} a finite set of instances $S = \{\vx_1, \dots, \vx_d\} \subset \calX$ if and only if for \textit{every} one of the $2^d$ possible binary labelings of $S$, there exists some $h \in \calH$ realizing that exact labeling.
+The \textbf{VC Dimension} $\VC(\calH)$ is the size of the \textbf{largest} finite subset $S \subset \calX$ that can be shattered by $\calH$ (or $\infty$ if arbitrarily large sets can be shattered).
+\end{defbox}
+
+\begin{exbox}{Exact VC Dimension Calculations}
+\begin{enumerate}
+    \item \textbf{Threshold Rays on $\R$ ($h_a(x) = \mathbb{I}[x \ge a]$):} Can shatter 1 point; cannot realize $(+, -)$ on $x_1 < x_2$ $\implies \VC = \mathbf{1}$.
+    \item \textbf{Closed Intervals on $\R$ ($h_{a,b}(x) = \mathbb{I}[a \le x \le b]$):} Can shatter any 2 points; for 3 points $x_1 < x_2 < x_3$, $(+, -, +)$ is impossible $\implies \VC = \mathbf{2}$.
+    \item \textbf{Linear Hyperplanes in $\R^d$ ($\sign(\vw^T\vx + b)$):}
+    In $\R^2$, 3 non-collinear points can be shattered in all $2^3=8$ ways; however, by \textbf{Radon's Theorem}, any 4 points in $\R^2$ either form a convex quadrilateral (where opposite diagonals give \texttt{XOR}, impossible linearly) or one lies inside the triangle of the other three (impossible to label differently alone) $\implies \VC = \mathbf{3}$. In general $\R^d$: $\VC = \mathbf{d + 1}$!
+    \item \textbf{Axis-Aligned Rectangles in $\R^2$:} 4 extreme points (North, South, East, West diamond) can be shattered in all $2^4=16$ ways; 5 points cannot (any interior point cannot be excluded when its 4 bounding points are positive) $\implies \VC = \mathbf{4}$.
+\end{enumerate}
+\end{exbox}
+
+\section{Sauer's Lemma and Structural Risk Minimization (SRM)}
+
+Let $\Pi_{\calH}(m)$ be the \textbf{growth function}: the maximum number of distinct dichotomies $\calH$ can induce on $m$ points. Clearly $\Pi_{\calH}(m) = 2^m$ for $m \le \VC(\calH)$. \textbf{Sauer's Lemma} proves that once $m > d = \VC(\calH)$, growth switches from exponential $2^m$ to polynomial $O(m^d)$:
+\[
+\Pi_{\calH}(m) \le \sum_{i=0}^{d} \binom{m}{i} \le \left(\frac{em}{d}\right)^d.
+\]
+Consequently, with probability $\ge 1 - \delta$, every $h \in \calH$ obeys the \textbf{VC Generalization Bound}:
+\[
+\mathrm{err}_{\calD}(h) \le \mathrm{err}_S(h) + \sqrt{\frac{d\bigl(\ln(2m/d) + 1\bigr) + \ln(4/\delta)}{m}}, \qquad d = \VC(\calH).
+\]
+\textbf{Structural Risk Minimization (SRM)} organizes nested hypothesis classes $\calH_1 \subset \calH_2 \subset \cdots$ with increasing VC dimensions $d_1 \le d_2 \le \cdots$, selecting the model minimizing empirical error \textit{plus} the VC complexity penalty (directly motivating SVM margin maximization, since wide-margin hyperplanes have bounded effective VC dimension $\le R^2/\gamma^2$!).
+
+\section{Worked Trace: VC Sample Complexity \& Shattering Table}
+
+\begin{exbox}{Numerical PAC \& VC Sample Size Comparison}
+Suppose we require $\epsilon = 0.05$ error with $95\%$ confidence ($\delta = 0.05$):
+\begin{enumerate}
+    \item \textbf{Finite Realizable Space ($|\calH| = 10^4$):} $m \ge \frac{1}{0.05}(\ln 10^4 + \ln 20) = 20(9.210 + 2.996) = \mathbf{245}$ samples.
+    \item \textbf{Finite Agnostic Space ($|\calH| = 10^4$, Hoeffding):} $m \ge \frac{\ln 10^4 + \ln 40}{2(0.05)^2} = \frac{9.210 + 3.689}{0.005} = \mathbf{2{,}580}$ samples ($10\times$ larger due to $1/\epsilon^2$ scaling!).
+    \item \textbf{VC Dimension Summary Table:}
+\end{enumerate}
+\begin{center}
+\small
+\begin{tabular}{lcc}
+\toprule
+Hypothesis Class $\calH$ & Parameters & $\VC(\calH)$ \\
+\midrule
+1D Threshold Rays ($x \ge a$) & $1$ & $1$ \\
+1D Closed Intervals ($a \le x \le b$) & $2$ & $2$ \\
+Linear Half-Spaces in $\R^d$ & $d+1$ & $d+1$ \\
+Axis-Aligned Rectangles in $\R^2$ & $4$ & $4$ \\
+Oriented Half-Spaces in $\R^2$ with $\sin(\alpha x)$ & $1$ & $\infty$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{exbox}
+
+\section{Shattering Geometry \& Structural Risk Minimization Curve}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=5.0cm,
+    xlabel={VC Dimension $d = \VC(\calH_k)$},
+    ylabel={Risk / Bound},
+    xmin=1, xmax=12, ymin=0, ymax=0.9,
+    legend pos=north east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlSecondary, ultra thick, smooth, domain=1:12, samples=50] {0.65*exp(-0.35*x) + 0.04};
+    \addlegendentry{Empirical Training Risk $\mathrm{err}_S(h_k)$}
+    \addplot[color=mlAmber, ultra thick, dashed, smooth, domain=1:12, samples=50] {0.045*sqrt(x*(ln(200/x)+1))};
+    \addlegendentry{VC Complexity Penalty}
+    \addplot[color=mlAccent, ultra thick, smooth, domain=1:12, samples=50] {0.65*exp(-0.35*x) + 0.04 + 0.045*sqrt(x*(ln(200/x)+1))};
+    \addlegendentry{SRM Guaranteed Upper Bound}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Structural Risk Minimization (SRM): Minimizing Empirical Risk Plus VC Confidence Penalty.}
+\label{fig:srm_curve}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=0.95]
+    % 3 points shattered
+    \begin{scope}[shift={(0,0)}]
+        \fill[mlGreen] (0.5,0.4) circle (3pt);
+        \fill[mlAccent] (1.7,0.4) circle (3pt);
+        \fill[mlGreen] (1.1,1.6) circle (3pt);
+        \draw[thick, mlPrimary] (0.3,1.2) -- (1.9,0.8);
+        \node[below, font=\scriptsize\bfseries] at (1.1,-0.1) {3 Non-Collinear: Shattered};
+    \end{scope}
+    % 4 points XOR not shattered
+    \begin{scope}[shift={(4.4,0)}]
+        \fill[mlGreen] (0.4,0.4) circle (3pt);
+        \fill[mlGreen] (1.8,1.6) circle (3pt);
+        \fill[mlAccent] (0.4,1.6) circle (3pt);
+        \fill[mlAccent] (1.8,0.4) circle (3pt);
+        \draw[dashed, thick, mlAccent] (0.2,1.0) -- (2.0,1.0);
+        \node[below, font=\scriptsize\bfseries] at (1.1,-0.1) {4 Points (XOR): Impossible};
+    \end{scope}
+    % 4 points Rectangle shattered
+    \begin{scope}[shift={(8.8,0)}]
+        \fill[mlGreen] (1.1,1.7) circle (3pt);
+        \fill[mlGreen] (1.1,0.3) circle (3pt);
+        \fill[mlAccent] (0.3,1.0) circle (3pt);
+        \fill[mlAccent] (1.9,1.0) circle (3pt);
+        \draw[thick, mlSecondary] (0.7,0.15) rectangle (1.5,1.85);
+        \node[below, font=\scriptsize\bfseries] at (1.1,-0.1) {4-Pt Diamond: Axis Rect.};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Geometric Shattering: 2D Linear Half-Spaces ($\VC=3$) vs.\ Axis-Aligned Rectangles ($\VC=4$).}
+\label{fig:vc_shattering}
+\end{figure}
+
+\section{Python Implementation: PAC Sample Complexity \& VC Growth Calculator}
+
+\begin{lstlisting}[caption={Chapter 26: Computing PAC Sample Complexity and Sauer Growth Bounds}]
+import math
+
+def pac_realizable_samples(H_size, eps=0.05, delta=0.05):
+    return math.ceil((math.log(H_size) + math.log(1 / delta)) / eps)
+
+def pac_agnostic_samples(H_size, eps=0.05, delta=0.05):
+    return math.ceil((math.log(H_size) + math.log(2 / delta)) / (2 * eps**2))
+
+def sauer_bound(m, d):
+    return sum(math.comb(m, i) for i in range(min(m, d) + 1))
+
+print("Realizable (|H|=3^10):", pac_realizable_samples(3**10, 0.05, 0.01))
+print("Agnostic   (|H|=3^10):", pac_agnostic_samples(3**10, 0.05, 0.01))
+print("Sauer Pi_H(m=20, VC=3):", sauer_bound(20, 3), "vs 2^20 =", 2**20)
+\end{lstlisting}
+
+\begin{notebox}{Chapter 26 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Finite realizable PAC bound scales as $O(\frac{1}{\epsilon}\ln\frac{|\calH|}{\delta})$; agnostic Hoeffding bound scales as $O(\frac{1}{\epsilon^2}\ln\frac{|\calH|}{\delta})$.
+    \item \textbf{VC Dimension} $\VC(\calH)$ is the size of the largest set \textit{shattered} (all $2^d$ labelings realized) by $\calH$---not necessarily equal to parameter count!
+    \item Linear hyperplanes in $\R^d$ have $\VC = d + 1$ (proved via Radon's theorem); axis-aligned 2D rectangles have $\VC = 4$; $1$-NN has $\VC = \infty$.
+    \item \textbf{Sauer's Lemma} caps dichotomies at $O(m^{\VC})$ once $m > \VC$, powering \textbf{Structural Risk Minimization (SRM)}.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: No Free Lunch Theorem \& Deep Learning Double Descent}
+
+\begin{enumerate}
+    \item \textbf{Wolpert's No Free Lunch (NFL) Theorem:} Averaged uniformly over *all* possible target functions $f: \calX \to \{0, 1\}$, every deterministic learning algorithm achieves identical out-of-sample generalization accuracy ($50\%$). Real-world ML succeeds strictly because natural tasks exhibit strong structure (smoothness, hierarchy, low-rank manifolds) matched by well-chosen inductive biases!
+    \item \textbf{Modern Double Descent Paradox (Belkin et al., 2019):} Classical VC theory predicts error rises monotonically once capacity $p$ exceeds sample size $n$ (interpolation threshold $p = n$). Yet overparameterized deep networks ($p \gg n$) exhibit \textbf{double descent}: test error spikes right at the brittle $p = n$ interpolation boundary, then *drops again* into the benign overparameterized regime ($p \gg n$) because gradient descent finds minimum-norm smooth interpolators!
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{26.\arabic*}]
+    \item Compute the minimum sample size $m$ required to learn a conjunction of $n = 10$ Boolean literals (where $|\calH| = 3^{10}$) with $\epsilon = 0.05$ and $\delta = 0.01$.
+    \item Prove that the VC dimension of 1-nearest neighbor ($1$-NN) is $\infty$.
+    \item Find $\VC(\calH)$ for the union of two intervals on $\R$, $h(x) = \mathbb{I}[x \in [a_1, b_1] \cup [a_2, b_2]]$.
+    \item Explain Radon's Theorem in $\R^2$ and show how it proves $\VC(\text{2D lines}) < 4$.
+    \item Contrast Empirical Risk Minimization (ERM) against Structural Risk Minimization (SRM).
+    \item Give an example of a 1-parameter hypothesis class $\calH = \{h_\alpha(x) = \mathbb{I}[\sin(\alpha x) \ge 0] : \alpha \in \R\}$ having $\VC(\calH) = \infty$, proving parameter count does not always bound VC dimension.
+    \item Explain \textbf{Rademacher Complexity} and why it yields tighter data-dependent generalization bounds than worst-case VC dimension.
+\end{enumerate}

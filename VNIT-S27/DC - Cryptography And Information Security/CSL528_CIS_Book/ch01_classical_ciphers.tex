@@ -458,6 +458,84 @@ Columnar Trans. & Transposition & $m!$ & Unaltered letter counts + anagramming \
 \caption{Summary Comparison of Classical Ciphers.}
 \end{table}
 
+\subsection{Worked $3 \times 3$ Hill Cipher Matrix Inversion Modulo 26}
+In exams and real polygraphic cryptanalysis, inverting a $3 \times 3$ Hill key matrix $\mathbf{K} \pmod{26}$ requires computing $\det(\mathbf{K}) \bmod 26$, finding its multiplicative inverse, and forming the transposed cofactor (adjugate) matrix.
+
+\begin{examplebox}{$3 \times 3$ Hill Encryption, Determinant, Adjugate \& Decryption Trace}
+Let $\mathbf{K} = \begin{pmatrix} 6 & 24 & 1 \\ 13 & 16 & 10 \\ 20 & 17 & 15 \end{pmatrix}$ and encrypt plaintext \texttt{ACT} $= (0, 2, 19)^\top$:
+\begin{enumerate}
+    \item \textbf{Encryption:}
+    \[
+        \mathbf{C} = \mathbf{K}\mathbf{P} \bmod 26 = \begin{pmatrix} 6(0)+24(2)+1(19) \\ 13(0)+16(2)+10(19) \\ 20(0)+17(2)+15(19) \end{pmatrix} \bmod 26 = \begin{pmatrix} 67 \\ 222 \\ 319 \end{pmatrix} \bmod 26 = \begin{pmatrix} 15 \\ 14 \\ 7 \end{pmatrix} \equiv \texttt{POH}.
+    \]
+    \item \textbf{Determinant \& Modular Inverse:}
+    \[
+        \det(\mathbf{K}) = 6(240 - 170) - 24(195 - 200) + 1(221 - 320) = 420 + 120 - 99 = 441.
+    \]
+    Reducing modulo $26$: $441 = 16 \times 26 + 25 \equiv 25 \equiv -1 \pmod{26}$. Since $\gcd(25, 26) = 1$, the matrix is invertible with $(\det \mathbf{K})^{-1} \equiv 25 \equiv -1 \pmod{26}$.
+    \item \textbf{Cofactor Matrix $\mathbf{C}_{\text{cof}}$ \& Adjugate $\operatorname{adj}(\mathbf{K}) = \mathbf{C}_{\text{cof}}^\top \bmod 26$:}
+    \begin{align*}
+        C_{11} &= +(240-170) = 70 \equiv 18, & C_{12} &= -(195-200) = 5, \\
+        C_{13} &= +(221-320) = -99 \equiv 5, & C_{21} &= -(360-17) = -343 \equiv 21, \\
+        C_{22} &= +(90-20) = 70 \equiv 18, & C_{23} &= -(102-480) = 378 \equiv 14, \\
+        C_{31} &= +(240-16) = 224 \equiv 16, & C_{32} &= -(60-13) = -47 \equiv 5, \\
+        C_{33} &= +(96-312) = -216 \equiv 18. & &
+    \end{align*}
+    Transposing gives $\operatorname{adj}(\mathbf{K}) \bmod 26 = \begin{pmatrix} 18 & 21 & 16 \\ 5 & 18 & 5 \\ 5 & 14 & 18 \end{pmatrix}$. Multiplying by $(\det \mathbf{K})^{-1} \equiv 25 \equiv -1 \pmod{26}$ yields:
+    \[
+        \mathbf{K}^{-1} \equiv -\operatorname{adj}(\mathbf{K}) \equiv \begin{pmatrix} 8 & 5 & 10 \\ 21 & 8 & 21 \\ 21 & 12 & 8 \end{pmatrix} \pmod{26}.
+    \]
+    \item \textbf{Decryption Verification:}
+    \[
+        \mathbf{K}^{-1}\mathbf{C} \bmod 26 = \begin{pmatrix} 8(15)+5(14)+10(7) \\ 21(15)+8(14)+21(7) \\ 21(15)+12(14)+8(7) \end{pmatrix} \bmod 26 = \begin{pmatrix} 260 \\ 574 \\ 539 \end{pmatrix} \bmod 26 = \begin{pmatrix} 0 \\ 2 \\ 19 \end{pmatrix} \equiv \texttt{ACT}.
+    \]
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Kasiski Examination, Index of Coincidence \& Rotor Reflection}
+To break a Vigen\`ere cipher without knowing key length $m$, Charles Babbage and Friedrich Kasiski observed that identical plaintext trigrams separated by a multiple of $m$ encrypt to identical ciphertext trigrams. Combining Kasiski's GCD of repeat spacings with Friedman's \textbf{Index of Coincidence (IC)} isolates $m$ reliably:
+\[
+    \mathrm{IC} = \frac{\sum_{i=0}^{25} f_i (f_i - 1)}{N(N - 1)}, \qquad m \approx \frac{0.027 N}{(N - 1)\mathrm{IC} - 0.038 N + 0.065}.
+\]
+\begin{examplebox}{Kasiski Spacing \& Index of Coincidence Trace}
+Suppose a $N = 200$-letter Vigen\`ere ciphertext contains the repeated 4-gram \texttt{QXZR} at positions $17$ and $89$ (spacing $72$) and \texttt{MKLW} at positions $34$ and $82$ (spacing $48$), with observed global $\mathrm{IC} = 0.0445$:
+\begin{itemize}
+    \item \textbf{Kasiski GCD:} $\gcd(72, 48) = 24$, suggesting candidate key lengths $m \in \{2, 3, 4, 6, 8, 12, 24\}$.
+    \item \textbf{Friedman Formula:}
+    \[
+        m \approx \frac{0.027 \times 200}{199(0.0445) - 0.038(200) + 0.065} = \frac{5.4}{8.8555 - 7.6 + 0.065} = \frac{5.4}{1.3205} \approx \mathbf{4.09} \implies m = 4.
+    \]
+    Partitioning the ciphertext into $4$ cosets ($C_0, C_4, \dots$, $C_1, C_5, \dots$) raises each coset's $\mathrm{IC}$ back near $0.065$, allowing single-letter $\chi^2$ frequency matching to recover all $4$ shift bytes!
+\end{itemize}
+\end{examplebox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.75cm]
+    \node[blk, minimum width=1.6cm] (kb) {Keyboard\\Input $P$};
+    \node[blkblue, right=0.55cm of kb, minimum width=1.8cm] (pb) {Plugboard\\(Steckerbrett)};
+    \node[blkamber, right=0.55cm of pb, minimum width=1.8cm] (r1) {Rotor I\\(Fast Step)};
+    \node[blkamber, right=0.55cm of r1, minimum width=1.8cm] (r2) {Rotor II\\(Medium)};
+    \node[blkamber, right=0.55cm of r2, minimum width=1.8cm] (r3) {Rotor III\\(Slow)};
+    \node[blkred, right=0.6cm of r3, minimum width=1.8cm] (ukw) {Reflector\\(Umkehrwalze)};
+
+    \draw[arr] (kb.north east) -- (pb.north west);
+    \draw[arr] (pb.north east) -- (r1.north west);
+    \draw[arr] (r1.north east) -- (r2.north west);
+    \draw[arr] (r2.north east) -- (r3.north west);
+    \draw[arr] (r3.north east) -- (ukw.north west);
+    \draw[darr] (ukw.south west) -- node[below, font=\scriptsize\sffamily\color{cisAccent}] {Return path} (r3.south east);
+    \draw[darr] (r3.south west) -- (r2.south east);
+    \draw[darr] (r2.south west) -- (r1.south east);
+    \draw[darr] (r1.south west) -- (pb.south east);
+    \node[blkgreen, below=0.8cm of kb, minimum width=1.6cm] (lamp) {Lampboard\\Output $C$};
+    \draw[darr] (pb.south west) |- (lamp.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Enigma Rotor Machine Signal Path: Forward Pass Through Plugboard and Rotors, Reflection, and Involution Return (Guaranteeing $C \neq P$).}
+\end{figure}
+
 \section*{Chapter 1 Practice Exercises}
 \begin{enumerate}
     \item Encrypt \texttt{VNITNAGPUR} using an Affine Cipher with $(a, b) = (9, 4)$ and show the inverse decryption formula.

@@ -1,0 +1,179 @@
+% ==============================================================================
+% ch18_sdwan_b4_swan.tex
+% ==============================================================================
+\chapter[SD-WAN \& WAN TE: Google B4 \& Microsoft SWAN]{SD-WAN \& Wide-Area Traffic Engineering: Google B4 \& Microsoft SWAN}
+\label{ch:ch18}
+
+\begin{objbox}{CO2, CO3 --- Centralized Inter-DC WAN TE, Max-Min Fairness \& Coherent Updates}
+\begin{itemize}
+    \item Diagnose why traditional MPLS-TE (RSVP-TE) strands capacity below $30$--$40\%$ utilization on inter-DC WANs.
+    \item Architect \textbf{Google B4} (SIGCOMM 2013): OpenFlow switches, Quagga/BGP hybrid servers, Paxos-replicated TE Server, and split tunnels.
+    \item Formulate the \textbf{Multi-Commodity Flow (MCF) Max-Min Fairness} optimization solved by centralized WAN TE.
+    \item Architect \textbf{Microsoft SWAN} (SIGCOMM 2013): $T$-step congestion-free tunnel transitions with $10\%$ scratch bandwidth, plus enterprise SD-WAN (IPsec, FEC, SLA steering).
+\end{itemize}
+\end{objbox}
+
+\section{The WAN Capacity Crisis: Why Distributed MPLS-TE Fails}
+\label{sec:ch18_wan_crisis}
+
+Hyperscale cloud providers operate two distinct WANs: an Internet-facing WAN serving users and a private \textbf{inter-datacenter WAN} carrying petabytes of asynchronous replication, search-index synchronization, and VM backups. Long-haul submarine and transcontinental fiber costs hundreds of millions of dollars, yet traditional distributed MPLS-TE (RSVP-TE Auto-Bandwidth) operates greedily:
+\begin{itemize}
+    \item Each ingress router independently reserves shortest-path LSPs without knowing other routers' demands, causing \textbf{local greedy deadlocks} and frequent underutilization ($30$--$40\%$ average link load to leave $2\times$ failure headroom).
+    \item Inter-DC traffic is elastic and priority-tiered (Interactive user RPCs $>$ Elastic replication $>$ Background bulk sync), enabling centralized optimization to pack links near \textbf{$95$--$100\%$ utilization}!
+\end{itemize}
+
+\section{Google B4: Software-Defined Inter-DC WAN (SIGCOMM 2013)}
+\label{sec:ch18_b4}
+
+\textbf{Google B4} was the landmark global deployment proving SDN in production across dozens of data centers:
+\begin{enumerate}
+    \item \textbf{Custom White-Box OpenFlow Switches (Orion):} Built from merchant-silicon ASICs with shallow buffers, eliminating expensive legacy router chassis.
+    \item \textbf{Split Control Plane (OFA + Quagga/BGP):} An Onix-based OpenFlow Application (OFA) and Paxos-replicated \textbf{SDN Gateway} run atop Quagga/BGP + IS-IS so B4 smoothly interoperates with legacy external routers while letting the central TE Server override FIB weights.
+    \item \textbf{Centralized TE Server:} Collects live link topology and per-application Flow-Group demands, computes weighted \textbf{Max-Min Fair} split ratios across pre-established ECMP/GRE/MPLS-in-IP tunnels, and pushes OpenFlow \texttt{SELECT} group weights down to edge switches every few minutes!
+    \item \textbf{Result:} B4 sustained \textbf{$95\%$ average link utilization} (nearly $3\times$ traditional WAN efficiency) while surviving multi-link fiber cuts gracefully.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkpurple, minimum width=6.8cm] (te) {\textbf{Global Centralized TE Server} (Paxos Replicated)\\Solves Max-Min Fair Multi-Commodity Flow LP across Tunnel Graph};
+    \node[blkblue, below=0.9cm of te, minimum width=3.1cm, xshift=-2.0cm] (nc1) {Site Controller $A$\\(Onix + OpenFlow + Quagga)};
+    \node[blkblue, below=0.9cm of te, minimum width=3.1cm, xshift=2.0cm] (nc2) {Site Controller $B$\\(Onix + OpenFlow + Quagga)};
+    \node[sw, below=0.9cm of nc1, minimum width=3.0cm] (sw1) {Site $A$ Orion Switches\\(\texttt{SELECT} Group Split)};
+    \node[sw, below=0.9cm of nc2, minimum width=3.0cm] (sw2) {Site $B$ Orion Switches\\(\texttt{SELECT} Group Split)};
+
+    \draw[biarr] (te) -- (nc1);
+    \draw[biarr] (te) -- (nc2);
+    \draw[biarr] (nc1) -- (sw1);
+    \draw[biarr] (nc2) -- (sw2);
+    \draw[arr, color=netGreen] (sw1) -- node[above, font=\scriptsize] {Tunnel 1 (70\%)} (sw2);
+    \draw[arr, color=netAmber] (sw1.south east) to[bend right=15] node[below, font=\scriptsize] {Tunnel 2 (30\%)} (sw2.south west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Google B4 Hierarchical Control Architecture Splitting Traffic Across Weighted WAN Tunnels.}
+\label{fig:ch18_b4}
+\end{figure}
+
+\section{Multi-Commodity Flow (MCF) Optimization \& Max-Min Fairness}
+\label{sec:ch18_mcf}
+
+Given WAN graph $G=(V, E)$ with link capacities $c_e$, traffic classes $k \in \mathcal{K}$ with source--sink demands $d_k$ and candidate tunnel paths $\mathcal{P}_k$, let $f_{k,p} \ge 0$ denote flow assigned to path $p \in \mathcal{P}_k$. The TE Server solves:
+\begin{align*}
+\text{maximize} \quad & \sum_{k} U_k\!\left(\sum_{p \in \mathcal{P}_k} f_{k,p}\right) \\
+\text{subject to} \quad & \sum_{p \in \mathcal{P}_k} f_{k,p} \le d_k \quad \forall k \in \mathcal{K}, \\
+& \sum_{k} \sum_{p \in \mathcal{P}_k : e \in p} f_{k,p} \le c_e \quad \forall e \in E.
+\end{align*}
+Rather than a single global LP (which can starve long-distance paths), B4 uses iterative \textbf{water-filling Max-Min Fairness}: all flows start at rate $0$ and increase proportionally to their priority weights until bottleneck edges saturate; saturated flows freeze, and remaining residual bandwidth is iteratively allocated to unsaturated commodities.
+
+\section{Microsoft SWAN: Congestion-Free $T$-Step Transitions}
+\label{sec:ch18_swan}
+
+While B4 focused on steady-state tunnel weights, \textbf{Microsoft SWAN (Hong et al., SIGCOMM 2013)} solved a subtle hazard during TE updates: if Switch $A$ shifts $50\text{ Gbps}$ onto Link $L$ \textit{milliseconds before} Switch $B$ vacates $50\text{ Gbps}$ off Link $L$, transient $150\%$ congestion drops high-priority interactive traffic!
+\begin{itemize}
+    \item \textbf{Scratch Capacity ($s = 10\%$):} SWAN reserves a small fraction $s$ of every link's capacity unallocated during steady state ($c'_e = (1-s)c_e$).
+    \item \textbf{Coherent $T$-Step Plan:} SWAN solves an LP generating a sequence of $T$ intermediate states $S_0 \to S_1 \to \dots \to S_T$ such that \textit{every step} satisfies link capacities even under asynchronous switch update ordering---guaranteeing \textbf{zero transient congestion}!
+    \item \textbf{Rule-Space Efficiency:} Because OpenFlow switch TCAM holds only $\sim 1{,}000$--$4{,}000$ tunnel rules, SWAN uses an LP heuristic allocating rules only to top-demand $(src, dst)$ pairs while default-routing tiny flows.
+\end{itemize}
+
+\begin{tracebox}{Worked SWAN Congestion-Free Transition Example}
+Link $L$ has capacity $C = 100\text{ Gbps}$ with $10\%$ scratch headroom ($90\text{ Gbps}$ steady limit). Currently Flow $A = 50\text{ Gbps}$ and Flow $B = 40\text{ Gbps}$ share $L$ ($90\text{ Gbps}$ total). A new demand requires Flow $B$ to move off $L$ while Flow $C = 50\text{ Gbps}$ moves onto $L$.
+\begin{itemize}
+    \item \textbf{Naive 1-step swap:} If $C$ enters before $B$ leaves, instantaneous load $= 50 + 40 + 50 = 140\text{ Gbps} > 100\text{ Gbps}$ (40\% packet loss!).
+    \item \textbf{SWAN 2-step plan:} Step 1 removes Flow $B$ from $L$ (load drops to $50\text{ Gbps}$), waits barrier; Step 2 admits Flow $C = 40\text{ Gbps}$ ($50+40=90\text{ Gbps}$), keeping load $\le 100\text{ Gbps}$ at every instant!
+\end{itemize}
+\end{tracebox}
+
+\section{Enterprise SD-WAN: IPsec, FEC \& Application SLA Steering}
+\label{sec:ch18_enterprise}
+
+In enterprise branches (replacing expensive private MPLS circuits with broadband Internet + 5G LTE), commercial \textbf{SD-WAN} appliances combine:
+\begin{itemize}
+    \item Zero-touch provisioning and centralized IPsec overlay key orchestration.
+    \item Active BFD/TWAMP path-quality probing (loss, latency, jitter) every $100\text{ ms}$.
+    \item Per-application SLA steering (VoIP dynamically pinned to MPLS or lowest-jitter LTE tunnel; SaaS Office365 broken out directly to local Internet) plus Forward Error Correction (FEC) and packet duplication over lossy links.
+\end{itemize}
+
+\section{SWAN $T$-Step Linear Program \& B4 Failure Recovery}
+\label{sec:ch18_swan_lp}
+
+In Microsoft SWAN, let $b_{k,p}^{(t)}$ denote traffic allocated to commodity $k$ on tunnel path $p$ at step $t \in \{0, 1, \dots, T\}$. To guarantee zero congestion at every intermediate asynchronous state between step $t-1$ and step $t$, the sum of peak allocations $\max(b_{k,p}^{(t-1)}, b_{k,p}^{(t)})$ on every link $e$ must never exceed physical capacity $c_e$:
+\[
+\sum_{k} \sum_{p \in \mathcal{P}_k : e \in p} \max\!\left(b_{k,p}^{(t-1)},\, b_{k,p}^{(t)}\right) \le c_e \quad \forall e \in E,\; t = 1, \dots, T.
+\]
+Linearizing $\max(\cdot)$ via auxiliary variable $m_{k,p}^{(t)} \ge b_{k,p}^{(t-1)}, b_{k,p}^{(t)}$ lets SWAN compute a guaranteed congestion-free $T$-step migration in $< 200\text{ ms}$! Meanwhile, Google B4 protects against TE Server outages via two safety nets: (1) a 3-node \textbf{Paxos} quorum replicating tunnel allocations across continents, and (2) pre-installed local OpenFlow \texttt{FAST\_FAILOVER} weights and Quagga IS-IS fallback routes if the WAN control channel partitions for $> 60\text{ s}$.
+
+\begin{netbox}{Seminal Paper Spotlight: Google B4 \& Microsoft SWAN (SIGCOMM 2013)}
+Together, Jain et al.\ (B4) and Hong et al.\ (SWAN) proved at global production scale that SDN centralized traffic engineering is not merely an academic abstraction: it lifts transcontinental fiber utilization from $30\text{--}40\%$ to $> 95\%$, cuts switch hardware CAPEX via merchant-silicon white boxes, and maintains strict interactive SLA bounds during transitions.
+\end{netbox}
+
+\section{Enterprise SD-WAN Telemetry Loop \& FEC Overhead Analysis}
+\label{sec:ch18_fec_sla}
+
+In enterprise SD-WAN deployments across lossy broadband or cellular uplinks, real-time voice/video traffic faces random $1\text{--}3\%$ packet drops that cannot wait for TCP retransmissions. SD-WAN edge appliances protect priority tunnels using two data-plane tools:
+\begin{enumerate}
+    \item \textbf{Dynamic Packet Duplication:} Replicates every VoIP frame simultaneously across MPLS and Broadband IPsec tunnels ($2\times$ bandwidth overhead for low-rate $64\text{ kbps}$ audio, guaranteeing zero loss unless \textit{both} links fail simultaneously).
+    \item \textbf{Block Reed--Solomon Forward Error Correction (FEC):} Appends $k$ parity packets to every block of $n$ video packets (e.g., $k=2, n=10 \Rightarrow 20\%$ overhead), recovering up to 2 lost packets per block in 1--2 ms without sender retransmissions!
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.8cm} p{2.8cm} X}
+\toprule
+WAN TE Architecture & Control Mechanism & Target Link Util.\ & Primary Failure Guard \\
+\midrule
+MPLS RSVP-TE & Distributed CSPF & $30\text{--}40\%$ & Fast Reroute (FRR) facility backup LSPs. \\
+Google B4 & Centralized MCF + Paxos & $\sim 95\%$ & OpenFlow \texttt{SELECT} weights + Quagga IS-IS fallback. \\
+Microsoft SWAN & LP $T$-Step + $10\%$ Scratch & $\sim 90\%$ & Zero-congestion barriered transitions. \\
+Enterprise SD-WAN & Edge Probe + IPsec/FEC & Dynamic SLA & Sub-second BFD failover across MPLS/LTE/ISP. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Distributed MPLS-TE, Hyperscale SD-WAN, and Enterprise SD-WAN.}
+\label{tab:ch18_wan_comp}
+\end{table}
+
+\section{B4 Tunnel Group Weights \& Multi-Priority Admission}
+\label{sec:ch18_b4_admission}
+
+Google B4 groups traffic into \textbf{Flow Groups} \texttt{(src\_site, dst\_site, QoS\_class)} assigned priority weights (e.g., Interactive RPC $w=100$, Near-Real-Time Sync $w=10$, Bulk Replication $w=1$). Rather than solving a single monolithic LP that might delay interactive packets during link cuts, B4 executes a \textbf{Hierarchical Priority Water-Filling} algorithm:
+\begin{enumerate}
+    \item Allocate highest-priority Interactive demands first along shortest-RTT tunnels until satisfied or bottlenecked.
+    \item Allocate residual link capacity proportionally to medium-priority and bulk Flow Groups via Max-Min Fairness, enforcing server-side rate limits (\texttt{B4 Pacing}) when total bulk demand exceeds residual WAN capacity.
+    \item Quantize continuous LP path fractions (e.g., $0.687, 0.313$) into coarse integer OpenFlow \texttt{SELECT} bucket weights (\texttt{11 : 5}) to match switch hardware ECMP group limits ($16$--$64$ buckets max).
+\end{enumerate}
+
+\section{WAN Tunnel Encapsulation: GRE, MPLS-over-UDP \& SR-TE}
+\label{sec:ch18_tunnels}
+
+Centralized WAN TE controllers (B4, SWAN, Espresso) require switches to steer aggregates onto explicit non-shortest paths without maintaining millions of per-flow core states. Switches use three lightweight tunnel encapsulations at ingress edge routers:
+\begin{itemize}
+    \item \textbf{MPLS-in-IP / MPLS-in-UDP (RFC 7510):} Ingress stamps explicit MPLS LSP label stacks wrapped inside UDP (exposing 5-tuple entropy for intermediate ECMP switches!).
+    \item \textbf{IP-in-IP / GRE:} Minimal 20--24B overhead used heavily in Google B4 Orion white-box switches.
+    \item \textbf{SRv6 / SR-MPLS:} Modern successor encoding explicit TE paths directly in Segment Lists without per-tunnel core RIB entries (Chapter~\ref{ch:ch07}).
+\end{itemize}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch18_exercises}
+
+Google B4 and Microsoft SWAN proved that centralized SDN WAN TE nearly triples inter-DC link utilization compared to distributed MPLS-TE via Max-Min Fair multi-commodity optimization, while SWAN's scratch capacity guarantees congestion-free $T$-step transitions.
+
+\begin{enumerate}
+    \item Why can Google B4 operate links at $95\%$ utilization when traditional ISP backbones target $< 40\%$ utilization? Hint: compare traffic elasticity and centralized admission control.
+    \item Compute the Max-Min Fair rate allocation for 3 flows sharing two serial links $e_1$ ($10\text{ Gbps}$) and $e_2$ ($12\text{ Gbps}$) where Flow 1 traverses $\{e_1, e_2\}$, Flow 2 traverses $\{e_1\}$, and Flow 3 traverses $\{e_2\}$ (equal weights, infinite demands).
+    \item Explain how SWAN's $10\%$ scratch bandwidth prevents transient congestion during asynchronous \texttt{FlowMod} updates, and state the trade-off in steady-state throughput.
+    \item Why did Google B4 build custom Orion switches with shallow buffers instead of deep-buffer core routers, and how did centralized TE prevent buffer overflows?
+    \item In an enterprise SD-WAN branch with dual WAN links (MPLS: $10\text{ ms}$ RTT, $0\%$ loss; Broadband: $35\text{ ms}$ RTT, $1.5\%$ loss), design an application SLA steering policy for Zoom Voice, Git Push, and Windows Updates.
+    \item Why must Google B4 quantize continuous LP split ratios (e.g., $68.7\%$ / $31.3\%$) into small integer bucket weights in OpenFlow \texttt{SELECT} groups?
+    \item Compute the bandwidth overhead of adding a $(n=8, k=2)$ Reed--Solomon SD-WAN FEC code protecting a $4\text{ Mbps}$ video conference stream, and determine the maximum packet-loss burst recoverable per block without retransmission.
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Google B4 \& Microsoft SWAN Comparison}
+Contrast Google B4 (Paxos TE + Quagga/OpenFlow hitting $95\%$ utilization via Max-Min Fair MCF weights) against Microsoft SWAN ($10\%$ scratch capacity + $T$-step barriered LP preventing transient congestion during tunnel shifts).
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 18)}
+\textbf{Core Syllabus Case Studies:} Google B4 \& Microsoft SWAN (Unit 3).\\
+\textbf{Seminal Papers:} Jain et al.\ (SIGCOMM 2013), \textit{B4: Experience with a Globally-Deployed Software Defined WAN}; Hong et al.\ (SIGCOMM 2013), \textit{Achieving High Utilization with Software-Driven WAN} (SWAN).
+\end{netbox}
+\clearpage

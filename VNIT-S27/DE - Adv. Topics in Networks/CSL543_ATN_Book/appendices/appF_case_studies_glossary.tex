@@ -1,0 +1,324 @@
+% ==============================================================================
+% appF_case_studies_glossary.tex
+% ==============================================================================
+\chapter[Industry Case Studies \& A--Z Glossary]{Industry Case Studies \& Comprehensive A--Z Networking Glossary}
+\label{app:F}
+
+\section{Six Landmark Production Network Case Studies}
+\label{sec:appF_cases}
+
+\subsection{Case Study 1: Google B4 (Software-Defined Inter-DC WAN)}
+\textbf{Challenge:} Traditional MPLS-TE left Google's private submarine and terrestrial backbone averaging $30\text{--}40\%$ utilization to absorb failures. \textbf{Architecture:} Custom shallow-buffered Orion OpenFlow switches, Onix-based site controllers running Paxos + Quagga/BGP hybrid gateways, and a centralized TE Server solving Max-Min Fair Multi-Commodity Flow split weights pushed via OpenFlow \texttt{SELECT} groups. \textbf{Impact:} Sustained \textbf{$95\%$ link utilization}, cutting WAN CAPEX nearly $3\times$.
+
+\subsection{Case Study 2: Microsoft SWAN (Coherent Congestion-Free WAN TE)}
+\textbf{Challenge:} Naive centralized TE updates cause severe transient packet loss when new tunnels activate milliseconds before old tunnels drain. \textbf{Architecture:} Reserved $10\%$ scratch bandwidth per link and computed $T$-step transition sequences guaranteed congestion-free under asynchronous switch updates, coupled with TCAM-frugal elephant tunnel selection. \textbf{Impact:} Zero SLA violations for Interactive services while lifting WAN utilization above $90\%$.
+
+\subsection{Case Study 3: Netflix Open Connect (CDN + ISP Co-Location)}
+\textbf{Challenge:} Serving $15\%+$ of global Internet downstream traffic without paying prohibitive Tier-1 transit fees. \textbf{Architecture:} Free embedded flash/HDD appliances (OCAs) placed inside ISP metro aggregation PoPs, nightly off-peak catalog pre-positioning, DNS/Anycast + centralized HTTP manifest steering, and DASH client ABR. \textbf{Impact:} $> 95\%$ of Netflix bytes served directly inside subscribers' own ISP metro networks.
+
+\subsection{Case Study 4: Cloudflare XDP \& Magic Transit (Global DDoS Scrubbing)}
+\textbf{Challenge:} Absorbing multi-Tbps volumetric floods without dedicated scrubbing hardware per customer. \textbf{Architecture:} Global BGP Anycast across $300+$ edge cities dilutes floods topologically; compiled \textbf{eBPF/XDP} filters drop malicious flows at $24\text{--}40\text{ Mpps/core}$ directly inside NIC drivers ahead of \texttt{sk\_buff} allocation, returning clean traffic via GRE/WireGuard tunnels.
+
+\subsection{Case Study 5: Meta / Facebook F16 Fabric (5-Stage Clos DCN)}
+\textbf{Challenge:} Scaling East--West AI and microservice traffic across mega-data-centers beyond 3-stage Fat-Trees. \textbf{Architecture:} Uniform $16\text{-port}$ $100\text{G/400G}$ merchant-silicon building blocks (Minipack/Wedge) arranged in a 4-plane 16-way Fabric Aggregation spine running BGP-only (RFC 7938) + Open/R + FBOSS Linux switch OS. \textbf{Impact:} Predictable 1:1 non-blocking fabric scaling to $> 100{,}000$ servers per campus.
+
+\subsection{Case Study 6: Global RPKI Deployment \& MANRS Mutually Agreed Norms}
+\textbf{Challenge:} Eliminating accidental and malicious BGP prefix hijacking without central PKI bottlenecks. \textbf{Architecture:} Off-router Relying Party caches (\texttt{Routinator}) fetch RIR-signed ROAs via RRDP and feed validated tuples via \texttt{RTR} to border routers enforcing ROV drop policies (deployed by AT\&T, Cloudflare, NTT, Telstra, DE-CIX, and major Tier-1s). \textbf{Impact:} $> 50\%$ of IPv4 global routes now ROA-covered, slashing global exact/sub-prefix hijack blast radii.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.8cm} p{2.8cm} X}
+\toprule
+Production System & Core Technology & Scale Metric & Primary Engineering Breakthrough \\
+\midrule
+Google B4 & OpenFlow + Paxos TE & $95\%$ WAN util.\ & Max-Min Fair MCF tunnels over shallow-buffer merchant silicon. \\
+Microsoft SWAN & LP $T$-Step TE & $10\%$ scratch cap.\ & Zero transient packet drops during asynchronous rule transitions. \\
+Netflix Open Connect & Embedded OCAs + ABR & $>95\%$ metro hit & Offloads tier-1 transit via off-peak proactive ISP cache fill. \\
+Cloudflare Magic & Anycast + eBPF/XDP & $24\text{--}40\text{ Mpps/core}$ & Line-rate DDoS dropping ahead of kernel \texttt{sk\_buff} allocation. \\
+Meta F16 & 5-Stage Clos + eBGP & $100\text{K}+$ servers & Uniform 16-port 100G/400G non-blocking AI/DC fabric planes. \\
+RPKI + MANRS & X.509 ROA + RTR & $>50\%$ IPv4 DFZ & Off-router cryptographic origin verification without router CPU load. \\
+\bottomrule
+\end{tabularx}
+\caption{Quantitative Comparison of Production Networking Case Studies.}
+\end{table}
+
+% ==============================================================================
+\section{Comprehensive A--Z Networking Glossary (90 Essential Terms)}
+\label{sec:appF_glossary}
+% ==============================================================================
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{>{\bfseries\color{netPrimary}}p{3.6cm} p{12.2cm}}
+\caption{A--Z Reference Glossary for CSL543: Advanced Topics in Networks.} \\
+\toprule
+Term & Concise Technical Definition \\
+\midrule
+\endfirsthead
+\toprule
+Term & Concise Technical Definition \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+ABR & Adaptive Bitrate streaming (DASH/HLS) adjusting video chunk quality dynamically to buffer/throughput. \\
+Adj-RIB-In / Out & BGP per-peer pre-policy incoming and post-policy outgoing routing tables. \\
+AIMD & Additive Increase Multiplicative Decrease congestion window control law in TCP Reno. \\
+Anycast & Advertising one shared IP prefix from multiple distributed PoPs so BGP routes to the nearest site. \\
+AS (Autonomous System) & Collection of IP prefixes under one routing policy identified by a 16/32-bit ASN. \\
+AS-Path Forgery & Malicious BGP attack inserting/removing ASNs to advertise falsely shortened paths. \\
+ASPA & RPKI Autonomous System Provider Authorization object preventing valley-violating route leaks. \\
+B4 & Google's production OpenFlow + Quagga/Paxos software-defined inter-DC WAN. \\
+Bad Gadget & 4-AS BGP policy cycle proving unconstrained BGP preferences can oscillate indefinitely. \\
+Batfish & Control-plane network verifier parsing router configs into Datalog to simulate failure FIBs. \\
+BBR & Google congestion control probing \texttt{BtlBw} and \texttt{RTprop} to operate at Kleinrock's optimum. \\
+BCube & Server-centric hypercube-like DCN topology offering graceful degradation via multi-NIC hosts. \\
+BDP & Bandwidth-Delay Product ($C \times \mathrm{RTT}_{\min}$), optimal unqueued inflight bytes. \\
+BGP-4 & Inter-domain path-vector protocol running over TCP port 179 (RFC 4271). \\
+BGP FlowSpec & RFC 8955 extension distributing fine-grained 5-tuple DDoS filter rules inside BGP. \\
+BGPsec & Cryptographic path validation signing every AS hop with ECDSA P-256 (RFC 8205). \\
+BMv2 & Behavioral Model v2 software P4 switch target (\texttt{simple\_switch\_grpc}) used in Mininet labs. \\
+CAIDA & Center for Applied Internet Data Analysis publishing AS-relationships and prefix2as datasets. \\
+CDN & Content Delivery Network placing edge caches near users via DNS/Anycast/SDN steering. \\
+CID (QUIC) & Connection ID decoupling encrypted QUIC sessions from changing client IP addresses. \\
+CIDR & Classless Inter-Domain Routing enabling arbitrary prefix masks and route aggregation. \\
+Cilium & eBPF-native Kubernetes networking and sidecarless service mesh replacing \texttt{iptables}. \\
+Clos / Fat-Tree & Non-blocking multi-stage switching topology delivering 1:1 bisection with uniform $k$-port switches. \\
+Cold-Potato Routing & Carrying traffic internally across an AS's own backbone close to destination before handoff. \\
+Consistent Hashing & Circular hash ring (Ketama) remapping only $1/N$ keys when a cache node fails. \\
+Content Store (CS) & In-network cache inside every NDN router storing signed Data packets. \\
+Count-Min Sketch & Sub-linear $d \times w$ probabilistic matrix estimating heavy-hitter frequencies in $O(1)$ ASIC SRAM. \\
+CUPS & Control and User Plane Separation in 5G Core (SMF controlling UPF over PFCP). \\
+DCell & Doubly exponential recursive server-centric DCN topology using dual-NIC hosts. \\
+DCTCP & Data Center TCP scaling cwnd proportionally to ECN congestion fraction $\alpha$. \\
+DetNet & IETF Layer-3 Deterministic Networking providing bounded latency across routed WANs. \\
+DiffServ & Stateless scalable QoS architecture marking 6-bit DSCP PHBs (\texttt{EF}, \texttt{AF}, \texttt{BE}) at edge. \\
+DIR-24-8 & Constant-time ($1$--$2$ reads) hardware IPv4 LPM scheme splitting 24-bit and 8-bit tables. \\
+DPDK & Data Plane Development Kit bypassing kernel via user-space Poll-Mode Drivers and hugepages. \\
+DRR & Deficit Round Robin $O(1)$ fair packet scheduler using per-queue quantum and deficit counters. \\
+DUAL & EIGRP Diffusing Update Algorithm guaranteeing loop-free distance-vector routing via Feasible Successors. \\
+DWDM & Dense Wavelength-Division Multiplexing packing dozens of optical channels onto one fiber. \\
+eBGP / iBGP & External BGP between different ASes vs.\ Internal BGP distributing routes inside an AS. \\
+eBPF & In-kernel sandboxed bytecode VM statically verified for termination and memory safety. \\
+ECMP & Equal-Cost Multi-Path load balancing hashing 5-tuples across equal-cost paths. \\
+ECN & Explicit Congestion Notification marking IP packets (\texttt{CE}) instead of dropping at threshold $K$. \\
+EMC & Exact-Match Cache in Open vSwitch providing $O(1)$ Tier-1 5-tuple lookup. \\
+End-to-End Principle & Architectural principle placing reliability and verification at endpoints rather than core switches. \\
+FIB & Forwarding Information Base (data-plane LPM table compiled from control-plane RIB). \\
+Fibbing & Hybrid SDN system injecting synthetic OSPF LSAs to steer legacy routers centrally. \\
+FlowPic & CNN-based encrypted traffic classifier converting packet length/IAT histories into 2D images. \\
+FRER & IEEE 802.1CB Frame Replication and Elimination for zero-ms TSN reliability. \\
+Gao--Rexford Model & Commercial BGP model proving customer-first and valley-free export ensure convergence. \\
+Geneve & Extensible UDP-encapsulated overlay header carrying variable TLVs for OVN/SFC. \\
+Group Table & OpenFlow 1.3 construct supporting \texttt{ALL}, \texttt{SELECT} (ECMP), \texttt{INDIRECT}, and \texttt{FAST\_FAILOVER}. \\
+Hash Polarization & Multi-tier ECMP collapse caused by identical hash seeds across consecutive switch stages. \\
+Hedera & Centralized SDN scheduler detecting elephant flows and packing them across Fat-Tree spines. \\
+Hot-Potato Routing & Handing off inter-AS traffic at the nearest egress point (minimum IGP cost to \texttt{NEXT\_HOP}). \\
+HSA & Header Space Analysis modeling network boxes as geometric bit-vector transfer functions. \\
+HyperLogLog & Probabilistic cardinality sketch tracking distinct flows in $\sim 1.5\text{ KiB}$ SRAM. \\
+IBN & Intent-Based Networking compiling declarative goals through conflict check and closed-loop assurance. \\
+ICN / NDN & Information-Centric / Named Data Networking routing on signed hierarchical names via CS/PIT/FIB. \\
+Incast (TCP) & Synchronized many-to-one burst overflowing shallow ToR buffers, triggering RTO stalls. \\
+INT & In-Band Network Telemetry stamping switch ID, timestamps, and queue depth into live packets. \\
+IntServ & Per-flow QoS reservation architecture using RSVP \texttt{PATH}/\texttt{RESV} signaling. \\
+IXP & Internet Exchange Point co-locating ASes on a shared L2 fabric with Route Servers. \\
+Kitsune & Online autoencoder ensemble detecting IoT/network anomalies in unsupervised real time. \\
+LEO ISL & Free-Space Optical Inter-Satellite Link connecting Low-Earth-Orbit satellites at vacuum speed $c_0$. \\
+LOCAL\_PREF & BGP Step-1 intra-AS preference attribute (higher wins; default 100). \\
+LPM & Longest Prefix Match forwarding rule selecting the most specific covering CIDR subnet. \\
+Maglev & Google's $O(1)$ permutation-table consistent load balancer minimizing backend disruption. \\
+MANO & ETSI NFV Management and Orchestration stack comprising NFVO, VNFM, and VIM. \\
+MAU & Match-Action Unit pipeline stage inside a PISA/RMT programmable switch ASIC. \\
+MED & Multi-Exit Discriminator (Step-5 BGP attribute hinting preferred ingress link; lower wins). \\
+Megaflow & Open vSwitch Tier-2 kernel wildcard rule synthesized lazily via Tuple Space Search. \\
+Metis & Decision-tree distillation translating opaque RL network controllers into verifiable policies. \\
+Minesweeper & Control-plane verifier encoding BGP/OSPF/ACLs into Z3 SMT across all link failures. \\
+MPTCP & Multipath TCP striping bytes concurrently across Wi-Fi/LTE subflows with coupled LIA fairness. \\
+mTLS & Mutual TLS authenticating both client and server workload identities (SPIFFE) in service meshes. \\
+NAT64 / DNS64 & Translation gateway allowing IPv6-only clients to access IPv4-only servers via \texttt{64:ff9b::/96}. \\
+NetCache & P4 ToR switch caching hot Zipfian key-value items inside multi-stage SRAM registers. \\
+Network Calculus & Min-plus deterministic queuing theory deriving exact $B_{\max}$ and $D_{\max}$ bounds. \\
+NFV & Network Function Virtualization running VNFs (firewalls, UPF, NAT) on commodity COTS servers. \\
+NSH & Network Service Header carrying \texttt{(SPI, SI)} metadata for Service Function Chaining. \\
+OpenFlow 1.3 & Southbound SDN protocol programming multi-table flow/group/meter pipelines. \\
+Orca & Hybrid TCP CUBIC + coarse-epoch RL congestion controller balancing speed and safety. \\
+OVS / OVN & Open vSwitch virtual datapath and Open Virtual Network distributed logical overlay plane. \\
+P4\textsubscript{16} & Protocol-independent packet-processing language compiling to BMv2, eBPF, and Tofino ASICs. \\
+P4Runtime & gRPC Southbound protocol generated from \texttt{p4info} controlling arbitrary P4 pipelines. \\
+Paris Traceroute & Constant-5-tuple active path probe avoiding false ECMP load-balancing loops. \\
+Pensieve & A3C Deep Reinforcement Learning agent selecting DASH ABR video bitrates for peak QoE. \\
+PFC Deadlock & Cyclic IEEE 802.1Qbb pause-frame freeze across lossless RoCEv2 data-center fabrics. \\
+PGA & Policy Graph Abstraction detecting and composing overlapping enterprise intents. \\
+PHV & Packet Header Vector carrying extracted header fields across PISA MAU stages. \\
+PISA / RMT & Programmable ASIC architecture (Parser $\to$ MAU stages $\to$ Traffic Mgr $\to$ Deparser). \\
+PIT & Pending Interest Table aggregating downstream NDN Interests for native multicast return. \\
+PNI & Private Network Interconnect dedicated dark-fiber cross-connect bypassing public IXP switch ports. \\
+Prefix Hijack & Unauthorized BGP origin announcement (exact or sub-prefix) diverting victim traffic. \\
+PTP & IEEE 1588 Precision Time Protocol achieving nanosecond hardware clock synchronization. \\
+QUIC & Encrypted user-space transport over UDP offering 0/1-RTT setup, CID mobility, and zero HoL blocking. \\
+ROADM & Reconfigurable Optical Add-Drop Multiplexer switching DWDM wavelengths without O-E-O. \\
+Route Leak & Valley-violating BGP propagation (RFC 7908 Types 1--6) bypassing RPKI ROV. \\
+Route Reflector & iBGP speaker relaxing split-horizon to replace $O(N^2)$ full meshes (RFC 4456). \\
+Route Server & Control-plane-only IXP BGP multiplexer preserving member \texttt{NEXT\_HOP} and stripping IXP ASN. \\
+RouteNet & Bipartite Graph Neural Network predicting per-flow delay/jitter across unseen topologies. \\
+ROV / ROA & RPKI Route Origin Validation verifying BGP origins against signed Route Origin Authorizations. \\
+RPKI & Resource Public Key Infrastructure binding IP/ASN ownership to cryptographic X.509 certs. \\
+RTR & RPKI-to-Router protocol pushing verified ROA prefixes from Relying Party cache to routers. \\
+Ryu & Python event-driven OpenFlow SDN controller framework used in VNIT Labs 4--5. \\
+SASE & Secure Access Service Edge converging SD-WAN with cloud-delivered Zero-Trust security. \\
+SDN & Software-Defined Networking separating centralized control plane from match-action data plane. \\
+SDX & Software-Defined IXP enabling L4/L7 application-specific peering and fine-grained DDoS filtering. \\
+SRv6 & Segment Routing over IPv6 encoding network programs in 128-bit SIDs and SRH headers. \\
+SWAN & Microsoft's SD-WAN orchestrating $T$-step congestion-free TE updates via $10\%$ scratch capacity. \\
+SwitchML & P4 switch performing line-rate in-network AllReduce gradient summation for ML clusters. \\
+TAS (802.1Qbv) & Time-Aware Shaper using PTP-synchronized gate schedules for deterministic Ethernet TSN. \\
+TCAM & Ternary Content-Addressable Memory executing single-cycle wildcard packet classification. \\
+TI-LFA & Topology-Independent Loop-Free Alternate achieving $100\%$ sub-50ms SR protection. \\
+TSS & Tuple Space Search grouping wildcard rules by bitmask into exact hash tables (OVS Megaflows). \\
+Two-Phase Update & Reitblatt version-tagged SDN update preventing transient forwarding loops and blackholes. \\
+Veriflow & Real-time SDN verifier slicing equivalence classes to check \texttt{FlowMod} safety in $< 1\text{ ms}$. \\
+VXLAN & Virtual Extensible LAN encapsulating L2 frames inside UDP/4789 with 24-bit VNIs. \\
+WFQ & Weighted Fair Queuing emulating GPS fairness via virtual finish timestamps. \\
+WireGuard & Minimalist Linux kernel VPN using Noise/ChaCha20 and stateless Cryptokey Routing. \\
+XDP & eXpress Data Path running verified eBPF programs inside NIC drivers before \texttt{sk\_buff} allocation. \\
+Zero-Trust & Security model (NIST SP 800-207) replacing perimeter subnet trust with per-session identity verification. \\
+\end{longtable}
+\end{center}
+
+% ==============================================================================
+\section{Master RFC \& IEEE Standards Quick-Reference Index}
+\label{sec:appF_rfcs}
+% ==============================================================================
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{>{\bfseries\ttfamily\color{netPrimary}}p{3.0cm} p{4.2cm} p{8.4cm}}
+\caption{Essential IETF RFCs and IEEE Standards Referenced in CSL543.} \\
+\toprule
+Standard / RFC & Official Title / Topic & Primary Chapters \\
+\midrule
+\endfirsthead
+\toprule
+Standard / RFC & Official Title / Topic & Primary Chapters \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+RFC 791 / 8200 & IPv4 \& IPv6 Base Specifications & Ch.\ 1, 7 \\
+RFC 4632 & CIDR Classless Addressing & Ch.\ 1 \\
+RFC 2328 / 5340 & OSPFv2 (IPv4) \& OSPFv3 (IPv6) & Ch.\ 2, 7 \\
+RFC 4271 & Border Gateway Protocol 4 (BGP-4) & Ch.\ 3, 4, 5 \\
+RFC 4456 / 5065 & BGP Route Reflection \& Confederations & Ch.\ 3 \\
+RFC 6480 / 6811 & RPKI Architecture \& Route Origin Validation & Ch.\ 6 \\
+RFC 8205 / 8210 & BGPsec Path Validation \& RTR Protocol & Ch.\ 6 \\
+RFC 7908 / 9234 & BGP Route Leaks Taxonomy \& Only-To-Customer (OTC) & Ch.\ 5, 6 \\
+RFC 8402 / 8754 & Segment Routing \& SRv6 SRH & Ch.\ 7 \\
+RFC 2475 / 3246 & DiffServ Architecture \& EF PHB & Ch.\ 9 \\
+RFC 8290 / 9330 & FQ-CoDel AQM \& L4S Low-Latency Architecture & Ch.\ 9, 10 \\
+RFC 9000 / 9114 & QUIC Transport \& HTTP/3 Application Mapping & Ch.\ 11 \\
+RFC 8684 & Multipath TCP (MPTCP v1) & Ch.\ 11 \\
+RFC 7348 / 8926 & VXLAN \& Geneve Network Virtualization Overlays & Ch.\ 16 \\
+RFC 7665 / 8300 & Service Function Chaining (SFC) \& NSH & Ch.\ 22 \\
+RFC 7938 & BGP Routing in Large-Scale Data Centers & Ch.\ 24 \\
+RFC 8955 & BGP FlowSpec Dissemination of Flow Filter Rules & Ch.\ 31 \\
+RFC 9315 & Intent-Based Networking Concepts \& Terminology & Ch.\ 27 \\
+IEEE 1588-2019 & Precision Time Protocol (PTP v2.1) & Ch.\ 32 \\
+IEEE 802.1Qbv/Qbu & TSN Time-Aware Shaper \& Frame Preemption & Ch.\ 32 \\
+\end{longtable}
+\end{center}
+
+% ==============================================================================
+\section{Supplemental Frontier \& Protocol Acronyms (25 Additional Terms)}
+\label{sec:appF_supp}
+% ==============================================================================
+
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{>{\bfseries\color{netPrimary}}p{3.6cm} p{12.2cm}}
+\toprule
+Term & Concise Technical Definition \\
+\midrule
+\endfirsthead
+\toprule
+Term & Concise Technical Definition \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+ADD-PATH & BGP extension (RFC 7911) allowing Route Reflectors to advertise multiple diverse paths per prefix. \\
+AFI / SAFI & Address Family / Subsequent Address Family Identifiers used by MP-BGP (e.g., IPv6, VPNv4, FlowSpec). \\
+BFD & Bidirectional Forwarding Detection delivering hardware-offloaded sub-10ms link-failure detection. \\
+BMCA & IEEE 1588 Best Master Clock Algorithm electing the network's single PTP Grandmaster clock. \\
+BMP & BGP Monitoring Protocol (RFC 7854) streaming raw pre-policy \texttt{Adj-RIB-In} tables to collectors. \\
+CoDel / FQ-CoDel & Controlled Delay AQM regulating queue sojourn time rather than byte depth to prevent bufferbloat. \\
+Conntrack & Linux Netfilter connection tracking state engine integrated into OVS stateful security pipelines. \\
+CSQF & Cycle-Specified Queuing and Forwarding in IETF DetNet bounding WAN jitter within $\pm 1$ cycle. \\
+DASH & Dynamic Adaptive Streaming over HTTP segmenting video into ABR-selectable chunks. \\
+DFZ & Default-Free Zone: core Internet routers holding full global BGP tables without a default \texttt{0/0} route. \\
+EDNS0 ECS & Extension Mechanisms for DNS Client Subnet passing subscriber \texttt{/24} prefix for accurate CDN steering. \\
+EVPN & BGP Ethernet VPN distributing L2 MAC/IP bindings in the control plane over VXLAN fabrics. \\
+Flowlet & Burst of packets separated from the prior burst by an idle gap exceeding max path RTT skew. \\
+gNMI & gRPC Network Management Interface streaming YANG-modeled telemetry counters at high frequency. \\
+GTP-U & GPRS Tunneling Protocol User Plane encapsulating mobile 5G/LTE traffic between gNodeB and UPF. \\
+Happy Eyeballs & Dual-stack / HTTP/3 client racing IPv6 vs.\ IPv4 (or QUIC vs.\ TCP) to avoid connection timeouts. \\
+IRR & Internet Routing Registry databases (RADb, RIPE DB) used by \texttt{bgpq4} to build BGP prefix filters. \\
+L4S & Low Latency, Low Loss, Scalable Throughput (RFC 9330) DualQ AQM enabling sub-ms Internet queues. \\
+MRAI & Minimum Route Advertisement Interval batching BGP updates to damp transient path exploration. \\
+NDP / SLAAC & IPv6 Neighbor Discovery Protocol and Stateless Address Autoconfiguration replacing IPv4 ARP/DHCP. \\
+NETCONF / YANG & Transactional XML/JSON network configuration protocol driven by strongly typed YANG data models. \\
+PLPMTUD & Packetization Layer Path MTU Discovery probing path MTU without relying on blocked ICMP errors. \\
+RRDP & RPKI Repository Delta Protocol syncing signed ROA/manifest objects efficiently over HTTPS CDNs. \\
+SyncE & Synchronous Ethernet recovering physical-layer clock frequency from Gigabit Ethernet line signals. \\
+TWAMP / OWAMP & Two-Way and One-Way Active Measurement Protocols measuring precision network delay and loss. \\
+\end{longtable}
+\end{center}
+
+% ==============================================================================
+\section{Master CSL543 Course Outcome (CO1--CO4) Synthesis Matrix}
+\label{sec:appF_co_matrix}
+% ==============================================================================
+
+Table~\ref{tab:appF_co_synthesis} provides an end-of-semester revision map connecting every VNIT Course Outcome (CO1--CO4) to its foundational mechanisms, failure modes, quantitative invariants, and hands-on lab/exam artifacts.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{0.9cm} p{3.0cm} p{3.6cm} p{3.2cm} X}
+\toprule
+CO & Core Conceptual Pillars & Key Mechanisms & Failure Modes & Primary Labs / PYQs \\
+\midrule
+CO1 & IP Architecture, LPM, BGP-4, Gao--Rexford, RPKI/BGPsec & DIR-24-8, 11-Step BGP Ladder, Valley-Free Theorem, ROAs/RTR, ASPA & Prefix/sub-prefix hijacks, Type-1--6 route leaks, Bad Gadget loops, self-blackholing & Labs 1, 2, 6; 2024 W24 Q1--2; 2023 Midsem Q1--2; 2023 Endsem Q1--2 \\
+CO2 & IXPs, QoS/Network Calculus, Congestion Control, DCN, ICN, Zero-Trust & BIRD Route Servers, $(r,b)/\beta_{R,T}$, CUBIC/BBR/DCTCP, $k$-ary Fat-Tree, CS/PIT/FIB & Bufferbloat, TCP Incast, PFC deadlock, ECMP hash polarization, NDN PIT exhaustion & 2024 W24 Q3--4; 2024 S24 Q1,4--6; 2023 Midsem Q3--5; 2023 Endsem Q3,6 \\
+CO3 & SDN Control/Data Split, OpenFlow 1.3, OVS, SD-WAN, NFV, DPDK/XDP & Ryu/ONOS, Multi-Table + Groups, OVS Megaflows, B4/SWAN MCF, NSH, eBPF XDP & Spanning-tree loops, TCAM explosion, SWAN transient congestion, tuple explosion & Labs 3, 4, 5, 8; 2024 W24 Q5; 2023 Endsem Q4,7 \\
+CO4 & PISA/RMT Switches, P4\textsubscript{16}, P4Runtime, In-Network Computing, NetAI, DetNet & Parser FSM, PHV, Stateful MAUs, \texttt{p4info}, INT, NetCache/SwitchML, TSN TAS & ASIC backward-loop hazards, uninitialized header emits, Sim-to-Real RL drift, PTP asymmetry & Lab 7, 9; 2023 Endsem Q5; Honors Mocks \\
+\bottomrule
+\end{tabularx}
+\caption{Master CO1--CO4 Revision Matrix Mapping Mechanisms, Hazards, and Exam Coverage.}
+\label{tab:appF_co_synthesis}
+\end{table}
+\FloatBarrier
+
+% ==============================================================================
+\section{Final Exam Quantitative Formula Quick-Reference Sheet}
+\label{sec:appF_formulas}
+% ==============================================================================
+
+\begin{netbox}{High-Yield Numerical Formulas for CSL543 Mid-Sem \& End-Sem Examinations}
+\begin{enumerate}
+    \item \textbf{Bandwidth-Delay Product \& Buffer Sizing:} $\mathrm{BDP} = C \cdot \mathrm{RTT}_{\min}$; single-flow $100\%$ Reno utilization requires $B \ge \mathrm{BDP}$; Appenzeller multi-flow core rule uses $B_{\mathrm{core}} = C \cdot \mathrm{RTT}/\sqrt{N}$.
+    \item \textbf{Padhye TCP Reno Throughput:} $R_{\mathrm{Reno}} \approx \dfrac{1.22 \cdot \mathrm{MSS}}{\mathrm{RTT}\sqrt{p}}$ (bits/sec when $\mathrm{MSS}$ is in bits).
+    \item \textbf{TCP CUBIC Window \& Time-to-$W_{\max}$:} $W(t) = C(t-K)^3 + W_{\max}$ with $K = \sqrt[3]{\dfrac{W_{\max}(1-\beta)}{C}}$ ($\beta = 0.7,\ C = 0.4$).
+    \item \textbf{DCTCP ECN Marking \& Backoff:} $\alpha \leftarrow (1-g)\alpha + g F$ ($g=1/16$); $\mathrm{cwnd} \leftarrow \mathrm{cwnd}\left(1 - \frac{\alpha}{2}\right)$.
+    \item \textbf{Network Calculus Single-Hop Bounds:} Token bucket $(r,b)$ into rate-latency $(R,T)$ yields $B_{\max} = b + rT$ and $D_{\max} = T + b/R$ (for $r \le R$); tandem concatenation sums latencies $T_1+T_2$ and takes $\min(R_1,R_2)$.
+    \item \textbf{3-Stage $k$-ary Fat-Tree:} $\text{Hosts} = \dfrac{k^3}{4}$, $\text{Total Switches} = \dfrac{5k^2}{4}$, $\text{Links} = \dfrac{3k^3}{4}$, $1:1$ non-blocking bisection bandwidth.
+    \item \textbf{Count-Min Sketch Sizing:} Width $w = \lceil e/\varepsilon \rceil$, depth $d = \lceil \ln(1/\delta) \rceil$, SRAM $= w \cdot d \cdot b_{\mathrm{ctr}}$ bits.
+    \item \textbf{IEEE 1588 PTP Offset \& Asymmetry:} $\hat{\theta} = \dfrac{(t_2 - t_1) - (t_4 - t_3)}{2}$; forward/reverse asymmetry $\Delta = d_{\mathrm{ms}} - d_{\mathrm{sm}}$ injects exact clock bias $\Delta/2$.
+\end{enumerate}
+\end{netbox}
+\clearpage

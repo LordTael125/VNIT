@@ -1,0 +1,197 @@
+% ==============================================================================
+% CHAPTER 31: PRIVACY-ENHANCING TECHNOLOGIES (DP, K-ANONYMITY, PSI, PIR)
+% ==============================================================================
+\chapter{Privacy-Enhancing Technologies: Differential Privacy, $k$-Anonymity, PSI \& PIR}
+\label{ch:privacy_enhancing_tech}
+
+\begin{corebox}{Why Encryption Alone Cannot Prevent Statistical Inference}
+Transport encryption (TLS) and storage encryption (AES-GCM) protect data in transit and at rest, yet fail completely when analysts must \textit{compute} aggregate statistics, publish medical tables, intersect customer lists, or query public databases without leaking individual records. Naive ``anonymization'' (stripping names and Aadhaar/SSN numbers) collapses under linkage attacks: Latanya Sweeney famously re-identified 87\% of U.S. citizens uniquely from just \texttt{(ZIP code, gender, date of birth)}. \textbf{Privacy-Enhancing Technologies (PETs)}—specifically \textbf{Differential Privacy (DP)}, syntactic sanitization ($k$-anonymity, $\ell$-diversity), \textbf{Private Set Intersection (PSI)}, and \textbf{Private Information Retrieval (PIR)}—provide mathematical privacy guarantees during computation and release.
+\end{corebox}
+
+% ==============================================================================
+\section{Syntactic Anonymization: $k$-Anonymity, $\ell$-Diversity \& $t$-Closeness}
+\label{sec:k_anonymity}
+% ==============================================================================
+
+Before releasing a microdata table $T$ (e.g., hospital discharge records), attributes are partitioned into:
+\begin{itemize}
+    \item \textbf{Explicit Identifiers:} Directly identify individuals (Name, Roll Number, Aadhaar); always removed.
+    \item \textbf{Quasi-Identifiers (QIs):} External attributes combinable with public registries (\texttt{Age, ZIP/PIN, Gender}).
+    \item \textbf{Sensitive Attributes (SAs):} Private values to protect (\texttt{Diagnosis, Salary}).
+\end{itemize}
+
+\begin{itemize}
+    \item \textbf{$k$-Anonymity (Samarati--Sweeney):} Generalize or suppress QIs (e.g., \texttt{440010} $\to$ \texttt{4400**}, \texttt{Age=23} $\to$ \texttt{[20--29]}) so every equivalence class (EC) sharing identical QI values contains at least $k$ records.
+    \item \textbf{$\ell$-Diversity (Machanavajjhala et al.):} Stops \textit{homogeneity attacks} (where all $k$ people in one EC share the same \texttt{Diagnosis=HIV}) by requiring every EC to contain at least $\ell$ ``well-represented'' values of the sensitive attribute (e.g., entropy $\ge \log \ell$).
+    \item \textbf{$t$-Closeness (Li et al.):} Stops \textit{skewness/similarity attacks} by requiring the Earth Mover's Distance between the SA distribution inside each EC and the global table distribution to be at most $t$.
+\end{itemize}
+
+\begin{examplebox}{Sanitizing a Medical Microdata Table to 3-Anonymity and 2-Diversity}
+Consider 6 patient records with QIs \texttt{(Age, PIN)} and sensitive attribute \texttt{Condition}:
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{c c c c | c c c}
+\toprule
+\textbf{ID} & \textbf{Raw Age} & \textbf{Raw PIN} & \textbf{Condition} & \textbf{Gen. Age} & \textbf{Gen. PIN} & \textbf{EC} \\
+\midrule
+1 & 24 & 440010 & Flu & $[20,29]$ & \texttt{44001*} & $E_1$ \\
+2 & 27 & 440011 & Diabetes & $[20,29]$ & \texttt{44001*} & $E_1$ \\
+3 & 29 & 440014 & Flu & $[20,29]$ & \texttt{44001*} & $E_1$ \\
+\midrule
+4 & 41 & 440022 & Asthma & $[40,49]$ & \texttt{44002*} & $E_2$ \\
+5 & 44 & 440025 & Hypertension & $[40,49]$ & \texttt{44002*} & $E_2$ \\
+6 & 48 & 440029 & Asthma & $[40,49]$ & \texttt{44002*} & $E_2$ \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{center}
+Both equivalence classes $E_1$ and $E_2$ have size $3 \ge k = 3$ (\textbf{3-anonymous}) and contain $2$ distinct diagnoses each (\textbf{2-diverse}), bounding any single-attribute linkage probability to $\le 2/3$.
+\end{examplebox}
+
+% ==============================================================================
+\section{Differential Privacy ($\epsilon, \delta$): Laplace \& Exponential Mechanisms}
+\label{sec:differential_privacy}
+% ==============================================================================
+
+Syntactic models fail against arbitrary auxiliary knowledge (e.g., an adversary knowing your neighbor is in the dataset and comparing aggregate counts). \textbf{Differential Privacy} (Dwork, McSherry, Nissim, Smith, 2006) bounds what any adversary learns from whether a single individual's record is present or absent.
+
+\begin{mathbox}{Formal $(\epsilon, \delta)$-Differential Privacy, Sensitivity \& Composition}
+Two databases $D, D' \in \mathcal{D}$ are \textbf{neighboring} ($D \sim D'$) if they differ in at most one individual's record (Hamming distance $d_H(D, D') = 1$). A randomized mechanism $\mathcal{M}: \mathcal{D} \to \mathcal{R}$ satisfies \textbf{$(\epsilon, \delta)$-Differential Privacy} if for all $D \sim D'$ and every measurable output subset $S \subseteq \mathcal{R}$:
+\[
+    \Pr[\mathcal{M}(D) \in S] \le e^{\epsilon} \Pr[\mathcal{M}(D') \in S] + \delta.
+\]
+When $\delta = 0$, $\mathcal{M}$ is \textbf{pure $\epsilon$-DP}. Let the \textbf{$\ell_1$-global sensitivity} of a numeric query $f: \mathcal{D} \to \mathbb{R}^d$ be:
+\[
+    \Delta_1 f = \max_{D \sim D'} \| f(D) - f(D') \|_1.
+\]
+\textbf{Theorem (Laplace Mechanism):} Adding independent noise $\eta_i \sim \mathrm{Lap}(\Delta_1 f / \epsilon)$ (density $p(z) = \frac{1}{2b}e^{-|z|/b}$ with scale $b = \Delta_1 f / \epsilon$) satisfies pure $\epsilon$-DP, because for any output $y \in \mathbb{R}^d$:
+\[
+    \frac{\Pr[\mathcal{M}(D) = y]}{\Pr[\mathcal{M}(D') = y]} = \prod_{i=1}^d \exp\!\left(\frac{|y_i - f(D')_i| - |y_i - f(D)_i|}{b}\right) \le \exp\!\left(\frac{\|f(D)-f(D')\|_1}{b}\right) \le e^{\epsilon}.
+\]
+\textbf{Composition Theorems:} Running $k$ independent $\epsilon_i$-DP queries on the same database degrades privacy linearly under \textbf{Basic Composition} ($\sum_{i=1}^k \epsilon_i$), or sublinearly ($O(\epsilon \sqrt{k \ln(1/\delta')})$) under \textbf{Advanced Composition}—and is immune to arbitrary \textbf{Post-Processing} $g(\mathcal{M}(D))$.
+\end{mathbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (db) {\textbf{Private Database $D$}\\$N$ user records\\Query $f(D)$ ($\Delta_1 f$)};
+    \node[blkpurple, right=0.85cm of db, minimum width=3.1cm] (mech) {\textbf{Randomized Mechanism}\\$\mathcal{M}(D) = f(D) + \mathrm{Lap}(\Delta_1 f / \epsilon)$\\or Exponential $\propto \exp(\frac{\epsilon u}{2\Delta u})$};
+    \node[blkamber, right=0.85cm of mech, minimum width=2.6cm] (acct) {\textbf{Privacy Accountant}\\Tracks $(\epsilon, \delta)$ budget\\Halts if $\sum \epsilon_i > \epsilon_{\max}$};
+    \node[blkgreen, right=0.85cm of acct, minimum width=2.6cm] (out) {\textbf{Noisy Release $\tilde{y}$}\\Post-processing safe\\against any adversary};
+
+    \draw[arr] (db)--(mech);
+    \draw[arr] (mech)--(acct);
+    \draw[arr] (acct)--(out);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Curator Differential Privacy Pipeline with Privacy Budget Accounting.}
+\end{figure}
+
+\subsection{Non-Numeric Queries: The Exponential Mechanism}
+Adding Laplace noise to categorical answers (e.g., ``Which vaccine brand minimizes side effects?'') makes no sense. McSherry and Talwar's \textbf{Exponential Mechanism} uses a utility score $u: \mathcal{D} \times \mathcal{O} \to \mathbb{R}$ with sensitivity $\Delta u = \max_{o, D \sim D'} |u(D, o) - u(D', o)|$ and samples candidate output $o \in \mathcal{O}$ with probability:
+\[
+    \Pr[\mathcal{M}_E(D, u) = o] = \frac{\exp\!\left(\dfrac{\epsilon\, u(D, o)}{2 \Delta u}\right)}{\sum_{o' \in \mathcal{O}} \exp\!\left(\dfrac{\epsilon\, u(D, o')}{2 \Delta u}\right)}.
+\]
+The factor of $2$ in the denominator accounts for both numerator and denominator changing by at most $e^{\epsilon/2}$ between $D$ and $D'$, proving exact $\epsilon$-DP!
+
+\begin{examplebox}{Worked Laplace Calibration, Budget Accounting \& Exponential Scoring}
+\begin{enumerate}
+    \item \textbf{Bounded Mean Sensitivity:} A hospital queries average patient age across $n = 1{,}000$ records, clamped to $[0, 100]$. Changing one record shifts the sum by at most $100$, so $\Delta_1 f = \frac{100}{1000} = \mathbf{0.1}$. At $\epsilon = 0.5$, Laplace scale is $b = 0.1 / 0.5 = \mathbf{0.2}$ years (variance $2b^2 = 0.08$, std. dev. $\approx 0.28$ years!).
+    \item \textbf{Counting Histogram (Parallel Composition):} Querying counts across $10$ \textit{disjoint} age buckets costs only $\mathbf{\epsilon}$ total (not $10\epsilon$), because one person resides in at most one bucket!
+    \item \textbf{Exponential Mechanism:} Two candidates $A, B$ have vote counts $u(D, A) = 60,\ u(D, B) = 52$ ($\Delta u = 1$) with $\epsilon = 0.5$. Unnormalized weights are $\exp(0.25 \cdot 60) = e^{15}$ and $\exp(0.25 \cdot 52) = e^{13}$, so $A$ is chosen with probability $\frac{e^{15}}{e^{15}+e^{13}} = \frac{1}{1+e^{-2}} \approx \mathbf{88.1\%}$.
+\end{enumerate}
+\end{examplebox}
+
+\subsection{Local Differential Privacy (Randomized Response) \& Gaussian Mechanism}
+When users do not trust a central curator with raw data, \textbf{Local Differential Privacy (LDP)} perturbs each user's response \textit{before} leaving their device (deployed in Chrome/macOS telemetry via RAPPOR):
+\begin{itemize}
+    \item \textbf{Warner's Generalized Randomized Response:} For a binary secret $x_i \in \{0, 1\}$, user $i$ flips a biased coin: with probability $p = \frac{e^\epsilon}{1 + e^\epsilon}$, report $y_i = x_i$ truthfully; with probability $1 - p = \frac{1}{1 + e^\epsilon}$, report the flipped bit $1 - x_i$. Since $\frac{\Pr[Y=1 \mid x=1]}{\Pr[Y=1 \mid x=0]} = \frac{p}{1-p} = e^\epsilon$, every user enjoys $\epsilon$-LDP!
+    \item \textbf{Unbiased Population Estimator:} If $n$ users report $\sum_{i=1}^n y_i$, the curator estimates the true fraction $\hat{\pi} = \frac{\frac{1}{n}\sum y_i - (1-p)}{2p - 1}$ with standard error $O(1/(\epsilon\sqrt{n}))$ (higher variance than Central DP's $O(1/(\epsilon n))$).
+    \item \textbf{Gaussian $(\epsilon, \delta)$-DP Mechanism:} For high-dimensional gradients in DP-SGD ($\ell_2$-sensitivity $\Delta_2 f = \max \|f(D)-f(D')\|_2$), adding $\mathcal{N}(0, \sigma^2 \mathbf{I})$ with $\sigma \ge \frac{\Delta_2 f \sqrt{2\ln(1.25/\delta)}}{\epsilon}$ yields tighter composition across $T$ neural network training epochs!
+\end{itemize}
+
+\begin{examplebox}{Worked Local DP Randomized Response Estimation ($\epsilon = \ln 3$)}
+Suppose $n = 10{,}000$ respondents answer a sensitive yes/no question using $\epsilon = \ln 3 \approx 1.099$, so $p = \frac{3}{1+3} = 0.75$ and $1 - p = 0.25$. If $4{,}000$ noisy ``Yes'' answers arrive ($\bar{y} = 0.40$), the unbiased true fraction is:
+\[
+    \hat{\pi} = \frac{0.40 - 0.25}{2(0.75) - 1} = \frac{0.15}{0.50} = \mathbf{30.0\%}.
+\]
+\end{examplebox}
+
+% ==============================================================================
+\section{Private Set Intersection (PSI) \& Private Information Retrieval (PIR)}
+\label{sec:psi_pir}
+% ==============================================================================
+
+When two distrusting parties must compute on \textit{joint} or \textit{indexed} data without revealing non-matching items or query indices, cryptographic PETs replace statistical noise with exact algebraic secrecy:
+
+\begin{algobox}{ECDH-OPRF Private Set Intersection (Meadows / Huberman--Franklin--Wright)}
+Alice holds set $X = \{x_1, \dots, x_m\}$ and Bob holds set $Y = \{y_1, \dots, y_n\}$ over hash-to-curve $H: \{0,1\}^* \to G$ in prime-order group $G$ (e.g., Ristretto255) where DDH is hard:
+\begin{algorithmic}[1]
+\State \textbf{Alice Setup:} Picks secret scalar $a \xleftarrow{\$} \Z_q^*$, hashes and blinds her set $A_i = H(x_i)^a$ for $i=1..m$, permutes $\{A_i\}$, and sends to Bob.
+\State \textbf{Bob Double-Blind:} Picks secret scalar $b \xleftarrow{\$} \Z_q^*$, computes $A_i' = A_i^b = H(x_i)^{ab}$ and $B_j = H(y_j)^b$ for $j=1..n$, and sends shuffled $(\{A_i'\}, \{B_j\})$ back to Alice.
+\State \textbf{Alice Unmasks Intersection:} Computes $B_j' = B_j^a = H(y_j)^{ab}$ and outputs all $x_i$ whose blinded tag $H(x_i)^{ab}$ appears in $\{B_j'\}$!
+\end{algorithmic}
+\textbf{Modern Scaling:} High-throughput PSI (e.g., Google Password Checkup, Apple CSAM/Contact Discovery) replaces $O(m+n)$ exponentiations with \textbf{Cuckoo Hashing + Oblivious Pseudorandom Functions (OPRF via IKNP OT-Extension)} using symmetric AES/SHA calls.
+\end{algobox}
+
+\subsection{Private Information Retrieval (PIR): Single-Server vs. Multi-Server}
+In \textbf{PIR}, a client retrieves row $i \in \{1, \dots, N\}$ from a public database $\mathbf{DB}$ without letting the server learn $i$ (stronger than Oblivious RAM when the database is public, though downloading all $N$ rows trivially costs $O(N)$ communication):
+\begin{itemize}
+    \item \textbf{Information-Theoretic Multi-Server PIR (Chor--Goldreich--Kushilevitz--Sudan):} Split across $2$ non-colluding servers holding identical $\mathbf{DB} \in \{0,1\}^N$. Client picks random vector $\mathbf{q}_1 \xleftarrow{\$} \{0,1\}^N$, sets $\mathbf{q}_2 = \mathbf{q}_1 \oplus \mathbf{e}_i$ (flipping only bit $i$), sends $\mathbf{q}_1$ to Server 1 and $\mathbf{q}_2$ to Server 2. Each server returns dot product $a_k = \langle \mathbf{DB}, \mathbf{q}_k \rangle \bmod 2$; client recovers $\mathbf{DB}[i] = a_1 \oplus a_2$! Using \textbf{Distributed Point Functions (DPFs)}, query size shrinks from $O(N)$ bits to $O(\lambda \log N)$!
+    \item \textbf{Computational Single-Server PIR (RLWE / FHE-PIR):} Uses additively homomorphic RLWE ciphertexts (Chapter 21, e.g., SealPIR / Spiral) encrypting selector vector $\mathbf{e}_i$ so one server computes $\sum_j \mathbf{DB}[j] \cdot \mathsf{Enc}(\mathbf{e}_i[j])$ obliviously!
+\end{itemize}
+
+\begin{examplebox}{Worked 2-Server DPF-PIR Binary Tree Trace ($\mathbf{DB} = [10, 25, 37, 42]$)}
+To retrieve $\mathbf{DB}[2] = 37$ (0-indexed binary path \texttt{10}) from $N = 4$ records over $\Z_{256}$:
+\begin{enumerate}
+    \item Client samples two random 128-bit PRG seeds $(s_0, s_1)$ and uses a 2-level Distributed Point Function (DPF) correction word $CW$ so that at leaves $j \in \{0, 1, 2, 3\}$, Server 0 and Server 1's PRG expansions satisfy $v_0(j) \oplus v_1(j) = 0$ for $j \neq 2$ and $v_0(2) - v_1(2) \equiv 1 \pmod{256}$ (or XOR mask \texttt{0xFF} in $\mathbb{F}_2$).
+    \item Suppose over $\Z_{256}$ the expanded shares are $q^{(0)} = [19, 204, 88, 7]$ and $q^{(1)} = [-19, -204, -87, -7] \bmod 256$: notice $q^{(0)} + q^{(1)} = [0, 0, 1, 0]$!
+    \item Server 0 returns $a_0 = \sum_j q^{(0)}_j \mathbf{DB}[j] \bmod 256$; Server 1 returns $a_1 = \sum_j q^{(1)}_j \mathbf{DB}[j] \bmod 256$. Summing $(a_0 + a_1) \bmod 256$ cancels all non-target rows cleanly, leaving $\mathbf{DB}[2] = \mathbf{37}$!
+\end{enumerate}
+\end{examplebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c c X}
+\toprule
+PET Primitive & Trust Assumption & Protection Target & Typical Real-World Deployment \\
+\midrule
+$k$-Anonymity / $\ell$-Div. & Trusted publisher & Record re-identification & Healthcare microdata table releases \\
+$(\epsilon, \delta)$-DP & Trusted or local noise & Membership inference & US Census 2020, Apple/Chrome telemetry \\
+OPRF / ECDH-PSI & Semi-honest / malicious & Unmatched set elements & Compromised credential checks, ad attribution \\
+2-Server / FHE-PIR & Non-collusion or LWE & Query index $i$ & Private DNS, Safe Browsing, blocklist lookup \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Privacy-Enhancing Technologies by Trust Model and Guarantees.}
+\end{table}
+
+\begin{securitybox}{Four Subtle Failures in Deployed Privacy Systems}
+\begin{enumerate}
+    \item \textbf{Floating-Point DP Leakage (Mironov 2012):} Naive IEEE-754 floating-point Laplace samplers produce discrete gaps on least-significant mantissa bits that distinguish $D$ from $D'$ with $\delta \gg 0$—requiring snapping mechanisms or exact integer Discrete Laplace / Skellam noise!
+    \item \textbf{Privacy Budget Reset Attacks:} Refreshing a user's $\epsilon$-budget daily lets an adversary average repeated queries to wash out noise by $\sqrt{T}$ (Dinur--Nissim Reconstruction Theorem!).
+    \item \textbf{Small-Set Dictionary Enumeration in PSI:} If Alice checks a 1-element set $X = \{\text{``alice@vnit.ac.in''}\}$ or Bob's domain has low entropy (10-digit phone numbers), an honest-but-curious peer can brute-force candidate hashes locally unless OPRF rate-limiting is enforced!
+    \item \textbf{Non-Collusion Violation in 2-Server PIR:} If both PIR servers share logs or are run by the same cloud operator, $\mathbf{q}_1 \oplus \mathbf{q}_2 = \mathbf{e}_i$ exposes the exact queried index instantly.
+\end{enumerate}
+\end{securitybox}
+
+\section*{Chapter 31 Practice Exercises}
+\begin{enumerate}
+    \item Construct a 4-row table that satisfies $2$-anonymity yet fails $2$-diversity, and explain how an adversary exploits it.
+    \item Prove why the Laplace Mechanism with $b = \Delta_1 f / \epsilon$ satisfies pure $\epsilon$-DP for a 1D numeric query.
+    \item A survey asks 500 students for their GPA in $[0.0, 10.0]$. Compute the $\ell_1$-sensitivity of the mean GPA and the required Laplace scale $b$ for $\epsilon = 0.2$.
+    \item Trace the ECDH-PSI protocol step-by-step and explain why Bob cannot learn which of his items matched Alice's set (one-sided output).
+    \item In 2-server PIR over $\mathbf{DB} = [1, 0, 1, 1]$, suppose the client wants index $i = 3$ (1-indexed) and picks $\mathbf{q}_1 = [1, 1, 0, 1]$. Write $\mathbf{q}_2$, compute both server responses $a_1, a_2 \bmod 2$, and verify $a_1 \oplus a_2 = \mathbf{DB}[3]$.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 31 Key Takeaways}
+\begin{itemize}
+    \item $k$-Anonymity prevents QI uniqueness via generalization, while $\ell$-diversity and $t$-closeness protect sensitive attribute distributions inside equivalence classes.
+    \item $(\epsilon, \delta)$-Differential Privacy guarantees mathematically bounded indistinguishability between neighboring databases via calibrated Laplace or Exponential noise.
+    \item ECDH/OPRF-based PSI computes set intersections without leaking unmatched items, while multi-server DPF-PIR and FHE-PIR hide database query indices.
+\end{itemize}
+\end{summarybox}

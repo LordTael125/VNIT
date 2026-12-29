@@ -1,0 +1,262 @@
+% ==============================================================================
+% Chapter 4: Linear Regression, Regularization, Bias-Variance & LWR
+% ==============================================================================
+\chapter[Linear Regression \& Regularization]{Linear Regression, Regularization, Bias--Variance, and LWR}
+\label{ch:linear_regression}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modules 3 \& 5 | CO1, CO3, CO5)}
+\textbf{Topics Covered:} Simple and multiple linear regression; Ordinary Least Squares (\texttt{OLS}) matrix derivation; Gradient Descent (Batch, SGD, Mini-Batch); Polynomial basis expansion; Bias--Variance decomposition proof; Ridge ($L_2$) and Lasso ($L_1$) regularization; Locally Weighted Linear Regression (\texttt{LWR}).\\
+\textbf{Learning Outcomes:} Derive the normal equations from first principles, prove the bias--variance trade-off for squared loss, interpret $L_1$ sparsity vs.\ $L_2$ shrinkage geometrically, and apply \texttt{LWR} for non-parametric smoothing.
+\end{notebox}
+
+\section{Simple and Multiple Linear Regression}
+
+In supervised regression, we observe $n$ training pairs $\{(\vx_i, y_i)\}_{i=1}^n$ with feature vector $\vx_i \in \R^d$ and continuous target $y_i \in \R$. Augmenting $\vx_i$ with a constant bias entry $1$ gives $\tilde{\vx}_i = [1, x_{i1}, \dots, x_{id}]^T \in \R^{d+1}$ and parameter vector $\vw = [w_0, w_1, \dots, w_d]^T$.
+
+The linear model assumes:
+\[
+y_i = \vw^T \tilde{\vx}_i + \epsilon_i, \qquad \epsilon_i \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma^2),
+\]
+where $\epsilon_i$ captures unmodeled noise. Given the design matrix $\mX \in \R^{n \times (d+1)}$ (rows $\tilde{\vx}_i^T$) and target vector $\vy \in \R^n$, the predicted vector is $\hat{\vy} = \mX \vw$.
+
+\section{Ordinary Least Squares (OLS) and the Normal Equations}
+
+The Residual Sum of Squares (RSS) cost function is:
+\[
+J(\vw) = \frac{1}{2} \sum_{i=1}^{n} \bigl(y_i - \vw^T \tilde{\vx}_i\bigr)^2 = \frac{1}{2} \|\vy - \mX \vw\|_2^2 = \frac{1}{2} (\vy - \mX \vw)^T (\vy - \mX \vw).
+\]
+Note that minimizing RSS is identical to Maximum Likelihood Estimation (MLE) under zero-mean i.i.d.\ Gaussian noise $\epsilon_i \sim \mathcal{N}(0, \sigma^2)$, because $\log \prod_{i=1}^n \mathcal{N}(y_i \mid \vw^T \tilde{\vx}_i, \sigma^2) = -\frac{n}{2}\log(2\pi\sigma^2) - \frac{1}{2\sigma^2}\|\vy - \mX \vw\|_2^2$.
+
+\begin{thmbox}{Matrix Derivation of the Normal Equations}
+Expanding $J(\vw)$:
+\[
+J(\vw) = \frac{1}{2} \bigl(\vy^T\vy - 2\vw^T \mX^T \vy + \vw^T \mX^T \mX \vw\bigr).
+\]
+Taking the gradient with respect to $\vw$ and setting $\nabla_{\vw} J(\vw) = \mathbf{0}$:
+\[
+\nabla_{\vw} J(\vw) = -\mX^T \vy + \mX^T \mX \vw = \mathbf{0} \implies \mX^T \mX \vw^* = \mX^T \vy.
+\]
+If $\mX$ has full column rank (so $\mX^T\mX$ is symmetric positive definite), the unique global minimum is:
+\[
+\vw^* = (\mX^T \mX)^{-1} \mX^T \vy.
+\]
+The Hessian $\nabla^2_{\vw} J(\vw) = \mX^T \mX \succeq \mathbf{0}$ confirms $J(\vw)$ is convex, guaranteeing any stationary point is a global minimum.
+\end{thmbox}
+
+\subsection{Why Closed-Form Inversion Can Fail and Gradient Descent}
+Inverting $\mX^T \mX \in \R^{(d+1)\times(d+1)}$ costs $O(d^3 + nd^2)$ and fails when $\mX^T\mX$ is singular (multicollinearity or $d > n$). Iterative \textbf{Gradient Descent} avoids matrix inversion:
+\[
+\vw^{(t+1)} = \vw^{(t)} - \eta \nabla_{\vw} J(\vw^{(t)}) = \vw^{(t)} + \eta \sum_{i=1}^{n} \bigl(y_i - (\vw^{(t)})^T \tilde{\vx}_i\bigr) \tilde{\vx}_i.
+\]
+\begin{itemize}
+    \item \textbf{Batch GD:} Uses all $n$ samples per update; deterministic descent, cost $O(nd)$ per step.
+    \item \textbf{Stochastic GD (SGD):} Uses a single sample $(\tilde{\vx}_i, y_i)$ per step; noisy updates escape shallow regions and scale to streaming datasets.
+    \item \textbf{Mini-Batch GD:} Averages gradients over $B \in [32, 256]$ samples, balancing vectorization speed with variance reduction.
+\end{itemize}
+
+\begin{exbox}{Hand Calculation: Simple Linear Regression via Normal Equations}
+Fit $y = w_0 + w_1 x$ to $(1, 2), (2, 3), (3, 5), (4, 6)$.
+Here $\bar{x} = 2.5$, $\bar{y} = 4.0$. Using the 1D OLS formulas:
+\begin{align*}
+w_1 &= \frac{\sum_{i=1}^n (x_i - \bar{x})(y_i - \bar{y})}{\sum_{i=1}^n (x_i - \bar{x})^2}
+= \frac{(-1.5)(-2) + (-0.5)(-1) + (0.5)(1) + (1.5)(2)}{(-1.5)^2 + (-0.5)^2 + (0.5)^2 + (1.5)^2} \\
+&= \frac{3 + 0.5 + 0.5 + 3}{2.25 + 0.25 + 0.25 + 2.25} = \frac{7}{5} = 1.4.
+\end{align*}
+\[
+w_0 = \bar{y} - w_1 \bar{x} = 4.0 - 1.4(2.5) = 0.5.
+\]
+Fitted line: $\hat{y} = 0.5 + 1.4x$, with residuals $[-0.1, -0.3, +0.3, -0.1]$ and $\text{RSS} = 0.20$.
+\end{exbox}
+
+\section{Polynomial Basis Functions and Model Capacity}
+
+Linear regression is linear \textit{in the parameters $\vw$}, not necessarily in the raw input $x$. By mapping $x$ through nonlinear basis functions $\boldsymbol{\phi}(\vx) = [1, \phi_1(\vx), \dots, \phi_M(\vx)]^T$ (such as polynomial terms $[1, x, x^2, \dots, x^M]^T$ or Gaussian RBFs), the model $\hat{y} = \vw^T \boldsymbol{\phi}(\vx)$ remains convex in $\vw$ and retains closed-form OLS solutions $\vw^* = (\boldsymbol{\Phi}^T \boldsymbol{\Phi})^{-1} \boldsymbol{\Phi}^T \vy$.
+
+\section{Bias--Variance Decomposition}
+
+Assume the data is generated by $y = f(\vx) + \epsilon$ with $\E[\epsilon] = 0$ and $\Var(\epsilon) = \sigma^2$. Let $\hat{f}_{\calD}(\vx)$ be the estimator trained on a random dataset $\calD$ of size $n$, and let $\bar{f}(\vx) = \E_{\calD}[\hat{f}_{\calD}(\vx)]$ be the average prediction across datasets.
+
+\begin{thmbox}{Exact Bias--Variance Decomposition under Squared Error}
+For any fixed test point $\vx$:
+\begin{align*}
+\E_{\calD, \epsilon}\bigl[(y - \hat{f}_{\calD}(\vx))^2\bigr]
+&= \E_{\calD, \epsilon}\bigl[(f(\vx) + \epsilon - \hat{f}_{\calD}(\vx))^2\bigr] \\
+&= \E_{\calD}\bigl[(f(\vx) - \hat{f}_{\calD}(\vx))^2\bigr] + \E[\epsilon^2] \qquad \text{(since $\epsilon \perp \hat{f}_{\calD}$, $\E[\epsilon]=0$)} \\
+&= \E_{\calD}\bigl[(f(\vx) - \bar{f}(\vx) + \bar{f}(\vx) - \hat{f}_{\calD}(\vx))^2\bigr] + \sigma^2 \\
+&= \underbrace{\bigl(f(\vx) - \bar{f}(\vx)\bigr)^2}_{\text{Bias}^2[\hat{f}(\vx)]} + \underbrace{\E_{\calD}\bigl[(\hat{f}_{\calD}(\vx) - \bar{f}(\vx))^2\bigr]}_{\text{Variance}[\hat{f}(\vx)]} + \underbrace{\sigma^2}_{\text{Irreducible Noise}},
+\end{align*}
+because the cross term $2(f(\vx)-\bar{f}(\vx))\E_{\calD}[\bar{f}(\vx) - \hat{f}_{\calD}(\vx)] = 0$.
+\end{thmbox}
+
+Simple models (low-degree polynomials) exhibit \textbf{high bias, low variance} (underfitting), whereas overly flexible models (degree-15 polynomials) exhibit \textbf{low bias, high variance} (overfitting).
+
+\section{Regularization: Ridge (\texorpdfstring{$L_2$}{L2}), Lasso (\texorpdfstring{$L_1$}{L1}), and Elastic Net}
+
+Regularization constrains weight magnitude to reduce variance without discarding expressive features.
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.3cm} p{5.2cm} X}
+\toprule
+Method & Objective Function $J_{\text{reg}}(\vw)$ & Closed-Form / Key Property \\
+\midrule
+Ridge ($L_2$) & $\frac{1}{2}\|\vy - \mX\vw\|_2^2 + \frac{\lambda}{2}\|\vw\|_2^2$ & $\vw_{\text{ridge}} = (\mX^T\mX + \lambda \mI)^{-1}\mX^T\vy$; always invertible for $\lambda > 0$; shrinks correlated weights smoothly toward $0$ without exact zeros. \\
+Lasso ($L_1$) & $\frac{1}{2}\|\vy - \mX\vw\|_2^2 + \lambda\|\vw\|_1$ & No closed form (solved via Coordinate Descent / LARS); diamond $L_1$ constraint ball hits MSE contours at coordinate axes $\implies$ exact \textbf{sparsity} (feature selection). \\
+Elastic Net & $\frac{1}{2}\|\vy - \mX\vw\|_2^2 + \lambda_1\|\vw\|_1 + \frac{\lambda_2}{2}\|\vw\|_2^2$ & Combines $L_1$ sparsity with $L_2$ stability for highly correlated feature groups. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of $L_2$ (Ridge), $L_1$ (Lasso), and Elastic Net Regularization.}
+\label{tab:regularization}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[scale=1.05]
+    % Left: L1 Diamond
+    \begin{scope}[shift={(0,0)}]
+        \draw[->, gray] (-2.2,0) -- (2.2,0) node[right, black, font=\scriptsize] {$w_1$};
+        \draw[->, gray] (0,-2.2) -- (0,2.2) node[above, black, font=\scriptsize] {$w_2$};
+        \fill[mlSecondary!18] (0,1.2) -- (1.2,0) -- (0,-1.2) -- (-1.2,0) -- cycle;
+        \draw[thick, mlSecondary] (0,1.2) -- (1.2,0) -- (0,-1.2) -- (-1.2,0) -- cycle;
+        \draw[mlAccent, thick, rotate around={35:(1.4,1.65)}] (1.4,1.65) ellipse (1.25cm and 0.6cm);
+        \draw[mlAccent, thick, rotate around={35:(1.4,1.65)}] (1.4,1.65) ellipse (0.85cm and 0.4cm);
+        \fill[mlPrimary] (1.4,1.65) circle (2pt) node[right, font=\scriptsize] {$\hat{\vw}_{\text{OLS}}$};
+        \fill[mlGreen] (0,1.2) circle (2.8pt) node[above left, font=\scriptsize] {Sparse ($w_1=0$)};
+        \node[below, font=\footnotesize\bfseries] at (0,-2.35) {Lasso ($L_1$): $|w_1|+|w_2| \le t$};
+    \end{scope}
+    % Right: L2 Circle
+    \begin{scope}[shift={(6.2,0)}]
+        \draw[->, gray] (-2.2,0) -- (2.2,0) node[right, black, font=\scriptsize] {$w_1$};
+        \draw[->, gray] (0,-2.2) -- (0,2.2) node[above, black, font=\scriptsize] {$w_2$};
+        \fill[mlSecondary!18] (0,0) circle (1.2cm);
+        \draw[thick, mlSecondary] (0,0) circle (1.2cm);
+        \draw[mlAccent, thick, rotate around={35:(1.4,1.65)}] (1.4,1.65) ellipse (1.1cm and 0.55cm);
+        \draw[mlAccent, thick, rotate around={35:(1.4,1.65)}] (1.4,1.65) ellipse (0.75cm and 0.38cm);
+        \fill[mlPrimary] (1.4,1.65) circle (2pt) node[right, font=\scriptsize] {$\hat{\vw}_{\text{OLS}}$};
+        \fill[mlGreen] (0.52,1.08) circle (2.8pt) node[above left, font=\scriptsize] {Dense ($w_1,w_2\neq 0$)};
+        \node[below, font=\footnotesize\bfseries] at (0,-2.35) {Ridge ($L_2$): $w_1^2+w_2^2 \le t^2$};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Geometric Intuition for Lasso Sparsity ($L_1$ Diamond Corner Intersection) vs.\ Ridge Shrinkage ($L_2$ Disk).}
+\label{fig:l1_l2_geometry}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.4cm, height=4.8cm,
+    xlabel={Regularization Penalty $\log_{10}(\lambda)$},
+    ylabel={Weight Magnitude $|w_j|$},
+    xmin=-2, xmax=3, ymin=0, ymax=2.2,
+    legend pos=north east,
+    grid=major,
+    grid style={dashed, gray!30}
+]
+    \addplot[color=mlPrimary, ultra thick, smooth, domain=-2:3, samples=50] {2.0 / (1 + 0.3*exp(1.38*x))};
+    \addlegendentry{Ridge $w_1$ (smooth decay)}
+    \addplot[color=mlSecondary, ultra thick, smooth, domain=-2:3, samples=50] {1.3 / (1 + 0.4*exp(1.38*x))};
+    \addlegendentry{Ridge $w_2$ (shrinks smoothly)}
+    \addplot[color=mlAccent, ultra thick, dashed] coordinates {(-2,1.8) (-0.5,1.5) (0.5,0.6) (1.2,0) (3,0)};
+    \addlegendentry{Lasso $w_2$ (hits exact $0$)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Coefficient Regularization Paths: Smooth Shrinkage (Ridge $L_2$) vs.\ Exact Sparsity (Lasso $L_1$).}
+\label{fig:ridge_lasso_path}
+\end{figure}
+
+\section{Locally Weighted Linear Regression (LWR)}
+
+Unlike global parametric OLS, \textbf{Locally Weighted Linear Regression (LWR)} is a \textit{non-parametric, lazy} algorithm. To predict at a specific query point $\vx_q$, LWR fits a local linear model minimizing a weighted squared error that prioritizes training points close to $\vx_q$:
+\[
+J_{\vx_q}(\vw) = \frac{1}{2} \sum_{i=1}^{n} w^{(i)}(\vx_q) \bigl(y_i - \vw^T \tilde{\vx}_i\bigr)^2, \qquad w^{(i)}(\vx_q) = \exp\!\left(-\frac{\|\vx_i - \vx_q\|_2^2}{2\tau^2}\right).
+\]
+Here $\tau > 0$ is the \textbf{bandwidth hyperparameter}: small $\tau$ fits sharp local variations (low bias, high variance), while $\tau \to \infty$ recovers global OLS. Letting $\mathbf{W} = \diag(w^{(1)}, \dots, w^{(n)})$, the weighted normal equation is:
+\[
+\vw^*(\vx_q) = (\mX^T \mathbf{W} \mX)^{-1} \mX^T \mathbf{W} \vy, \qquad \hat{y}(\vx_q) = (\vw^*(\vx_q))^T \tilde{\vx}_q.
+\]
+Note that $\vw^*$ must be recomputed for every new query $\vx_q$, giving $O(n d^2 + d^3)$ inference cost per query.
+
+\begin{pyqbox}{VNIT PYQ Corner (2024 Midsem Q3 \& 2022 Sess-II Q1e--f)}
+\textbf{PYQ 1 (2022 Sess-II Q1e):} \textit{``Linear regression, although a linear function in weights, can be modelled as a generic and hence an effective curve fitting function.'' Justify.}\\
+\textbf{Solution:} \textbf{True.} Linearity refers solely to the parameters $\vw$ in $\hat{y} = \sum_{j=0}^M w_j \phi_j(\vx)$. Choosing nonlinear basis functions $\phi_j(\vx) = x^j$ or Gaussian RBFs allows the model to approximate arbitrary smooth nonlinear curves while preserving a convex quadratic objective and closed-form normal equations.\\
+\textbf{PYQ 2 (2022 Sess-II Q1f):} \textit{``Taking error term as sum of squared error has many advantages.'' Justify.}\\
+\textbf{Solution:} (1) Differentiability everywhere (unlike $|y_i - \hat{y}_i|$), (2) strict convexity guaranteeing a unique global minimum, (3) closed-form linear normal equations, and (4) exact equivalence to Maximum Likelihood Estimation under Gaussian observation noise $\epsilon_i \sim \mathcal{N}(0, \sigma^2)$.
+\end{pyqbox}
+
+\section{Worked Trace: Ridge Regression \& LWR Bandwidth Trade-off}
+
+\begin{exbox}{Numerical Ridge Regression \& LWR Query Evaluation}
+\textbf{Part A (Ridge Regression):} Using the 4 points from Example~4.1, suppose we center $x' = x - 2.5 \in \{-1.5, -0.5, +0.5, +1.5\}$ and $y' = y - 4.0 \in \{-2, -1, +1, +2\}$. With $\lambda = 5.0$, $\sum (x'_i)^2 = 5.0$ and $\sum x'_i y'_i = 7.0$:
+\[
+w_{1, \text{ridge}} = \frac{\sum x'_i y'_i}{\sum (x'_i)^2 + \lambda} = \frac{7.0}{5.0 + 5.0} = \mathbf{0.70} \quad (\text{shrunk by } 50\% \text{ compared to } w_{1, \text{OLS}} = 1.40).
+\]
+Notice that if two features $x_1 \approx x_2$ were perfectly collinear, $\mX^T\mX$ would be singular (non-invertible), whereas adding $\lambda \mI$ shifts all eigenvalues from $\sigma_j^2$ to $\sigma_j^2 + \lambda > 0$, ensuring clean invertibility!
+
+\textbf{Part B (Locally Weighted Linear Regression at $x_q = 2.0$, $\tau = 1.0$):}
+Compute Gaussian weights $w^{(i)} = \exp(-(x_i - 2.0)^2 / 2)$ for $(1, 2), (2, 3), (3, 5), (4, 6)$:
+\[
+w^{(1)} = e^{-0.5} = 0.6065, \quad w^{(2)} = e^{0} = 1.0000, \quad w^{(3)} = e^{-0.5} = 0.6065, \quad w^{(4)} = e^{-2} = 0.1353.
+\]
+Solving $(\mX^T \mathbf{W}\mX)\vw = \mX^T \mathbf{W}\vy$ weights points $x_1, x_2, x_3$ heavily while down-weighting distant point $x_4$ by $7.4\times$ relative to $x_2$, yielding a local prediction $\hat{y}(2.0) \approx 3.22$ tailored to the neighborhood around $x=2.0$.
+\end{exbox}
+
+\subsection{Gradient Descent Convergence Condition \& Feature Scaling}
+For OLS objective $J(\vw) = \frac{1}{2n}\|\vy - \mX\vw\|_2^2$, the Hessian is $\mathbf{H} = \frac{1}{n}\mX^T\mX$. Gradient descent $\vw^{(t+1)} = \vw^{(t)} - \eta \nabla J(\vw^{(t)})$ converges if and only if step size satisfies $0 < \eta < \frac{2}{\lambda_{\max}(\mathbf{H})}$, and convergence rate depends on the \textbf{condition number} $\kappa = \frac{\lambda_{\max}(\mathbf{H})}{\lambda_{\min}(\mathbf{H})}$. When features differ by orders of magnitude (e.g., $x_1 \in [0, 1]$ and $x_2 \in [0, 10^4]$), MSE contours become severely elongated ellipses ($\kappa \gg 10^6$), causing Gradient Descent to zig-zag slowly. \textbf{Z-score standardization} $x'_j = (x_j - \mu_j)/\sigma_j$ restores near-spherical contours ($\kappa \approx 1$), accelerating GD by orders of magnitude.
+
+\section{Python Implementation: OLS, Ridge, Lasso, and LWR}
+
+\begin{lstlisting}[caption={Chapter 4: Closed-Form Ridge Regression and Locally Weighted Regression}]
+import numpy as np
+
+X = np.array([[1, 1], [1, 2], [1, 3], [1, 4]], dtype=float)
+y = np.array([2.0, 3.0, 5.0, 6.0])
+
+# Closed-form OLS and Ridge (bias term unpenalized)
+w_ols = np.linalg.solve(X.T @ X, X.T @ y)
+I_reg = np.diag([0.0, 1.0])
+w_ridge = np.linalg.solve(X.T @ X + 5.0 * I_reg, X.T @ y)
+
+def lwr_predict(X_tr, y_tr, x_q, tau=1.0):
+    diffs = X_tr[:, 1:] - x_q
+    W = np.diag(np.exp(-np.sum(diffs**2, axis=1) / (2 * tau**2)))
+    w_loc = np.linalg.solve(X_tr.T @ W @ X_tr + 1e-8 * np.eye(X_tr.shape[1]), X_tr.T @ W @ y_tr)
+    return float(np.array([1.0, *x_q]) @ w_loc)
+
+print("OLS:", np.round(w_ols, 3), "Ridge:", np.round(w_ridge, 3), "LWR(2.0):", round(lwr_predict(X, y, [2.0]), 3))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 4 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Normal equations $\vw^* = (\mX^T\mX)^{-1}\mX^T\vy$ require $O(d^3 + nd^2)$ time; standardize features before running Gradient Descent to keep condition number $\kappa$ small.
+    \item Always memorize the exact 3-term \textbf{Bias--Variance Decomposition}: $\mathrm{Bias}^2 + \mathrm{Variance} + \sigma^2$.
+    \item \textbf{Ridge ($L_2$)} yields closed-form shrinkage and cures collinearity; \textbf{Lasso ($L_1$)} produces exact zeros (sparse feature selection) due to diamond corner intersections.
+    \item \textbf{LWR} is a lazy non-parametric learner fitting fresh local weights $\vw^*(\vx_q)$ per query controlled by bandwidth $\tau$.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Multicollinearity, Outliers, and \texorpdfstring{$R^2$}{R2}}
+
+\begin{enumerate}
+    \item \textbf{Multicollinearity \& Singular $\mX^T\mX$:} If two features are exact linear combinations ($x_2 = 2 x_1$), $\mX^T\mX$ has a zero eigenvalue and $(\mX^T\mX)^{-1}$ fails; if they are near-collinear, tiny noise in $\vy$ produces huge oscillating opposite weights ($w_1 = +10^4, w_2 = -5\times 10^3$). Ridge ($L_2$) stabilizes inversion via $(\mX^T\mX + \lambda \mI)^{-1}$ and splits weight evenly across correlated predictors.
+    \item \textbf{Sensitivity to Outliers (MSE vs.\ MAE / Huber):} Because OLS squares residuals $(y_i - \hat{y}_i)^2$, a single leverage outlier exerts quadratic pull on the regression line. \textbf{Huber Loss} behaves quadratically for small residuals $|e| \le \delta$ (preserving smoothness near $0$) and linearly for $|e| > \delta$ (resisting outliers).
+    \item \textbf{Adjusted $R^2$:} Standard Coefficient of Determination $R^2 = 1 - \frac{\mathrm{RSS}}{\mathrm{TSS}}$ never decreases when adding pure random noise features! \textbf{Adjusted $R^2$} $= 1 - \frac{\mathrm{RSS}/(n-d-1)}{\mathrm{TSS}/(n-1)}$ penalizes unnecessary degrees of freedom $d$.
+    \item \textbf{LWR Failure in High Dimensions:} Just like $k$-NN, LWR relies on local Euclidean neighborhoods $\exp(-\|\vx_i - \vx_q\|^2 / 2\tau^2)$; for $d > 20$, almost all weights collapse toward zero unless $\tau$ is huge, causing numerical instability in $(\mX^T\mathbf{W}\mX)^{-1}$.
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{4.\arabic*}]
+    \item Derive the Ridge Regression closed-form solution $\vw_{\text{ridge}} = (\mX^T\mX + \lambda \mI)^{-1}\mX^T\vy$ and prove that $\mX^T\mX + \lambda \mI$ is strictly positive definite for all $\lambda > 0$.
+    \item Explain why the bias term $w_0$ is conventionally excluded from the $L_2$ or $L_1$ regularization penalty.
+    \item Given data $(0, 1), (1, 2), (2, 5)$, fit a quadratic model $y = w_0 + w_1 x + w_2 x^2$ via the normal equations.
+    \item Derive the LWR normal equation $(\mX^T \mathbf{W} \mX)\vw = \mX^T \mathbf{W} \vy$ from the weighted squared loss.
+    \item Using the bias--variance decomposition, explain why increasing training sample size $n$ reduces variance but cannot reduce structural model bias.
+    \item Explain geometrically why Lasso ($L_1$) yields sparse weights ($w_j = 0$) whereas Ridge ($L_2$) yields small non-zero weights.
+    \item How does the LWR bandwidth $\tau$ govern the bias--variance trade-off as $\tau \to 0$ vs.\ $\tau \to \infty$?
+\end{enumerate}

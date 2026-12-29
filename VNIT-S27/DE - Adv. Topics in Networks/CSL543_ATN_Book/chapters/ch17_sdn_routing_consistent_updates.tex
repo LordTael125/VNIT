@@ -1,0 +1,178 @@
+% ==============================================================================
+% ch17_sdn_routing_consistent_updates.tex
+% ==============================================================================
+\chapter[SDN Routing \& Consistent Rule Updates]{SDN Routing, Consistent Rule Updates \& Hybrid Interoperation}
+\label{ch:ch17}
+
+\begin{objbox}{CO2, CO3 --- Intra/Inter-Domain SDN Routing, Two-Phase Updates \& Hybrid Fabrics}
+\begin{itemize}
+    \item Contrast intra-domain centralized SDN routing (shortest/TE paths) with inter-domain BGP--SDN integration (\textbf{SDX} / \textbf{RouteFlow} / \textbf{BGP-LS}).
+    \item Diagnose transient forwarding loops and blackholes caused by asynchronous \texttt{FlowMod} updates.
+    \item Prove per-packet and per-flow consistency via \textbf{Reitblatt's Two-Phase Version-Tagged Updates} (SIGCOMM 2012).
+    \item Architect hybrid SDN-legacy co-existence using \textbf{Fibbing} (injecting fake OSPF LSAs) and SDN-IP speakers.
+\end{itemize}
+\end{objbox}
+
+\section{The Asynchronous Update Hazard: Loops \& Blackholes}
+\label{sec:ch17_hazard}
+
+An SDN controller computes a new loop-free forwarding configuration $C_2$ to replace $C_1$ (e.g., shifting traffic from path $S_1 \to S_2 \to S_3$ to $S_1 \to S_4 \to S_3$). However, OpenFlow switches sit across asynchronous control channels and process \texttt{FlowMod} writes at different latencies ($1$--$20\text{ ms}$). If rules are updated in arbitrary order:
+\begin{itemize}
+    \item \textbf{Transient Blackhole:} $S_1$ switches traffic to $S_4$ before $S_4$ installs its forwarding rule toward $S_3$, causing $S_4$ to drop packets (or flood \texttt{Packet-In} to the controller).
+    \item \textbf{Transient Forwarding Loop:} Suppose $C_1$ forwards $S_1 \to S_2 \to S_3$ while $C_2$ routes via $S_2 \to S_1 \to S_4 \to S_3$. If $S_2$ updates to $C_2$ ($S_2 \to S_1$) before $S_1$ updates away from $S_2$ ($S_1 \to S_2$), packets ping-pong between $S_1$ and $S_2$ until TTL expires!
+\end{itemize}
+
+\section{Reitblatt's Consistent Two-Phase Rule Updates}
+\label{sec:ch17_reitblatt}
+
+Reitblatt et al.\ (SIGCOMM 2012) proved that \textbf{per-packet consistency}---guaranteeing every packet traverses \textit{either} strictly configuration $C_1$ or strictly $C_2$ (never a hybrid mix!)---is achievable without halting traffic using \textbf{version tagging} (e.g., VLAN ID or MPLS label):
+
+\begin{enumerate}
+    \item \textbf{Phase 1 (Install New Interior Rules for Version $v+1$):} Every switch keeps existing version-$v$ rules untouched while the controller installs new $C_2$ rules tagged with \texttt{version = v+1} across all core and egress switches. Live traffic still enters tagged $v$, untouched!
+    \item \textbf{Barrier Verification:} Controller sends \texttt{OFPT\_BARRIER\_REQUEST} to all interior/egress switches and waits for \texttt{BARRIER\_REPLY}, confirming $100\%$ of $v+1$ path segments exist.
+    \item \textbf{Phase 2 (Flip Ingress Edge Switches to Tag $v+1$):} Controller updates ingress edge switches to stamp new packets with \texttt{version = v+1} (stripping the tag at egress). Packets already in flight carry tag $v$ and finish cleanly on $C_1$; new packets carry $v+1$ and travel solely on $C_2$.
+    \item \textbf{Cleanup:} After waiting $\Delta t > D_{\max}$ (max network transit delay), controller deletes obsolete version-$v$ rules.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.9cm and 1.2cm]
+    \node[blkblue, minimum width=2.8cm] (p1) {\textbf{Phase 1: Interior}\\Install $C_2$ rules matching\\\texttt{tag = v+1} on $S_2, S_3, S_4$};
+    \node[blkamber, right=1.0cm of p1, minimum width=2.6cm] (bar) {\textbf{Barrier Sync}\\Wait \texttt{BARRIER\_REPLY}\\from all core switches};
+    \node[blkgreen, right=1.0cm of bar, minimum width=2.8cm] (p2) {\textbf{Phase 2: Ingress Flip}\\Update ingress $S_1$ to stamp\\\texttt{tag = v+1} on packets};
+    \node[blk, right=1.0cm of p2, minimum width=2.5cm] (gc) {\textbf{Garbage Collect}\\Wait $D_{\max}$, delete\\\texttt{tag = v} rules};
+
+    \draw[arr] (p1) -- (bar);
+    \draw[arr] (bar) -- (p2);
+    \draw[arr] (p2) -- (gc);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Reitblatt Two-Phase Consistent Update Protocol Guaranteeing Per-Packet Loop and Blackhole Freedom.}
+\label{fig:ch17_twophase}
+\end{figure}
+
+For stateful flows (e.g., NAT/firewalls requiring \textbf{per-flow consistency}), Phase 2 installs the $v+1$ rule only for \textit{new} TCP SYN flows while allowing existing flows to drain on version $v$. Notice the trade-off: Two-Phase Updates temporarily require \textbf{$2\times$ TCAM rule space} during transitions, motivating incremental dependency-DAG scheduling (e.g., \textbf{zUpdate} / \textbf{Dionysus}) when TCAM is tight.
+
+\section{Intra- vs.\ Inter-Domain SDN \& Hybrid Legacy Interoperation}
+\label{sec:ch17_hybrid}
+
+Greenfield replacement of every enterprise/ISP router with OpenFlow hardware is rare. Two key architectures bridge SDN and legacy routing:
+\begin{itemize}
+    \item \textbf{SDN-IP / RouteFlow (Inter-Domain BGP + SDN):} Runs an external BGP daemon (FRR/Quagga) atop the SDN controller, exchanging standard eBGP sessions with neighboring ASes while translating BGP best paths into proactive OpenFlow LPM rules across the internal SDN switch fabric.
+    \item \textbf{Fibbing (Vissicchio et al., SIGCOMM 2015):} Enables centralized SDN traffic engineering inside an \textbf{unmodified legacy OSPF network}! A central Fibbing controller acts as a virtual OSPF speaker injecting carefully crafted \textbf{synthetic Type-5 External LSAs} (``fake nodes and links'') into the legacy OSPF LSDB so that existing routers running standard distributed Dijkstra SPF naturally compute the exact load-balanced paths desired by the SDN controller!
+\end{itemize}
+
+\begin{tracebox}{Worked Loop-Free Dependency Ordering vs.\ Two-Phase Update}
+Suppose $C_1$ routes $S_1 \to S_2 \to S_3$ and $C_2$ reverses the middle edge: $S_1 \to S_4 \to S_2 \to S_3$.
+\begin{itemize}
+    \item \textbf{If $S_4$ updates first} ($S_4 \to S_2$), then $S_1$ updates ($S_1 \to S_4$): zero loops and zero blackholes using only $1\times$ TCAM!
+    \item \textbf{If $S_1$ updates first} before $S_4$: packets drop at $S_4$ (blackhole).
+    \item \textbf{Two-Phase Tagging:} Eliminates the need to compute reverse topological orderings even when paths cross in opposite directions, at the cost of $2\times$ temporary TCAM footprint.
+\end{itemize}
+\end{tracebox}
+
+\section{Fast Parallel Update Scheduling: Dionysus Dependency DAGs}
+\label{sec:ch17_dionysus}
+
+While Reitblatt's Two-Phase update guarantees consistency across any topology transition, its $2\times$ temporary TCAM footprint can fail on hardware switches operating near $90\%$ table utilization, and waiting for the slowest switch to finish Phase 1 (\texttt{Barrier}) stretches update time. \textbf{Dionysus} (Jin et al., SIGCOMM 2014) accelerates consistent updates without version tags by constructing a \textbf{Dependency Graph (DAG)} of individual switch operations:
+\begin{itemize}
+    \item Each switch rule update is represented as a node; directed edges encode ordering constraints required to prevent blackholes (update downstream switch $S_4$ before upstream $S_1$), loops (evict old cycle edge before installing reverse edge), and link congestion (vacate link $L$ before adding new flow onto $L$).
+    \item Unlike static sequential scheduling, Dionysus dispatches updates \textbf{dynamically and asynchronously} whenever all predecessor nodes in the DAG report \texttt{BARRIER\_REPLY}---exploiting fast switches immediately and cutting median transition latency by $3\text{--}5\times$!
+\end{itemize}
+
+\begin{netbox}{Seminal Paper Spotlight: Abstractions for Network Update (Reitblatt et al., SIGCOMM 2012) \& Fibbing (SIGCOMM 2015)}
+Reitblatt et al.\ elevated SDN updates from ad-hoc switch scripting to a formal transactional abstraction (per-packet and per-flow consistency), ensuring distributed forwarding invariants hold \textit{throughout} transitions. Complementarily, Fibbing showed that even unmodified legacy OSPF routers can be steered centrally by synthesizing virtual topology LSAs inside the distributed LSDB.
+\end{netbox}
+
+\section{Inter-Domain SDN-IP Peering \& Fibbing LSA Synthesis Trace}
+\label{sec:ch17_fibbing_trace}
+
+In a \textbf{Fibbing} hybrid OSPF network, suppose Router $R_1$ sits equidistant from border exits $E_1$ (OSPF cost 10) and $E_2$ (OSPF cost 20) toward external prefix \texttt{198.51.100.0/24}. Standard OSPF forces 100\% of $R_1$'s traffic through $E_1$. To shift traffic onto $E_2$ without modifying $R_1$, the Fibbing controller injects a synthetic \textbf{Type-5 External LSA} claiming a virtual ASBR $V$ attached directly to $E_2$ advertises \texttt{198.51.100.0/24} with Type-1 external cost $1$ (total $20+1 = 21$? Wait---if $E_1$ advertises cost $10+15=25$, $R_1$ picks $E_2$!). Better yet, by injecting fake internal links into Area 0 with tuned Type-2/Type-5 costs, Fibbing forces legacy OSPF routers to execute arbitrary ECMP splits across disjoint physical paths!
+
+\begin{tracebox}{Worked Dionysus DAG Update vs.\ Two-Phase TCAM Cost}
+Suppose a 4-switch path $S_1 \to S_2 \to S_3$ must shift to $S_1 \to S_4 \to S_3$ while simultaneously reversing an unrelated flow on $S_2 \leftrightarrow S_4$.
+\begin{itemize}
+    \item \textbf{Two-Phase Update:} Doubles TCAM entries on all 4 switches ($2N$ rules), waits 1 global barrier across the slowest switch, flips $S_1$, waits $D_{\max}$, then cleans up.
+    \item \textbf{Dionysus DAG:} Checks dependency edges: only $(S_4 \text{ install}) \to (S_1 \text{ flip})$ is needed for the first flow! $S_4$ commits in $2\text{ ms}$, $S_1$ flips immediately without waiting for $S_2$, using just $N+1$ TCAM rules total!
+\end{itemize}
+\end{tracebox}
+
+\section{Quantitative Transition Cost Matrix: Two-Phase vs.\ Dionysus vs.\ zUpdate}
+\label{sec:ch17_matrix}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{3.0cm} p{2.4cm} p{2.9cm} X}
+\toprule
+Update Strategy & Extra TCAM & Congestion Guarantee & Operational Trade-Off \\
+\midrule
+Naive Parallel & $1\times$ & None (Loops/drops) & Unacceptable for production SLAs. \\
+Reitblatt Two-Phase & $2\times$ temp & Per-packet / Per-flow & Simplest universal consistency; doubles peak rule space. \\
+zUpdate (DCN) & $1\times$--$1.2\times$ & Congestion-free & Solves MILP step sequence for Clos topologies. \\
+Dionysus DAG & $1.1\times$--$1.4\times$ & Loop \& congestion DAG & $3\text{--}5\times$ faster via dynamic asynchronous barrier execution. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Consistent SDN Control-Plane Transition Algorithms.}
+\label{tab:ch17_updates}
+\end{table}
+
+\section{SDN-IP Inter-Domain BGP Peering Architecture}
+\label{sec:ch17_sdnip}
+
+In production campus/research SDN deployments (\textbf{ONOS SDN-IP}), an AS interconnects its internal OpenFlow core with external eBGP ISPs without modifying legacy peer routers:
+\begin{enumerate}
+    \item External eBGP TCP/179 sessions terminate across the SDN switches onto virtual/containerized BGP speakers (FRRouting / Quagga) connected via high-priority \texttt{tcp\_port=179} punt rules.
+    \item The BGP speakers run standard 11-step best-path selection and push winning \texttt{(prefix, next\_hop\_IP)} pairs via BGP/API into the ONOS SDN-IP application.
+    \item ONOS resolves each \texttt{next\_hop\_IP} MAC via ARP/NDP, computes loop-free shortest/TE switch paths across the OpenFlow fabric, and installs proactive LPM + \texttt{INDIRECT} Group entries across every ingress switch!
+\end{enumerate}
+
+\begin{netbox}{Operational Trade-Off: When to Use Two-Phase vs.\ Incremental DAG Updates}
+\begin{itemize}
+    \item \textbf{Use Reitblatt Two-Phase Updates} when TCAM utilization is below $45\%$ and strict per-packet/per-flow consistency is needed across arbitrary overlapping path reversals (zero graph solver complexity).
+    \item \textbf{Use Dionysus / zUpdate DAG Scheduling} when switch TCAM utilization exceeds $60\%$ or WAN links run near $90\%$ capacity where temporary rule/flow overlap cannot fit simultaneously.
+\end{itemize}
+\end{netbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.9cm and 1.2cm]
+    \node[blkblue, minimum width=2.4cm] (n1) {\textbf{Step 1}\\Install $S_4 \to S_3$};
+    \node[blkamber, right=1.0cm of n1, minimum width=2.4cm] (n2) {\textbf{Step 2}\\Install $S_1 \to S_4$};
+    \node[blkgreen, right=1.0cm of n2, minimum width=2.6cm] (n3) {\textbf{Step 3}\\Delete old $S_1 \to S_2$};
+    \node[blk, right=1.0cm of n3, minimum width=2.5cm] (n4) {\textbf{Step 4}\\Clean $S_2 \to S_3$};
+
+    \draw[arr] (n1) -- node[above, font=\tiny] {Barrier} (n2);
+    \draw[arr] (n2) -- node[above, font=\tiny] {Barrier} (n3);
+    \draw[arr] (n3) -- node[above, font=\tiny] {Barrier} (n4);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Dionysus Dependency-DAG Ordering Avoiding Both Blackholes and $2\times$ TCAM Overhead.}
+\label{fig:ch17_dag}
+\end{figure}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch17_exercises}
+
+Asynchronous SDN rule writes create transient loops and blackholes; Reitblatt's Two-Phase version-tagged updates eliminate them mathematically at $2\times$ temporary TCAM cost, while SDN-IP and Fibbing bridge SDN controllers with legacy BGP and OSPF fabrics.
+
+\begin{enumerate}
+    \item Construct a 3-switch example $(S_1, S_2, S_3)$ where updating from $C_1$ ($S_1 \to S_2 \to S_3$) to $C_2$ ($S_2 \to S_1 \to S_3$) in the wrong order causes a forwarding loop. Show how Reitblatt's Two-Phase update prevents it.
+    \item Why must the controller issue \texttt{OFPT\_BARRIER\_REQUEST} between Phase 1 and Phase 2? Can a TCP ACK from the switch socket replace a Barrier message?
+    \item Explain the difference between per-packet consistency and per-flow consistency when transitioning an active stateful load balancer.
+    \item In Fibbing, how can a central controller force legacy OSPF router $R_1$ to split traffic equally between two unequal-cost physical paths without modifying $R_1$'s software?
+    \item Compare SDN-IP with RouteFlow in terms of BGP session termination and FIB rule generation.
+    \item Explain how \textbf{Dionysus} eliminates the straggler-switch bottleneck present in Reitblatt's synchronous global barrier.
+    \item In a Fibbing hybrid OSPF network, why must the synthetic Type-5 LSA advertise a \textit{more attractive} external cost than the real border exit, and what happens if the Fibbing controller crashes?
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: Reitblatt Two-Phase Updates \& Fibbing}
+Always state the three Two-Phase steps in exact order: (1) install \texttt{v+1} rules across interior/egress switches; (2) await \texttt{OFPT\_BARRIER\_REPLY}; (3) flip ingress edge tags \texttt{v -> v+1}, freeing \texttt{v} rules after $D_{\max}$.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 17)}
+\textbf{Seminal Papers:} Reitblatt et al.\ (SIGCOMM 2012), \textit{Abstractions for Network Update}; Jin et al.\ (SIGCOMM 2014), \textit{Dynamic Scheduling of Network Updates} (Dionysus); Vissicchio et al.\ (SIGCOMM 2015), \textit{Central Control Over Distributed Routing} (Fibbing); Lin et al.\ (ONOS SDN-IP).
+\end{netbox}
+\clearpage

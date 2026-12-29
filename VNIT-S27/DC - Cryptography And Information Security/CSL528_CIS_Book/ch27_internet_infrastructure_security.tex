@@ -1,0 +1,132 @@
+% ==============================================================================
+% CHAPTER 27: INTERNET INFRASTRUCTURE SECURITY (DNSSEC, BGP/RPKI, SYN COOKIES)
+% ==============================================================================
+\chapter{Internet Infrastructure Security: DNSSEC, BGP/RPKI \& SYN Cookies}
+\label{ch:infra_security}
+
+\begin{corebox}{Securing the Core Plumbing of the Internet}
+Before a browser can even establish a TLS 1.3 connection, three foundational protocols must work: \textbf{DNS} translates names to IPs, \textbf{BGP} routes IP prefixes across Autonomous Systems, and \textbf{TCP} opens the transport socket. All three were originally designed without authentication or DoS resilience—making \textbf{DNSSEC}, \textbf{RPKI}, and \textbf{TCP SYN Cookies} critical cryptographic safeguards.
+\end{corebox}
+
+% ==============================================================================
+\section{DNS Cache Poisoning (Kaminsky Attack) \& DNSSEC}
+\label{sec:dnssec}
+% ==============================================================================
+
+Plain DNS runs unauthenticated over UDP port 53 with a tiny 16-bit Transaction ID (\texttt{TXID}) and predictable source port. In the \textbf{2008 Kaminsky Attack}, an attacker forces a recursive resolver to query random subdomains (\texttt{x123.example.com}, \texttt{x124.example.com}) and races forged UDP responses containing an authoritative \texttt{NS} glue record pointing \texttt{example.com} to the attacker's IP—poisoning the entire domain cache before the real authoritative server responds!
+
+\subsection{DNSSEC Chain of Trust (RRSIG, DNSKEY, DS)}
+\textbf{DNSSEC (RFC 4033--4035)} adds public-key authenticity (NOT confidentiality!) to DNS records via a top-down cryptographic hierarchy rooted at the ICANN Root Zone Key Signing Key (\texttt{KSK}):
+\begin{itemize}
+    \item \textbf{\texttt{ZSK} (Zone Signing Key) \& \texttt{RRSIG}:} Every record set (\texttt{RRset}, e.g., \texttt{A}/\texttt{AAAA} records) in a zone is signed by the zone's \texttt{ZSK}, producing an \texttt{RRSIG} digital signature record (typically ECDSA P-256 or RSA-SHA256).
+    \item \textbf{\texttt{KSK} (Key Signing Key) \& \texttt{DNSKEY}:} The zone's \texttt{KSK} signs the \texttt{DNSKEY} RRset (containing both \texttt{ZSK} and \texttt{KSK}), enabling frequent \texttt{ZSK} rotation without bothering the parent zone.
+    \item \textbf{\texttt{DS} (Delegation Signer):} The \emph{parent} zone (e.g., \texttt{.ac.in}) publishes a cryptographic hash (\texttt{DS} record) of the child zone's \texttt{KSK} (\texttt{vnit.ac.in}), signed by the parent's \texttt{ZSK}—chaining trust cleanly from Root (\texttt{.}) down to \texttt{vnit.ac.in}!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkamber, minimum width=2.8cm] (root) {\textbf{Root Zone (.)}\\Hardcoded Root \texttt{KSK}\\Publishes \texttt{DS(.in)} + \texttt{RRSIG}};
+    \node[blkblue, right=1.0cm of root, minimum width=3.1cm] (tld) {\textbf{TLD Zone (.ac.in)}\\Child \texttt{KSK} matches \texttt{DS}\\Publishes \texttt{DS(vnit.ac.in)}};
+    \node[blkgreen, right=1.0cm of tld, minimum width=3.2cm] (leaf) {\textbf{vnit.ac.in Zone}\\\texttt{KSK} signs \texttt{DNSKEY}(\texttt{ZSK})\\\texttt{ZSK} signs \texttt{A} record (\texttt{RRSIG})};
+
+    \draw[arr] (root) -- node[above, font=\scriptsize\sffamily] {Verifies \texttt{KSK(.ac.in)}} (tld);
+    \draw[arr] (tld) -- node[above, font=\scriptsize\sffamily] {Verifies \texttt{KSK(vnit)}} (leaf);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{DNSSEC Hierarchical Chain of Trust From Hardcoded Root Trust Anchor to Leaf \texttt{A} Record.}
+\end{figure}
+
+\begin{securitybox}{Authenticated Denial of Existence: NSEC vs. NSEC3 Zone Walking}
+If a domain does not exist (\texttt{NXDOMAIN}), a forged unsigned response would break availability. DNSSEC signs gaps using \textbf{\texttt{NSEC}} records (``nothing exists between \texttt{alpha.vnit.ac.in} and \texttt{beta.vnit.ac.in}''). Because \texttt{NSEC} allows anyone to enumerate every subdomain in a zone (\emph{zone walking}), \textbf{\texttt{NSEC3}} hashes domain names with iterated SHA-1 + salt before chaining gaps! Note also that DNSSEC encrypts nothing—confidentiality requires \textbf{DoH / DoT} (DNS over HTTPS / TLS).
+\end{securitybox}
+
+% ==============================================================================
+\section{BGP Hijacking \& RPKI (Resource Public Key Infrastructure)}
+\label{sec:bgp_rpki}
+% ==============================================================================
+
+The Border Gateway Protocol (\textbf{BGP}) exchanges IP reachability announcements across Autonomous Systems (ASes) purely on mutual trust: any misconfigured or rogue AS can announce a more-specific prefix (e.g., \texttt{/24} inside someone else's \texttt{/16}), blackholing or intercepting global traffic!
+\begin{itemize}
+    \item \textbf{RPKI \& Route Origin Authorization (ROA):} Regional Internet Registries (ARIN, APNIC, RIPE) issue X.509 Resource Certificates binding IP prefixes to their rightful owning AS number via a cryptographically signed \textbf{ROA}.
+    \item \textbf{Route Origin Validation (ROV):} Routers download validated ROA caches via RPKI-RTR and tag incoming BGP routes as \texttt{Valid}, \texttt{Invalid} (dropped!), or \texttt{NotFound}.
+    \item \textbf{Limitation (BGPsec):} ROAs prove only \emph{origin} AS authenticity—an attacker can still forge a fake AS-path pretending to be directly adjacent to the victim AS unless full hop-by-hop \textbf{BGPsec} signatures are deployed.
+\end{itemize}
+
+% ==============================================================================
+\section{TCP SYN Floods \& Cryptographic SYN Cookies}
+\label{sec:syn_cookies}
+% ==============================================================================
+
+In a \textbf{TCP SYN Flood}, an attacker sends thousands of spoofed \texttt{SYN} packets, exhausting the server's finite half-open \texttt{SYN\_RECEIVED} backlog queue without ever completing the 3-way handshake! \textbf{TCP SYN Cookies} (Bernstein \& Schenk, 1996) make the server completely \textbf{stateless} until the client proves reachability:
+\begin{enumerate}
+    \item Instead of allocating a \texttt{TCB} socket struct upon receiving \texttt{SYN}, the server computes a 32-bit cryptographic initial sequence number \texttt{ISN} = \texttt{t mod 32 (5b) || MSS\_idx (3b) || SipHash\_K(src\_IP, src\_port, dst\_IP, dst\_port, t) (24b)}, where $t$ is a slow 64-second counter.
+    \item The server replies with \texttt{SYN-ACK(seq = ISN)} and drops all state!
+    \item If the client is legitimate, it echoes \texttt{ACK(ack\_num = ISN + 1)}. The server subtracts 1, recomputes the 24-bit keyed hash for recent $t$, verifies authenticity, and \textit{only then} allocates kernel socket memory!
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.9cm} c X}
+\toprule
+Defense Mechanism & Layer & Attack Mitigated \\
+\midrule
+DNSSEC (RRSIG/DS) & App (DNS) & Cache poisoning (Kaminsky), forged DNS records (NOT DNS snooping). \\
+DoT / DoH & App / Transport & Passive eavesdropping and tampering of DNS queries by local ISPs. \\
+RPKI + ROV & Control Plane (BGP) & Accidental or malicious IP prefix hijacking (origin spoofing). \\
+TCP SYN Cookies & Transport (L4) & Half-open TCP state exhaustion via spoofed-source SYN floods. \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of Cryptographic Protections for Core Internet Infrastructure.}
+\end{table}
+
+\subsection{SYN Cookie Bit-Field Anatomy \& DNSSEC DS Digest Verification}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.0cm]
+    \node[blkamber, minimum width=2.4cm, minimum height=1.0cm] (t) {\textbf{5 bits: $t \bmod 32$}\\64-sec timestamp};
+    \node[blkblue, right=of t, minimum width=2.3cm, minimum height=1.0cm] (mss) {\textbf{3 bits: MSS idx}\\Client MSS table};
+    \node[blkgreen, right=of mss, minimum width=6.2cm, minimum height=1.0cm] (mac) {\textbf{24 bits: Keyed Cryptographic Hash}\\$\mathrm{SipHash}_K(\mathrm{srcIP}, \mathrm{srcPort}, \mathrm{dstIP}, \mathrm{dstPort}, t)$};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{32-Bit TCP Initial Sequence Number (\texttt{ISN}) Encoding Used by Stateless SYN Cookies.}
+\end{figure}
+
+\begin{examplebox}{RPKI Route Origin Validation (ROV) Decision Table}
+Suppose AS 1234 holds a signed ROA authorizing \texttt{203.0.113.0/24} with \texttt{maxLength = 24}:
+\begin{itemize}
+    \item BGP receives \texttt{(203.0.113.0/24, origin=AS1234)} $\implies$ \textbf{Valid} (exact prefix \& AS match; accepted).
+    \item BGP receives \texttt{(203.0.113.0/24, origin=AS6666)} $\implies$ \textbf{Invalid} (AS mismatch: prefix hijack blocked!).
+    \item BGP receives \texttt{(203.0.113.128/25, origin=AS1234)} $\implies$ \textbf{Invalid} (more specific than \texttt{maxLength=24}, stopping sub-prefix hijacks!).
+\end{itemize}
+\end{examplebox}
+
+\begin{examplebox}{DNSSEC \texttt{NSEC3} Hashed Denial-of-Existence Trace}
+Suppose zone \texttt{vnit.ac.in} enables \texttt{NSEC3} (RFC 5155) with salt \texttt{0xDEAD} and 1 SHA-1 iteration, and a client queries non-existent domain \texttt{ghost.vnit.ac.in}:
+\begin{enumerate}
+    \item Authoritative server computes $h = \mathrm{Base32Hex}(\mathrm{SHA1}(\texttt{ghost.vnit.ac.in} \parallel \texttt{0xDEAD}))$, say \texttt{4K9...}.
+    \item Server returns the signed \texttt{NSEC3} record covering interval \texttt{3A1... $\to$ 7F2...} (showing no domain hash falls between \texttt{3A1} and \texttt{7F2}).
+    \item Resolver verifies the \texttt{RRSIG} over that \texttt{NSEC3} record and confirms $\texttt{3A1} < \texttt{4K9} < \texttt{7F2}$, proving \texttt{NXDOMAIN} cryptographically without exposing plaintext neighbor names!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 27 Practice Exercises}
+\begin{enumerate}
+    \item Explain why DNSSEC separates keys into a Zone Signing Key (\texttt{ZSK}) and a Key Signing Key (\texttt{KSK}) instead of using a single key.
+    \item Why does DNSSEC NOT protect against an ISP tracking which websites you visit, and what protocols solve DNS privacy?
+    \item Trace how RPKI Route Origin Validation (ROV) stops an attacker at AS 6666 from hijacking a \texttt{/24} prefix belonging to AS 1234.
+    \item Why does a cryptographic SYN Cookie encode a slow-ticking counter $t$ alongside the keyed hash of the 4-tuple?
+    \item What happens to TCP options (like Window Scaling) when a server falls back to stateless SYN Cookies?
+\end{enumerate}
+
+\begin{summarybox}{Chapter 27 Key Takeaways}
+\begin{itemize}
+    \item DNSSEC authenticates DNS records from the Root Zone down via \texttt{DS} hashes and \texttt{RRSIG} signatures.
+    \item RPKI ROAs cryptographically bind IP prefixes to authorized origin ASes, blocking prefix hijacks via ROV.
+    \item TCP SYN Cookies eliminate SYN-flood state exhaustion by encoding a keyed hash inside the \texttt{ISN}.
+\end{itemize}
+\end{summarybox}

@@ -1,0 +1,162 @@
+% ==============================================================================
+% CHAPTER 22: STREAM PROCESSING: WATERMARKS, WINDOWS & FLINK CHECKPOINTING
+% ==============================================================================
+\chapter{Stream Processing: Event Time, Watermarks \& Flink Checkpointing}
+\label{ch:stream_flink}
+
+Traditional databases execute finite queries over static tables. Modern telemetry, clickstream fraud detection, and real-time billing require \textbf{Unbounded Stream Processing}—evaluating continuous SQL/stateful operators over infinite event logs where packets arrive late, out-of-order, or during machine crashes. Apache Flink and Google Dataflow solve this via \textbf{Event-Time Watermarks} and \textbf{Chandy--Lamport Distributed Barrier Snapshotting}.
+
+\section{Event Time vs. Processing Time \& Watermark Semantics}
+
+When a mobile device loses cellular coverage inside a tunnel at 10:02 and reconnects at 10:09, two timestamps diverge:
+\begin{itemize}
+    \item \textbf{Event Time ($t_e$):} When the action actually occurred on the client ($10{:}02$).
+    \item \textbf{Processing Time ($t_p$):} When the streaming operator received the record ($10{:}09$).
+\end{itemize}
+Computing 5-minute revenue windows using Processing Time corrupts business metrics whenever network backlogs occur! Conversely, evaluating Event-Time windows faces a fundamental dilemma: \textit{how long should a window $[10{:}00, 10{:}05)$ wait before concluding no more late events will arrive?}
+
+\begin{corebox}{Bounded-Out-of-Orderness Watermarks}
+A \textbf{Watermark} $W(t)$ is a monotonically increasing timestamp marker injected into the event stream declaring: \emph{``The system expects no future event with Event Time $t_e \le W(t)$ to arrive.''} Whenever a stream operator receives $W(t) \ge \text{window\_end}$, it fires and emits that window's final aggregate!
+\[
+    W(t) = \max_{e \text{ seen}} (t_e) - \Delta_{\text{slack}} \quad (\text{Bounded Out-of-Orderness Slack}).
+\]
+Events arriving with $t_e \le W(t)$ after the window fired are classified as \textbf{Late Events}, handled either via an \textbf{Allowed Lateness} grace period (updating the emitted window state) or routed to a \textbf{Side Output} dead-letter stream!
+\end{corebox}
+
+\section{Streaming Window Types \& Stateful Operators}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.0cm} X X}
+\toprule
+Window Type & Geometry & Typical Streaming Use Case \\
+\midrule
+Tumbling Window & Fixed-size, non-overlapping ($[0,5), [5,10)$). & Per-minute IoT sensor averages and billing rollups. \\
+Sliding (Hopping) & Fixed size $W$, advances by slide $S < W$. & Moving 10-minute fraud rate updated every 30 seconds. \\
+Session Window & Dynamic size; closes after inactivity gap $G$. & User web clickstreams grouped by active browsing session. \\
+\bottomrule
+\end{tabularx}
+\caption{Core Streaming Window Semantics Supported in Flink SQL and Kafka Streams.}
+\label{tab:ch22_windows}
+\end{table}
+
+\section{Exact-Once Fault Tolerance: Chandy--Lamport Barrier Snapshotting}
+
+If a Flink operator keeping running sums in RocksDB crashes mid-stream, simply replaying Kafka from offset 0 double-counts earlier records! Flink achieves \textbf{Exactly-Once State Consistency} across hundreds of parallel operators without stopping the stream via \textbf{Asynchronous Barrier Snapshotting (ABS)}, a streaming adaptation of the \textbf{Chandy--Lamport Distributed Snapshot} algorithm:
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.5cm] (src) {\textbf{Kafka Source}\\Injects Barrier $B_n$\\at Offset $k$};
+    \node[blkamber, right=0.95cm of src, minimum width=3.1cm] (op1) {\textbf{Keyed Join / Agg}\\Aligns $B_n$ across inputs\\(Buffers faster channels!)};
+    \node[blkgreen, right=0.95cm of op1, minimum width=3.0cm] (s3) {\textbf{Async RocksDB Copy}\\Uploads State Snapshot $S_n$\\to S3/HDFS};
+    \node[blkpurple, right=0.95cm of s3, minimum width=2.6cm] (sink) {\textbf{2PC Transactional Sink}\\Commits Output Batch\\Together with $B_n$};
+    \draw[arr] (src)--(op1); \draw[arr] (op1)--(s3); \draw[arr] (s3)--(sink);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Apache Flink Chandy--Lamport Asynchronous Barrier Snapshotting Flow for Exactly-Once State Recovery.}
+\label{fig:ch22_flink_abs}
+\end{figure}
+
+\begin{algobox}{Barrier Alignment \& Asynchronous State Checkpointing}
+\begin{enumerate}
+    \item \textbf{Barrier Injection:} The JobManager periodically injects checkpoint barrier $B_n$ into all Kafka sources simultaneously, partitioning the infinite stream into epoch $n-1$ (pre-barrier) and epoch $n$ (post-barrier).
+    \item \textbf{Barrier Alignment (Two-Input Operators):} When an operator with two incoming partitions receives $B_n$ on Channel~1 while Channel~2 lags behind, it \textbf{buffers} incoming epoch-$n$ records from Channel~1 without processing them, continuing to process Channel~2 until $B_n$ arrives on Channel~2!
+    \item \textbf{Local State Snapshot:} The instant $B_n$ aligns across all inputs, the operator freezes a lightweight Copy-on-Write / RocksDB SSTable hard-link snapshot of its local state, forwards $B_n$ downstream, and immediately resumes processing! An async thread uploads modified SSTables to S3.
+    \item \textbf{Recovery:} On any worker crash, Flink rolls back all operators to the latest completed checkpoint $S_n$, rewinds Kafka sources to the offsets recorded in $S_n$, and replays cleanly with zero duplicate or lost state updates!
+\end{enumerate}
+\end{algobox}
+
+\begin{pitfallbox}{Unaligned Checkpoints Under Severe Backpressure}
+Under heavy skew or downstream Kafka stalls, waiting for \textbf{Barrier Alignment} blocks fast channels and can stall checkpoints for minutes until timeout! Flink 1.11+ solves this with \textbf{Unaligned Checkpoints}: upon receiving the \textit{first} $B_n$, the operator immediately forwards $B_n$ downstream and snapshots in-flight channel buffers alongside RocksDB state, cutting checkpoint completion time under backpressure from minutes to milliseconds!
+\end{pitfallbox}
+
+\begin{examplebox}{Tracing Watermark Propagation Across Multi-Partition Sources}
+Suppose a Tumbling Window $[10{:}00, 10{:}05)$ receives events from two Kafka partitions $P_1, P_2$ with slack $\Delta = 1\text{ min}$:
+\begin{itemize}
+    \item $P_1$ reports $W_1 = 10{:}06$ (fast partition), while $P_2$ reports $W_2 = 10{:}03$ (lagging partition).
+    \item A multi-input Flink operator computes its global watermark as the \textbf{minimum} across all active upstream inputs: $W_{\text{global}} = \min(W_1, W_2) = \mathbf{10{:}03} < 10{:}05$.
+    \item Thus window $[10{:}00, 10{:}05)$ waits safely until $P_2$ advances past $10{:}05$ (note: if $P_2$ is completely idle, configure \texttt{withIdleness(timeout)} so an idle partition does not freeze global watermarks forever!).
+\end{itemize}
+\end{examplebox}
+
+\section{Stateful Stream-to-Stream Interval Joins \& Flink SQL}
+
+Joining two unbounded streams (e.g., matching \texttt{AdImpressions} with \texttt{AdClicks} within a 15-minute attribution window) requires buffering both streams in keyed RocksDB state and garbage-collecting expired entries strictly once Watermarks pass the upper time bound!
+
+\begin{lstlisting}[language=SQL]
+-- Apache Flink SQL: Event-Time Interval Join with Watermark Garbage Collection
+CREATE TABLE Impressions (
+    imp_id STRING, user_id BIGINT, ts TIMESTAMP(3),
+    WATERMARK FOR ts AS ts - INTERVAL '30' SECOND
+) WITH ('connector' = 'kafka', 'topic' = 'impressions');
+
+CREATE TABLE Clicks (
+    click_id STRING, user_id BIGINT, ts TIMESTAMP(3),
+    WATERMARK FOR ts AS ts - INTERVAL '30' SECOND
+) WITH ('connector' = 'kafka', 'topic' = 'clicks');
+
+SELECT i.imp_id, c.click_id, i.user_id, c.ts AS click_ts
+FROM Impressions i JOIN Clicks c
+  ON i.user_id = c.user_id
+ AND c.ts BETWEEN i.ts AND i.ts + INTERVAL '15' MINUTE;
+\end{lstlisting}
+Notice how RocksDB state TTL ties directly to Watermarks: any impression older than $W_{\text{clicks}} - 15\text{ min}$ can never match a future non-late click and is automatically evicted!
+
+\subsection{Incremental RocksDB Checkpointing vs. Changelog State Backend}
+When a streaming fraud detector holds $500\text{ GB}$ of keyed sliding-window state across 100 task managers, uploading the full $500\text{ GB}$ every 60 seconds would saturate S3 bandwidth. Flink's \textbf{Incremental Checkpointing} exploits RocksDB's immutable SSTable files: each checkpoint uploads \textit{only} newly flushed SSTables since checkpoint $n-1$ and retains shared references to older SSTables, cutting checkpoint I/O by $20\times\text{--}50\times$!
+
+\section{Two-Phase Commit Sinks \& Dynamic Stream Rescaling (Key Groups)}
+
+Achieving end-to-end Exactly-Once delivery requires synchronizing Flink's internal checkpoints with external transactional sinks (Kafka Transactions or Iceberg Snapshots) using \textbf{Two-Phase Commit Sink Functions}:
+\begin{enumerate}
+    \item When Barrier $B_n$ arrives, the Flink Sink pre-commits its open Kafka transaction (writing uncommitted epoch-$n$ records) and persists the transaction ID inside checkpoint $S_n$.
+    \item Once the JobManager confirms \emph{all} operators completed $S_n$, it notifies Sinks via the checkpoint-complete callback (\texttt{notifyCheckpoint\allowbreak Complete}), triggering Kafka \texttt{commitTransaction()}. Downstream consumers with \texttt{read\_committed} isolation observe zero duplicate records even if workers crash mid-checkpoint!
+\end{enumerate}
+
+\subsection{Elastic Parallelism Rescaling via Key Groups}
+Instead of hashing keys directly modulo parallelism $P$ (\texttt{hash(k) \% P}, which breaks state migration when scaling $P: 10 \to 16$), Flink hashes keys into a fixed large number of logical \textbf{Key Groups} (e.g., $M_{\max} = 128$ or $1024$ key groups), assigning contiguous Key Group ranges to each task slot. Rescaling $10 \to 16$ slots reassigns whole Key Group state slices cleanly from S3 checkpoints with zero record-by-record re-hashing!
+
+\section{Watermarks Under Skew: Idleness, Alignment \& CEP State TTL}
+
+Real multi-partition Kafka topics often experience uneven traffic: Partition~0 processes $50{,}000\text{ events/s}$ while Partition~1 receives zero night-time traffic from a quiet region, freezing $W_{\text{global}} = \min(W_0, W_1)$ forever! Production Flink pipelines configure two guardrails:
+\begin{itemize}
+    \item \textbf{Source Idleness Detection (\texttt{withIdleness(Duration.ofSeconds(30))}):} Automatically marks silent partitions as temporarily \textit{idle}, advancing $W_{\text{global}}$ using active partitions until Partition~1 resumes emitting events.
+    \item \textbf{Watermark Alignment (\texttt{withWatermarkAlignment}):} Prevents a fast replay partition from racing hours ahead of a slower partition (which would buffer gigabytes of join state in RocksDB!) by temporarily pausing fast splits until lagging splits catch up within a bounded drift window.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.55cm and 0.9cm]
+    \node[blkblue, minimum width=2.8cm] (p0) {\textbf{Kafka Partition 0}\\Watermark $W_0 = 10{:}12$\\(Fast Stream)};
+    \node[blkred, below=0.5cm of p0, minimum width=2.8cm] (p1) {\textbf{Kafka Partition 1}\\Watermark $W_1 = 10{:}04$\\(Slow / Lagging)};
+    \node[blkamber, right=1.3cm of p0, yshift=-0.5cm, minimum width=3.2cm] (join) {\textbf{Window Operator}\\ $W_{\text{eff}} = \min(W_0, W_1) = 10{:}04$\\Fires $[10{:}00, 10{:}04)$ Only!};
+    \node[blkgreen, right=1.1cm of join, minimum width=2.9cm] (late) {\textbf{Allowed Lateness}\\Updates State Until\\$W_{\text{eff}} > \text{end} + \Delta_{\text{late}}$};
+    \draw[arr] (p0.east) -| (join.north);
+    \draw[arr] (p1.east) -| (join.south);
+    \draw[arr] (join)--(late);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Multi-Partition Watermark Minimum Rule Controlling Window Triggering and Allowed Lateness Eviction.}
+\label{fig:ch22_wm_min}
+\end{figure}
+
+\section*{Chapter 22 Practice Exercises}
+\begin{enumerate}
+    \item Distinguish Event Time, Ingestion Time, and Processing Time, and explain why an idle upstream Kafka partition freezes global Watermarks.
+    \item Given events $(t_e=10{:}01, v=10)$, $(10{:}04, 20)$, $(10{:}02, 5)$, $(10{:}07, 15)$, and slack $\Delta = 2\text{ min}$, trace Watermark updates and determine when a 5-minute Tumbling Window $[10{:}00, 10{:}05)$ fires and whether $(10{:}02, 5)$ is included or late.
+    \item Why does Flink's Chandy--Lamport Barrier Alignment preserve exactly-once state semantics without pausing the entire cluster globally?
+    \item Contrast Flink's Asynchronous Barrier Snapshotting with Spark Structured Streaming's Micro-Batch model regarding end-to-end latency and checkpoint overhead.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 22 Key Takeaways}
+\begin{itemize}
+    \item Event-Time processing handles out-of-order streams using monotonic Watermarks $W(t)$ paired with Allowed Lateness and Side Outputs.
+    \item Tumbling, Sliding, and Session windows maintain keyed incremental state in RocksDB backends.
+    \item Chandy--Lamport Asynchronous Barrier Snapshotting (and Unaligned Checkpoints) guarantees Exactly-Once state recovery over infinite streams.
+\end{itemize}
+\end{summarybox}

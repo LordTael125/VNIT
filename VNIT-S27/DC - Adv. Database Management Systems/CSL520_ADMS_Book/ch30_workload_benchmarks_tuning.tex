@@ -1,0 +1,165 @@
+% ==============================================================================
+% CHAPTER 30: BENCHMARKS (TPC-C/H/DS, YCSB), RUM CONJECTURE & TUNING
+% ==============================================================================
+\chapter{Industry Benchmarks (TPC-C/H/DS, YCSB), RUM Conjecture \& Tuning}
+\label{ch:benchmarks_tuning}
+
+Designing and tuning a database without quantitative workload modeling leads to misplaced indexes, OOM crashes, or saturated I/O channels. Database engineers evaluate engines using standardized benchmarks—\textbf{TPC-C}, \textbf{TPC-H / TPC-DS}, and \textbf{YCSB}—while navigating fundamental hardware/algorithmic limits formalized by the \textbf{RUM Conjecture}.
+
+\section{Standard Database Benchmarks: OLTP, OLAP \& Cloud NoSQL}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{2.2cm} p{2.3cm} X X p{2.8cm}}
+\toprule
+Benchmark & Workload Class & Schema & Transactions / Queries & Key Metric \\
+\midrule
+TPC-C & Complex OLTP & 9 normalized warehouse/order tables; 5 txns (\texttt{New-Order}, \texttt{Payment}, \texttt{Delivery}, etc.). & \textbf{tpmC} (New-Order txns/min) + p99 latency. \\
+TPC-H & Ad-Hoc OLAP & 8 Star/Snowflake tables (\texttt{LINEITEM}, \texttt{ORDERS}); 22 analytical SQL queries. & \textbf{QphH} (Queries per hour) \& Power/Throughput. \\
+TPC-DS & Enterprise BI / Lakehouse & 24 tables (multi-channel retail); 99 queries (windows, \texttt{ROLLUP}, CTEs, skew!). & \textbf{QphDS} across 1\,TB--100\,TB scale factors. \\
+YCSB & Cloud KV / NoSQL & Single flat KV table; 6 workloads: A (50R/50W), B (95R/5W), C (100R), D (Read-latest), E (Short scans), F (Read-Modify-Write). & Throughput (\textbf{ops/sec}) vs. p99 latency under Zipfian skew! \\
+\bottomrule
+\end{tabularx}
+\caption{Taxonomy of Industry-Standard Database Performance Benchmarks.}
+\label{tab:ch30_bench}
+\end{table}
+
+\begin{pitfallbox}{The Benchmark Misrepresentation Trap}
+Never compare a synthetic single-key YCSB-C (100\% cached read) score against TPC-C! TPC-C tests multi-row ACID durability, foreign-key integrity, skewed warehouse hot-row contention (\texttt{Payment} updating one warehouse row!), and range scans (\texttt{Stock-Level}). Similarly, TPC-H uses uniform synthetic distributions, whereas real-world skew is only exposed by TPC-DS or Zipfian YCSB!
+\end{pitfallbox}
+
+\section{The RUM Conjecture: Fundamental Storage Engine Limits}
+
+Athanassoulis et al. (EDBT 2016) proved that every access method—B+ Trees, LSM-Trees, Hash Indexes, Columnar Stores—must balance three competing overheads: \textbf{Read Overhead ($R$)}, \textbf{Update/Write Overhead ($U$)}, and \textbf{Memory/Space Overhead ($M$)}:
+
+\begin{theorybox}{The RUM Conjecture (Read--Update--Memory Trade-Off)}
+Improving any \textit{two} of Read amplification, Update amplification, or Memory/Space amplification inevitably degrades the \textit{third}:
+\begin{itemize}
+    \item \textbf{B+ Trees (Read + Memory Optimized):} Keep keys strictly sorted in-place for fast reads ($R$ low) and moderate space ($M \approx 1.3\times$), at the cost of high random-page \textbf{Update amplification ($U$ high)}.
+    \item \textbf{LSM-Trees with STCS (Update + Memory Optimized):} Batch sequential writes ($U$ low) with compact SSTables ($M$ low without extra indexes), paying higher \textbf{Read amplification ($R$ high)} across multiple levels unless mitigated by Bloom filters (which increase $M$!).
+    \item \textbf{Learned / Auxiliary Indexes (Read + Update?):} Adding secondary indexes, Materialized Views, and Bloom filters slashes Read latency ($R$ low) at the expense of both extra \textbf{Memory/Disk ($M$ high)} and \textbf{Update maintenance ($U$ high)}!
+\end{itemize}
+\end{theorybox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.2cm]
+    \node[blkblue, minimum width=3.0cm] (r) at (0, 2.2) {\textbf{Read Overhead ($R$)}\\Point Lookups \& Range Scans};
+    \node[blkgreen, minimum width=3.0cm] (u) at (-3.4, -0.5) {\textbf{Update Overhead ($U$)}\\Write Amp \& Compaction};
+    \node[blkamber, minimum width=3.0cm] (m) at (3.4, -0.5) {\textbf{Memory / Space ($M$)}\\Indexes, Bloom Filters \& Bloat};
+    \draw[biarr] (r)--(u); \draw[biarr] (u)--(m); \draw[biarr] (m)--(r);
+    \node[blkpurple, minimum width=3.4cm] (center) at (0, 0.4) {\textbf{RUM Conjecture}\\Optimize 2 Axes $\implies$\\3rd Axis Degrades!};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{The RUM Conjecture Triangle Governing Every Database Storage and Indexing Architecture.}
+\label{fig:ch30_rum}
+\end{figure}
+
+\section{End-to-End Physical Workload \& OS Hardware Tuning Checklist}
+
+Even a well-indexed SQL query stalls if OS kernel and storage parameters fight the DBMS:
+\begin{algobox}{Production Linux \& DBMS Tuning Checklist}
+\begin{enumerate}
+    \item \textbf{NUMA Policy:} Disable automatic NUMA page migration or start DBMS with \texttt{numactl --interleave=all} so memory allocation spreads evenly across CPU sockets rather than exhausting Socket 0 and triggering Linux OOM swap!
+    \item \textbf{Transparent Huge Pages (THP) \& Swappiness:} Disable Linux \texttt{THP} (\texttt{never}) for latency-sensitive OLTP databases (THP background defragmentation causes multi-second latency spikes!) and set \texttt{vm.swappiness = 1}.
+    \item \textbf{I/O Scheduler \& Filesystem:} Use \texttt{none}/\texttt{noop} I/O scheduler for NVMe SSDs (hardware handles multi-queue parallelism natively), mount XFS/ext4 with \texttt{noatime}, and prefer \texttt{O\_DIRECT} to prevent double buffering.
+    \item \textbf{Connection Pooling (PgBouncer / ProxySQL):} Cap active backend DB connections to $2\times\text{--}4\times$ CPU cores using transaction-level connection pooling; 2{,}000 idle application connections otherwise waste gigabytes of RAM and thrash context switches and snapshot acquisition!
+\end{enumerate}
+\end{algobox}
+
+\begin{examplebox}{End-to-End Capacity Sizing for a 10{,}000-tpmC OLTP Server}
+Suppose a PostgreSQL node serves $5{,}000\text{ TPS}$ ($80\%$ reads, $20\%$ writes) over a $200\text{ GB}$ database with a $40\text{ GB}$ hot working set:
+\begin{itemize}
+    \item \textbf{RAM (128\,GB):} Allocate \texttt{shared\_buffers = 48 GB} (holds the entire 40\,GB hot working set + indexes!), OS page cache $\approx 60\text{ GB}$, and cap active connections at $100$ behind PgBouncer (\texttt{work\_mem = 32 MB} $\implies \le 3.2\text{ GB}$ peak sort RAM).
+    \item \textbf{WAL \& Storage:} Separate WAL onto dedicated high-endurance NVMe RAID-1 (\texttt{wal\_buffers = 64 MB}, \texttt{max\_wal\_size = 16 GB} to smooth checkpoints); set \texttt{fillfactor = 80} on hot updated tables so HOT updates eliminate $80\%$ of secondary-index IOPS!
+\end{itemize}
+\end{examplebox}
+
+\section{Systematic Bottleneck Diagnosis: USE Method \& Wait-Event Profiling}
+
+Production tuning follows Gregg's \textbf{USE Method (Utilization, Saturation, Errors)} paired with DBMS \textbf{Wait-Event Histograms} (e.g., PostgreSQL \texttt{pg\_stat\_activity} or Oracle Active Session History \texttt{V\$ACTIVE\_SESSION\_HISTORY}):
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries}p{3.4cm} X X}
+\toprule
+Dominant Wait Event & Root Cause Diagnosis & Immediate Remediation \\
+\midrule
+\texttt{IO:DataFileRead} & Working set exceeds \texttt{shared\_buffers} or missing index causing Seq Scans. & Add covering/composite indexes, scale RAM, or partition cold history. \\
+\texttt{LWLock:WALWrite} / \texttt{log file sync} & \texttt{LGWR} \texttt{fsync()} bottleneck on slow EBS/HDD under high TPS. & Move WAL to low-latency NVMe, enable Group Commit / \texttt{synchronous\_commit=off} (if lossy). \\
+\texttt{Lock:tuple} / \texttt{transactionid} & Hot-row update contention (e.g., single inventory counter or TPC-C Warehouse). & Partition hot counters into $K$ sub-buckets or use atomic \texttt{UPDATE ... RETURNING}. \\
+\texttt{LWLock:BufferMapping} & Hot root-page or hash-partition spinlock under 500+ active threads. & Deploy PgBouncer connection pooling to cap active backends to $2\times\text{--}4\times$ cores! \\
+\bottomrule
+\end{tabularx}
+\caption{Wait-Event Diagnostic Matrix Mapping DBMS Stalls to Architectural Fixes.}
+\label{tab:ch30_waits}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=0.84\textwidth}
+\begin{tikzpicture}
+\begin{axis}[
+    width=10.5cm, height=4.6cm,
+    xlabel={Active Concurrent Database Connections (16-Core Server)},
+    ylabel={Throughput (TPS)},
+    xmin=4, xmax=512, ymin=0, ymax=38000,
+    grid=major,
+    legend style={at={(0.5,-0.32)}, anchor=north, legend columns=1, font=\scriptsize}
+]
+\addplot[ultra thick, color=dbAccent, samples=30, domain=4:512] {32000 * (x/32) / (1 + 0.04*(x/32) + 0.008*(x/32)^2)};
+\addlegendentry{Direct Unpooled Connections (Snapshot + Context Switch Thrash)}
+\addplot[ultra thick, color=dbGreen, samples=20, domain=4:512] {32000 * (1 - exp(-0.08*x))};
+\addlegendentry{PgBouncer Transaction Pooling (Capped at 32 Backends)}
+\end{axis}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Retrograde Throughput Collapse Under Unpooled Connections vs. Flat Sustained Peak via Transaction Pooling.}
+\label{fig:ch30_usl}
+\end{figure}
+
+\section{Systematic Index \& Partition Sizing Playbook (Production Formula Check)}
+
+Before deploying a schema to production, engineers verify three hard capacity bounds:
+\begin{enumerate}
+    \item \textbf{Working-Set vs. Buffer Pool Ratio:} Ensure the active hot index + table footprint fits inside $75\%$ of \texttt{shared\_buffers} + OS cache; once working-set hit rate drops below $95\%$, OLTP p99 latency jumps $10\times\text{--}50\times$ due to NVMe random reads!
+    \item \textbf{Checkpoint I/O Smoothness:} Size \texttt{max\_wal\_size} (PostgreSQL) or \texttt{innodb\_log\_file\_size} (MySQL) large enough that timed checkpoints finish gracefully over $10\text{--}15\text{ minutes}$ (e.g., setting \texttt{checkpoint\_completion\_target = 0.9}) rather than bursting saturated SSD write queues every 60 seconds!
+    \item \textbf{Tail-Latency Guardrails (Little's Law):} By Little's Law ($L = \lambda W$), if average query service time is $W = 2\text{ ms}$ and arrival rate is $\lambda = 10{,}000\text{ QPS}$, concurrency is $L = 20$ active workers. Setting connection pool size near $20\text{--}32$ maximizes throughput; allowing $500$ concurrent active threads triggers queuing and lock-convoy collapse!
+\end{enumerate}
+
+\section{Worked End-to-End Workload Profiling \& YCSB Storage Engine Selection}
+
+Suppose an engineering team must select and tune storage engines for three production microservices:
+\begin{enumerate}
+    \item \textbf{Service A (Write-Heavy IoT Telemetry, YCSB-A 50R/50W + Range Scans):} Select \textbf{RocksDB / Cassandra (Hybrid Tiered+Leveled LSM)} with $10$-bit Bloom filters, \texttt{noatime} XFS over NVMe, and $256\text{ MB}$ MemTables—converting random updates into sequential appends (low $U$) while keeping point reads fast ($R$).
+    \item \textbf{Service B (Financial Double-Entry Ledger, TPC-C):} Select \textbf{PostgreSQL / CockroachDB} with \texttt{SERIALIZABLE} (SSI), \texttt{fillfactor = 80}, PgBouncer capped at $2\times$ CPU cores, \texttt{THP = never}, and dedicated NVMe RAID-1 for WAL—guaranteeing strict ACID invariants and predictable sub-5\,ms p99 latency.
+    \item \textbf{Service C (Interactive 10\,TB BI Dashboard, TPC-DS):} Select \textbf{DuckDB / Snowflake / Iceberg} with $256\text{ MB}$ Z-Ordered Parquet Row Groups, Dictionary+Bit-Packing encoding, and 2,048-row vectorized morsel execution—achieving sub-second scans at minimal cloud storage cost!
+\end{enumerate}
+
+\begin{examplebox}{Calculating Required Buffer Pool vs. IOPS Budget}
+Suppose a $500\text{ GB}$ OLTP database has a skewed $80/20$ working set where $50\text{ GB}$ receives $95\%$ of accesses, and the remaining $450\text{ GB}$ receives $5\%$ of accesses at $20{,}000\text{ queries/sec}$ ($2$ page touches per query $= 40{,}000\text{ page lookups/sec}$):
+\begin{itemize}
+    \item With only $16\text{ GB}$ RAM: miss rate $\approx 35\% \implies 14{,}000\text{ NVMe random IOPS}$ sustained (saturating cheap cloud EBS volumes capped at $3{,}000\text{ IOPS}$!).
+    \item Upgrading RAM to $64\text{ GB}$ (\texttt{shared\_buffers = 48 GB} + OS cache): entire $50\text{ GB}$ hot set stays resident; miss rate drops to $5\% \implies 2{,}000\text{ IOPS}$—cutting latency by $10\times$ and fitting comfortably within standard cloud disk limits!
+\end{itemize}
+\end{examplebox}
+
+\section*{Chapter 30 Practice Exercises}
+\begin{enumerate}
+    \item Explain why a database tuned for YCSB Workload A (50\% random updates / 50\% reads) might choose an LSM-Tree, whereas YCSB Workload C (100\% read) favors a B+ Tree or In-Memory ART.
+    \item Map B+ Trees, Leveled LSM-Trees, Size-Tiered LSM-Trees, and Bitmaps onto the three axes of the RUM Conjecture.
+    \item Why do 2,000 direct client connections degrade PostgreSQL throughput even when 1,900 of them are idle, and how does PgBouncer transaction pooling fix it?
+    \item Explain why Linux Transparent Huge Pages (THP) and high \texttt{vm.swappiness} cause p99 latency spikes in OLTP servers.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 30 Key Takeaways}
+\begin{itemize}
+    \item TPC-C, TPC-H/TPC-DS, and YCSB benchmark distinct axes: transactional contention, complex analytical joins, and skewed cloud KV operations.
+    \item The RUM Conjecture formalizes the inescapable trade-off between Read, Update, and Memory/Space overheads across all storage structures.
+    \item Holistic production tuning aligns buffer pools, \texttt{fillfactor}, connection pooling, NUMA interleaving, and NVMe I/O scheduling with workload access patterns.
+\end{itemize}
+\end{summarybox}

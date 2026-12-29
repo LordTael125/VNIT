@@ -1,0 +1,205 @@
+% ==============================================================================
+% ch14_sdn_foundations.tex
+% ==============================================================================
+\chapter{Software-Defined Networking (SDN) Foundations}
+\label{ch:ch14}
+
+\begin{objbox}{CO2, CO3 --- Control/Data Disaggregation, APIs \& SDN Controller Architecture}
+\begin{itemize}
+    \item Contrast legacy vertically integrated routers against SDN control-plane/data-plane disaggregation (VNIT PYQ).
+    \item Distinguish the three SDN planes (Data, Control, Application) and Southbound vs.\ Northbound interfaces.
+    \item Compare Southbound protocols: \textbf{OpenFlow}, \textbf{NETCONF/YANG}, \textbf{OVSDB}, and \textbf{P4Runtime}.
+    \item Evaluate SDN controller platforms (\textbf{Ryu}, \textbf{ONOS}, \textbf{OpenDaylight}) across concurrency, clustering, and state consistency.
+\end{itemize}
+\end{objbox}
+
+\section{From Vertically Integrated Boxes to SDN Disaggregation}
+\label{sec:ch14_disaggregation}
+
+Traditional routers and switches tightly bundle proprietary silicon ASICs, a closed operating system, and distributed routing daemons (OSPF, BGP, STP) inside every device. Each router computes forwarding paths independently using only partial local visibility, causing:
+\begin{itemize}
+    \item \textbf{Vendor Lock-In \& Slow Innovation:} Introducing a new traffic-engineering objective requires waiting years for vendor firmware releases.
+    \item \textbf{Sub-Optimal Distributed Equilibria:} Shortest-path IGPs leave parallel links idle while saturating single min-cost corridors (addressing VNIT 2024 W24 Q5 \& 2023 Endsem Q4!).
+    \item \textbf{Fragile Per-Box CLI Management:} Configuring thousands of interdependent ACLs and route-maps manually causes human misconfigurations.
+\end{itemize}
+
+\textbf{Software-Defined Networking (SDN)} (McKeown et al., CCR 2008; Peterson et al.) rests on four architectural pillars:
+\begin{enumerate}
+    \item \textbf{Separation of Control and Data Planes:} Switches become streamlined forwarding hardware (match-action tables) stripped of distributed routing protocols.
+    \item \textbf{Logically Centralized Control:} A software SDN controller maintains a global Network Information Base (NIB) graph of all links, switch queues, and hosts, computing globally optimal paths.
+    \item \textbf{Open Southbound Interfaces:} Standardized programmatic protocols (\texttt{OpenFlow}, \texttt{P4Runtime}, \texttt{NETCONF}) push forwarding state from controller to switches.
+    \item \textbf{Programmable Northbound Abstractions:} High-level applications (TE, firewall, load balancer, QoS) run as Python/Java/Go modules atop the controller's global topology API.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node[blkpurple, minimum width=2.9cm] (a1) {\textbf{Traffic Engineering}\\(B4 / SWAN App)};
+    \node[blkpurple, right=0.6cm of a1, minimum width=2.9cm] (a2) {\textbf{QoS \& Telemetry}\\(Meter / INT App)};
+    \node[blkpurple, right=0.6cm of a2, minimum width=2.9cm] (a3) {\textbf{Security / ACLs}\\(Micro-Segmentation)};
+
+    \node[blkblue, below=1.0cm of a2, minimum width=9.9cm, minimum height=1.2cm] (ctrl) {\textbf{Logically Centralized SDN Controller} (Ryu / ONOS Cluster / ODL)\\Global Topology NIB \quad|\quad Link Discovery (LLDP) \quad|\quad Shortest/TE Solver \quad|\quad Consistency Engine};
+
+    \node[sw, below=1.1cm of a1, minimum width=2.7cm] (s1) {Switch $S_1$\\(OVS / Tofino)};
+    \node[sw, below=1.1cm of a2, minimum width=2.7cm] (s2) {Switch $S_2$\\(OVS / Tofino)};
+    \node[sw, below=1.1cm of a3, minimum width=2.7cm] (s3) {Switch $S_3$\\(OVS / Tofino)};
+
+    \draw[biarr] (a1.south) -- (a1.south |- ctrl.north);
+    \draw[biarr] (a2.south) -- (ctrl.north) node[midway, right, font=\scriptsize] {\textbf{Northbound API} (REST / gRPC / Python)};
+    \draw[biarr] (a3.south) -- (a3.south |- ctrl.north);
+
+    \draw[biarr] (s1.north |- ctrl.south) -- (s1.north);
+    \draw[biarr] (ctrl.south) -- (s2.north) node[midway, right, font=\scriptsize] {\textbf{Southbound API} (OpenFlow 1.3 / P4Runtime)};
+    \draw[biarr] (s3.north |- ctrl.south) -- (s3.north);
+
+    \draw[thick, color=netPrimary] (s1) -- (s2) -- (s3);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Three-Layer SDN Architecture Showing Northbound Application Interfaces and Southbound Switch Control.}
+\label{fig:ch14_sdn_stack}
+\end{figure}
+
+\section{Northbound vs.\ Southbound Interfaces}
+\label{sec:ch14_apis}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.9cm} p{2.2cm} X}
+\toprule
+Protocol / API & Direction & Architectural Role and Mechanism \\
+\midrule
+OpenFlow 1.3 & Southbound & Programs fixed-parser multi-table match-action flow/group/meter rules over TLS/TCP (port 6653). \\
+P4Runtime (gRPC) & Southbound & Protocol-independent control of P4 programmable targets via Protobuf schemas derived from P4 compiler. \\
+NETCONF / gNMI & Southbound & YANG-modeled configuration management (SSH/XML) and high-frequency streaming telemetry (gRPC). \\
+OVSDB & Southbound & Manages OVS bridge ports, QoS queues, and VXLAN tunnel endpoints (Control Plane config vs.\ OpenFlow rules). \\
+REST / Intent API & Northbound & Exposes abstract network graphs and declarative intents (e.g., ``connect $H_1 \leftrightarrow H_2$ with $\ge 1\text{ Gbps}$''). \\
+\bottomrule
+\end{tabularx}
+\caption{Key Southbound and Northbound SDN Interfaces.}
+\label{tab:ch14_apis}
+\end{table}
+
+\section{SDN Controller Internals: Ryu, ONOS \& OpenDaylight}
+\label{sec:ch14_controllers}
+
+Although SDN control is \textit{logically} centralized, production WANs and clouds cannot rely on a single-server controller due to latency and single-point-of-failure risks. Modern controllers split into two tiers:
+\begin{enumerate}
+    \item \textbf{Single-Node Research / Lightweight Controllers (Ryu, POX, Floodlight):} \textbf{Ryu} (Python, used in Official VNIT Labs 4--5) runs an asynchronous event loop (\texttt{eventlet}/\texttt{os\_ken}) dispatching OpenFlow events (\texttt{EventOFPSwitchFeatures}, \texttt{EventOFPPacketIn}) via \texttt{@set\_ev\_cls} decorators. Ideal for rapid prototyping and campus/lab SDNs.
+    \item \textbf{Distributed Production Controllers (ONOS, OpenDaylight):} Run as an odd-sized cluster ($3$ or $5$ instances) using \textbf{Raft} or \textbf{Atomix} consensus for strongly consistent critical state (mastership election, intent state) and gossip protocols for high-churn link metrics. Each switch connects to one \textit{Master} controller and two \textit{Standby} controllers for sub-second failover.
+\end{enumerate}
+
+\begin{exambox}{VNIT PYQ Focus: SDN Traffic Engineering Advantage (2024 W24 Q5 \& 2023 Endsem Q4)}
+Consider a diamond topology with upper path $S_1 - S_2 - S_3$ (OSPF cost 10, congested at $95\%$ load by Flow $A$) and lower path $S_1 - S_4 - S_3$ (OSPF cost 20, completely idle at $0\%$ load).
+\begin{itemize}
+    \item \textbf{Traditional OSPF/ECMP:} Routes \textit{both} Flow $A$ and new Flow $B$ along $S_1 - S_2 - S_3$, causing severe packet drops while $S_1 - S_4 - S_3$ sits idle.
+    \item \textbf{SDN Controller:} Monitors real-time port byte counters via OpenFlow \texttt{OFPMP\_PORT\_STATS}, detects upper-path saturation, and installs a fine-grained 5-tuple rule on $S_1$ steering Flow $B$ onto $S_1 \to S_4 \to S_3$---precisely the architecture implemented in VNIT Labs 3 and 5!
+\end{itemize}
+\end{exambox}
+
+\section{Distributed SDN Control Planes: Mastership, CAP \& ONOS/Atomix}
+\label{sec:ch14_distributed}
+
+Scaling SDN across multi-region WANs and 1000-switch data centers introduces distributed-systems challenges governed by the \textbf{CAP Theorem}: under a control-channel partition, should a controller prioritize strong consistency (halting updates to prevent loops) or high availability (continuing local forwarding)?
+\begin{itemize}
+    \item \textbf{ONOS Distributed Architecture:} Partitions the network into logical shards; each switch connects simultaneously to 3 controller nodes (1 \textbf{Master} + 2 \textbf{Standbys}). Critical mastership elections and link-state ownership use strongly consistent \textbf{Raft} consensus (via Atomix), while high-frequency port byte statistics replicate asynchronously via anti-entropy gossip.
+    \item \textbf{OpenDaylight (ODL):} Built atop OSGi/Karaf and \textbf{MD-SAL (Model-Driven Service Adaptation Layer)} driven by YANG schemas, compiling Northbound RESTCONF calls dynamically into NETCONF, BGP-LS, PCEP, and OpenFlow Southbound plugins.
+    \item \textbf{Ryu Event Loop Internals:} Single-threaded Python coroutine hub (\texttt{eventlet}) dispatching incoming OpenFlow frames to registered \texttt{@set\_ev\_cls} handlers; ideal for single-campus labs up to $\sim 50\text{K}$ \texttt{Packet-In/s}.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{netPrimary}}p{2.5cm} p{2.3cm} p{3.0cm} X}
+\toprule
+Controller & Language & Clustering / Consensus & Primary Use Case \\
+\midrule
+Ryu & Python & Single-process (\texttt{eventlet}) & Research, Mininet labs (VNIT Labs 4--5), rapid prototyping. \\
+ONOS & Java & Multi-node Raft + Gossip (Atomix) & Carrier WANs, CORD, SD-Fabric / P4Runtime production. \\
+OpenDaylight & Java & Akka Raft + YANG MD-SAL & Telecom orchestration, BGP-LS/PCEP, multi-vendor NETCONF. \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison of Leading Open-Source SDN Controllers.}
+\label{tab:ch14_controllers}
+\end{table}
+
+\section{Southbound Protocol Comparison: OpenFlow vs.\ NETCONF/YANG vs.\ gNMI}
+\label{sec:ch14_sb_deep}
+
+While OpenFlow excels at programming fine-grained 5-tuple forwarding match-action rules, switches still require structural management (creating interfaces, reading transceiver optical power, configuring BGP/OSPF peers). Production SDN controllers combine two complementary Southbound planes:
+\begin{enumerate}
+    \item \textbf{Configuration \& Streaming Telemetry (NETCONF/YANG + gNMI):} \textbf{YANG (RFC 7950)} defines strongly typed hierarchical tree schemas for device state; \textbf{NETCONF} edits configuration transactions atomically across multi-switch clusters (\texttt{candidate -> validate -> commit}), while \textbf{gNMI (gRPC Network Management Interface)} streams interface counters at sub-second intervals via Protobuf instead of slow SNMP polling.
+    \item \textbf{Forwarding Plane Programming (OpenFlow 1.3 / P4Runtime):} Installs low-level TCAM/SRAM forwarding rules, ECMP groups, and token-bucket meters.
+\end{enumerate}
+
+\begin{pitfallbox}{Control-Channel In-Band vs.\ Out-of-Band Bootstrapping}
+In an \textbf{out-of-band} SDN management network (dedicated management Ethernet switch to controller), control packets never compete with data-plane DDoS floods. In \textbf{in-band} control (where OpenFlow TLS packets share the data switches themselves), a controller rule flush can sever the controller's own TCP connection to downstream switches (\textbf{self-lockout})! Always install highest-priority persistent hidden rules pinning control traffic (\texttt{tcp\_dst=6653 / 50051}) to the controller first.
+\end{pitfallbox}
+
+\section{Ryu Controller Event Lifecycle \& Multi-Controller Synchronization}
+\label{sec:ch14_ryu_lifecycle}
+
+Figure~\ref{fig:ch14_seq} traces the exact asynchronous OpenFlow 1.3 control-channel startup and reactive forwarding sequence implemented in Ryu (Official Labs 4--5):
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 2.0cm]
+    \node[sw, minimum width=2.4cm] (sw) {\textbf{OVS / Switch}};
+    \node[blkblue, right=3.8cm of sw, minimum width=2.8cm] (ryu) {\textbf{Ryu Controller}};
+
+    \draw[arr] (sw.north east) -- node[above, font=\tiny] {1. TCP Connect (Port 6653) + \texttt{OFPT\_HELLO}} (ryu.north west);
+    \draw[arr] (ryu.west) -- node[above, font=\tiny] {2. \texttt{FEATURES\_REQUEST}} (sw.east);
+    \draw[arr] (sw.south east) -- node[below, font=\tiny] {3. \texttt{FEATURES\_REPLY (dpid, ports)}} (ryu.south west);
+    \draw[arr, color=netGreen] ([yshift=-0.55cm]ryu.south west) -- node[below, font=\tiny] {4. \texttt{FLOW\_MOD} (Table-Miss prio=0) + Proactive Rules} ([yshift=-0.55cm]sw.south east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{OpenFlow 1.3 Switch-to-Ryu Handshake and Proactive Table-Miss Installation.}
+\label{fig:ch14_seq}
+\end{figure}
+
+In multi-controller ONOS clusters, switches enforce \textbf{Mastership Role Election} via \texttt{OFPT\_ROLE\_REQUEST} (\texttt{OFPCR\_ROLE\_MASTER} vs.\ \texttt{SLAVE} + monotonic \texttt{generation\_id}): only the current Master can send \texttt{FlowMod} writes, preventing split-brain stale controllers from overwriting newer forwarding state!
+
+\section{Controller Scalability Benchmarks \& Threading Models}
+\label{sec:ch14_scaling_bench}
+
+A single-process Python SDN controller (Ryu) handles roughly $20{,}000\text{--}50{,}000$ \texttt{Packet-In} events/sec before Python's Global Interpreter Lock (GIL) and \texttt{eventlet} coroutine scheduling saturate 1 CPU core. Multi-threaded C++/Java/Rust controllers (\textbf{ONOS}, \textbf{Floodlight}, \textbf{Beacon}) partition switch sockets across $C$ worker cores using lock-free RX queues, scaling past \textbf{$1\text{--}5\text{ million}$ \texttt{FlowMod/s}} across clustered deployments---explaining why production fabrics use Ryu for agile prototyping (VNIT Labs 4--5) and ONOS/B4/Stratum for multi-rack data centers and WANs.
+
+\begin{tracebox}{Worked Ryu \texttt{EventOFPPacketIn} Inspection Logic}
+When a switch lacks a matching rule, Ryu's \texttt{@set\_ev\_cls(ofp\_event.EventOFPPacketIn, MAIN\_DISPATCHER)} callback parses the raw Ethernet payload via \texttt{ryu.lib.packet.packet.Packet(msg.data)}, extracts \texttt{eth.src}, \texttt{eth.dst}, and \texttt{msg.match['in\_port']}, updates the topology/MAC table, and pushes a reactive \texttt{OFPFlowMod} followed by \texttt{OFPPacketOut} so subsequent packets of that flow bypass the Python controller at switch ASIC line rate!
+\end{tracebox}
+
+\begin{netbox}{Control-Plane Design Checklist: Scaling SDN Beyond One Campus}
+\begin{enumerate}
+    \item Use \textbf{Proactive Edge Aggregation} rather than reactive microflow \texttt{Packet-In} for elephant and default Internet routes.
+    \item Cluster 3--5 ONOS/ODL nodes via \textbf{Raft} for switch mastership (\texttt{OFPT\_ROLE\_REQUEST} generation IDs).
+    \item Offload local port failover to OpenFlow \texttt{FAST\_FAILOVER} Group Tables and telemetry streaming to \textbf{gNMI}/P4 INT.
+\end{enumerate}
+\end{netbox}
+
+\section{Chapter Summary \& Exercises}
+\label{sec:ch14_exercises}
+
+SDN transforms networking by decoupling match-action forwarding hardware from logically centralized software controllers over standardized Southbound (OpenFlow, P4Runtime, NETCONF) and Northbound APIs, enabling global visibility and dynamic multi-path traffic engineering.
+
+\begin{enumerate}
+    \item Explain the distinction between \textit{logically} centralized control and \textit{physically} distributed controller instances in ONOS. Why does a 3-node ONOS cluster use Raft for switch mastership?
+    \item Compare the responsibilities of \textbf{OVSDB} and \textbf{OpenFlow} when provisioning a new virtual switch port with VXLAN encapsulation.
+    \item In Ryu, explain the lifecycle of an OpenFlow switch handshake from TCP connect on port 6653 to \texttt{EventOFPSwitchFeatures}. Why must Ryu install a table-miss rule in OpenFlow 1.3?
+    \item How does an SDN controller discover physical inter-switch links without relying on OSPF/IS-IS? Trace the LLDP packet-out / packet-in discovery loop.
+    \item Identify two failure modes of a naive centralized SDN controller (control-channel partition and controller latency) and explain how local fast-failover OpenFlow Group Tables mitigate link-down delays.
+    \item Explain how OpenFlow \texttt{generation\_id} inside \texttt{OFPT\_ROLE\_REQUEST} prevents an old partitioned SDN controller from overwriting rules installed by a newly elected Raft Master.
+    \item Why must an in-band SDN deployment install high-priority persistent forwarding rules for controller port 6653 before flushing general tenant flow tables?
+\end{enumerate}
+\begin{exambox}{VNIT Exam Strategy: SDN Architecture \& TE Advantage (2023/2024 PYQs)}
+Draw the 3-plane SDN stack cleanly (Application $\xleftrightarrow{\text{Northbound}}$ Controller $\xleftrightarrow{\text{Southbound}}$ Switch) and use the diamond multi-path load-balancing scenario ($S_1\to S_4\to S_3$ vs.\ congested shortest path $S_1\to S_2\to S_3$) as your concrete TE illustration.
+\end{exambox}
+
+\begin{netbox}{VNIT Syllabus Readings \& Key References (Chapter 14)}
+\textbf{Core Reference Book:} Peterson et al., \textit{Software-Defined Networks: A Systems Approach}, Ch.\ 1--4 (\url{https://sdn.systemsapproach.org/}).\\
+\textbf{Seminal Papers:} McKeown et al.\ (CCR 2008), \textit{OpenFlow}; Berde et al.\ (HotSDN 2014), \textit{ONOS: Towards an Open, Distributed SDN OS}; Kreutz et al.\ (Proc.\ IEEE 2015), \textit{SDN: A Comprehensive Survey}.
+\end{netbox}
+\clearpage

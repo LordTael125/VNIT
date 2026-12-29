@@ -255,6 +255,32 @@ While logical SQL rows use 2PL \textbf{Locks} held until commit, concurrent thre
 \end{algobox}
 Meanwhile, \textbf{Lock Escalation} automatically promotes thousands of row-level \texttt{X}-locks on a single table into one table-level \texttt{X}-lock when lock-manager memory exceeds a threshold (e.g., 5000 locks in SQL Server).
 
+\subsection{Serializable Snapshot Isolation (SSI) Internals: \texttt{rw}-Antidependencies}
+Standard Snapshot Isolation (SI) prevents Dirty Reads, Non-Repeatable Reads, and Lost Updates, yet permits \textbf{Write Skew} because concurrent transactions modify disjoint keys after reading overlapping snapshots. Cahill, R\"ohm, and Fekete (2008) proved a landmark result enabling \textbf{Serializable Snapshot Isolation (SSI)} in PostgreSQL (\texttt{SERIALIZABLE} level since v9.1):
+\begin{theorybox}{Fekete--Cahill Dangerous Structure Theorem}
+Every non-serializable execution under Snapshot Isolation contains a cycle in its serialization graph featuring at least two consecutive \textbf{read-write antidependency} edges ($T_1 \xrightarrow{rw} T_2 \xrightarrow{rw} T_3$), called a \textbf{Dangerous Structure}, where $T_i \xrightarrow{rw} T_j$ denotes that $T_i$ read a version of item $X$ that was subsequently overwritten by a newer committed version from $T_j$ (invisible to $T_i$'s snapshot). Furthermore, in any minimal cycle, $T_3$ must commit \emph{first} among the conflicting cycle participants or overlap appropriately with $T_2$.
+\end{theorybox}
+Instead of blocking readers with 2PL locks, SSI tracks lightweight non-blocking \textbf{\texttt{SIREAD} predicate locks} (on tuples, index pages, and relation gaps) for active transactions and even recently committed transactions that overlap active snapshots:
+\begin{itemize}
+    \item Each active transaction maintains two flags: \texttt{inConflict} (has an incoming $\xrightarrow{rw}$ edge) and \texttt{outConflict} (has an outgoing $\xrightarrow{rw}$ edge).
+    \item Whenever an \texttt{rw}-antidependency $T_a \xrightarrow{rw} T_b$ is detected, SSI sets $T_a.\texttt{outConflict} = \text{true}$ and $T_b.\texttt{inConflict} = \text{true}$.
+    \item If \emph{any} transaction $T_2$ simultaneously satisfies $T_2.\texttt{inConflict} \land T_2.\texttt{outConflict}$ (a pivot in $T_1 \xrightarrow{rw} T_2 \xrightarrow{rw} T_3$) and $T_3$ commits first, SSI aborts the pivot (or $T_2$/$T_1$ whichever is still uncommitted) with SQLSTATE \texttt{40001} (\texttt{serialization\_failure}), prompting client retry!
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.8cm and 1.8cm]
+    \node[blkblue, minimum width=2.8cm] (t1) {\textbf{$T_1$ (Doctor Alice)}\\Reads OnCallCount=2\\Updates Alice='OFF'};
+    \node[blkred, right=1.8cm of t1, minimum width=3.1cm] (t2) {\textbf{$T_2$ (Pivot: Bob)}\\Reads OnCallCount=2\\Updates Bob='OFF'\\(\texttt{inConflict \& outConflict!})};
+    \node[blkgreen, right=1.8cm of t2, minimum width=2.8cm] (t3) {\textbf{$T_3$ (Verifier / $T_1$)}\\Commits First ($T_1=T_3$\\in 2-txn Write Skew)};
+    \draw[arr] (t1)--(t2) node[midway, above, font=\scriptsize] {\texttt{rw}-edge (Bob row)};
+    \draw[arr] (t2)--(t3) node[midway, above, font=\scriptsize] {\texttt{rw}-edge (Alice row)};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{SSI Detection of Dangerous Structure ($T_1 \xrightarrow{rw} T_2 \xrightarrow{rw} T_3$); in 2-Transaction Write Skew, $T_1$ and $T_2$ Form a Mutual 2-Cycle ($T_1 \equiv T_3$).}
+\end{figure}
+
 \section*{Chapter 4 Practice Exercises}
 \begin{enumerate}
     \item Explain why an \texttt{IX} lock at the table level is compatible with another transaction's \texttt{IS} lock, yet incompatible with a table-level \texttt{S} lock.

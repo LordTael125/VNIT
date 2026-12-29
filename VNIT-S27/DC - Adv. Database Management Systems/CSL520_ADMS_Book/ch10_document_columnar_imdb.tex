@@ -191,7 +191,7 @@ Suppose a sorted table of $1{,}000{,}000$ rows stores a 20-byte \texttt{country}
 \label{sec:imdb}
 % ==============================================================================
 
-In traditional disk DBMSs (Stonebraker's *Harizopoulos et al.* breakdown), only $\sim 12\%$ of CPU cycles execute useful tuple logic---while $\sim 88\%$ is burned on buffer-pool hash lookups, page latching, lock manager overhead, and WAL formatting! \textbf{Main-Memory Databases} (SAP HANA, VoltDB, MemSQL/SingleStore, Redis) assume the entire active dataset fits in DRAM:
+In traditional disk DBMSs (Stonebraker's \textit{Harizopoulos et al.} breakdown), only $\sim 12\%$ of CPU cycles execute useful tuple logic---while $\sim 88\%$ is burned on buffer-pool hash lookups, page latching, lock manager overhead, and WAL formatting! \textbf{Main-Memory Databases} (SAP HANA, VoltDB, MemSQL/SingleStore, Redis) assume the entire active dataset fits in DRAM:
 \begin{itemize}
     \item \textbf{No Buffer Pool Indirection:} Pointers reference memory addresses directly instead of \texttt{(PageID, SlotID)} buffer lookups.
     \item \textbf{CPU Cache-Conscious Indexes:} Optimizing L1/L2/L3 cache-line misses (64\,B) replaces disk page optimizations:
@@ -237,6 +237,22 @@ Bw-Tree & Latch-free B+ Tree replacing in-place node edits with atomic \texttt{C
 
 \begin{examplebox}{Main-Memory Durability: Group Commit WAL + Fuzzy Snapshots}
 Suppose a single-threaded VoltDB partition commits $50{,}000$ small transfers/sec in RAM. Flushing an individual WAL \texttt{fsync()} per transaction ($0.5\text{ ms}$ on NVMe) would cap throughput at $2{,}000\text{ tx/s}$. Instead, \textbf{Group Commit} batches $200$ transactions over $4\text{ ms}$ into a single sequential \texttt{fsync()} ($50{,}000\text{ tx/s}$!), while background \textbf{Copy-on-Write Fuzzy Snapshots} dump consistent RAM checkpoints to disk every few minutes to bound recovery replay time.
+\end{examplebox}
+
+\subsection{Apache Parquet Physical Layout, Zone Maps \& SIMD Bit-Packing}
+Open analytical engines (Spark, DuckDB, Snowflake, Trino) store columnar data in \textbf{Apache Parquet} files structured hierarchically for vectorized I/O skipping:
+\begin{itemize}
+    \item \textbf{Row Groups (e.g., 128\,MB):} Horizontal slices of $10^6$ rows; within each Row Group, data is partitioned vertically into \textbf{Column Chunks}, each split into $\sim 1\text{ MB}$ \textbf{Data Pages}.
+    \item \textbf{Zone Maps (Min/Max Statistics) \& Bloom Filters:} The Parquet Footer and Page Index record $(\min, \max, \text{null\_count})$ per Column Chunk and Data Page. A query filtering \texttt{WHERE price > 500} skips an entire 128\,MB Row Group in $O(1)$ metadata reads whenever $\max(\text{price}) \le 500$!
+    \item \textbf{Frame-of-Reference (FOR) + SIMD Bit-Packing:} Instead of storing 64-bit integers $[10002, 10005, 10001, 10007]$, subtract base $\min = 10001$ to obtain tiny deltas $[1, 4, 0, 6]$, which pack into just $3\text{ bits/integer}$ (a $21\times$ compression ratio!). Vectorized CPUs unpack 32--64 values simultaneously into AVX-512 registers and evaluate range filters without ever decompressing strings or unreferenced columns.
+\end{itemize}
+
+\begin{examplebox}{Worked Columnar Storage \& I/O Skipping Savings}
+Consider a $100\text{M}$-row table ($50$ columns, $400\text{ B}$/row $= 40\text{ GB}$ uncompressed row store) stored in Parquet across $100$ Row Groups ($1\text{M}$ rows each), sorted by \texttt{event\_date}. A query \texttt{SELECT region, SUM(amt) FROM Events WHERE event\_date = '2026-10-15' GROUP BY region} reads only:
+\begin{enumerate}
+    \item Footer metadata ($< 1\text{ MB}$), pruning $99$ out of $100$ Row Groups via \texttt{event\_date} Zone Maps.
+    \item Inside the single surviving Row Group, reads only the 3 referenced columns (\texttt{event\_date}, \texttt{region}, \texttt{amt}) out of $50$ ($6\%$ of columns), compressed $4\times$ via Dictionary + Bit-Packing $\implies \frac{40\text{ GB}}{100} \times \frac{3}{50} \times \frac{1}{4} \approx \mathbf{6\text{ MB}}$ total I/O instead of $40\text{ GB}$ ($> 6{,}600\times$ reduction)!
+\end{enumerate}
 \end{examplebox}
 
 \section*{Chapter 10 Practice Exercises}

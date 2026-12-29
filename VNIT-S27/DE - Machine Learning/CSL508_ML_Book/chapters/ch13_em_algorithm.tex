@@ -1,0 +1,171 @@
+% ==============================================================================
+% Chapter 13: Latent Variables & The Expectation-Maximization (EM) Algorithm
+% ==============================================================================
+\chapter[Latent Variables \& EM Algorithm]{Latent Variables and the Expectation--Maximization (EM) Algorithm}
+\label{ch:em_algorithm}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Modules 4 \& 5 | CO1, CO3, CO4)}
+\textbf{Topics Covered:} Incomplete data and latent variables $Z$; Marginal log-likelihood intractability; \textbf{Jensen's Inequality} and Evidence Lower Bound (\texttt{ELBO}) proof; General \textbf{EM Algorithm} (E-Step, M-Step, Monotonicity Proof); Full numerical \textbf{2-Gaussian 1D Mixture EM trace}; K-Means as degenerate Hard-EM.\\
+\textbf{Learning Outcomes:} Derive the EM lower bound using Jensen's inequality, prove monotonic increase of log-likelihood, execute EM updates by hand for a 2-component GMM, and prove K-Means is a special limit of EM.
+\end{notebox}
+
+\section{Motivation: Learning with Hidden Variables}
+
+When all variables are observed, Maximum Likelihood Estimation (MLE) factorizes neatly. However, in clustering (unknown cluster assignments $z_i$), partially observed Bayesian networks, or Hidden Markov Models (unknown hidden state sequences), we observe only $X = \{\vx_1, \dots, \vx_n\}$ while latent variables $Z = \{z_1, \dots, z_n\}$ remain hidden.
+
+Maximizing the marginal log-likelihood directly:
+\[
+\ell(\vtheta) = \sum_{i=1}^{n} \ln P(\vx_i \mid \vtheta) = \sum_{i=1}^{n} \ln \left( \sum_{z_i} P(\vx_i, z_i \mid \vtheta) \right)
+\]
+is analytically intractable because the sum (or integral) sits \textit{inside} the logarithm, coupling all parameters together.
+
+\section{Jensen's Inequality and the ELBO Derivation}
+
+\begin{thmbox}{ELBO Decomposition and EM Monotonicity Proof}
+Let $q(Z)$ be any arbitrary probability distribution over the latent variables $Z$ ($\sum_Z q(Z) = 1, q(Z) \ge 0$). Since $\ln(\cdot)$ is strictly concave, \textbf{Jensen's Inequality} states $\ln \E_q[f(Z)] \ge \E_q[\ln f(Z)]$:
+\begin{align*}
+\ln P(X \mid \vtheta) &= \ln \sum_Z q(Z) \frac{P(X, Z \mid \vtheta)}{q(Z)} \\
+&\ge \sum_Z q(Z) \ln \frac{P(X, Z \mid \vtheta)}{q(Z)} = \underbrace{\E_{q(Z)}[\ln P(X, Z \mid \vtheta)] + H(q)}_{\text{ELBO}(q, \vtheta)}.
+\end{align*}
+More explicitly, the exact gap between $\ln P(X \mid \vtheta)$ and $\text{ELBO}(q, \vtheta)$ is the \textbf{Kullback--Leibler (KL) Divergence}:
+\[
+\ln P(X \mid \vtheta) = \text{ELBO}(q, \vtheta) + \KL\bigl(q(Z) \,\|\, P(Z \mid X, \vtheta)\bigr).
+\]
+\begin{itemize}
+    \item \textbf{E-Step (Tighten the Bound):} Fix $\vtheta = \vtheta^{(t)}$ and maximize $\text{ELBO}(q, \vtheta^{(t)})$ over $q$. Since $\KL \ge 0$ vanishes iff $q(Z) = P(Z \mid X, \vtheta^{(t)})$, the optimal $q^{(t)}$ is the exact posterior $P(Z \mid X, \vtheta^{(t)})$, making $\text{ELBO}(q^{(t)}, \vtheta^{(t)}) = \ln P(X \mid \vtheta^{(t)})$!
+    \item \textbf{M-Step (Maximize the Bound):} Fix $q = q^{(t)}$ and maximize expected complete-data log-likelihood:
+    \[
+    \vtheta^{(t+1)} = \argmax_{\vtheta} \mathcal{Q}(\vtheta, \vtheta^{(t)}) = \argmax_{\vtheta} \sum_Z P(Z \mid X, \vtheta^{(t)}) \ln P(X, Z \mid \vtheta).
+    \]
+\end{itemize}
+\textbf{Monotonicity:} $\ln P(X \mid \vtheta^{(t+1)}) \ge \text{ELBO}(q^{(t)}, \vtheta^{(t+1)}) \ge \text{ELBO}(q^{(t)}, \vtheta^{(t)}) = \ln P(X \mid \vtheta^{(t)})$. Thus log-likelihood \textbf{never decreases} and converges to a local optimum or saddle point.
+\end{thmbox}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=1.0cm and 1.8cm]
+    \node[blkblue, minimum width=4.8cm] (e) {\textbf{E-Step (Expectation)}\\Compute responsibilities $\gamma_{ik} = P(z_i=k \mid \vx_i, \vtheta^{(t)})$\\Matches tangent lower bound at $\vtheta^{(t)}$};
+    \node[blkgreen, below=1.1cm of e, minimum width=4.8cm] (m) {\textbf{M-Step (Maximization)}\\Update $\vtheta^{(t+1)} = \argmax_{\vtheta} \E_{q^{(t)}}[\ln P(X, Z \mid \vtheta)]$\\Guaranteed $\ell(\vtheta^{(t+1)}) \ge \ell(\vtheta^{(t)})$};
+    \draw[arr, thick] (e.east) to[bend left=35] node[right, font=\scriptsize] {Fixed $q^{(t)}$} (m.east);
+    \draw[arr, thick] (m.west) to[bend left=35] node[left, font=\scriptsize] {Iterate until $|\Delta \ell| < \epsilon$} (e.west);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Alternating Coordinate Ascent of the EM Algorithm on $\text{ELBO}(q, \vtheta)$.}
+\label{fig:em_loop}
+\end{figure}
+
+\section{EM for Gaussian Mixture Models (1D \& Multivariate)}
+
+For a $K$-component Gaussian Mixture Model $P(\vx) = \sum_{k=1}^K \pi_k \mathcal{N}(\vx \mid \vmu_k, \mSigma_k)$:
+\begin{itemize}
+    \item \textbf{E-Step (Responsibilities):}
+    \[
+    \gamma_{ik} = \frac{\pi_k^{(t)} \mathcal{N}(\vx_i \mid \vmu_k^{(t)}, \mSigma_k^{(t)})}{\sum_{j=1}^K \pi_j^{(t)} \mathcal{N}(\vx_i \mid \vmu_j^{(t)}, \mSigma_j^{(t)})}.
+    \]
+    \item \textbf{M-Step (Closed-Form Weighted Updates):} Let $N_k = \sum_{i=1}^n \gamma_{ik}$ be the effective sample count in cluster $k$:
+    \[
+    \pi_k^{(t+1)} = \frac{N_k}{n}, \qquad
+    \vmu_k^{(t+1)} = \frac{1}{N_k} \sum_{i=1}^n \gamma_{ik} \vx_i, \qquad
+    \mSigma_k^{(t+1)} = \frac{1}{N_k} \sum_{i=1}^n \gamma_{ik} (\vx_i - \vmu_k^{(t+1)})(\vx_i - \vmu_k^{(t+1)})^T.
+    \]
+\end{itemize}
+
+\begin{exbox}{Complete 1-Iteration Numerical EM Trace for Two 1D Gaussians}
+Suppose we observe 4 points $X = \{1.0, 2.0, 8.0, 9.0\}$ from a 2-component GMM with known equal variance $\sigma_1^2 = \sigma_2^2 = 1.0$, and initial guesses $\pi_1 = \pi_2 = 0.5$, $\mu_1^{(0)} = 2.0$, $\mu_2^{(0)} = 7.0$.
+
+\textbf{E-Step:} Compute unnormalized Gaussian densities $\mathcal{N}(x; \mu, 1) = \frac{1}{\sqrt{2\pi}} e^{-(x-\mu)^2/2}$ and ratios $\gamma_{i1} = \frac{\mathcal{N}(x_i; 2, 1)}{\mathcal{N}(x_i; 2, 1) + \mathcal{N}(x_i; 7, 1)}$:
+\begin{itemize}
+    \item $x_1 = 1$: $e^{-0.5} = 0.6065$, $e^{-18} \approx 0 \implies \gamma_{11} \approx \mathbf{1.000}$, $\gamma_{12} \approx 0.000$.
+    \item $x_2 = 2$: $e^{0} = 1.0000$, $e^{-12.5} \approx 0 \implies \gamma_{21} \approx \mathbf{1.000}$, $\gamma_{22} \approx 0.000$.
+    \item $x_3 = 8$: $e^{-18} \approx 0$, $e^{-0.5} = 0.6065 \implies \gamma_{31} \approx 0.000$, $\gamma_{32} \approx \mathbf{1.000}$.
+    \item $x_4 = 9$: $e^{-24.5} \approx 0$, $e^{-2} = 0.1353 \implies \gamma_{41} \approx 0.000$, $\gamma_{42} \approx \mathbf{1.000}$.
+\end{itemize}
+(Notice if we had initialized $\mu_1^{(0)} = 4.0, \mu_2^{(0)} = 6.0$ closer together, soft fractional weights e.g.\ $0.88$ vs.\ $0.12$ arise!)
+
+\textbf{M-Step:} $N_1 = 2.0$, $N_2 = 2.0$:
+\[
+\pi_1^{(1)} = \frac{2.0}{4} = 0.5, \qquad \mu_1^{(1)} = \frac{1(1) + 1(2)}{2} = \mathbf{1.5}, \qquad
+\pi_2^{(1)} = 0.5, \qquad \mu_2^{(1)} = \frac{1(8) + 1(9)}{2} = \mathbf{8.5}.
+\]
+The algorithm converges to the true cluster means $(1.5, 8.5)$ in a single step!
+\end{exbox}
+
+\section{K-Means as Degenerate Hard-EM}
+
+Consider an isotropic GMM with shared covariance $\mSigma_k = \epsilon \mI$ and equal priors $\pi_k = 1/K$. As $\epsilon \to 0^+$:
+\[
+\gamma_{ik} = \frac{\exp(-\|\vx_i - \vmu_k\|^2 / (2\epsilon))}{\sum_{j=1}^K \exp(-\|\vx_i - \vmu_j\|^2 / (2\epsilon))}
+\xrightarrow{\epsilon \to 0^+}
+\begin{cases} 1 \& \text{if } k = \argmin_j \|\vx_i - \vmu_j\|^2, \\ 0 \& \text{otherwise.} \end{cases}
+\]
+Thus, the E-step collapses to \textbf{hard nearest-centroid assignment}, and the M-step becomes the \textbf{centroid sample average} $\vmu_k = \frac{1}{|C_k|}\sum_{\vx_i \in C_k}\vx_i$. This rigorously justifies why VNIT 2018 \& 2022 Endsem Q1-iii states: \textit{``EM algorithm is a probabilistic (soft) generalization of K-Means clustering.''}
+
+\begin{pyqbox}{VNIT PYQ Corner (2022 Endsem Q1-iii \& 2018 Endsem Q1-ii)}
+\textbf{PYQ:} \textit{State True or False and justify: ``EM algorithm is a probabilistic version of K-means clustering algorithm.''}\\
+\textbf{Solution:} \textbf{True (with precision).} Specifically, K-Means is the zero-variance ($\epsilon \to 0$), hard-assignment limit of the EM algorithm applied to an isotropic Gaussian Mixture Model. More generally, EM extends beyond clustering to learn parameters in any probabilistic model with latent/missing variables (including BBNs and Baum--Welch for HMMs).
+\end{pyqbox}
+
+\section{Soft-Responsibility 2-Iteration EM Trace \& Local Optima}
+
+\begin{exbox}{Fractional Soft-Responsibility EM Trace on Overlapping 1D Data}
+Consider $X = \{2.0, 4.0, 6.0\}$ with $K=2$, fixed $\sigma_1^2 = \sigma_2^2 = 1.0$, $\pi_1 = \pi_2 = 0.5$, and overlapping initial means $\mu_1^{(0)} = 3.0, \mu_2^{(0)} = 5.0$.
+\begin{enumerate}
+    \item \textbf{E-Step:}
+    \begin{itemize}
+        \item $x_1 = 2.0$: $e^{-(2-3)^2/2} = 0.6065$, $e^{-(2-5)^2/2} = 0.0111 \implies \gamma_{11} = \frac{0.6065}{0.6176} = \mathbf{0.982}$, $\gamma_{12} = 0.018$.
+        \item $x_2 = 4.0$: symmetric distance $1$ to both $\implies \gamma_{21} = \mathbf{0.500}$, $\gamma_{22} = \mathbf{0.500}$.
+        \item $x_3 = 6.0$: symmetric to $x_1 \implies \gamma_{31} = 0.018$, $\gamma_{32} = \mathbf{0.982}$.
+    \end{itemize}
+    \item \textbf{M-Step:} Effective counts $N_1 = N_2 = 1.500$, $\pi_1^{(1)} = \pi_2^{(1)} = 0.5$:
+    \begin{align*}
+    \mu_1^{(1)} &= \frac{0.982(2) + 0.500(4) + 0.018(6)}{1.500} = \frac{4.072}{1.500} = \mathbf{2.715}, \\
+    \mu_2^{(1)} &= \frac{0.018(2) + 0.500(4) + 0.982(6)}{1.500} = \mathbf{5.285}.
+    \end{align*}
+\end{enumerate}
+Notice how the shared boundary point $x_2 = 4.0$ receives $50/50$ soft responsibility rather than hard binary assignment!
+\end{exbox}
+
+\section{Python Implementation: 2D Multivariate EM for GMMs}
+
+\begin{lstlisting}[caption={Chapter 13: Multivariate Gaussian Mixture Model via EM and Sklearn}]
+import numpy as np
+from sklearn.mixture import GaussianMixture
+
+rng = np.random.default_rng(7)
+X = np.vstack([rng.normal([0, 0], 0.8, (100, 2)),
+               rng.normal([4, 3], 1.1, (100, 2))])
+
+gmm = GaussianMixture(n_components=2, covariance_type="full", random_state=7).fit(X)
+print("Converged:", gmm.converged_, "Iters:", gmm.n_iter_)
+print("Means:\n", np.round(gmm.means_, 3))
+print("Weights:", np.round(gmm.weights_, 3), "BIC:", round(gmm.bic(X), 2))
+\end{lstlisting}
+
+\begin{notebox}{Chapter 13 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item \textbf{ELBO Identity:} $\ln P(X\mid\vtheta) = \mathrm{ELBO}(q, \vtheta) + \KL(q(Z) \,\|\, P(Z\mid X, \vtheta))$.
+    \item E-step sets $q(Z) = P(Z\mid X, \vtheta^{(t)})$ (zeroing KL divergence); M-step maximizes expected complete log-likelihood $\mathcal{Q}(\vtheta, \vtheta^{(t)})$, guaranteeing monotonic ascent.
+    \item \textbf{K-Means} is strictly the zero-variance ($\epsilon \to 0$) hard-assignment degenerate limit of EM on an isotropic GMM.
+    \item Always regularize GMM covariances ($\mSigma_k + \epsilon \mathbf{I}$) to prevent singularity blow-up when a component collapses onto one sample.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Initialization, Variational Bayes, and Local Optima}
+
+\begin{enumerate}
+    \item \textbf{Warm-Starting EM with $K$-Means++:} Because EM converges only to a local maximum of $\ln P(X\mid\vtheta)$, initializing GMM means randomly frequently traps components in poor merges. Production implementations run $K$-Means++ first to initialize $\{\vmu_k^{(0)}\}$ and empirical cluster covariances $\{\mSigma_k^{(0)}\}$, then refine via multiple random EM restarts.
+    \item \textbf{Generalized EM (GEM) \& Variational Inference:} When the M-step has no closed form (e.g., logistic latent models), \textbf{Generalized EM} replaces exact $\argmax_{\vtheta} \mathcal{Q}$ with one gradient ascent step increasing $\mathcal{Q}$. When the E-step posterior $P(Z\mid X, \vtheta)$ is intractable (e.g., deep VAEs), \textbf{Variational Inference} restricts $q(Z)$ to a tractable family (mean-field or amortized neural encoder) and maximizes the exact same ELBO!
+    \item \textbf{Component Collapse \& Bayesian GMMs:} Under pure MLE, empty or singleton clusters cause degenerate covariances; Dirichlet Process / Variational Bayesian GMMs place conjugate priors on $(\boldsymbol{\pi}, \vmu_k, \mSigma_k)$, automatically pruning redundant components to zero weight!
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{13.\arabic*}]
+    \item Prove Jensen's inequality for a two-point discrete distribution and use it to derive $\ln P(X\mid\vtheta) \ge \text{ELBO}(q, \vtheta)$.
+    \item Show by differentiation with respect to $\vmu_k$ and $\pi_k$ (using a Lagrange multiplier for $\sum_k \pi_k = 1$) that the GMM M-step maximizes $\mathcal{Q}(\vtheta, \vtheta^{(t)})$.
+    \item Perform one full EM iteration on $X = \{2, 4, 6\}$ with $K=2$, $\sigma_1=\sigma_2=1$, $\pi_1=\pi_2=0.5$, $\mu_1^{(0)} = 3.0, \mu_2^{(0)} = 5.0$.
+    \item Explain the \textbf{singularity pathology} in GMM maximum likelihood when a single Gaussian collapses onto one data point ($\vmu_k = \vx_i, \sigma_k \to 0$) and how covariance floor regularization fixes it.
+    \item Compare EM vs.\ Gradient Ascent for fitting latent-variable models.
+    \item Explain \textbf{label switching} symmetry in $K$-component mixture models and why log-likelihood is invariant under permutations of component indices.
+    \item Show how EM handles missing feature entries (MAR) inside multivariate Gaussian data vectors.
+\end{enumerate}

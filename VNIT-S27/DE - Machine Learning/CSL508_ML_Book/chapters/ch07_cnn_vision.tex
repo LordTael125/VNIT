@@ -1,0 +1,250 @@
+% ==============================================================================
+% Chapter 7: Deep Learning Vision - Convolutional Neural Networks (CNNs)
+% ==============================================================================
+\chapter{Deep Learning for Vision: Convolutional Neural Networks}
+\label{ch:cnn_vision}
+
+\begin{notebox}{Syllabus Alignment \& Learning Objectives (Module 3 | CO1, CO3, CO5)}
+\textbf{Topics Covered:} Limitations of dense MLPs on images; 2D convolution vs.\ cross-correlation; Stride, Padding, and output spatial dimensions; Multi-channel convolutions and parameter counts; Receptive field growth; Max/Average Pooling and Global Average Pooling; Classic CNN architectures (\texttt{LeNet-5}, \texttt{AlexNet}, \texttt{VGG}, \texttt{ResNet} residual skip connections); Depthwise separable convolutions.\\
+\textbf{Learning Outcomes:} Compute exact output feature-map sizes, parameter counts, and FLOPs for any CNN layer, explain translation equivariance and residual gradient flow, and design modern convolutional backbones.
+\end{notebox}
+
+\section{Why Convolutions Over Dense MLPs?}
+
+Flattening a modest $224 \times 224 \times 3$ RGB image into a vector of $150{,}528$ inputs and connecting it to $1{,}000$ hidden neurons requires over $150$ million parameters in the first layer alone, destroying 2D spatial locality and failing to share features across image locations. \textbf{Convolutional Neural Networks (CNNs)} (LeCun et al., 1989) impose three structural inductive biases:
+\begin{enumerate}
+    \item \textbf{Local Connectivity (Sparse Interactions):} Each neuron connects only to a small local $K_h \times K_w$ patch rather than the entire image.
+    \item \textbf{Parameter Sharing:} The same kernel weights scan every spatial position, dramatically reducing parameters and enforcing \textbf{translation equivariance}: shifting an input object shifts its activation map identically.
+    \item \textbf{Hierarchical Composition:} Early layers learn Gabor-like edges/blobs; middle layers compose textures/parts; deep layers recognize semantic objects.
+\end{enumerate}
+
+\section{Convolution Mathematics, Stride, and Padding}
+
+In deep learning libraries, the ``convolution'' layer technically computes 2D \textbf{cross-correlation} (omitting kernel flipping, which is equivalent up to learned kernel indexing):
+\[
+(I * K)[i, j] = \sum_{c=1}^{C_{\text{in}}} \sum_{m=0}^{K_h - 1} \sum_{n=0}^{K_w - 1} I[c,\, i \cdot S + m,\, j \cdot S + n] \cdot K[c, m, n] + b.
+\]
+
+\begin{thmbox}{Output Spatial Dimensions, Parameter Count, and Receptive Field}
+Given an input feature map of shape $H_{\text{in}} \times W_{\text{in}} \times C_{\text{in}}$, $C_{\text{out}}$ filters of spatial size $K \times K$, zero-padding $P$ on each border, and stride $S$:
+\[
+H_{\text{out}} = \left\lfloor \frac{H_{\text{in}} + 2P - K}{S} \right\rfloor + 1, \qquad
+W_{\text{out}} = \left\lfloor \frac{W_{\text{in}} + 2P - K}{S} \right\rfloor + 1.
+\]
+\textbf{Total Learnable Parameters (with bias):}
+\[
+N_{\text{params}} = C_{\text{out}} \times \bigl(K \times K \times C_{\text{in}} + 1\bigr).
+\]
+\textbf{Special Padding Modes:}
+\begin{itemize}
+    \item \textbf{Valid Padding ($P = 0$):} Output shrinks by $K - 1$ per layer (for $S=1$).
+    \item \textbf{Same Padding ($P = \frac{K-1}{2}$ for odd $K, S=1$):} Preserves exact spatial resolution $H_{\text{out}} = H_{\text{in}}$.
+\end{itemize}
+\textbf{Receptive Field Recurrence:} For layer $l$ with kernel $K_l$ and cumulative stride product $J_{l-1} = \prod_{i=1}^{l-1} S_i$:
+\[
+R_l = R_{l-1} + (K_l - 1) J_{l-1}, \qquad R_0 = 1, \; J_0 = 1.
+\]
+\end{thmbox}
+
+\begin{exbox}{Worked Numerical Trace: Multi-Layer CNN Dimension \& Parameter Calculation}
+Consider an input RGB image of size $32 \times 32 \times 3$:
+\begin{enumerate}
+    \item \textbf{Conv1:} $16$ filters of $5 \times 5$, $S=1$, $P=2$.
+    \[
+    H_{\text{out}} = \left\lfloor \frac{32 + 2(2) - 5}{1} \right\rfloor + 1 = 32 \implies \text{Output: } 32 \times 32 \times 16.
+    \]
+    Parameters: $16 \times (5 \times 5 \times 3 + 1) = 16 \times 76 = \mathbf{1{,}216}$.
+    \item \textbf{MaxPool1:} $2 \times 2$ window, $S=2$, $P=0$.
+    \[
+    H_{\text{out}} = \left\lfloor \frac{32 - 2}{2} \right\rfloor + 1 = 16 \implies \text{Output: } 16 \times 16 \times 16 \quad (\mathbf{0}\text{ learnable parameters}).
+    \]
+    \item \textbf{Conv2:} $32$ filters of $3 \times 3$, $S=1$, $P=1$.
+    \[
+    H_{\text{out}} = \left\lfloor \frac{16 + 2(1) - 3}{1} \right\rfloor + 1 = 16 \implies \text{Output: } 16 \times 16 \times 32.
+    \]
+    Parameters: $32 \times (3 \times 3 \times 16 + 1) = 32 \times 145 = \mathbf{4{,}640}$.
+    \item \textbf{Global Average Pooling (GAP):} Averages each $16 \times 16$ channel into a scalar $\implies$ $1 \times 1 \times 32$ vector ($\mathbf{0}$ parameters).
+    \item \textbf{Fully Connected Output (10 classes):} $10 \times (32 + 1) = \mathbf{330}$ parameters.
+\end{enumerate}
+Total network parameters: $1{,}216 + 4{,}640 + 330 = \mathbf{6{,}186}$ parameters!
+\end{exbox}
+
+\section{Pooling Layers and \texorpdfstring{$1 \times 1$}{1  1} Bottlenecks}
+
+\begin{itemize}
+    \item \textbf{Max Pooling:} Takes $\max$ over each $k \times k$ patch, conferring local \textit{translation invariance} and halving spatial dimensions ($2\times 2, S=2$ reduces activations by $4\times$). During backpropagation, gradients route exclusively to the winning maximum index.
+    \item \textbf{Average Pooling \& Global Average Pooling (GAP):} Replaces gigantic trailing FC layers (which accounted for $>85\%$ of AlexNet/VGG parameters) with spatial averaging per channel, acting as structural regularization.
+    \item \textbf{$1 \times 1$ Pointwise Convolutions:} Introduced in Network-in-Network / GoogLeNet / ResNet bottlenecks to project channel dimensionality $C_{\text{in}} \to C_{\text{mid}}$ cheaply before applying expensive $3 \times 3$ spatial kernels.
+\end{itemize}
+
+\section{Landmark CNN Architectures and Residual Connections}
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.65cm and 0.9cm]
+    % Standard CNN flow
+    \node[blk, minimum width=1.9cm] (in) {Input\\$H\times W\times 3$};
+    \node[blkblue, right=0.55cm of in, minimum width=2.2cm] (c1) {Conv + BN\\+ ReLU};
+    \node[blkgreen, right=0.55cm of c1, minimum width=1.8cm] (p1) {MaxPool\\($\div 2$)};
+    \node[blkamber, right=0.55cm of p1, minimum width=2.4cm] (res) {Residual Blocks\\$\mathbf{y}=\mathcal{F}(\vx)+\vx$};
+    \node[blkpurple, right=0.55cm of res, minimum width=1.8cm] (gap) {GAP + FC\\Softmax};
+    \draw[arr] (in) -- (c1);
+    \draw[arr] (c1) -- (p1);
+    \draw[arr] (p1) -- (res);
+    \draw[arr] (res) -- (gap);
+
+    % Residual block detail below
+    \node[blk, below=1.2cm of c1, minimum width=1.5cm] (rx) {$\vx$};
+    \node[blkblue, right=0.7cm of rx, minimum width=2.1cm] (rc1) {Conv $3\times 3$\\+ BN + ReLU};
+    \node[blkblue, right=0.7cm of rc1, minimum width=1.9cm] (rc2) {Conv $3\times 3$\\+ BN};
+    \node[circle, draw=mlPrimary, fill=mlAmber!20, thick, right=0.7cm of rc2, minimum size=0.6cm, font=\bfseries] (add) {$+$};
+    \node[blkgreen, right=0.7cm of add, minimum width=1.4cm] (out) {ReLU};
+    \draw[arr] (rx) -- (rc1);
+    \draw[arr] (rc1) -- (rc2);
+    \draw[arr] (rc2) -- (add);
+    \draw[arr] (add) -- (out);
+    \draw[arr, mlAccent] (rx.north) to[out=35, in=145] node[above, font=\scriptsize, mlAccent] {Identity Skip Connection $\vx$} (add.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Modern CNN Pipeline (top) and ResNet Residual Identity Block (bottom).}
+\label{fig:cnn_resnet}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{2.2cm} p{1.3cm} p{2.3cm} X}
+\toprule
+Architecture & Year & Depth / Params & Key Innovation \\
+\midrule
+LeNet-5 & 1998 & 5 / 60K & Pioneered Conv--Subsample--FC pipeline for MNIST digit recognition. \\
+AlexNet & 2012 & 8 / 60M & ReLU activations, Dropout, GPU training, overlapping pooling; ImageNet breakthrough. \\
+VGG-16 & 2014 & 16 / 138M & Replaced large $11\times 11, 5\times 5$ kernels with stacked $3\times 3$ blocks (same receptive field, fewer params, more nonlinearity). \\
+GoogLeNet & 2014 & 22 / 6.8M & Inception multi-scale parallel branches ($1\times 1, 3\times 3, 5\times 5$) + $1\times 1$ bottlenecks. \\
+ResNet-50 & 2015 & 50 / 25.6M & Residual skip connections $\mathbf{y} = \mathcal{F}(\vx) + \vx$ solving deep degradation and vanishing gradients. \\
+MobileNet & 2017 & 28 / 4.2M & Depthwise separable convolutions factorizing spatial + channel mixing ($\approx 8\text{--}9\times$ fewer FLOPs). \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution of Landmark CNN Architectures.}
+\label{tab:cnn_architectures}
+\end{table}
+
+\subsection{Why ResNet Skip Connections Solve Gradient Degradation}
+Empirical studies revealed that plain 56-layer CNNs perform \textit{worse} even on the training set than 20-layer CNNs due to optimization degradation. By reformulating layers to learn a residual perturbation $\mathcal{F}(\vx) = \mathcal{H}(\vx) - \vx$, the output $\mathbf{y} = \mathcal{F}(\vx) + \vx$ yields gradient:
+\[
+\frac{\partial \calL}{\partial \vx} = \frac{\partial \calL}{\partial \mathbf{y}} \left(\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \vx}\right).
+\]
+The additive identity matrix $\mathbf{I}$ provides an unimpeded gradient highway directly from the loss back to early layers, permitting stable training of $100+$ to $1{,}000+$ layers.
+
+\subsection{Depthwise Separable Convolutions}
+A standard $K \times K$ convolution mapping $C_{\text{in}} \to C_{\text{out}}$ over $H \times W$ performs $H \cdot W \cdot K^2 \cdot C_{\text{in}} \cdot C_{\text{out}}$ multiply-adds. Depthwise separable convolution splits this into (1) a spatial $K \times K$ filter per channel independently ($H \cdot W \cdot K^2 \cdot C_{\text{in}}$) and (2) a $1 \times 1$ pointwise linear mix ($H \cdot W \cdot C_{\text{in}} \cdot C_{\text{out}}$), reducing computation by factor $\frac{1}{C_{\text{out}}} + \frac{1}{K^2} \approx \frac{1}{9}$ for $3\times 3$ kernels.
+
+\begin{notebox}{Exam \& Design Insight: Equivalent Receptive Field of Stacked $3 \times 3$ Filters}
+Two sequential $3 \times 3$ convolutional layers ($S=1$) have the exact same $5 \times 5$ receptive field as a single $5 \times 5$ filter, while using only $2 \times (3^2 C^2) = 18 C^2$ parameters instead of $25 C^2$ (a $28\%$ saving) and inserting two ReLU nonlinearities instead of one. Similarly, three $3\times 3$ layers match a $7 \times 7$ receptive field with $27C^2$ vs.\ $49C^2$ parameters.
+\end{notebox}
+
+\section{Worked 2D Convolution \& Receptive Field Calculation}
+
+\begin{exbox}{Hand Calculation: 2D Cross-Correlation \& $2\times 2$ Max Pooling}
+Given a $4 \times 4$ single-channel input image $I$ and $3 \times 3$ vertical edge filter $K$ (bias $b = 0$, stride $S=1$, valid padding $P=0$):
+\[
+I = \begin{bmatrix}
+10 & 10 & 0 & 0 \\
+10 & 10 & 0 & 0 \\
+10 & 10 & 0 & 0 \\
+10 & 10 & 0 & 0
+\end{bmatrix}, \qquad
+K = \begin{bmatrix}
+1 & 0 & -1 \\
+2 & 0 & -2 \\
+1 & 0 & -1
+\end{bmatrix} \quad (\text{Sobel Vertical Edge}).
+\]
+Output spatial size: $\lfloor (4 + 0 - 3)/1 \rfloor + 1 = 2 \times 2$. Computing each entry:
+\begin{itemize}
+    \item $(0,0)$: $(10+20+10) - (0+0+0) = \mathbf{40}$. \quad $(0,1)$: $(10+20+10) - (0+0+0) = \mathbf{40}$.
+    \item $(1,0)$: $(10+20+10) - (0+0+0) = \mathbf{40}$. \quad $(1,1)$: $(10+20+10) - (0+0+0) = \mathbf{40}$.
+\end{itemize}
+Applying $2 \times 2$ Max Pooling ($S=2$) yields scalar $\mathbf{40}$, strongly firing on the vertical bright-to-dark boundary!
+\end{exbox}
+
+\subsection{Receptive Field Growth in Deep Backbones}
+\begin{table}[htbp]
+\centering
+\small
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{>{\bfseries\color{mlPrimary}}p{3.0cm} c c c X}
+\toprule
+Layer & Kernel $K_l$ & Stride $S_l$ & Cum.\ Stride $J_l$ & Receptive Field $R_l$ \\
+\midrule
+Input & -- & -- & $1$ & $1 \times 1$ \\
+Conv1 ($3\times 3, S=1$) & $3$ & $1$ & $1$ & $1 + 2(1) = 3 \times 3$ \\
+Conv2 ($3\times 3, S=1$) & $3$ & $1$ & $1$ & $3 + 2(1) = 5 \times 5$ \\
+Pool1 ($2\times 2, S=2$) & $2$ & $2$ & $2$ & $5 + 1(1) = 6 \times 6$ \\
+Conv3 ($3\times 3, S=1$) & $3$ & $1$ & $2$ & $6 + 2(2) = 10 \times 10$ \\
+Conv4 ($3\times 3, S=2$) & $3$ & $2$ & $4$ & $10 + 2(2) = 14 \times 14$ \\
+\bottomrule
+\end{tabularx}
+\caption{Exact Receptive Field Growth Tracking Across Strided Convolutions and Pooling.}
+\label{tab:rf_growth}
+\end{table}
+
+\section{Python Implementation: ResNet Block \& Parameter Counter}
+
+\begin{lstlisting}[caption={Chapter 7: PyTorch Residual Block and Depthwise Separable Conv}]
+import torch
+import torch.nn as nn
+
+class ResidualBlock(nn.Module):
+    def __init__(self, ch):
+        super().__init__()
+        self.block = nn.Sequential(
+            nn.Conv2d(ch, ch, 3, padding=1, bias=False), nn.BatchNorm2d(ch), nn.ReLU(),
+            nn.Conv2d(ch, ch, 3, padding=1, bias=False), nn.BatchNorm2d(ch)
+        )
+    def forward(self, x):
+        return torch.relu(self.block(x) + x)
+
+class DepthwiseSepConv(nn.Module):
+    def __init__(self, c_in, c_out):
+        super().__init__()
+        self.dw = nn.Conv2d(c_in, c_in, 3, padding=1, groups=c_in, bias=False)
+        self.pw = nn.Conv2d(c_in, c_out, 1, bias=False)
+    def forward(self, x):
+        return self.pw(self.dw(x))
+
+std_p = sum(p.numel() for p in nn.Conv2d(128, 256, 3, padding=1, bias=False).parameters())
+dw_p  = sum(p.numel() for p in DepthwiseSepConv(128, 256).parameters())
+print(f"Standard 3x3 params: {std_p}, Depthwise-Sep params: {dw_p} ({dw_p/std_p:.3f}x)")
+\end{lstlisting}
+
+\begin{notebox}{Chapter 7 Key Takeaways \& Exam Checklist}
+\begin{itemize}
+    \item Always remember $H_{\text{out}} = \lfloor \frac{H_{\text{in}} + 2P - K}{S} \rfloor + 1$ and $N_{\text{params}} = C_{\text{out}}(K^2 C_{\text{in}} + 1)$.
+    \item Pooling layers have \textbf{zero} learnable parameters; $1\times 1$ convolutions compress channels cheaply.
+    \item \textbf{ResNet skip connections} $\mathbf{y} = \mathcal{F}(\vx) + \vx$ create an additive identity gradient highway $\mathbf{I} + \frac{\partial \mathcal{F}}{\partial \vx}$ solving deep degradation.
+    \item Two stacked $3\times 3$ convolutions match one $5\times 5$ receptive field with $28\%$ fewer parameters and double the nonlinearity.
+\end{itemize}
+\end{notebox}
+
+\section{Conceptual Deep-Dive: Equivariance, Memory Bottlenecks, and Transfer Learning}
+
+\begin{enumerate}
+    \item \textbf{Equivariance vs.\ Invariance:} Convolutional layers are \textbf{translation equivariant} ($f(T(\vx)) = T(f(\vx))$: shifting the input shifts the feature map identically), whereas pooling and Global Average Pooling confer approximate \textbf{translation invariance} ($f(T(\vx)) \approx f(\vx)$). Standard CNNs are \textit{not} inherently rotation- or scale-invariant without data augmentation or specialized steerable kernels.
+    \item \textbf{Activation Memory vs.\ Parameter Memory:} Although early Conv layers have very few weights (e.g., $64 \times 3\times 3\times 3 \approx 1{,}728$ params), their output tensors ($64 \times 224 \times 224$) dominate GPU VRAM during backpropagation! Conversely, trailing Dense layers hold $>85\%$ of weights in VGG-16 while consuming minimal activation memory.
+    \item \textbf{Transfer Learning Strategies:} When labeled domain images are scarce (e.g., 500 medical X-rays), initialize with ImageNet-pretrained weights: (a) \textbf{Linear Probing} (freeze backbone, train new head), then (b) \textbf{Full Fine-Tuning} with a $10\times$ smaller learning rate on backbone layers so low-level Gabor edge detectors are preserved without catastrophic forgetting.
+    \item \textbf{Conv+BatchNorm Bias Redundancy:} Always set \texttt{bias=False} on convolutional layers immediately followed by BatchNorm, because BatchNorm subtracts the channel mean $\mu_B$, canceling any additive bias $b$ identically!
+\end{enumerate}
+
+\section*{Exercises}
+\begin{enumerate}[label=\textbf{7.\arabic*}]
+    \item Compute the output tensor shape and parameter count of a Conv2D layer with input $64 \times 64 \times 32$, $64$ kernels of size $3\times 3$, stride $S=2$, padding $P=1$.
+    \item Show that two $3 \times 3$ ($S=1$) convolutional layers give a $5 \times 5$ receptive field using the recurrence $R_l = R_{l-1} + (K_l - 1)J_{l-1}$.
+    \item Compute the FLOP reduction ratio of a Depthwise Separable $3 \times 3$ convolution vs.\ standard $3 \times 3$ convolution when $C_{\text{in}} = 128$ and $C_{\text{out}} = 256$.
+    \item Explain how Residual connections $\mathbf{y} = \mathcal{F}(\vx) + \vx$ handle dimensional mismatches when spatial resolution halves via stride-2 downsampling.
+    \item Contrast Max Pooling and Strided Convolution as spatial downsampling mechanisms.
+    \item Explain what \textbf{dilated (atrous) convolutions} do to the receptive field without increasing parameter count or losing spatial resolution.
+    \item Compare Global Average Pooling vs.\ Flattening + Dense layers with respect to parameter overhead and overfitting risk.
+\end{enumerate}

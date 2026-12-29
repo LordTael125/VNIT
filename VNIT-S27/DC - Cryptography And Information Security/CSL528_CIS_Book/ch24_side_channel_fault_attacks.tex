@@ -1,0 +1,120 @@
+% ==============================================================================
+% CHAPTER 24: SIDE-CHANNEL & FAULT INJECTION ATTACKS
+% ==============================================================================
+\chapter{Side-Channel Analysis \& Fault Injection Attacks}
+\label{ch:side_channel}
+
+\begin{corebox}{Breaking Mathematically Unbreakable Ciphers via Physical Leakage}
+An AES-256 or ECDSA implementation may be 100\% mathematically sound, yet leak its entire secret key in seconds if its execution time, power consumption, electromagnetic radiation, or cache hits depend on secret bits. \textbf{Side-Channel Attacks (SCAs)} passively observe physical hardware leakage, while \textbf{Fault Injection Attacks} actively induce glitches to force erroneous cryptographic outputs.
+\end{corebox}
+
+% ==============================================================================
+\section{Timing \& Cache Side Channels (Kocher, Bernstein, Flush+Reload)}
+\label{sec:timing_cache}
+% ==============================================================================
+
+\begin{enumerate}
+    \item \textbf{Kocher's Timing Attack (1996):} Variable-time branching (e.g., standard Square-and-Multiply executing $R \leftarrow R \cdot M \bmod n$ only when key bit $d_i = 1$) leaks key bits statistically across thousands of TLS/RSA decryptions. Similarly, early-exit string/MAC comparison (\texttt{memcmp}) leaks HMAC tags byte-by-byte!
+    \item \textbf{Cache-Timing Attacks (Bernstein 2005, Flush+Reload, Prime+Probe):} When AES uses 1-KB T-table lookups indexed by secret-dependent bytes ($p_i \oplus k_i$), different indices touch different 64-byte CPU cache lines. A co-located VM or browser thread measures cache access latency ($\sim 4\text{ ns}$ L1 hit vs. $\sim 80\text{ ns}$ RAM miss) to recover AES keys across process boundaries!
+\end{enumerate}
+
+\begin{algobox}{Constant-Time Programming Rules (Eliminating Secret Branches \& Indexing)}
+Every production cryptographic library (BearSSL, libsodium, BoringSSL) enforces three strict invariants:
+\begin{itemize}
+    \item \textbf{No secret-dependent branches:} Replace \texttt{if (bit) a = b;} with bitmasks: \texttt{mask = -(uint32\_t)bit; a = (a \& ~mask) | (b \& mask);}.
+    \item \textbf{No secret-dependent memory lookups:} Replace S-box/T-table array indexing \texttt{S[x]} with \textbf{bitsliced} boolean logic or AES-NI hardware instructions; use Montgomery Ladders for ECC/RSA.
+    \item \textbf{Constant-time comparison:} Accumulate \texttt{diff |= a[i] \^{} b[i];} over the entire buffer before returning \texttt{diff == 0}.
+\end{itemize}
+\end{algobox}
+
+% ==============================================================================
+\section{Power Analysis: SPA \& Differential Power Analysis (DPA / CPA)}
+\label{sec:spa_dpa}
+% ==============================================================================
+
+CMOS transistors consume dynamic power ($P \propto C V^2 f$) predominantly when logic gates switch $0 \to 1$ or $1 \to 0$. Measuring voltage drop across a $1\ \Omega$ shunt resistor on a smartcard or microcontroller $V_{CC}$ pin reveals internal computation!
+
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[node distance=0.5cm and 0.75cm]
+    \node[blkblue, minimum width=2.7cm] (dut) {\textbf{Target Device}\\Runs $S[p_0 \oplus k_0]$\\for $N$ random $p_0^{(i)}$};
+    \node[blkamber, right=0.8cm of dut, minimum width=2.7cm] (osc) {\textbf{Oscilloscope}\\Records power traces\\$\mathbf{T}_i(t)$ at $t = t_{\text{SBox}}$};
+    \node[blkpurple, right=0.8cm of osc, minimum width=3.1cm] (model) {\textbf{Hypothetical Leakage}\\For each $k_g \in \{0..255\}$:\\$H_{i,g} = \mathrm{HW}\big(S[p_0^{(i)} \oplus k_g]\big)$};
+    \node[blkred, right=0.8cm of model, minimum width=2.9cm] (corr) {\textbf{Pearson Correlation}\\$\rho(H_{\cdot,g}, \mathbf{T}_{\cdot}(t))$\\Sharp spike at true $k_0$!};
+
+    \draw[arr] (dut)--(osc); \draw[arr] (osc)--(model); \draw[arr] (model)--(corr);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Correlation Power Analysis (CPA) Divide-and-Conquer Attack Extracting AES Key Bytes From CMOS Hamming-Weight Leakage.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Simple Power Analysis (SPA):} Directly reads a \textit{single} oscilloscope trace visually to distinguish Square vs. Multiply operations in RSA/ECC (defeated by Montgomery Ladder or Double-and-Add-Always).
+    \item \textbf{Differential / Correlation Power Analysis (DPA/CPA, Kocher et al., 1999):} Even when power noise hides individual bits, an attacker guesses 1 key byte $k_g \in \{0..255\}$ at a time, predicts the \textbf{Hamming Weight} $\mathrm{HW}(S[p_0 \oplus k_g])$ (number of \texttt{1} bits on the bus), and computes Pearson correlation $\rho$ against $N \approx 500$--$2000$ aligned power traces. Only the true byte $k_0$ yields a sharp statistical correlation peak ($\rho \approx 0.3$--$0.7$), breaking 128-bit AES in $16 \times 256 = 4096$ hypotheses instead of $2^{128}$!
+\end{itemize}
+
+\begin{examplebox}{CPA Hamming-Weight Correlation Intuition}
+Suppose 4 plaintexts $p_0 \in \{\texttt{0x00, 0x01, 0x02, 0x03}\}$ produce measured power spikes $(3.1, 6.2, 2.0, 5.1)\text{ mV}$ at the S-box output clock cycle. Testing candidate $k_g = \texttt{0x2B}$ yields $S[p_0 \oplus \texttt{0x2B}]$ with Hamming weights $(3, 6, 2, 5)$—matching the power profile almost linearly ($\rho \approx 0.99$)! Incorrect $k_g$ produce uncorrelated pseudo-random Hamming weights ($\rho \approx 0$), immediately isolating $k_0 = \texttt{0x2B}$!
+\end{examplebox}
+
+% ==============================================================================
+\section{Hardware Defenses: Masking, Shuffling \& Fault Countermeasures}
+\label{sec:sca_defenses}
+% ==============================================================================
+
+\begin{itemize}
+    \item \textbf{Boolean Masking ($d$-th Order):} Split every sensitive variable $x$ into $d + 1$ random shares $x = x_0 \oplus x_1 \oplus \dots \oplus x_d$ using fresh randomness per execution! Linear layers (XOR, \texttt{ShiftRows}, \texttt{MixColumns}) apply share-by-share independently; non-linear \texttt{SubBytes} uses masked S-box tables or ISW threshold multiplication. Any single probe ($d=1$ masking) observes purely uniform random shares!
+    \item \textbf{Hiding (Dual-Rail Precharge \& Shuffling):} Randomize the execution order of the 16 AES S-box evaluations per round and insert dummy operations/constant-power WDDL gates so total power draw stays flat.
+    \item \textbf{Fault Injection Attacks (Voltage Glitch, Clock Glitch, Laser):} Inducing a transient brownout during RSA-CRT (Bellcore attack, Chapter 7) or skipping a conditional branch (\texttt{if (!verified) abort;}) via laser pulses breaks security in a single glitch. \textbf{Defenses:} Redundant re-computation + verify-after-sign, voltage/clock glitch detectors, light-shield mesh layers, and infective error propagation.
+\end{itemize}
+
+\begin{securitybox}{Microarchitectural Speculative Execution Leaks (Spectre / Meltdown)}
+Even purely constant-time software can leak keys on out-of-order CPUs! Speculative execution (\textbf{Spectre}) tricks the branch predictor into speculatively accessing secret memory and encoding it into L1 cache timing before rolling back the architectural state. Defense requires speculative barriers (\texttt{LFENCE}), retpolines, and hardware memory isolation.
+\end{securitybox}
+
+\subsection{Flush+Reload Cache Attack \& ISW Masked Non-Linear Gate}
+Shared-memory microarchitectural attacks (like \textbf{Flush+Reload}, Yarom--Falkner 2014) spy on co-located processes sharing a read-only library page (e.g., OpenSSL's \texttt{libcrypto.so}):
+
+\begin{algobox}{Flush+Reload Cache-Timing Spy Loop}
+\begin{algorithmic}[1]
+\State Flush target cache line (e.g., RSA multiply branch or AES $T_0[0]$) from L3 LLC via \texttt{clflush addr}.
+\State Wait briefly while victim process executes one cryptographic operation.
+\State Reload \texttt{addr} using \texttt{rdtsc} cycle counters before and after memory read.
+\State If $\Delta_{\text{cycles}} < \tau_{\text{hit}}$ ($\sim 80$ cycles vs. $\sim 250$ RAM miss), victim accessed \texttt{addr} $\implies$ secret key bit/index leaked!
+\end{algorithmic}
+\end{algobox}
+
+\begin{mathbox}{ISW First-Order Masked AND Gate (Ishai--Sahai--Wagner, 2003)}
+Linear gates ($\oplus$) operate independently on masked shares ($c_0 = a_0 \oplus b_0,\ c_1 = a_1 \oplus b_1$). Computing a non-linear AND gate $c = a \cdot b$ over shares $(a_0, a_1)$ and $(b_0, b_1)$ without ever assembling $a$ or $b$ requires one fresh random bit $r \xleftarrow{\$} \{0, 1\}$:
+\[
+    c_0 = (a_0 \cdot b_0) \oplus r, \qquad c_1 = (a_1 \cdot b_1) \oplus \big((r \oplus (a_0 \cdot b_1)) \oplus (a_1 \cdot b_0)\big).
+\]
+Notice the parentheses: computing $r \oplus (a_0 b_1)$ \emph{before} XORing $(a_1 b_0)$ prevents intermediate glitches from combining $(a_0 b_1) \oplus (a_1 b_0)$ unmasked, while $c_0 \oplus c_1 = a_0 b_0 \oplus a_0 b_1 \oplus a_1 b_0 \oplus a_1 b_1 = (a_0 \oplus a_1)(b_0 \oplus b_1) = a \cdot b$!
+\end{mathbox}
+
+\begin{examplebox}{Kocher's RSA Timing Attack Differential Step}
+Suppose an unblinded RSA server computes $M^d \bmod n$ via non-constant-time Square-and-Multiply. To recover key bit $d_1$ (knowing MSB $d_0 = 1$):
+\begin{enumerate}
+    \item Send $10{,}000$ random ciphertexts $C_j$ and record exact decryption latencies $T(C_j)$.
+    \item Simulate step $i=1$ assuming $d_1 = 1$: check which $C_j$ trigger an extra Montgomery reduction during the modular multiply $(C_j^2 \cdot C_j) \bmod n$ (known to take $\sim 15\%$ longer).
+    \item Split $\{C_j\}$ into ``slow-predicted'' ($S_1$) vs. ``fast-predicted'' ($S_0$). If $\bar{T}(S_1) - \bar{T}(S_0)$ is statistically positive, $d_1 = 1$; if near zero, $d_1 = 0$! RSA Blinding ($C' = r^e C \bmod n$) completely destroys this correlation!
+\end{enumerate}
+\end{examplebox}
+
+\section*{Chapter 24 Practice Exercises}
+\begin{enumerate}
+    \item Rewrite the branch \texttt{if (k == 1) res = a; else res = b;} in constant-time C bitwise operations without any conditional jump.
+    \item Why does standard \texttt{memcmp} fail for verifying an HMAC-SHA256 tag in a network API?
+    \item Explain why CPA breaks AES-128 in $16 \times 256$ guesses rather than $2^{128}$ (Divide-and-Conquer property).
+    \item How does first-order Boolean masking ($x = x_0 \oplus x_1$) defeat standard first-order DPA/CPA, and what is a Second-Order DPA attack?
+    \item Describe two hardware countermeasures against laser or voltage-glitch fault injection attacks on smartcards.
+\end{enumerate}
+
+\begin{summarybox}{Chapter 24 Key Takeaways}
+\begin{itemize}
+    \item Constant-time code forbids secret-dependent branches, array indexing, and variable-time instructions.
+    \item SPA reads single power traces visually; DPA/CPA correlates Hamming-weight bus transitions across hundreds of traces.
+    \item Boolean masking splits secrets into random shares; fault countermeasures re-verify outputs and detect clock/voltage glitches.
+\end{itemize}
+\end{summarybox}

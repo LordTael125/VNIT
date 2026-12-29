@@ -85,7 +85,7 @@ Under crash faults (no network partitions), a commit protocol is non-blocking if
     \item If \textit{any} surviving cohort is in \textbf{\texttt{PRE-COMMIT}} (or \texttt{COMMIT}), \textbf{every} peer is guaranteed to have already voted \texttt{YES} (a crashed peer could be at \texttt{UNCERTAIN}, \texttt{PRE-COMMIT}, or \texttt{COMMIT}, never \texttt{ABORT}!). Thus backup finishes by committing everyone!
     \item If \textbf{all} surviving cohorts are in \textbf{\texttt{UNCERTAIN}} (or \texttt{INIT}/\texttt{ABORT}), zero peers have reached \texttt{PRE-COMMIT} or \texttt{COMMIT} (because Coordinator could not advance to \texttt{COMMIT} without \texttt{ACK}s from \texttt{PRE-COMMIT}!). Backup safely broadcasts \textbf{\texttt{GLOBAL\_ABORT}} immediately!
 \end{enumerate}
-*Caveat:* In asynchronous partitioned networks (split-brain where partition A has \texttt{PRE-COMMIT} and partition B only sees \texttt{UNCERTAIN}), 3PC can \textbf{violate safety} by committing on one side and aborting on the other---explaining why modern distributed DBs use Paxos/Raft consensus instead!
+\textit{Caveat:} In asynchronous partitioned networks (split-brain where partition A has \texttt{PRE-COMMIT} and partition B only sees \texttt{UNCERTAIN}), 3PC can \textbf{violate safety} by committing on one side and aborting on the other---explaining why modern distributed DBs use Paxos/Raft consensus instead!
 
 % ==============================================================================
 \section{Birman--Joseph Atomic Broadcast Protocol (ABCAST)}
@@ -234,6 +234,49 @@ $(3, 4)$ & Tolerates 3 read failures; 2 write failures & Balanced OLTP transacti
 \end{adjustbox}
 \caption{Birman--Joseph ABCAST Two-Phase Priority Agreement (\texttt{PROPOSE} $\to$ \texttt{FINAL}) Ordering Identical Queue Heads.}
 \end{figure}
+
+% ==============================================================================
+\section{3PC Partition Split-Brain Proof \& Detailed ABCAST Queue Trace}
+\label{sec:3pc_splitbrain_abcast}
+% ==============================================================================
+
+Although Skeen's Three-Phase Commit (3PC) eliminates blocking under pure \textbf{fail-stop crash} faults (where surviving participants form a connected majority and accurately detect crashes), 3PC loses \textbf{Safety} under arbitrary \textbf{network partitions}.
+
+\begin{faultbox}{Formal Split-Brain Counterexample Breaking 3PC Safety}
+Suppose Coordinator $C$ sends \texttt{CanCommit?} to cohorts $\{P_1, P_2, P_3, P_4\}$, all vote \texttt{YES}, and $C$ enters Phase 2 sending \texttt{PreCommit}:
+\begin{enumerate}
+    \item A network partition splits the cluster into $\mathcal{A} = \{C, P_1\}$ (which receives \texttt{PreCommit}) and $\mathcal{B} = \{P_2, P_3, P_4\}$ (whose \texttt{PreCommit} packets were dropped before delivery).
+    \item Partition $\mathcal{A}$'s backup/coordinator sees $P_1 \in \texttt{PRE-COMMIT}$ and, following the 3PC recovery rule (``if $\ge 1$ node is in \texttt{PRE-COMMIT}, transition to \texttt{COMMIT}''), \textbf{commits} the transaction!
+    \item Simultaneously, Partition $\mathcal{B}$ times out waiting on $C$, elects $P_2$ as backup coordinator, queries $\{P_2, P_3, P_4\}$ --- all of whom are strictly in \texttt{UNCERTAIN} --- and following the symmetric 3PC rule (``if all survivors are \texttt{UNCERTAIN}, abort''), \textbf{aborts} the exact same transaction!
+\end{enumerate}
+\textbf{Fundamental Lesson:} No non-blocking atomic commit protocol can guarantee safety across arbitrary partitions without \textbf{quorum majority intersection} (Paxos/Raft Commit)!
+\end{faultbox}
+
+\begin{examplebox}{Worked Birman--Joseph ABCAST Priority-Queue Delivery Trace}
+Suppose $N = 3$ nodes $\{P_1, P_2, P_3\}$ run concurrent ABCASTs: $P_1$ initiates $m_A$, while $P_3$ concurrently initiates $m_B$. Each node maintains local logical clock $L_i$ and holdback priority queue ordered by \texttt{(ts, origin\_id)}:
+\begin{center}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{c p{3.1cm} p{4.8cm} X}
+\toprule
+Step & Event & Local Queues ($P_1, P_2, P_3$) & Delivery Action \\
+\midrule
+1 & $P_1$ sends $m_A$; $P_3$ sends $m_B$ & $P_1$: $m_A$ (prop 1); $P_3$: $m_B$ (prop 1) & Both marked \texttt{UNDELIVER\-ABLE} \\
+2 & Cross-proposals arrive & $P_1$ prop $2$ ($m_B$); $P_3$ prop $2$ ($m_A$); $P_2$ prop $(1, m_A), (2, m_B)$ & Senders collect all 3 proposals \\
+3 & \texttt{FINAL} computed: $\max$ & $m_A: \max(1,1,2) = (2, P_1)$; $m_B: \max(1,2,2) = (2, P_3)$ & Both mark \texttt{DELIVER\-ABLE}; $(2,P_1) < (2,P_3)$ \\
+4 & Queue Head Inspection & Every node's head is \texttt{DELIVER\-ABLE}: $(m_A, (2,1))$ then $(m_B, (2,3))$ & \textbf{All 3 nodes deliver $m_A$ then $m_B$ identically!} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{examplebox}
+
+\begin{examplebox}{Gifford Weighted Voting Quorum Intersection Math ($V = 10$ Votes)}
+Assign replica weights $v_1=4, v_2=3, v_3=2, v_4=1$ ($\sum v_i = 10$). To guarantee Read--Write intersection ($R + W > V$) and Write--Write intersection ($W + W > V$), valid settings include $(R=4, W=7)$ or $(R=5, W=6)$. Notice with $(R=5, W=6)$:
+\begin{itemize}
+    \item $W + W = 12 > 10$: two concurrent writers cannot both gather $6$ votes without overlapping at $\ge 1$ replica (monotonically advancing version numbers)!
+    \item $R + W = 11 > 10$: every read quorum ($5$ votes, e.g.\ $\{v_1, v_4\}$) intersects every write quorum ($6$ votes) at $\ge 1$ up-to-date replica carrying the highest version tag!
+\end{itemize}
+\end{examplebox}
 
 % ==============================================================================
 \section*{End-of-Chapter Practice Exercises}

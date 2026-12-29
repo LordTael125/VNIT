@@ -1,0 +1,204 @@
+% ==============================================================================
+% preamble.tex - Shared packages, palette, typography, TikZ & tcolorbox styles
+% CSL543: Advanced Topics in Networks Comprehensive Textbook
+% ==============================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=0.8in, top=0.9in, bottom=0.85in]{geometry}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{booktabs, tabularx, longtable, array, multirow}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage{adjustbox}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit, backgrounds, chains, shapes.multipart}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[
+    colorlinks=true,
+    linkcolor=netPrimary,
+    urlcolor=netSecondary,
+    citecolor=netPrimary,
+    bookmarksdepth=3,
+    bookmarksnumbered=true
+]{hyperref}
+
+% --- Official VNIT ATN Color Palette ---
+\definecolor{netPrimary}{RGB}{18, 52, 88}
+\definecolor{netSecondary}{RGB}{24, 118, 165}
+\definecolor{netAccent}{RGB}{176, 44, 50}
+\definecolor{netGreen}{RGB}{26, 124, 72}
+\definecolor{netAmber}{RGB}{188, 112, 16}
+\definecolor{netPurple}{RGB}{98, 50, 132}
+\definecolor{netLightGray}{RGB}{245, 247, 251}
+\definecolor{netDarkText}{RGB}{32, 38, 46}
+\definecolor{netCodeBg}{RGB}{248, 249, 252}
+\definecolor{netCodeBorder}{RGB}{205, 214, 226}
+
+\color{netDarkText}
+\setlength{\parskip}{0.42em}
+\setlength{\parindent}{0em}
+\setlist{itemsep=2pt, topsep=3pt, leftmargin=1.5em}
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+
+% --- Header & Footer Configuration ---
+\setlength{\headheight}{24pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE]{\footnotesize\sffamily\color{netPrimary}\textbf{CSL543: ATN}}
+\fancyhead[RE]{\footnotesize\sffamily\color{netDarkText}\nouppercase{\leftmark}}
+\fancyhead[LO]{\footnotesize\sffamily\color{netDarkText}\nouppercase{\rightmark}}
+\fancyhead[RO]{\footnotesize\sffamily\color{netPrimary}\textbf{VNIT Nagpur --- CSE}}
+\fancyfoot[C]{\footnotesize\sffamily\color{netDarkText}\thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.3pt}
+
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\footnotesize\sffamily\color{netDarkText}\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\footrulewidth}{0.3pt}%
+}
+
+% --- Chapter & Section Typography ---
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\bfseries\color{netPrimary}}
+  {\filleft\fontsize{14}{16}\selectfont\color{netSecondary}\MakeUppercase{\chaptertitlename}\ \fontsize{28}{32}\selectfont\color{netPrimary}\thechapter}
+  {1ex}
+  {\titlerule[1.2pt]\vspace{1ex}\fontsize{20}{24}\selectfont\raggedright}
+  [\vspace{0.8ex}\titlerule]
+\titlespacing*{\chapter}{0pt}{-10pt}{16pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\sffamily\color{netPrimary}}
+  {\thesection}{0.7em}{}[\titlerule]
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\sffamily\color{netSecondary}}
+  {\thesubsection}{0.6em}{}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\sffamily\color{netPurple}}
+  {\thesubsubsection}{0.5em}{}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+
+% --- Theorem Environments ---
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+
+% --- Custom tcolorbox Environments ---
+\newtcolorbox{objbox}[1]{
+    enhanced, breakable,
+    colback=netSecondary!6!white, colframe=netPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={CHAPTER LEARNING OBJECTIVES \& CO ALIGNMENT: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=10pt
+}
+
+\newtcolorbox{netbox}[1]{
+    enhanced, breakable,
+    colback=netLightGray, colframe=netPrimary,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={NETWORK ARCHITECTURE INSIGHT: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{tracebox}[1]{
+    enhanced, breakable,
+    colback=netGreen!5!white, colframe=netGreen!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={WORKED PROTOCOL TRACE / EXAMPLE: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{exambox}[1]{
+    enhanced, breakable,
+    colback=netAmber!6!white, colframe=netAmber!90!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={VNIT EXAM \& LAB FOCUS: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+\newtcolorbox{pitfallbox}[1]{
+    enhanced, breakable,
+    colback=netAccent!5!white, colframe=netAccent!85!black,
+    fonttitle=\bfseries\sffamily\small\color{white},
+    title={COMMON PITFALLS \& EDGE CASES: #1},
+    boxrule=1pt, arc=3pt,
+    left=8pt, right=8pt, top=6pt, bottom=6pt,
+    before skip=8pt, after skip=8pt
+}
+
+% --- Listings Styles ---
+\lstdefinelanguage{P4}{
+  morekeywords={header,struct,parser,state,transition,select,accept,reject,control,apply,table,key,actions,action,default_action,size,bit,varbit,const,extern,in,out,inout,return,if,else,switch,default,package,V1Switch,exact,ternary,lpm,range},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]"
+}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{netCodeBg},
+    frame=single,
+    rulecolor=\color{netCodeBorder},
+    breaklines=true,
+    breakatwhitespace=false,
+    postbreak=\mbox{\textcolor{netSecondary}{$\hookrightarrow$}\space},
+    numbers=left,
+    numberstyle=\tiny\color{netPrimary},
+    numbersep=6pt,
+    tabsize=4,
+    showstringspaces=false,
+    keywordstyle=\bfseries\color{netPrimary},
+    commentstyle=\itshape\color{netGreen!80!black},
+    stringstyle=\color{netAccent},
+    captionpos=b,
+    xleftmargin=1.4em,
+    framexleftmargin=1.2em
+}
+
+% --- TikZ Styles ---
+\tikzset{
+    blk/.style={rectangle, draw=netPrimary, fill=netLightGray, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkblue/.style={rectangle, draw=netSecondary, fill=netSecondary!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkgreen/.style={rectangle, draw=netGreen, fill=netGreen!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkamber/.style={rectangle, draw=netAmber, fill=netAmber!12, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkpurple/.style={rectangle, draw=netPurple, fill=netPurple!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    blkred/.style={rectangle, draw=netAccent, fill=netAccent!10, rounded corners=3pt, thick, minimum height=0.75cm, align=center, font=\footnotesize\sffamily},
+    sw/.style={rectangle, draw=netPrimary, fill=netSecondary!18, rounded corners=4pt, thick, minimum width=1.25cm, minimum height=0.75cm, align=center, font=\footnotesize\sffamily\bfseries},
+    hst/.style={circle, draw=netGreen, fill=netGreen!12, thick, minimum size=0.75cm, align=center, font=\footnotesize\sffamily\bfseries},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=netPrimary},
+    biarr/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]}, thick, color=netSecondary},
+    darr/.style={-{Stealth[length=2mm]}, dashed, thick, color=netAccent},
+    pkt/.style={rectangle, draw=netPrimary, fill=netLightGray, minimum height=0.65cm, align=center, font=\scriptsize\sffamily}
+}
+
+\hypersetup{
+    pdftitle={CSL543: Advanced Topics in Networks - Comprehensive Textbook},
+    pdfauthor={VNIT Nagpur - Department of Computer Science and Engineering},
+    pdfsubject={BGP, RPKI, IXP, QoS, Network Calculus, SDN, OpenFlow, OVS, P4, NFV, DCN, CDN, ICN, IBN, NetAI}
+}
